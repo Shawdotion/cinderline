@@ -1,0 +1,16 @@
+{
+ "made": "2026-10-18",
+ "from": "snap631 (v6.3.1)",
+ "runs": {
+  "firstnight-small": {
+   "seed": 1,
+   "secs": 90,
+   "digest": "5:727ab11d 10:2284dd5a 15:d56b7f2d 20:b63659e8 25:36bbf2ca 30:c131abd9 35:2c65fc8f 40:77bf9316 45:a8d5d5d9 50:4da31312 55:40d75aca 60:2672c92e 65:db79d8f4 70:9dc85e25 75:1eaf296b 80:7fde0965 85:229e17bb 90:90a6f372"
+  },
+  "firstnight-grown": {
+   "seed": 2,
+   "secs": 40,
+   "digest": "5:8b0d18d6 10:6575253a 15:ac4a2288 20:7b304f4a 25:b4054bce 30:9b08fa33 35:836ff54c 40:d9e091ee"
+  }
+ }
+}

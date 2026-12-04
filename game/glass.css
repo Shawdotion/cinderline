@@ -1,0 +1,77 @@
+/* Quiet glass: the ring row, the rise, the news dot and the halos (glass.js). Loaded by glass.js after clear.css.
+
+   Only in CLEAR with the deck folded, and only while the glass is on (body.qg-on): FULL and the open deck keep the cards.
+   The deck stops being a bar across the screen: the rings stand on the battle on discs of their own, and the orders and
+   the clock keep a small panel each, so the battle shows between them. */
+
+body.ui-shell{--qg-size:40px;--qg-gap:6px;--qg-ink:#d3dbde;--qg-warn:#dca54a;--qg-bad:#e06a52;--qg-disc:#0e1517a6;
+ --qg-auto:#5b8a69;--qg-mine:#5f93b4;--qg-news:#f0a93a}
+.qg-ring,.qg-hull{display:none}
+#qgRise,#qgHalo{display:none}
+
+/* ---------------------------------------------------------------- the deck, made small */
+
+body.ui-shell.cv-clear.qg-on:not(.cv-deck-open) footer{right:auto!important;background:none!important;border:0!important;
+ box-shadow:none!important;backdrop-filter:none!important;padding:0 36px 0 0!important;align-items:flex-end!important;
+ gap:8px!important;pointer-events:none}
+body.ui-shell.cv-clear.qg-on:not(.cv-deck-open) footer>*{pointer-events:auto}
+body.ui-shell.cv-clear.qg-on:not(.cv-deck-open) footer .commands,
+body.ui-shell.cv-clear.qg-on:not(.cv-deck-open) footer .time-controls{background:var(--ui-panel);border:1px solid var(--ui-line)!important;
+ border-radius:6px;box-shadow:var(--ui-shadow);backdrop-filter:blur(9px);padding:4px 6px!important;align-self:flex-end}
+body.ui-shell.cv-clear.qg-on:not(.cv-deck-open) footer .commands{border-left:1px solid var(--ui-line)!important}
+body.ui-shell.cv-clear.qg-on:not(.cv-deck-open) #cvDeck{top:auto;bottom:4px;right:6px}
+
+/* ---------------------------------------------------------------- the ring row */
+
+body.ui-shell.cv-clear.qg-on:not(.cv-deck-open) footer .units{max-width:min(44vw,640px)!important;gap:var(--qg-gap)!important;
+ align-items:flex-end!important;padding:2px 2px 0!important;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+body.ui-shell.cv-clear.qg-on:not(.cv-deck-open) footer .unit-card:is([data-squad],[data-vehicle]){flex:0 0 auto!important;
+ width:var(--qg-size)!important;min-width:0!important;max-width:none!important;height:calc(var(--qg-size) + 10px)!important;
+ padding:0!important;margin:0!important;border:0!important;border-radius:50%!important;background:none!important;
+ box-shadow:none!important;display:block!important;overflow:visible!important}
+body.ui-shell.cv-clear.qg-on:not(.cv-deck-open) footer .unit-card:is([data-squad],[data-vehicle])>:not(.qg-ring):not(.qg-hull){display:none!important}
+body.ui-shell.cv-clear.qg-on:not(.cv-deck-open) footer .unit-card .qg-ring,
+body.ui-shell.cv-clear.qg-on:not(.cv-deck-open) footer .unit-card .qg-hull{display:block;width:100%;height:100%;overflow:visible}
+
+.qg-ring .qg-disc,.qg-hull .qg-disc{fill:var(--qg-disc);stroke:none}
+.qg-ring .qg-track,.qg-hull .qg-track{fill:none;stroke:var(--qg-ink);stroke-opacity:.16;stroke-width:3}
+.qg-ring .qg-a,.qg-hull .qg-a{fill:none;stroke:var(--qg-ink);stroke-width:3;stroke-linecap:butt;stroke-opacity:.82}
+.qg-ring .qg-a.warn,.qg-hull .qg-a.warn{stroke:var(--qg-warn);stroke-opacity:1}
+.qg-ring .qg-a.bad,.qg-hull .qg-a.bad{stroke:var(--qg-bad);stroke-opacity:1}
+.qg-ring .qg-net.broken{stroke-dasharray:2.4 2.4;stroke:var(--qg-bad);stroke-opacity:1}
+.qg-ring .qg-core{stroke-width:1.2}
+.qg-ring .qg-core.auto{fill:var(--qg-auto);stroke:var(--qg-auto)}
+.qg-ring .qg-core.mine{fill:none;stroke:var(--qg-mine)}
+.qg-ring .qg-core.warn{stroke:var(--qg-warn);stroke-width:1.8}
+.qg-ring .qg-core.bad{stroke:var(--qg-bad);stroke-width:1.8}
+.qg-ring .qg-word,.qg-hull .qg-word{font:700 6.6px/1 var(--ui-mono);letter-spacing:.02em;fill:#eef2f3;text-anchor:middle;
+ dominant-baseline:central;pointer-events:none}
+.qg-ring .qg-name,.qg-hull .qg-name{font:600 7px/1 var(--ui-mono);letter-spacing:.04em;fill:var(--qg-ink);fill-opacity:.85;
+ text-anchor:middle;paint-order:stroke;stroke:#0e1517;stroke-width:2.2px;stroke-opacity:.75;pointer-events:none}
+.qg-ring .qg-dot{fill:var(--qg-news);stroke:#0e1517;stroke-width:1.2;display:none}
+.qg-ring.news .qg-dot{display:inline}
+.qg-ring.rising .qg-track{stroke-opacity:.42}
+.unit-card.selected .qg-ring .qg-disc,.unit-card.selected .qg-hull .qg-disc{stroke:var(--qg-mine);stroke-width:1.6}
+.unit-card:hover .qg-ring .qg-track,.unit-card:hover .qg-hull .qg-track{stroke-opacity:.42}
+.unit-card.lost .qg-hull .qg-a{stroke:var(--qg-bad);stroke-dasharray:2.4 2.4}
+
+/* ---------------------------------------------------------------- the rise */
+
+body.ui-shell.cv-clear.qg-on:not(.cv-deck-open) #qgRise{display:block}
+#qgRise{position:fixed;left:0;bottom:0;width:0;height:0;pointer-events:none;z-index:auto}
+#qgRise .qg-line{position:fixed;white-space:nowrap;max-width:min(560px,70vw);overflow:hidden;text-overflow:ellipsis;
+ padding:2px 7px 3px;border-radius:3px;font:600 10px/1.35 var(--ui-font);color:var(--ui-ink);background:var(--ui-panel);
+ border:1px solid var(--ui-line);box-shadow:var(--ui-shadow);backdrop-filter:blur(8px)}
+#qgRise .qg-line b{font:700 8.5px/1 var(--ui-mono);letter-spacing:.08em;color:var(--ui-ink-3);margin-right:6px}
+#qgRise .qg-line i{font-style:normal;color:var(--ui-ink-3);font-weight:400}
+#qgRise .qg-line.warn{border-left:3px solid var(--qg-warn)}
+#qgRise .qg-line.bad{border-left:3px solid var(--qg-bad)}
+
+/* ---------------------------------------------------------------- halos */
+
+body.ui-shell.cv-clear.qg-on #qgHalo{display:block}
+#qgHalo{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+
+/* ---------------------------------------------------------------- night */
+
+html.cv-night body.ui-shell{--qg-ink:#b9c4c8;--qg-disc:#0a1012b8;--qg-warn:#c39446;--qg-bad:#c9614c;--qg-news:#d9993a}

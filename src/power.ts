@@ -1,0 +1,1351 @@
+/* Senses 2.7 — power, and the light it makes.
+
+   At night the dark was a constant and the only light on the field was a flare. A town is not like
+   that. It has a distribution network strung along its streets on poles — a feeder coming in from
+   the substation, spans of line from pole to pole, a transformer can on every few poles stepping it
+   down for the houses round it, a lamp on most poles — and what that network is doing decides where
+   a man standing in the street can be seen from.
+
+   Light is a quantity here, in lux, and it adds the way light adds: a street under a lamp gets forty
+   lux under the pole and a few lux thirty metres off; a room with a bulb burning in it is lit inside
+   and throws a patch of light out through each window and door; a parachute flare two hundred metres
+   up puts one or two lux over a circle a few hundred metres across; a burning house lights the whole
+   street. What the eye makes of it is not linear, so every consumer — perception, the flare drill, the
+   route-finder, the renderer — goes through one mapping from lux to the visibility level the rest of
+   the simulation already used (night .28, dusk .65, day 1).
+
+   THE NETWORK IS A TREE, and it fails like one. Break a lamp and that lamp is out. Cut the service to
+   a house and the house is dark. Put a burst under a transformer and every lamp and house it feeds
+   goes out — the fuse on that branch blows. Drop a span of the main line on the ground and the whole
+   feeder trips at the substation: everything goes dark, the recloser tries it a second later, the
+   lights come back, the fault is still there, it trips again, and after three tries it locks out and
+   the district stays dark. A lightning strike near a line does the same without anything being broken,
+   and the lights come back. Where the grid is already down, a few places run their own generators.
+
+   How much of this there is — a village with a lamp on every other pole, a factory belt with
+   floodlights over the yards — is a setting (`S.settings.power`, 0 none to 3 dense, or seeded from the
+   map style), and so is the state it is in (`S.settings.grid`: intact, patchy, failing, down, or
+   seeded). A shattered village gets a failing grid with half its lamps smashed; a burnt town gets
+   none at all.
+
+   Everything that places or breaks the network draws on its own random stream, or on a hash of the
+   thing and the moment: building it never moves the battle's dice. What men DO about the light —
+   staying out of it, shooting out a lamp that has their street lit, switching off the room they have
+   moved into — is behaviour, and changes the battle the way behaviour does.
+
+   The photometric figures (a street luminaire of about two thousand candela, a 100 W bulb of about a
+   hundred and fifty, a floodlight of eight thousand, flares of thirty thousand to half a million) are
+   a plausible band, not a lighting engineer's survey of any real street. */
+(function(){
+'use strict';
+const {Simulation:S,dist,clamp}=CinderSim,P=S.prototype;
+const setup=P.setup,step=P.step,blast=P.blast,updateProjectiles=P.updateProjectiles,
+      routeCost=P.routeCost,drill=P.drillSection,firePlan=P.firePlan,strike=P.stormGroundStrike,
+      lightning=P.lightningStrike;
+
+const POWER: any={
+ /* The eye. Lux at which the old constants sit: a moonlit night is about a twentieth of a lux and
+    daylight a couple of thousand; the level is logarithmic between them. */
+ nightLux:.05,dayLux:2000,
+ /* Pole spacing along a street, metres, and how many poles in each carry a lamp, by density. */
+ density:[null,{pole:44,lamp:2,xfmr:4,flood:0},{pole:34,lamp:1,xfmr:4,flood:1},{pole:27,lamp:1,xfmr:3,flood:2}],
+ styleDensity:{'FACTORY BELT':2,'RAIL QUARTER':2,'WALLED DISTRICT':2,'SHATTERED VILLAGE':1,'OPEN FIELDS':1,'WOODLAND':0,'BURNT TOWN':1},
+ /* The state the network is in: share of lamps already broken, share of spans already down, share
+    of rooms with a light left burning, and whether the mains is there at all. */
+ conditions:{
+  intact: {broken:.05,cut:0,  rooms:.2, mains:true, flicker:.04},
+  patchy: {broken:.25,cut:.06,rooms:.12,mains:true, flicker:.1},
+  failing:{broken:.45,cut:.14,rooms:.06,mains:true, flicker:.2,brownout:true},
+  down:   {broken:.6, cut:.3, rooms:0,  mains:false,flicker:0}
+ },
+ styleCondition:{'FACTORY BELT':['patchy','intact','failing'],'RAIL QUARTER':['patchy','failing','intact'],
+  'WALLED DISTRICT':['intact','patchy','patchy'],'SHATTERED VILLAGE':['failing','patchy','down'],
+  'OPEN FIELDS':['patchy','intact','failing'],'WOODLAND':['patchy','failing','down'],'BURNT TOWN':['down','down','failing']},
+ /* Sources: candela straight down (or along the beam), height, colour of the light. */
+ source:{
+  street:{I:2000,z:7,cut:.45,colour:[1,.72,.42]},            // high-pressure sodium: orange
+  flood: {I:8000,z:5.5,cut:.45,half:.62,colour:[.93,.96,1]}, // metal halide: blue-white
+  room:  {I:150,z:2.6,cut:.4,colour:[1,.86,.62]},            // a bulb: warm
+  work:  {I:3000,z:2.4,cut:.45,colour:[.95,.97,1]},          // a military work light on a stand
+  genset:{I:3500,z:4.5,cut:.45,half:.8,colour:[.95,.97,1]}
+ },
+ /* A lamp head is about the size of a football; a transformer can a little bigger. */
+ bakeFloor:.06,             // lux below which a source is not baked (subtracted, so its pool fades out)
+ headR:.32,xfmr:{r:.36,h:.9,z:5.4,hp:60},
+ /* A wooden pole takes a lot of fragments before it comes down: it is felled by a near-direct hit.
+    The line on it is another matter — a burst under a span cuts the conductors more often than not. */
+ poleHp:420,lampHp:4,serviceHp:40,
+ /* Faults. */
+ reclose:[1.2,2.5],        // seconds the feeder is off before each reclose
+ lockout:3,                // trips before it stays off
+ shortChance:.7,           // a dropped span that shorts to earth (and trips the feeder) rather than just opening
+ surge:{near:30,far:1600,chance:.35,  // lightning (the old strike, Lightning strikes' switch off): metres from a line within which a strike trips it
+  /* (Lightning strikes) what a wood-pole distribution line's insulation holds before it flashes over to earth (its critical
+     flashover voltage, kV; EST: 150-300 with the wood in the path). A stroke on the line itself always flashes it over. */
+  cfo:200,lineH:7.5},
+ /* Behaviour. */
+ switchOff:[3,8],          // seconds after soldiers come into a lit room before one of them puts it out
+ shootOut:{range:55,lux:3,every:6,shots:6},
+ lightPath:2.2,            // route cost per metre of lit ground, per unit of level above the night
+ lightCover:6              // cover score per unit of level above the night
+};
+S.powerModel=POWER;
+/* Living 1 (LIVING-PLAN §2.8): light worked out again only where the structures changed (relightRegion, below). The
+   switch, the self-check (on in the tests: every regional re-bake is compared with a whole one, raster, patches, lux
+   and level, to the bit) and what it did. Off: every re-bake is whole, as in 6.1. */
+const LIGHTS={on:true,check:false,regional:0,full:0,rebaked:0,kept:0,cells:0};
+S.lightFastModel=LIGHTS;
+{const L=S.livingSwitches||(S.livingSwitches=[]);if(!L.includes('lightFastModel'))L.push('lightFastModel');}
+
+/* ---- photometry --------------------------------------------------------------------------------- */
+
+const LN10=CinderDMath.ln(10),SPAN=CinderDMath.ln(POWER.dayLux/POWER.nightLux)/LN10;
+/* Lux to the level the simulation's perception has always used. */
+function level(E: any){return .28+.72*clamp(CinderDMath.ln(Math.max(E,1e-6)/POWER.nightLux)/LN10/SPAN,0,1);}
+function luxOf(L: any){return POWER.nightLux*Math.pow(10,(clamp(L,.28,1)-.28)/.72*SPAN);}
+S.lightLevel=level;S.luxOfLevel=luxOf;
+/* The sky's own light, from the time of day the environment set. */
+P.ambientLux=function(){
+ const tod=S.environmentOptions?.timeOfDay||{day:1,dusk:.65,night:.28};
+ return luxOf(tod[this.timeOfDay]??1);
+};
+
+function stream(seed: any){let s=(seed>>>0)||1;return()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};}
+function hash(a: any,b: any,c: any){
+ let h=Math.imul((a|0)^0x7feb352d,0x846ca68b)^Math.imul((b|0)+0x9e3779b9,0x85ebca6b)^Math.imul((c|0)+0x165667b1,0xc2b2ae35);
+ h^=h>>>16;h=Math.imul(h,0x21f0aaad);h^=h>>>15;h=Math.imul(h,0x735a2d97);h^=h>>>15;return(h>>>0)/4294967296;
+}
+
+/* ---- the occlusion raster ------------------------------------------------------------------------
+
+   Light is blocked by walls and gets out through windows and doors. The segment test the rounds use
+   would say so exactly, but a street lamp lights three thousand cells and a district has fifty lamps.
+   So the solid geometry is laid on a half-metre raster once, each cell holding at most two solid
+   bands of height (a window cell: the sill below, the lintel above, and the gap between them), and a
+   ray of light is a march through it. Rebuilt when things are knocked down. */
+const RC=.5;
+/* One more solid band of height a..b in cell k of raster R: the cell's bands depend on the order structures are laid
+   in, which is the order of this.objects, whether the raster is built whole or patched (relightRegion). */
+function bandAdd(R: any,k: any,a: any,b: any){
+ if(R.hi1[k]<0){R.lo1[k]=a;R.hi1[k]=b;return;}
+ if(a<=R.hi1[k]+.05&&b>=R.lo1[k]-.05){R.lo1[k]=Math.min(R.lo1[k],a);R.hi1[k]=Math.max(R.hi1[k],b);return;}
+ if(R.hi2[k]<0){R.lo2[k]=a;R.hi2[k]=b;return;}
+ if(a<=R.hi2[k]+.05&&b>=R.lo2[k]-.05){R.lo2[k]=Math.min(R.lo2[k],a);R.hi2[k]=Math.max(R.hi2[k],b);return;}
+ /* A third band: close the smaller gap. Conservative — light is stopped rather than let through. */
+ R.lo1[k]=Math.min(R.lo1[k],a);R.hi1[k]=Math.max(R.hi1[k],b);
+}
+/* What a structure lays on the raster: its solid band and the cells it covers, or null for none. */
+function rasterBox(sim: any,o: any,w: any,h: any){
+ if(o.hp<=0||o.wreck||o.editorRemoved)return null;
+ if(o.h<.25)return null;
+ const b=sim.worldBox?sim.worldBox(o):o,z0=b.z||0,z1=z0+b.h;
+ const x0=Math.max(0,Math.floor((b.x-b.w/2)/RC)),x1=Math.min(w-1,Math.floor((b.x+b.w/2-1e-6)/RC));
+ const y0=Math.max(0,Math.floor((b.y-b.d/2)/RC)),y1=Math.min(h-1,Math.floor((b.y+b.d/2-1e-6)/RC));
+ return{z0,z1,x0,x1,y0,y1};
+}
+P.buildLightRaster=function(){
+ const w=Math.ceil(this.map.w/RC),h=Math.ceil(this.map.h/RC),n=w*h;
+ const R=this.power.raster&&this.power.raster.n===n?this.power.raster:{w,h,n,lo1:new Float32Array(n),hi1:new Float32Array(n),lo2:new Float32Array(n),hi2:new Float32Array(n)};
+ /* Living 1: where the record of edits was when the structures were read (operations.js gridMark; null with the
+    record switched off), taken whether or not the regional re-bake is on, so that it can be switched on in a battle. */
+ R.mark=this.gridMark?this.gridMark():null;
+ R.lo1.fill(0);R.hi1.fill(-1);R.lo2.fill(0);R.hi2.fill(-1);
+ for(const o of this.objects){
+  const q=rasterBox(this,o,w,h);if(!q)continue;
+  for(let y=q.y0;y<=q.y1;y++)for(let x=q.x0;x<=q.x1;x++)bandAdd(R,y*w+x,q.z0,q.z1);
+ }
+ R.version=this.gridVersion;R.at=this.time;
+ /* W1: the blocks with any band in them are worked out again when next wanted (clearRay). */
+ R.occ=null;
+ this.power.raster=R;
+ return R;
+};
+/* Does light get from a to b? Marched in quarter metres, skipping the ends. */
+P.lightClear=function(a: any,b: any){
+ const R=this.power&&this.power.raster;if(!R)return true;
+ const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,len=Math.hypot(dx,dy),n=Math.max(1,Math.ceil(len/.25));
+ const inv=1/RC;
+ for(let i=1;i<n;i++){
+  const t=i/n;
+  if(t*len<.3||(1-t)*len<.25)continue;
+  const x=a.x+dx*t,y=a.y+dy*t,z=a.z+dz*t;
+  const cx=(x*inv)|0,cy=(y*inv)|0;
+  if(cx<0||cy<0||cx>=R.w||cy>=R.h)continue;
+  const k=cy*R.w+cx;
+  if(R.hi1[k]>=0&&z>=R.lo1[k]&&z<=R.hi1[k])return false;
+  if(R.hi2[k]>=0&&z>=R.lo2[k]&&z<=R.hi2[k])return false;
+ }
+ return true;
+};
+
+/* ---- building the network ------------------------------------------------------------------------- */
+
+function roadLine(r: any){
+ const a=r.points[0],b=r.points[r.points.length-1];
+ const vertical=Math.abs(a[0]-b[0])<.5;
+ return{vertical,c:vertical?a[0]:a[1],lo:vertical?Math.min(a[1],b[1]):Math.min(a[0],b[0]),hi:vertical?Math.max(a[1],b[1]):Math.max(a[0],b[0]),w:r.width||4.5};
+}
+P.powerSettings=function(rnd: any){
+ const set=S.settings||{};
+ let density=set.power;
+ if(density==null||density==='seeded'||!(+density>=0))density=POWER.styleDensity[this.mapStyle]??1;
+ density=clamp(Math.round(+density),0,3);
+ let condition=set.grid;
+ if(!POWER.conditions[condition]){
+  const table=POWER.styleCondition[this.mapStyle]||['patchy','intact','failing'];
+  const r=rnd();condition=r<.55?table[0]:r<.85?table[1]:table[2];
+ }
+ return{density,condition};
+};
+/* No street network — open country, a map with no roads, power set to none — is still a network with
+   nothing on it: a side's own lights and generators hang off it (teamLights). */
+P.emptyPower=function(density: any,condition: any){
+ return this.power={density:density||0,condition:condition||'none',nodes:[],lights:[],spans:[],feeds:[],raster:null,
+  lux:null,pen:null,lw:Math.ceil(this.map.w),lh:Math.ceil(this.map.h),dirty:true,feedDead:true,
+  outageUntil:0,trips:0,lockout:false,faults:0,events:[],serial:0,changed:0,brownout:false,poles:0};
+};
+P.buildPower=function(){
+ this.power=null;
+ if(!this.map)return null;
+ /* A race circuit's road (racing.ts lays it, each run `circuit: true`) is not a street: nobody lives along it and no
+    line is strung beside it (a circuit's own power runs underground to its buildings), so it is given no poles. Before,
+    each chord of its bends was read as a street along x or y (roadLine) and 35 poles and 18 lamps stood at its edges. */
+ /* (The motorway) nor is a motorway, its slip roads or a bridge's span: nobody lives along them and their lighting is
+    their own (decks.ts); a street's poles stand clear of the motorway's land */
+ const streets=this.roads?this.roads.filter((r: any)=>!r.circuit&&r.cls!=='motorway'&&!r.slip&&r.deck==null):[];
+ if(!streets.length)return this.emptyPower();
+ const rnd=stream(((this.operationSeed||this.seed||1)^0x6a09e667)>>>0);
+ const {density,condition}=this.powerSettings(rnd);
+ if(!density)return this.emptyPower(0,condition);
+ const D: any=POWER.density[density],C=POWER.conditions[condition];
+ const Pw: any=this.power={density,condition,nodes:[],lights:[],spans:[],feeds:[],raster:null,
+  lux:null,pen:null,lw:Math.ceil(this.map.w),lh:Math.ceil(this.map.h),dirty:true,
+  outageUntil:0,trips:0,lockout:false,faults:0,events:[],serial:0,changed:0,brownout:!!C.brownout};
+ const node=(kind: any,x: any,y: any,z: any,up: any,extra?: any)=>{const n={id:Pw.nodes.length,kind,x,y,z,up,hp:kind==='pole'?POWER.poleHp:kind==='xfmr'?POWER.xfmr.hp:POWER.serviceHp,
+  dead:false,cut:false,live:false,fuse:false,...extra};Pw.nodes.push(n);return n;};
+ const light=(kind: any,x: any,y: any,z: any,nodeId: any,extra: any)=>{const s=POWER.source[kind];const l={id:Pw.lights.length,kind,x,y,z,node:nodeId,
+  I:s.I,colour:s.colour,cut:s.cut,on:true,broken:false,hp:POWER.lampHp,lit:false,patch:null,flicker:0,team:null,...extra};
+  Pw.lights.push(l);return l;};
+ const inMap=(x: any,y: any)=>x>1&&y>1&&x<this.map.w-1&&y<this.map.h-1;
+ /* Poles down one side of each street, clear of the carriageway. (Lie of the land) On a drained road they stand on its
+    verge, six tenths of the way out, short of the ditch (battlefield.js S.roadBeds.drain): 1.3 m out was in the ditch's
+    side, where a pole stood 0.56 m down with its lamp, or was not put up at all. */
+ const RB=S.roadBeds,dOn=!!(RB&&RB.drainsOn&&RB.drainOf&&RB.drainsOn(this));
+ const lines=streets.map((r: any)=>{const L: any=roadLine(r);L.verge=dOn&&RB.drainOf(this,r)?RB.drainOf(this,r)[1]:0;return L;}).filter((L: any)=>L.hi-L.lo>20);
+ const chains: any[]=[];
+ lines.forEach((L: any,li: any)=>{
+  const side=hash(li,7,this.operationSeed|0)<.5?-1:1,off=L.w/2+(L.verge>0?Math.min(1.3,L.verge*.6):1.3);
+  const chain=[];
+  const n=Math.max(2,Math.round((L.hi-L.lo)/D.pole));
+  const step=(L.hi-L.lo)/n,start=L.lo+step*(.25+rnd()*.5);
+  for(let t=start;t<L.hi-2;t+=step*(.88+rnd()*.24)){
+   const x=L.vertical?L.c+side*off:t,y=L.vertical?t:L.c+side*off;
+   if(!inMap(x,y))continue;
+   if(this.blocked&&this.blocked(Math.round(x),Math.round(y),.2))continue;
+   if(this.motorway&&this.onMotorwayLand&&this.onMotorwayLand(x,y,2))continue;
+   chain.push({x,y,line:li,t});
+  }
+  if(chain.length)chains.push({L,li,poles:chain});
+ });
+ if(!chains.length)return this.emptyPower(density,condition);
+ /* The feeder comes in along the longest street that reaches the edge of the map. */
+ const edgeChains: any[]=chains.filter(c=>c.L.lo<3||c.L.hi>(c.L.vertical?this.map.h:this.map.w)-3).sort((a,b)=>(b.L.hi-b.L.lo)-(a.L.hi-a.L.lo));
+ const first: any=edgeChains[0]||chains[0];
+ const feed=node('feed',first.L.vertical?first.poles[0].x:first.L.lo,first.L.vertical?first.L.lo:first.poles[0].y,8,-1);
+ Pw.feeds.push(feed.id);
+ /* Link the chains into one tree by breadth from the feed: a chain joins at the pole of an already
+    connected chain nearest to one of its own poles, which is where two streets cross. */
+ const placed=new Set(),polesOf=new Map();
+ const addChain: any=(c: any,fromNode: any,atIndex: any)=>{
+  placed.add(c.li);const ids=new Array(c.poles.length);
+  /* From the joining pole outwards both ways, so every span hangs off the one before it. */
+  const make=(i: any,up: any)=>{const p=c.poles[i];const n=node('pole',p.x,p.y,7.5,up,{line:c.li});ids[i]=n.id;return n.id;};
+  let up=make(atIndex,fromNode);
+  Pw.spans.push({a:fromNode,b:up,underground:!!c.underground});
+  let prev=up;for(let i=atIndex+1;i<c.poles.length;i++){const id=make(i,prev);Pw.spans.push({a:prev,b:id});prev=id;}
+  prev=up;for(let i=atIndex-1;i>=0;i--){const id=make(i,prev);Pw.spans.push({a:prev,b:id});prev=id;}
+  polesOf.set(c.li,ids);
+  if(near)joined(ids);
+ };
+ /* W1 (S.powerScaleModel): each unjoined pole keeps the nearest joined pole as chains are joined, so each pair is
+    measured once, not again at every join (75 ms of a 1 km window's network, every pair of poles measured at every
+    one of its sixty-odd joins). The search below asked, for each unjoined chain in order, every joined pole in the
+    order joined (chain by chain, each chain's poles in their own order) and each of its own poles, and took the
+    first pair nearer than any before. So a pole keeps the nearest joined pole, the earlier joined of two as near (one
+    measured later replaces it only if strictly nearer); a chain's pair is its nearest pole's, the earlier joined of
+    two as near and then the earlier pole; and the pair is the nearest chain's, the earlier of two as near. The same
+    distances, the same pair. */
+ let near: any=null,joinRank=0;
+ if(SCALE.on){near=new Map();for(const c of chains){const n=c.poles.length;near.set(c,{d:new Float64Array(n).fill(Infinity),rank:new Float64Array(n),up:new Int32Array(n)});}}
+ function joined(ids: any){
+  const base=joinRank*65536;joinRank++;
+  for(const c of chains){if(placed.has(c.li))continue;const N: any=near.get(c),ps=c.poles;
+   for(let j=0;j<ids.length;j++){const a: any=Pw.nodes[ids[j]];
+    for(let i=0;i<ps.length;i++){const p=ps[i],d=Math.hypot(p.x-a.x,p.y-a.y);if(d<N.d[i]){N.d[i]=d;N.rank[i]=base+j;N.up[i]=ids[j];}}}
+   SCALE.stats.joins++;}
+ }
+ addChain(first,feed.id,0);
+ for(let guard=0;guard<chains.length*2&&placed.size<chains.length;guard++){
+  let best=null,bd=Infinity;
+  if(near){
+   for(const c of chains){
+    if(placed.has(c.li))continue;
+    const N=near.get(c);let bi=-1;
+    for(let i=0;i<c.poles.length;i++){if(!(N.d[i]<Infinity))continue;if(bi<0||N.d[i]<N.d[bi]||N.d[i]===N.d[bi]&&N.rank[i]<N.rank[bi])bi=i;}
+    if(bi>=0&&N.d[bi]<bd){bd=N.d[bi];best={c,i:bi,up:N.up[bi]};}
+   }
+  }else for(const c of chains){
+   if(placed.has(c.li))continue;
+   for(const [li,ids] of polesOf)for(const id of ids){const a: any=Pw.nodes[id];
+    c.poles.forEach((p: any,i: any)=>{const d=Math.hypot(p.x-a.x,p.y-a.y);if(d<bd){bd=d;best={c,i,up:id};}});}
+  }
+  if(!best)break;
+  /* Overhead only where two streets' poles actually meet. A street whose poles meet nobody's is fed
+     from its own end of the map if it reaches one, and otherwise by a cable under the pavement: not
+     strung across the middle of a block. */
+  if(bd>24){
+   const L=best.c.L,size=L.vertical?this.map.h:this.map.w;
+   if(L.lo<3||L.hi>size-3){
+    const atLo=L.lo<3,idx=atLo?0:best.c.poles.length-1,p=best.c.poles[idx];
+    const f=node('feed',L.vertical?p.x:(atLo?L.lo:L.hi),L.vertical?(atLo?L.lo:L.hi):p.y,8,-1);
+    Pw.feeds.push(f.id);addChain(best.c,f.id,idx);continue;
+   }
+   best.c.underground=true;
+  }
+  addChain(best.c,best.up,best.i);
+ }
+ /* Transformers, lamps, floodlights, services. */
+ const poles=Pw.nodes.filter((n: any)=>n.kind==='pole');
+ poles.forEach((p: any,i: any)=>{
+  if(i%D.xfmr===1||poles.length<4&&i===0)p.xfmr=true;
+  if(i%D.lamp===0||hash(p.id,3,11)<.12){
+   const L=lines[p.line],ax=L.vertical?(L.c-p.x):0,ay=L.vertical?0:(L.c-p.y),al=Math.hypot(ax,ay)||1;
+   /* The lamp on its bracket, a metre and a half out over the road. */
+   light('street',p.x+ax/al*1.5,p.y+ay/al*1.5,POWER.source.street.z+(this.heightAt?.(p.x,p.y)||0),p.id,{pole:p.id});
+  }
+ });
+ /* Every building within reach of a transformer is on it; a house stands on its own service. */
+ const xfmrs: any=poles.filter((p: any)=>p.xfmr);
+ for(const b of this.buildings||[]){
+  if(!b.rooms||!b.rooms.length)continue;
+  let best: any=null,bd=Infinity;for(const x of xfmrs){const d=Math.hypot(b.x-x.x,b.y-x.y);if(d<bd){bd=d;best=x;}}
+  if(!best||bd>70)continue;
+  const svc=node('service',b.x,b.y,3,best.id,{building:b.id});
+  b.service=svc.id;
+  if(b.ruined||b.roofless)svc.dead=true;
+  for(const r of b.rooms){
+   if(r.kind==='stairs')continue;
+   const occupiedKind=['house','apartment','office','school','courtyard'].includes(b.kind);
+   const chance=occupiedKind?C.rooms:C.rooms*.4;
+   const g=this.heightAt?.(r.cx,r.cy)||0;
+   const l=light('room',r.cx,r.cy,g+Math.min(POWER.source.room.z,(b.ceiling||2.8)-.2),svc.id,{building:b.id,room:r.id,
+    on:rnd()<chance,rx0:r.x0,ry0:r.y0,rx1:r.x1,ry1:r.y1});
+   if(b.ceiling>3)l.I*=4;                      // a hall has more than one bulb
+  }
+  /* Floodlights over the yard of an industrial building, on the wall facing the street. */
+  if(D.flood&&['factory','warehouse','station','yard'].includes(b.kind)){
+   const count=Math.min(D.flood,1+Math.floor(rnd()*D.flood));
+   for(let k=0;k<count;k++){
+    const face=(Math.floor(rnd()*4)+k)%4,fx=face===0?1:face===1?-1:0,fy=face===2?1:face===3?-1:0;
+    const x=b.x+fx*(b.w/2+.4),y=b.y+fy*(b.d/2+.4);
+    if(!inMap(x,y))continue;
+    light('flood',x,y,(this.heightAt?.(x,y)||0)+POWER.source.flood.z,svc.id,{yaw:CinderDMath.atan2(fy,fx),half:POWER.source.flood.half,building:b.id});
+   }
+  }
+ }
+ /* The state it is already in. */
+ for(const l of Pw.lights){
+  if(l.kind==='room')continue;
+  if(rnd()<C.broken){l.broken=true;l.hp=0;}
+  else if(rnd()<C.flicker)l.flicker=.35+rnd()*.5;
+ }
+ for(const s of Pw.spans){const n: any=Pw.nodes[s.b];if(n.kind==='pole'&&rnd()<C.cut)n.cut=true;}
+ if(!C.mains){Pw.feedDead=true;
+  /* No mains: a few places run their own set, one floodlight and a room or two off it. */
+  const yards=(this.buildings||[]).filter((b: any)=>b.rooms&&!b.ruined&&['factory','warehouse','office','school','courtyard','station'].includes(b.kind));
+  const sets=Math.min(yards.length,density>=2?2:1);
+  for(let k=0;k<sets;k++){
+   const b=yards[Math.floor(rnd()*yards.length)];if(!b||b.genset)continue;
+   const gx=b.x+(b.w/2+1.6)*(rnd()<.5?-1:1),gy=b.y;
+   if(!inMap(gx,gy))continue;
+   const g=node('genset',gx,gy,1,-1,{building:b.id,fuel:2400+rnd()*3600,hp:90});
+   b.genset=g.id;
+   light('genset',gx,gy,(this.heightAt?.(gx,gy)||0)+POWER.source.genset.z,g.id,{yaw:CinderDMath.atan2(b.y-gy,b.x-gx)+Math.PI,half:POWER.source.genset.half,building:b.id});
+   for(const l of Pw.lights)if(l.kind==='room'&&l.building===b.id&&rnd()<.5){l.node=g.id;l.on=true;}
+  }
+ }
+ Pw.poles=poles.length;
+ this.energise();
+ return Pw;
+};
+
+/* ---- the current ------------------------------------------------------------------------------ */
+
+/* Which nodes have power. Parents are always created before their children, so one pass in order
+   is enough. */
+/* Each feeder has its own breaker at the substation, so a second feeder is a second circuit: when
+   the other one has locked out, this one carries on. */
+P.breakerOf=function(feedId: any){
+ const Pw=this.power;
+ return(Pw.breakers??={})[feedId]??={trips:0,outageUntil:0,lockout:false,persistent:false};
+};
+/* The feeder a node is on: up the tree to its root. */
+P.feederOf=function(node: any){
+ const Pw=this.power;let n=Pw.nodes[node],guard=0;
+ while(n&&n.up>=0&&guard++<400)n=Pw.nodes[n.up];
+ return n&&n.kind==='feed'?n.id:null;
+};
+P.energise=function(){
+ const Pw=this.power;if(!Pw)return;
+ for(const n of Pw.nodes){
+  if(n.kind==='feed'){const br=this.breakerOf(n.id);n.live=!Pw.feedDead&&!br.lockout&&this.time>=br.outageUntil;continue;}
+  if(n.kind==='genset'){n.live=!n.dead&&n.fuel>0;continue;}
+  if(n.kind==='teamgen'){n.live=!n.dead&&n.fuel>0&&(n.cp==null||!!(this.fittingWorks&&this.fittingWorks(n.team,'generator')));continue;}
+  /* A light's own battery (addLight, Living 1): a patrol car's lightbar, a torch on a stand. */
+  if(n.kind==='battery'){n.live=!n.dead;continue;}
+  const up=n.up>=0?Pw.nodes[n.up]:null;
+  n.live=!!up&&up.live&&!n.dead&&!n.cut&&!n.fuse&&!(up.kind==='pole'&&up.xfmr&&up.xfmrDead&&n.kind==='service');
+  /* Street lamps hang off the pole itself; a transformer that has gone takes its services with it. */
+ }
+ const dark=this.ambientLux()<luxOf(.9);
+ for(const l of Pw.lights){
+  const n=Pw.nodes[l.node];
+  let live=!!n&&n.live;
+  /* A lamp on a pole whose transformer has gone is still on the primary; lamps are fed from the
+     low-voltage side of the nearest can, so it goes too. */
+  if(live&&l.pole!=null){const p=Pw.nodes[l.pole];if(p&&p.lampFeedDead)live=false;}
+  /* Street lamps and floods are on photocells; rooms and military lights are on switches. */
+  const wanted=l.on&&(l.kind==='room'||l.kind==='work'||dark);
+  const lit=live&&wanted&&!l.broken&&dark;
+  if(lit!==l.lit){l.lit=lit;this.lightChanged(l);}
+ }
+ Pw.dirty=false;
+};
+/* A fault somewhere on the network. `node` is where. A fault on the main line trips the feeder at
+   the substation; one on a branch blows that branch's fuse. */
+P.powerFault=function(node: any,why: any,persistent: any){
+ const Pw=this.power;if(!Pw)return;
+ Pw.faults++;
+ const n=Pw.nodes[node];
+ if(n&&(n.kind==='service'||n.kind==='genset')){if(n.kind==='service')n.fuse=true;Pw.dirty=true;return;}
+ if(Pw.feedDead)return;
+ const feed=this.feederOf(node)??Pw.feeds[0];if(feed==null)return;
+ const br=this.breakerOf(feed);
+ if(br.lockout)return;
+ /* The feeder trips. If the fault is still there when it recloses, it trips again, and after the
+    third time it stays off. */
+ br.trips++;Pw.trips++;
+ br.persistent=br.persistent||!!persistent;
+ const R=POWER.reclose;
+ br.outageUntil=this.time+R[0]+hash(br.trips,Pw.faults,this.operationSeed|0)*(R[1]-R[0]);
+ Pw.outageUntil=Math.max(Pw.outageUntil,br.outageUntil);
+ Pw.events.push({t:this.time,kind:'trip',why,feed});
+ const all=Pw.feeds.length>1?'half the district':'the district';
+ if(br.trips>=POWER.lockout&&br.persistent){
+  br.lockout=true;
+  Pw.lockout=Pw.feeds.every((f: any)=>this.breakerOf(f).lockout);
+  this.log?.('POWER','The lights have gone out across '+all+' and stayed out: the feeder has locked out after '+br.trips+' tries ('+why+').');
+ }else if(br.trips===1)this.log?.('POWER','The lights across '+all+' went out and came back: '+why+'.');
+ Pw.dirty=true;
+};
+
+/* ---- light on the ground ----------------------------------------------------------------------- */
+
+/* Lux a source puts on a man's chest at (x,y), before walls. */
+function sourceLux(l: any,x: any,y: any,z: any){
+ const dx=x-l.x,dy=y-l.y,dz=l.z-z,d2=dx*dx+dy*dy+dz*dz;
+ if(d2<.25)return l.I*4;
+ const d=Math.sqrt(d2),down=Math.max(0,dz)/d;
+ let E;
+ if(l.kind==='street')E=l.I*Math.pow(down,1.6)/d2;          // a cut-off luminaire: little sideways
+ else if(l.kind==='flood'||l.kind==='genset'){
+  const a=CinderDMath.atan2(dy,dx),off=Math.abs(CinderDMath.atan2(CinderDMath.sin(a-l.yaw),CinderDMath.cos(a-l.yaw)));
+  const beam=off<l.half?1:Math.max(0,1-(off-l.half)/.35);
+  E=l.I*beam*(.35+.65*down)/d2;
+ }else E=l.I*(.5+.5*down)/d2;                                  // a bulb: all round, a little more below
+ return E;
+}
+/* How far out a source is worth baking, metres: where it has fallen to its cut-off. */
+function reachOf(l: any){
+ const h=Math.max(1,l.z);
+ return clamp(Math.sqrt(Math.max(1,l.I/POWER.bakeFloor))*.55,4,l.kind==='room'?18:52);
+}
+P.bakeLight=function(l: any){
+ if(this.power.lazy&&SCALE.on)return lazyBake(this,l);
+ const Pw=this.power,R=Pw.raster||this.buildLightRaster();
+ const reach=reachOf(l),W=Pw.lw,H=Pw.lh;
+ const idx=[],val=[];
+ const x0=Math.max(0,Math.floor(l.x-reach)),x1=Math.min(W-1,Math.ceil(l.x+reach)),y0=Math.max(0,Math.floor(l.y-reach)),y1=Math.min(H-1,Math.ceil(l.y+reach));
+ const from={x:l.x,y:l.y,z:l.z};
+ /* Down to a twentieth of a lux, less that twentieth, so that a pool of light fades out to nothing
+    at its edge instead of stopping at a ring. */
+ const floor=POWER.bakeFloor;
+ for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+  const cx=x+.5,cy=y+.5;
+  const dd=(cx-l.x)**2+(cy-l.y)**2;if(dd>reach*reach)continue;
+  const g=this.heightAt?this.heightAt(cx,cy):0,z=g+1;
+  let E=sourceLux(l,cx,cy,z)-floor;
+  if(E<=.01)continue;
+  if(!this.lightClear(from,{x:cx,y:cy,z}))continue;
+  idx.push(y*W+x);val.push(E*(l.flicker?1-l.flicker*.4:1));
+ }
+ void R;
+ /* src: the source as it was baked (Living 1): a light moved, turned or made brighter since is baked again. */
+ l.patch={idx:Int32Array.from(idx),val:Float32Array.from(val),version:Pw.raster.version,src:[l.x,l.y,l.z,l.I,l.yaw,l.half,l.flicker,l.kind]};
+ return l.patch;
+};
+const srcSame=(p: any,l: any)=>{const s=p.src;return!!s&&s[0]===l.x&&s[1]===l.y&&s[2]===l.z&&s[3]===l.I&&s[4]===l.yaw&&s[5]===l.half&&s[6]===l.flicker&&s[7]===l.kind;};
+/* ---- Stage 2 (W1): light that scales — baked in tiles, where it is read (STAGE2-PLAN §5.2; S.powerScaleModel) -------
+
+   A night battle's first step baked every lit light whole: a march through the occlusion raster from the lamp to
+   every metre of ground within its reach, 1,111 lights and 2.0 s on a grown 1 km window
+   (design-work/stage2/w/night-setup.cjs), for ground most of which nobody would stand on for many minutes, and
+   again after anything near a light was knocked down. Now a light's patch is baked in 64 m tiles of the light grid
+   (the ground tiles, ground-tiles.js), each the first time anything reads the light in that tile: a man's perception,
+   the route search for a man who keeps out of the light, the cover search. The lux and the level are kept in the same
+   arrays as before; a tile's cells are filled the first time one of them is read, and kept up to date from then on.
+
+   EXACT, to the bit: every cell read holds what the whole bake gives it, and every patch is the whole bake's patch.
+   - A light is baked when it always was (when it is lit with no patch, or found stale by relightRegion, or moved),
+     but only in name: its patch (a LazyPatch) records the source as it is at that moment (position, height, power,
+     beam, flicker, kind) and the height of the ground under every cell, and each tile of it is baked when it is
+     first wanted, from that record, by the very arithmetic of bakeLight. The march reads the occlusion raster as it
+     is then, which is the raster of that moment: the raster changes only in relightRegion and the whole re-bake,
+     and a patch either is baked again there (its record replaced) or has no ray crossing a cell that changed, in
+     which case relightRegion keeps it because a bake against the new raster is the bake against the old.
+   - The ground's height under every cell of a light's reach is taken when the light is baked, as bakeLight took it,
+     once a cell for as long as the ground does not change (heightsFor, keyed as the sight workers key the ground: the
+     relief, its length and version, channels, the shore and its tide, trench cuts), and a patch keeps the heights of
+     the moment it was baked. So a tile baked later is baked over the ground the light was baked over, even if the
+     ground has changed since.
+   - The lux in a cell is a running sum of patches added and taken away, as lights go on and off, in the order they
+     did, rounded to a 32-bit float after every one (applyPatch), and the level is worked out from the sky as it was
+     then. A sum in another order is not the same sum, so the order is kept: every application since the arrays were
+     last emptied (relightRegion, the whole re-bake) is logged with its sign and its sky, and a tile is filled the
+     first time it is read by applying, in that order, every logged patch that reaches it. A tile filled is then kept
+     up to date by every application as it is made. Every cell of a tile not yet filled is 0, as it is in the arrays
+     of a battle where nothing has lit it.
+   S.powerScaleModel.check (the tests) keeps the whole arrays as well, as 6.2 did, and stops on any cell read that
+   differs; S.lightFastModel.check fills every tile before it compares a regional re-bake with a whole one.
+
+   Also here, exact: the network's streets joined into one tree by keeping each unjoined pole's nearest joined pole
+   as poles are joined (buildPower), instead of measuring every pair again each time; and the rooms whose lights
+   soldiers put out asked of the men index rather than of every man (roomDiscipline).
+   Off: every patch baked whole when it is made, as before. */
+const SCALE=S.powerScaleModel||(S.powerScaleModel={on:true});
+Object.assign(SCALE,{tile:64,check:false,stats:{lazyPatches:0,pieces:0,pieceCells:0,tilesFilled:0,ops:0,heightTables:0,heightMs:0,joins:0,roomsAsked:0,flushed:0}});
+const coreLightClear=P.lightClear;
+/* The march of lightClear, from (ax, ay, az) to (bx, by, bz) through the raster R: the same samples, the same tests. */
+/* Most of a march crosses ground that cannot stop it: a sample stops the light only in a cell with a band of height
+   that holds the sample's height. So the raster is also kept in 4 m blocks (8 x 8 cells), each with the lowest bottom
+   and the highest top of the bands in it (none: an empty block), and the samples that fall in one block are passed
+   over together when the ray's height at the first and the last of them is above the highest top or below the lowest
+   bottom: the height along a ray is a straight line, so every sample between is too. The block is shrunk by a
+   ten-millionth of a metre on every side, and heights are given a millionth, before the last sample in it is worked
+   out from where the ray leaves it: a sample's position and height are a product and a sum of numbers under a few
+   kilometres, rounded once or twice, far closer than that to where they are on paper. So every sample passed over is
+   in a cell of that block at a height no band in it holds, and every other sample is tested exactly as before. */
+const OB=3,OBS=1<<OB;
+/* The blocks of the raster with the bottom and top of their bands, made when first wanted and laid again where the
+   raster is patched (relightRegion); a raster built again (buildLightRaster) drops them. */
+function occOf(R: any){
+ if(R.occ&&R.occ.of===R.lo1&&R.occ.w===R.w)return R.occ;
+ const bw=(R.w+OBS-1)>>OB,bh=(R.h+OBS-1)>>OB;
+ R.occ={of:R.lo1,w:R.w,bw,bh,lo:new Float32Array(bw*bh),hi:new Float32Array(bw*bh)};occLay(R,0,0,R.w-1,R.h-1);
+ return R.occ;
+}
+function occLay(R: any,x0: any,y0: any,x1: any,y1: any){
+ const O=R.occ;if(!O)return;
+ const lo1=R.lo1,hi1=R.hi1,lo2=R.lo2,hi2=R.hi2,w=R.w;
+ for(let by=y0>>OB;by<=y1>>OB;by++)for(let bx=x0>>OB;bx<=x1>>OB;bx++){
+  let bot=Infinity,top=-Infinity;const cy1=Math.min(R.h,(by+1)<<OB),cx1=Math.min(w,(bx+1)<<OB);
+  for(let cy=by<<OB;cy<cy1;cy++)for(let k=cy*w+(bx<<OB),e=cy*w+cx1;k<e;k++){
+   if(hi1[k]>=0){if(!(lo1[k]>=bot))bot=lo1[k];if(!(hi1[k]<=top))top=hi1[k];}
+   if(hi2[k]>=0){if(!(lo2[k]>=bot))bot=lo2[k];if(!(hi2[k]<=top))top=hi2[k];}
+  }
+  O.lo[by*O.bw+bx]=bot;O.hi[by*O.bw+bx]=top;
+ }
+}
+function clearRay(R: any,ax: any,ay: any,az: any,bx: any,by: any,bz: any){
+ const dx=bx-ax,dy=by-ay,dz=bz-az,len=Math.hypot(dx,dy),n=Math.max(1,Math.ceil(len/.25));
+ const inv=1/RC,w=R.w,h=R.h,lo1=R.lo1,hi1=R.hi1,lo2=R.lo2,hi2=R.hi2,O=occOf(R),blo=O.lo,bhi=O.hi,bw=O.bw,M=1e-7,BM=OBS*RC;
+ let tested=0;
+ for(let i=1;i<n;i++){
+  const t=i/n;
+  if(t*len<.3||(1-t)*len<.25)continue;
+  const x=ax+dx*t,y=ay+dy*t;
+  const cx=(x*inv)|0,cy=(y*inv)|0;
+  if(cx<0||cy<0||cx>=w||cy>=h)continue;
+  if(i>tested&&x>=0&&y>=0){
+   /* The run of samples in this block, and whether the ray's height over it clears every band in it. */
+   const X0=(cx>>OB)*BM,Y0=(cy>>OB)*BM;
+   const tx=dx>0?(X0+BM-M-ax)/dx:dx<0?(X0+M-ax)/dx:Infinity,ty=dy>0?(Y0+BM-M-ay)/dy:dy<0?(Y0+M-ay)/dy:Infinity;
+   let last=Math.floor(Math.min(tx,ty)*n);if(last>n-1)last=n-1;
+   if(last>i){
+    const b=(cy>>OB)*bw+(cx>>OB),za=az+dz*t,zb=az+dz*(last/n);
+    if((za<zb?za:zb)>bhi[b]+1e-6||(za<zb?zb:za)<blo[b]-1e-6){i=last;continue;}
+    tested=last;
+   }
+  }
+  const k=cy*w+cx;
+  if(!(hi1[k]>=0||hi2[k]>=0))continue;
+  const z=az+dz*t;
+  if(hi1[k]>=0&&z>=lo1[k]&&z<=hi1[k])return false;
+  if(hi2[k]>=0&&z>=lo2[k]&&z<=hi2[k])return false;
+ }
+ return true;
+}
+/* What the height of the ground depends on (sight-workers.js keys the ground the same way; THE RULE for the relief,
+   battlefield.js, is that a feature is never changed where it lies without one of these changing). */
+function terrainKey(sim: any){
+ const r=sim.relief,c=sim.cuts;
+ return[sim.heightAt,r,r?r.length:0,sim._reliefVer,sim._reliefGrid,sim.channels,sim._chanIndex,sim.shore,sim.tideVersion,c,c?c.length:0,sim.map.w,sim.map.h];
+}
+const sameKey=(a: any,b: any)=>{if(a.length!==b.length)return false;for(let i=0;i<a.length;i++)if(a[i]!==b[i]&&!(a[i]!==a[i]&&b[i]!==b[i]))return false;return true;};
+/* The ground's height at the middle of every metre cell of the light grid, as bakeLight asks it; null with no ground. */
+function heightsFor(sim: any,x0: any,y0: any,x1: any,y1: any){
+ const Pw=sim.power;
+ if(!sim.heightAt)return null;
+ let H=Pw.heights;const key=terrainKey(sim);
+ if(!H||!sameKey(H.key,key)){H=Pw.heights={key,a:new Float64Array(Pw.lw*Pw.lh),has:new Uint8Array(Pw.lw*Pw.lh)};SCALE.stats.heightTables++;}
+ /* The cells of this light's reach not yet taken over this ground: taken now, when the bake would have taken them. */
+ const t0=Date.now(),W=Pw.lw,a=H.a,has=H.has;
+ for(let y=y0;y<=y1;y++)for(let k=y*W+x0,e=y*W+x1;k<=e;k++)if(!has[k]){a[k]=sim.heightAt(k-y*W+.5,y+.5);has[k]=1;}
+ SCALE.stats.heightMs+=Date.now()-t0;
+ if(!sameKey(H.key,terrainKey(sim)))H.key=terrainKey(sim);
+ return H;
+}
+/* A light's patch, baked by tiles as they are wanted. idx and val read as a whole patch (every tile baked). */
+class LazyPatch{
+ get idx(){return wholeOf(this).idx;}
+ get val(){return wholeOf(this).val;}
+}
+function lazyBake(sim: any,l: any){
+ const Pw=sim.power;
+ if(!Pw.raster)sim.buildLightRaster();
+ const reach=reachOf(l),W=Pw.lw,H=Pw.lh,T=SCALE.tile;
+ const x0=Math.max(0,Math.floor(l.x-reach)),x1=Math.min(W-1,Math.ceil(l.x+reach)),y0=Math.max(0,Math.floor(l.y-reach)),y1=Math.min(H-1,Math.ceil(l.y+reach));
+ const p: any=new LazyPatch();
+ p.sim=sim;p.L={x:l.x,y:l.y,z:l.z,I:l.I,yaw:l.yaw,half:l.half,flicker:l.flicker,kind:l.kind};
+ p.src=[l.x,l.y,l.z,l.I,l.yaw,l.half,l.flicker,l.kind];p.version=Pw.raster.version;
+ p.reach=reach;p.x0=x0;p.x1=x1;p.y0=y0;p.y1=y1;
+ p.tx0=Math.floor(x0/T);p.tx1=Math.max(p.tx0-1,Math.floor(x1/T));p.ty0=Math.floor(y0/T);p.ty1=Math.max(p.ty0-1,Math.floor(y1/T));
+ p.ntx=p.tx1-p.tx0+1;p.pieces=new Array(Math.max(0,p.ntx*(p.ty1-p.ty0+1))).fill(null);
+ p.hts=heightsFor(sim,x0,y0,x1,y1);p.whole=null;
+ SCALE.stats.lazyPatches++;
+ l.patch=p;return p;
+}
+/* One tile of a patch: bakeLight's loop over the cells of the tile within its reach, in its order. */
+function pieceOf(sim: any,p: any,tx: any,ty: any){
+ const j=(ty-p.ty0)*p.ntx+(tx-p.tx0);let pc=p.pieces[j];if(pc)return pc;
+ const Pw=sim.power,T=SCALE.tile,W=Pw.lw,L=p.L,reach=p.reach,floor=POWER.bakeFloor,hts=p.hts?p.hts.a:null;
+ const ax=Math.max(p.x0,tx*T),bx=Math.min(p.x1,tx*T+T-1),ay=Math.max(p.y0,ty*T),by=Math.min(p.y1,ty*T+T-1);
+ const R=Pw.raster,fast=sim.lightClear===coreLightClear,from={x:L.x,y:L.y,z:L.z};
+ const idx=[],val=[];
+ for(let y=ay;y<=by;y++)for(let x=ax;x<=bx;x++){
+  const cx=x+.5,cy=y+.5;
+  const dd=(cx-L.x)**2+(cy-L.y)**2;if(dd>reach*reach)continue;
+  const g=hts?hts[y*W+x]:0,z=g+1;
+  let E=sourceLux(L,cx,cy,z)-floor;
+  if(E<=.01)continue;
+  if(!(fast?clearRay(R,L.x,L.y,L.z,cx,cy,z):sim.lightClear(from,{x:cx,y:cy,z})))continue;
+  idx.push(y*W+x);val.push(E*(L.flicker?1-L.flicker*.4:1));
+ }
+ pc=p.pieces[j]={idx:Int32Array.from(idx),val:Float32Array.from(val)};
+ SCALE.stats.pieces++;SCALE.stats.pieceCells+=(bx-ax+1)*(by-ay+1);
+ return pc;
+}
+/* The whole patch, every tile baked, in bakeLight's order (row by row over its reach). */
+function wholeOf(p: any){
+ if(p.whole)return p.whole;
+ const sim=p.sim,W=sim.power.lw,T=SCALE.tile,idx=[],val=[],at=new Int32Array(p.ntx);
+ for(let ty=p.ty0;ty<=p.ty1;ty++){
+  at.fill(0);
+  const ya=Math.max(p.y0,ty*T),yb=Math.min(p.y1,ty*T+T-1);
+  for(let y=ya;y<=yb;y++)for(let tx=p.tx0;tx<=p.tx1;tx++){
+   const pc=pieceOf(sim,p,tx,ty),q=tx-p.tx0;
+   while(at[q]<pc.idx.length&&((pc.idx[at[q]]/W)|0)===y){idx.push(pc.idx[at[q]]);val.push(pc.val[at[q]]);at[q]++;}
+  }
+ }
+ return p.whole={idx:Int32Array.from(idx),val:Float32Array.from(val)};
+}
+/* One logged application of a patch, to the cells of one tile. applyPatch's own arithmetic. */
+function applyPiece(Pw: any,op: any,pc: any){
+ const lux=Pw.lux,pen=Pw.pen,sign=op.sign,amb=op.amb,L0=op.L0,ix=pc.idx,vv=pc.val;
+ for(let i=0;i<ix.length;i++){
+  const k=ix[i];let v=lux[k]+sign*vv[i];if(v<1e-4)v=0;lux[k]=v;
+  pen[k]=level(amb+v)-L0;
+ }
+}
+/* The arrays of a battle whose light is kept by tiles: made with the lux (lightChanged). */
+function lazyStart(sim: any,Pw: any){
+ const T=SCALE.tile;
+ Pw.lazy=!!SCALE.on;
+ Pw.tw=Math.max(1,Math.ceil(Pw.lw/T));Pw.th=Math.max(1,Math.ceil(Pw.lh/T));
+ Pw.mat=Pw.lazy?new Uint8Array(Pw.tw*Pw.th):null;Pw.ops=Pw.lazy?[]:null;
+ Pw.shadow=Pw.lazy&&SCALE.check?{lux:new Float32Array(Pw.lw*Pw.lh),pen:new Float32Array(Pw.lw*Pw.lh)}:null;
+}
+/* Fill tile t, if it has not been: every logged application that reaches it, in order. */
+function fillTile(sim: any,Pw: any,t: any){
+ if(Pw.mat[t])return;
+ const tx=t%Pw.tw,ty=(t-tx)/Pw.tw,ops=Pw.ops;
+ for(let i=0;i<ops.length;i++){const op=ops[i],p=op.vp;
+  if(tx<p.tx0||tx>p.tx1||ty<p.ty0||ty>p.ty1)continue;
+  applyPiece(Pw,op,pieceOf(sim,p,tx,ty));}
+ Pw.mat[t]=1;SCALE.stats.tilesFilled++;
+}
+/* The tile of a metre cell of the light grid, filled (x, y in it). */
+function fillAt(sim: any,Pw: any,x: any,y: any){
+ const T=SCALE.tile;fillTile(sim,Pw,((y/T)|0)*Pw.tw+((x/T)|0));
+ if(Pw.shadow){const k=y*Pw.lw+x;
+  if(Math.fround(Pw.shadow.lux[k])!==Pw.lux[k]||Math.fround(Pw.shadow.pen[k])!==Pw.pen[k])
+   throw new Error('light tiles: cell '+x+','+y+' has lux '+Pw.lux[k]+' and level '+Pw.pen[k]+' where the whole bake has '+Pw.shadow.lux[k]+' and '+Pw.shadow.pen[k]);}
+}
+/* Every tile filled (the checks, and a battle that turns the switch off). */
+function fillAll(sim: any,Pw: any){for(let t=0;t<Pw.tw*Pw.th;t++)fillTile(sim,Pw,t);}
+/* The switch turned off in a battle: every tile filled, and from then on the arrays kept whole as before. */
+function lazyStop(sim: any,Pw: any){fillAll(sim,Pw);Pw.lazy=false;Pw.mat=null;Pw.ops=null;Pw.shadow=null;SCALE.stats.flushed++;}
+/* The arrays emptied (relightRegion, the whole re-bake): 6.2's fill, and the log begun again. */
+function luxEmptied(Pw: any){
+ if(!Pw.lux)return;
+ Pw.lux.fill(0);Pw.pen.fill(0);
+ if(Pw.lazy){Pw.ops.length=0;if(Pw.shadow){Pw.shadow.lux.fill(0);Pw.shadow.pen.fill(0);}}
+}
+/* What the light holds, in bytes (the ledger, R34): the lux and level arrays, the occlusion raster and its blocks, the
+   heights, and the patches (whole, or the tiles of them baked so far). */
+SCALE.bytes=function(sim: any){
+ const Pw=sim&&sim.power,o: any={lux:0,raster:0,heights:0,patches:0,tiles:0,lit:0};if(!Pw)return o;
+ if(Pw.lux)o.lux=Pw.lux.byteLength+Pw.pen.byteLength;
+ const R=Pw.raster;if(R){o.raster=R.lo1.byteLength*4;if(R.occ)o.raster+=R.occ.lo.byteLength*2;}
+ if(Pw.heights)o.heights=Pw.heights.a.byteLength+Pw.heights.has.byteLength;
+ for(const l of Pw.lights){const p: any=l.patch;if(!p)continue;if(l.lit)o.lit++;
+  if(p instanceof LazyPatch){for(const pc of (p as any).pieces)if(pc)o.patches+=pc.idx.byteLength+pc.val.byteLength;if((p as any).whole)o.patches+=(p as any).whole.idx.byteLength+(p as any).whole.val.byteLength;}
+  else o.patches+=p.idx.byteLength+p.val.byteLength;}
+ if(Pw.mat)o.tiles=Pw.mat.reduce((a: any,b: any)=>a+b,0);
+ o.total=o.lux+o.raster+o.heights+o.patches;
+ return o;
+};
+/* ---- Living 1: light worked out again only where the structures changed (LIVING-PLAN §2.8) -----------------------
+
+   stepPower used to rebuild the raster from every structure, bake every lit light again and lay them all down again,
+   at most once in three seconds after anything was knocked down: 0.25 s on a 360 m village at night, 3.5 s on a grown
+   1 km window. Now, when operations.js can say what changed since the raster was read (gridEditsSince):
+   - the raster's cells in those boxes (and a cell round them) are emptied and every structure is laid on them again,
+     in the order of this.objects, which is what a whole build gives those cells; the other cells are what a whole
+     build gives them already, since nothing over them changed;
+   - a light is baked again if any ray of its bake could cross one of those cells (its reach box, and the light itself,
+     against the boxes, a cell wide on each side), or if it has been moved, turned or changed since it was baked; every
+     other light's patch is what a bake against the new raster gives, since no ray of it meets a changed cell;
+   - every lit light is laid down again in the order of Pw.lights, as the whole rebuild does it. The sum of the patches
+     depends on the order they are added in (and on the sky's light at the time), so it is redone whole: it is a sum,
+     cheap beside the bakes (the marches through the raster), which are what cost.
+   Exact by construction; S.lightFastModel.check compares every regional re-bake with a whole one, to the bit. */
+P.relightRegion=function(){
+ const Pw=this.power,R=Pw.raster;
+ if(!R||R.mark==null||!this.gridMark)return false;
+ const w=Math.ceil(this.map.w/RC),h=Math.ceil(this.map.h/RC);
+ if(R.w!==w||R.h!==h||R.n!==w*h)return false;
+ const mark=this.gridMark(),edits=this.gridEditsSince(R.mark);
+ if(!edits)return false;
+ /* The raster's cells to lay again, as rectangles that do not overlap (so no cell gets a structure twice). */
+ const rects=[];
+ for(const e of edits){
+  const x0=Math.max(0,Math.floor(e.x0/RC)-1),x1=Math.min(w-1,Math.floor(e.x1/RC)+1),y0=Math.max(0,Math.floor(e.y0/RC)-1),y1=Math.min(h-1,Math.floor(e.y1/RC)+1);
+  if(x0<=x1&&y0<=y1)rects.push([x0,y0,x1,y1]);
+ }
+ for(let again=true;again;){again=false;
+  for(let i=0;i<rects.length;i++)for(let j=i+1;j<rects.length;j++){
+   const a=rects[i],b=rects[j];
+   if(a[0]>b[2]||b[0]>a[2]||a[1]>b[3]||b[1]>a[3])continue;
+   a[0]=Math.min(a[0],b[0]);a[1]=Math.min(a[1],b[1]);a[2]=Math.max(a[2],b[2]);a[3]=Math.max(a[3],b[3]);
+   rects.splice(j,1);j--;again=true;}}
+ for(const [x0,y0,x1,y1] of rects)for(let y=y0;y<=y1;y++){const k=y*w;R.lo1.fill(0,k+x0,k+x1+1);R.hi1.fill(-1,k+x0,k+x1+1);R.lo2.fill(0,k+x0,k+x1+1);R.hi2.fill(-1,k+x0,k+x1+1);LIGHTS.cells+=x1-x0+1;}
+ if(rects.length)for(const o of this.objects){
+  const q=rasterBox(this,o,w,h);if(!q)continue;
+  for(const [x0,y0,x1,y1] of rects){
+   const ax=Math.max(x0,q.x0),bx=Math.min(x1,q.x1),ay=Math.max(y0,q.y0),by=Math.min(y1,q.y1);
+   for(let y=ay;y<=by;y++)for(let x=ax;x<=bx;x++)bandAdd(R,y*w+x,q.z0,q.z1);
+  }
+ }
+ /* W1: and the blocks of the raster with any band in them, where it was laid again (clearRay). */
+ if(R.occ)for(const [x0,y0,x1,y1] of rects)occLay(R,x0,y0,x1,y1);
+ /* The lights whose bake could have changed. A ray of a bake runs from the light to a metre cell's middle inside its
+    reach box (bakeLight), so every raster cell it is marched through lies in that box with the light added. */
+ for(const l of Pw.lights){
+  const p=l.patch;if(!p)continue;
+  let stale=!srcSame(p,l);
+  if(!stale&&rects.length){
+   const reach=reachOf(l),bx0=Math.max(0,Math.floor(l.x-reach)),bx1=Math.min(Pw.lw-1,Math.ceil(l.x+reach)),by0=Math.max(0,Math.floor(l.y-reach)),by1=Math.min(Pw.lh-1,Math.ceil(l.y+reach));
+   const lx0=Math.floor(Math.min(l.x,bx0)/RC)-1,lx1=Math.floor(Math.max(l.x,bx1+1)/RC)+1,ly0=Math.floor(Math.min(l.y,by0)/RC)-1,ly1=Math.floor(Math.max(l.y,by1+1)/RC)+1;
+   for(const r of rects)if(!(r[0]>lx1||lx0>r[2]||r[1]>ly1||ly0>r[3])){stale=true;break;}
+  }
+  if(stale){l.patch=null;LIGHTS.rebaked++;}else LIGHTS.kept++;
+ }
+ /* Laid down again as the whole rebuild lays them. */
+ luxEmptied(Pw);
+ for(const l of Pw.lights){l.applied=false;if(l.lit){if(!l.patch)this.bakeLight(l);this.applyPatch(l,1);l.applied=true;}}
+ R.version=this.gridVersion;R.at=this.time;R.mark=mark;
+ Pw.serial++;LIGHTS.regional++;
+ if(LIGHTS.check)lightCheck(this);
+ return true;
+};
+/* The check: the raster, every lit light's patch, the lux and the level as a whole rebuild gives them, bit for bit.
+   It leaves the whole rebuild's answer in place (the same, or it has thrown). With the light kept by tiles (W1) every
+   tile is filled before the two are compared, and the tiles that had not been filled are emptied again after: the
+   check changes nothing a battle can read. */
+function lightCheck(sim: any){
+ const Pw=sim.power,R=Pw.raster,bits=(a: any)=>a?new Uint32Array(a.buffer.slice(a.byteOffset,a.byteOffset+a.byteLength)):null;
+ const wasFilled=Pw.lazy?Pw.mat.slice():null;
+ if(Pw.lazy)fillAll(sim,Pw);
+ const got: any={lo1:bits(R.lo1),hi1:bits(R.hi1),lo2:bits(R.lo2),hi2:bits(R.hi2),lux:bits(Pw.lux),pen:bits(Pw.pen),
+  patch:Pw.lights.map((l: any)=>l.lit&&l.patch?{idx:l.patch.idx,val:bits(l.patch.val)}:null)};
+ const mark=R.mark;
+ sim.buildLightRaster();
+ luxEmptied(Pw);
+ for(const l of Pw.lights){l.patch=null;l.applied=false;if(l.lit){sim.bakeLight(l);sim.applyPatch(l,1);l.applied=true;}}
+ if(Pw.lazy)fillAll(sim,Pw);
+ const same=(a: any,b: any)=>{if(!a||!b)return a===b;if(a.length!==b.length)return false;for(let i=0;i<a.length;i++)if(a[i]!==b[i])return false;return true;};
+ for(const k of ['lo1','hi1','lo2','hi2','lux','pen'])if(!same(got[k],bits(k in R?R[k]:Pw[k])))throw new Error('lights: the regional re-bake gives another '+k+' than a whole one');
+ Pw.lights.forEach((l: any,i: any)=>{const a=got.patch[i];if(!l.lit)return;
+  if(!a||!same(a.idx,l.patch.idx)||!same(a.val,bits(l.patch.val)))throw new Error('lights: light '+l.id+' ('+l.kind+') is baked otherwise than a whole re-bake bakes it');});
+ if(R.mark!==mark)throw new Error('lights: the record moved during the check');
+ if(wasFilled&&Pw.lazy){const T=SCALE.tile,W=Pw.lw;
+  for(let t=0;t<wasFilled.length;t++)if(!wasFilled[t]){
+   const tx=t%Pw.tw,ty=(t-tx)/Pw.tw,x0=tx*T,x1=Math.min(W,x0+T),y1=Math.min(Pw.lh,ty*T+T);
+   for(let y=ty*T;y<y1;y++){Pw.lux.fill(0,y*W+x0,y*W+x1);Pw.pen.fill(0,y*W+x0,y*W+x1);}
+   Pw.mat[t]=0;}}
+}
+P.lightChanged=function(l: any){
+ const Pw=this.power;if(!Pw)return;
+ if(!Pw.lux){Pw.lux=new Float32Array(Pw.lw*Pw.lh);Pw.pen=new Float32Array(Pw.lw*Pw.lh);lazyStart(this,Pw);}
+ else if(Pw.lazy&&!SCALE.on)lazyStop(this,Pw);
+ if(l.lit){if(!l.patch)this.bakeLight(l);this.applyPatch(l,1);l.applied=true;}
+ else if(l.applied){this.applyPatch(l,-1);l.applied=false;}
+ Pw.changed=this.time;Pw.serial++;
+};
+P.applyPatch=function(l: any,sign: any){
+ const Pw=this.power,p: any=l.patch;if(!p)return;
+ if(Pw.lazy&&p instanceof LazyPatch){
+  /* Logged, and applied at once to the tiles already filled; the others take it when they are filled. */
+  const amb=this.ambientLux(),op={vp:p,sign,amb,L0:level(amb)};
+  Pw.ops.push(op);SCALE.stats.ops++;
+  for(let ty=(p as any).ty0;ty<=(p as any).ty1;ty++)for(let tx=(p as any).tx0;tx<=(p as any).tx1;tx++){const t=ty*Pw.tw+tx;if(Pw.mat[t])applyPiece(Pw,op,pieceOf(this,p,tx,ty));}
+  if(Pw.shadow){const w=wholeOf(p),lux=Pw.shadow.lux,pen=Pw.shadow.pen;
+   for(let i=0;i<w.idx.length;i++){const k=w.idx[i];let v=lux[k]+sign*w.val[i];if(v<1e-4)v=0;lux[k]=v;pen[k]=level(amb+v)-op.L0;}}
+  return;
+ }
+ if(Pw.lazy)lazyStop(this,Pw);
+ const lux=Pw.lux,pen=Pw.pen,amb=this.ambientLux(),L0=level(amb),pi=p.idx,pv=p.val;
+ for(let i=0;i<pi.length;i++){
+  const k=pi[i];let v=lux[k]+sign*pv[i];if(v<1e-4)v=0;lux[k]=v;
+  pen[k]=level(amb+v)-L0;
+ }
+};
+/* Lux from the lamps and rooms at a point. */
+P.staticLux=function(p: any){
+ const Pw=this.power;if(!Pw||!Pw.lux)return 0;
+ const x=p.x|0,y=p.y|0;if(x<0||y<0||x>=Pw.lw||y>=Pw.lh)return 0;
+ if(Pw.lazy){if(SCALE.on)fillAt(this,Pw,x,y);else lazyStop(this,Pw);}
+ return Pw.lux[y*Pw.lw+x];
+};
+/* Level above the night the static light gives a point: what the route-finder and cover search read. */
+P.litAbove=function(p: any){
+ const Pw=this.power;if(!Pw||!Pw.pen)return 0;
+ const x=p.x|0,y=p.y|0;if(x<0||y<0||x>=Pw.lw||y>=Pw.lh)return 0;
+ if(Pw.lazy){if(SCALE.on)fillAt(this,Pw,x,y);else lazyStop(this,Pw);}
+ return Pw.pen[y*Pw.lw+x];
+};
+/* Whether the light of a tile of the light grid has been worked out, and the tiles in a box filled (for what draws the
+   light: a picture of the ground in view need not wait for the light of the whole map). */
+P.lightTileFilled=function(x: any,y: any){
+ const Pw=this.power;if(!Pw||!Pw.lux)return true;if(!Pw.lazy)return true;
+ const T=SCALE.tile,tx=(x/T)|0,ty=(y/T)|0;return!(tx>=0&&ty>=0&&tx<Pw.tw&&ty<Pw.th)||!!Pw.mat[ty*Pw.tw+tx];
+};
+/* The light's patches over a box of the ground, a tile at a time, for what draws it (gl-world.js's light texture need
+   not bake every light of the map to draw the ground in view): fn(light, idx, val) for every lit light with a patch,
+   in the order of the lights, once for each tile of the box its patch reaches (a patch baked whole: once, whole); idx
+   and val are as a patch's. It bakes the tiles it is asked for, as a read would, and changes nothing a battle reads. */
+P.lightPiecesIn=function(x0: any,y0: any,x1: any,y1: any,fn: any){
+ const Pw=this.power;if(!Pw)return 0;
+ const T=SCALE.tile,a=Math.floor(x0/T),b=Math.floor(x1/T),c=Math.floor(y0/T),d=Math.floor(y1/T);let n=0;
+ for(const l of Pw.lights){const p: any=l.patch;if(!l.lit||!p)continue;
+  if(p instanceof LazyPatch){
+   for(let ty=Math.max(c,(p as any).ty0);ty<=Math.min(d,(p as any).ty1);ty++)for(let tx=Math.max(a,(p as any).tx0);tx<=Math.min(b,(p as any).tx1);tx++){const pc=pieceOf(this,p,tx,ty);fn(l,pc.idx,pc.val);n++;}
+  }else{fn(l,p.idx,p.val);n++;}
+ }
+ return n;
+};
+P.fillLightTiles=function(x0: any,y0: any,x1: any,y1: any){
+ const Pw=this.power;if(!Pw||!Pw.lux||!Pw.lazy)return 0;
+ if(!SCALE.on){lazyStop(this,Pw);return 0;}
+ const T=SCALE.tile;let n=0;
+ const a=Math.max(0,Math.floor(x0/T)),b=Math.min(Pw.tw-1,Math.floor(x1/T)),c=Math.max(0,Math.floor(y0/T)),d=Math.min(Pw.th-1,Math.floor(y1/T));
+ for(let ty=c;ty<=d;ty++)for(let tx=a;tx<=b;tx++){const t=ty*Pw.tw+tx;if(!Pw.mat[t]){fillTile(this,Pw,t);n++;}}
+ return n;
+};
+
+/* ---- everything that lights a point ----------------------------------------------------------- */
+
+/* Burning things light the ground round them. A house well alight is a few thousand candela of
+   flame, and it lights the street. Not blocked by walls: it is big, it is moving, and it is lighting
+   the smoke over itself. */
+function fireLux(sim: any,p: any){
+ let E=0;
+ for(const f of sim.fires||[]){
+  const I=800*(f.intensity||0)*Math.max(1,(f.r||1)*(f.r||1));
+  if(I<1)continue;
+  const d2=(p.x-f.x)**2+(p.y-f.y)**2+4;
+  if(d2>3600)continue;
+  E+=I/d2;
+ }
+ return E;
+}
+/* A light on a weapon, in the cone in front of it. */
+function torchLux(sim: any,p: any){
+ let E=0;
+ for(const u of sim._torches||[]){
+  if(!u.alive||!u.torch)continue;
+  const dx=p.x-u.x,dy=p.y-u.y,d2=dx*dx+dy*dy;
+  if(d2>400||d2<.04)continue;
+  const d=Math.sqrt(d2),c=(dx*CinderDMath.cos(u.head??u.angle)+dy*CinderDMath.sin(u.head??u.angle))/d;
+  if(c<.94)continue;
+  E+=12000*(c-.94)/.06/(d2+1);
+ }
+ return E;
+}
+/* Everything: the sky, the network, flares, fires, torches. */
+P.luxAt=function(p: any,skipFlares: any){
+ let E=this.ambientLux();
+ if(this.power&&this.power.lux)E+=this.staticLux(p);
+ if(!skipFlares&&this.flareLux)E+=this.flareLux(p);
+ if(this.fires&&this.fires.length)E+=fireLux(this,p);
+ if(this._torches&&this._torches.length)E+=torchLux(this,p);
+ return E;
+};
+P.lightLevelAt=function(p: any){return level(this.luxAt(p));};
+/* Is there anything on the field but the sky? Perception skips the light arithmetic when not. */
+P.hasLocalLight=function(){
+ return !!(this.power&&this.power.lux&&this.power.serial)||!!(this.flares&&this.flares.length)||!!(this.fires&&this.fires.length)||!!(this._torches&&this._torches.length);
+};
+
+/* ---- damage ----------------------------------------------------------------------------------- */
+
+P.breakLight=function(l: any,why: any){
+ if(l.broken)return;
+ l.broken=true;l.hp=0;
+ this.effects?.push({x:l.x,y:l.y,z:l.z,type:'sparks',life:.6,max:.6,scale:.6});
+ this.sound?.('glass',{x:l.x,y:l.y,material:'glass',volume:.8});
+ if(l.lit){l.lit=false;this.lightChanged(l);}
+ this.power.events.push({t:this.time,kind:'lamp',id:l.id,why});
+};
+P.killNode=function(n: any,why: any){
+ const Pw=this.power;if(!Pw||n.dead)return;
+ n.dead=true;n.hp=0;
+ if(n.kind==='pole'){
+  /* A pole down takes its span, and the conductors are on the ground: very likely a short. */
+  n.fallen=true;
+  this.effects?.push({x:n.x,y:n.y,z:n.z,type:'sparks',life:1.2,max:1.2,scale:1.4});
+  this.sound?.('arc',{x:n.x,y:n.y,volume:.9});
+  for(const l of Pw.lights)if(l.pole===n.id&&!l.broken){l.broken=true;l.hp=0;}
+  this.powerFault(n.id,why,hash(n.id,Pw.faults,5)<POWER.shortChance);
+ }else if(n.kind==='service'){this.powerFault(n.id,why,false);}
+ else if(n.kind==='genset'){this.sound?.('arc',{x:n.x,y:n.y,volume:.6});}
+ Pw.dirty=true;
+ Pw.events.push({t:this.time,kind:'node',id:n.id,why});
+};
+/* A transformer can: shot or burst, it goes with a flash and a bang and takes its branch with it. (Arc flash) The flash is
+   the battle's: its arc's light, heat and bang (lightning.ts arcFlash) for the men about it, a record the eyes and radios
+   read; the page draws it from the record. */
+P.killTransformer=function(p: any,why: any){
+ const Pw=this.power;if(!Pw||p.xfmrDead)return;
+ p.xfmrDead=true;p.lampFeedDead=true;
+ const zA=(this.heightAt?this.heightAt(p.x,p.y)||0:0)+POWER.xfmr.z,rec=this.arcFlash?this.arcFlash({x:p.x,y:p.y,z:zA},why):null;
+ this.effects?.push({x:p.x,y:p.y,z:rec?zA:POWER.xfmr.z,type:'arc',life:.5,max:.5,scale:1.6,E:rec?rec.E:null,dur:rec?rec.dur:null});
+ this.sound?.('arc',{x:p.x,y:p.y,volume:1.2});
+ this.powerFault(p.id,why,false);
+ for(const n of Pw.nodes)if(n.kind==='service'&&n.up===p.id)n.fuse=true;
+ Pw.dirty=true;
+ Pw.events.push({t:this.time,kind:'xfmr',id:p.id,why});
+ this.log?.('POWER','A transformer on the street went with a flash ('+why+'): the houses on it are dark.');
+};
+/* A burst: lamps, cans, poles and the spans between them. */
+P.blast=function(p: any){
+ const r=blast.call(this,p);
+ const Pw=this.power;if(!Pw)return r;
+ const k=clamp(p.blastScale||1,.1,6),R=4.5*Math.sqrt(k);
+ for(const l of Pw.lights){
+  if(l.broken)continue;
+  const d=Math.hypot(l.x-p.x,l.y-p.y,(l.z-(p.z||0))*.6);
+  if(d<R*1.6&&hash(l.id,Pw.faults,(this.time*10)|0)<(1-d/(R*1.6)))this.breakLight(l,'blast');
+ }
+ for(const n of Pw.nodes){
+  if(n.dead||(n.kind!=='pole'&&n.kind!=='service'&&n.kind!=='genset'))continue;
+  const d=Math.hypot(n.x-p.x,n.y-p.y);
+  if(d>R*1.2)continue;
+  n.hp-=(1-d/(R*1.2))*260*k;
+  if(n.kind==='pole'&&n.xfmr&&!n.xfmrDead&&d<R)this.killTransformer(n,'a burst beside it');
+  if(n.hp<=0)this.killNode(n,'a burst');
+ }
+ /* Spans: a burst under the line cuts the conductors, and the ends fall. */
+ for(const s of Pw.spans){
+  const a=Pw.nodes[s.a],b=Pw.nodes[s.b];if(!a||!b||b.cut||b.dead||s.underground)continue;
+  const dx=b.x-a.x,dy=b.y-a.y,l2=dx*dx+dy*dy||1,t=clamp(((p.x-a.x)*dx+(p.y-a.y)*dy)/l2,0,1);
+  const d=Math.hypot(a.x+dx*t-p.x,a.y+dy*t-p.y);
+  const reach=R*.7*Math.sqrt(k);
+  if(d<reach&&hash(b.id,Pw.faults,(this.time*10)|0)<.25+.6*(1-d/reach)){b.cut=true;Pw.dirty=true;this.effects?.push({x:a.x+dx*t,y:a.y+dy*t,z:6,type:'sparks',life:.9,max:.9,scale:1});
+   this.powerFault(b.id,'a line brought down by a burst',hash(b.id,Pw.faults,3)<POWER.shortChance);}
+ }
+ return r;
+};
+/* Rounds: a lamp head is a thing a round can go through, and a transformer can a thing it can hole. */
+P.updateProjectiles=function(dt: any){
+ const Pw=this.power;
+ if(!Pw||!updateProjectiles)return updateProjectiles?updateProjectiles.call(this,dt):undefined;
+ const list=this.projectiles,n=list.length;
+ if(!n)return updateProjectiles.call(this,dt);
+ const pre=new Float64Array(n*3);
+ for(let i=0;i<n;i++){const p=list[i];pre[i*3]=p.x;pre[i*3+1]=p.y;pre[i*3+2]=p.z;}
+ const r=updateProjectiles.call(this,dt);
+ for(let i=0;i<n;i++){
+  const p=list[i];if(p.kind==='rocket'||p.z<3)continue;
+  const ax=pre[i*3],ay=pre[i*3+1],az=pre[i*3+2],bx=p.x,by=p.y,bz=p.z;
+  if(Math.max(az,bz)<3.5)continue;
+  const dx=bx-ax,dy=by-ay,dz=bz-az,l2=dx*dx+dy*dy+dz*dz||1;
+  for(const l of Pw.lights){
+   if(l.broken||l.kind==='room')continue;
+   const t=clamp(((l.x-ax)*dx+(l.y-ay)*dy+(l.z-az)*dz)/l2,0,1);
+   const ex=ax+dx*t-l.x,ey=ay+dy*t-l.y,ez=az+dz*t-l.z;
+   if(ex*ex+ey*ey+ez*ez<POWER.headR*POWER.headR){this.breakLight(l,'shot out');this.stats.lampsShot=(this.stats.lampsShot||0)+1;}
+  }
+  for(const nd of Pw.nodes){
+   if(!nd.xfmr||nd.xfmrDead)continue;
+   const t=clamp(((nd.x-ax)*dx+(nd.y-ay)*dy+(POWER.xfmr.z-az)*dz)/l2,0,1);
+   const ex=ax+dx*t-nd.x,ey=ay+dy*t-nd.y,ez=az+dz*t-POWER.xfmr.z;
+   if(ex*ex+ey*ey<POWER.xfmr.r*POWER.xfmr.r&&Math.abs(ez)<POWER.xfmr.h/2){
+    nd.xfmrHp=(nd.xfmrHp??POWER.xfmr.hp)-(p.energy||60)*.02;
+    this.effects?.push({x:nd.x,y:nd.y,z:POWER.xfmr.z,type:'sparks',life:.25,max:.25,scale:.4});
+    if(nd.xfmrHp<=0)this.killTransformer(nd,'holed by fire');
+   }
+  }
+ }
+ return r;
+};
+/* Lightning finds the tallest thing, and a line is a long tall thing: near a strike the feeder
+   trips, and further off the surge alone can. (Lightning strikes) A flash that struck the line itself (lightning.ts finds it as it
+   finds any tall thing) flashes its insulation over, and takes a transformer on the struck pole with it; a stroke near it
+   induces a voltage on it, Rusck's V = 30 I h / y kV (I its peak in kA, h the line's height, y how far off it struck),
+   and where that passes what the insulation holds the line flashes over: the feeder trips, and the recloser brings it
+   back. So a big stroke trips a line a hundred metres off, a small one only beside it. */
+const segDist=(x: number,y: number,ax: number,ay: number,bx: number,by: number)=>{const vx=bx-ax,vy=by-ay,l2=vx*vx+vy*vy||1,t=clamp(((x-ax)*vx+(y-ay)*vy)/l2,0,1);return Math.hypot(x-ax-vx*t,y-ay-vy*t);};
+if(lightning)P.lightningStrike=function(opts?: any){
+ const s=lightning.call(this,opts);
+ const Pw=this.power,LT=S.lightningModel;
+ if(Pw&&s&&!Pw.feedDead&&LT&&LT.on===true&&s.I!=null){
+  if(s.what==='pole'||s.what==='line'){
+   const pole=s.poleId!=null?Pw.nodes[s.poleId]:null;
+   if(pole&&pole.xfmr&&!pole.xfmrDead)this.killTransformer(pole,'struck by lightning');
+   else this.powerFault(pole?pole.id:0,'lightning on the line',false);
+  }else{
+   let y=Infinity;
+   for(const sp of Pw.spans){const a=Pw.nodes[sp.a],b=Pw.nodes[sp.b];if(!a||!b||sp.underground)continue;y=Math.min(y,segDist(s.x,s.y,a.x,a.y,b.x,b.y));}
+   const V=30*s.I*POWER.surge.lineH/Math.max(1,y);
+   if(V>=POWER.surge.cfo)this.powerFault(0,'a lightning surge on the feeder ('+Math.round(V)+' kV induced at '+Math.round(y)+' m)',false);
+  }
+  return s;
+ }
+ if(Pw&&s&&!Pw.feedDead){
+  let near=Infinity;
+  for(const n of Pw.nodes)if(n.kind==='pole'){const d=Math.hypot(n.x-s.x,n.y-s.y);if(d<near)near=d;}
+  if(near<POWER.surge.near){
+   const pole=Pw.nodes.filter((n: any)=>n.kind==='pole').sort((a: any,b: any)=>Math.hypot(a.x-s.x,a.y-s.y)-Math.hypot(b.x-s.x,b.y-s.y))[0];
+   if(pole&&pole.xfmr&&this.stormRandom&&this.stormRandom()<.5)this.killTransformer(pole,'struck by lightning');
+   else this.powerFault(pole?pole.id:0,'lightning on the line',false);
+  }else if(near<POWER.surge.far&&this.stormRandom&&this.stormRandom()<POWER.surge.chance*(1-near/POWER.surge.far))
+   this.powerFault(0,'a lightning surge on the feeder',false);
+ }
+ return s;
+};
+
+/* ---- what men do about it --------------------------------------------------------------------- */
+
+/* Does this man care whether he is in the light? At night, with the enemy known to be about. */
+P.careAboutLight=function(u: any){
+ if(!u||u.vehicle||u.zombie||!this.power||!this.power.serial)return false;
+ if(u._lcT===this.tick)return u._lc;
+ let care=false;
+ if(this.isDark&&this.isDark()){
+  const th=this.soldierThreat?this.soldierThreat(u):u.memory;
+  care=!!th&&this.time-th.time<90&&!(this.forcedMan&&this.forcedMan(u));
+ }
+ u._lcT=this.tick;u._lc=care;
+ return care;
+};
+/* The route-finder: lit ground costs, for a man who would rather not be seen crossing it. */
+P.routeCost=function(u: any,a: any,b: any,vehicle: any){
+ const c=routeCost?routeCost.call(this,u,a,b,vehicle):0;
+ if(vehicle||!this.careAboutLight(u))return c;
+ const lit=this.litAbove(b);
+ return lit>.08?c+lit*POWER.lightPath:c;
+};
+/* The same cost as a number for the cell stepped into, for the route search to work out once per cell (Engine 6.0,
+   operations.js). Whether he cares is asked once, at the first edge priced, as the chain first asked it. */
+P.routeCost.layer={inner:routeCost,prepare(u: any,vehicle: any){
+ if(vehicle||!this.careAboutLight(u))return null;
+ return function(this: any, x: any,y: any){const lit=this.litAbove({x,y});return lit>.08?lit*POWER.lightPath:0;};
+}};
+/* The cover search: a spot in a pool of light is a worse spot. */
+P.lightCost=function(c: any,u: any){
+ if(!this.careAboutLight(u))return 0;
+ const lit=this.litAbove(c);
+ return lit>.05?lit*POWER.lightCover:0;
+};
+
+/* Light discipline in a room: soldiers do not stand about in a lit room at night. The first man in
+   puts it out a few seconds later. A headquarters or an aid post that means to work at night keeps
+   its own lights, behind blackout. */
+P.roomDiscipline=function(){
+ const Pw=this.power;if(!Pw||!(this.isDark&&this.isDark()))return;
+ /* W1: the men who could be in the room, from the men index (men-index.js: every man within the distance asked, and
+    more, in the order of the roll), so the first man found in it is the one the walk over every man found. */
+ const near=SCALE.on&&this.menNear?[]:null,units=this.units;
+ for(const l of Pw.lights){
+  if(l.kind!=='room'||!l.on||l.team!=null)continue;
+  let inside=null;
+  if(near){
+   this.menNear((l.rx0+l.rx1)/2,(l.ry0+l.ry1)/2,Math.hypot(l.rx1-l.rx0,l.ry1-l.ry0)/2+.01,near);SCALE.stats.roomsAsked++;
+   for(let i=0;i<near.length;i++){const u=units[near[i]];
+    if(!u.alive||u.zombie||u.vehicle)continue;
+    if(u.x>l.rx0&&u.x<l.rx1&&u.y>l.ry0&&u.y<l.ry1){inside=u;break;}}
+  }else for(const u of this.units){
+   if(!u.alive||u.zombie||u.vehicle)continue;
+   if(u.x>l.rx0&&u.x<l.rx1&&u.y>l.ry0&&u.y<l.ry1){inside=u;break;}
+  }
+  if(!inside){l.seenAt=null;continue;}
+  l.seenAt??=this.time;
+  const wait=POWER.switchOff[0]+hash(l.id,inside.id|0,7)*(POWER.switchOff[1]-POWER.switchOff[0]);
+  if(this.time-l.seenAt>=wait){
+   l.on=false;l.offBy=inside.id;
+   if(l.lit){l.lit=false;this.lightChanged(l);}
+   Pw.events.push({t:this.time,kind:'switch',id:l.id,by:inside.id});
+   if(!Pw.switchLogged?.[inside.team]){(Pw.switchLogged??={})[inside.team]=true;
+    this.log?.(inside.team===0?'LIGHT DISCIPLINE':'LIGHT DISCIPLINE / THEM',(inside.team===0?'Our men':'Their men')+' are putting out the lights in the buildings they move into.');}
+  }
+ }
+};
+
+/* Shooting out a lamp. A section at night with a lamp lighting the ground it is on, or has to cross,
+   and the enemy about, has a rifleman put it out. It is a small target: a few rounds, sometimes more. */
+function litAtSection(sim: any,men: any){
+ let best=null,bestE=0;
+ for(const l of sim.power.lights){
+  if(!l.lit||l.broken||l.kind==='room'||l.team!=null)continue;
+  let E=0;
+  for(const u of men){
+   if(Math.abs(u.x-l.x)>45||Math.abs(u.y-l.y)>45)continue;
+   const e=sourceLux(l,u.x,u.y,(sim.heightAt?.(u.x,u.y)||0)+1);
+   if(e>POWER.shootOut.lux)E+=e;
+   const s=u.slot;if(s&&Math.hypot(s.x-l.x,s.y-l.y)<30){const e2=sourceLux(l,s.x,s.y,1);if(e2>POWER.shootOut.lux)E+=e2*.7;}
+  }
+  if(E>bestE){bestE=E;best=l;}
+ }
+ return best;
+}
+P.shootOutLights=function(sec: any){
+ const Pw=this.power;if(!Pw||!(this.isDark&&this.isDark()))return;
+ if(this.time<(sec.lampAt||0))return;
+ sec.lampAt=this.time+POWER.shootOut.every;
+ const th=sec.threat;
+ if(!th||this.time-th.time>90)return;
+ const men=this.sectionMembers(sec.key).filter((u: any)=>u.alive&&!u.incapacitated&&!u.vehicle);
+ if(!men.length)return;
+ const lamp=litAtSection(this,men);
+ if(!lamp){for(const u of men)if(u.lampTarget!=null)u.lampTarget=null;return;}
+ if(men.some((u: any)=>u.lampTarget===lamp.id&&this.time<u.lampUntil))return;
+ const shooters=men.filter((u: any)=>['RIFLE','SCOUT','MARKSMAN','ENGINEER','BREACHER'].includes(u.weapon)&&!u.pinned&&u.suppression<.5&&
+  !(u.seen&&u.seen.length)&&dist(u,lamp)<POWER.shootOut.range&&(u.rounds||0)>0)
+  .sort((a: any,b: any)=>dist(a,lamp)-dist(b,lamp));
+ for(const u of shooters){
+  const eye=this.eyeAt(u,{x:0,y:0,z:0});   // his eye (operations.js eyeAt)
+  if(!this.lightClear(eye,{x:lamp.x,y:lamp.y,z:lamp.z}))continue;
+  u.lampTarget=lamp.id;u.lampUntil=this.time+10;
+  this.shout?.(sec,u,'GET THAT LIGHT!','routine');
+  return u;
+ }
+};
+/* The lamp is his fire task until it is out or he has something better to shoot. */
+if(firePlan)P.firePlan=function(u: any,s: any,far: any){
+ const r=firePlan.call(this,u,s,far);
+ if(u.lampTarget!=null&&this.power){
+  const l=this.power.lights[u.lampTarget];
+  if(!l||l.broken||!l.lit||this.time>u.lampUntil||far||(u.seen&&u.seen.length)){u.lampTarget=null;return r;}
+  u.fireAt={x:l.x,y:l.y,aimZ:l.z,id:'lamp:'+l.id,lamp:l.id};
+  u.intent='Shooting out the street light';
+ }
+ return r;
+};
+if(drill)P.drillSection=function(sec: any){
+ const r=drill.call(this,sec);
+ if(this.power&&this.power.serial)this.shootOutLights(sec);
+ return r;
+};
+
+/* ---- running ------------------------------------------------------------------------------------ */
+
+P.stepPower=function(dt: any){
+ const Pw=this.power;if(!Pw)return;
+ if(Pw.lazy&&!SCALE.on)lazyStop(this,Pw);
+ /* Knocked-down walls let light through: rebuild the raster and re-bake what is lit. Throttled. */
+ if(Pw.raster&&Pw.raster.version!==this.gridVersion&&this.time-Pw.raster.at>3&&!(LIGHTS.on&&this.relightRegion())){
+  this.buildLightRaster();
+  luxEmptied(Pw);
+  for(const l of Pw.lights){l.patch=null;l.applied=false;if(l.lit){this.bakeLight(l);this.applyPatch(l,1);l.applied=true;}}
+  Pw.serial++;LIGHTS.full++;
+ }
+ /* The recloser. */
+ for(const f of Pw.feeds){
+  const br=this.breakerOf(f);
+  if(br.outageUntil&&this.time>=br.outageUntil&&!br.lockout){
+   br.outageUntil=0;Pw.dirty=true;
+   /* Reclosing onto a fault that is still there trips it again. */
+   if(br.persistent)this.powerFault(f,'reclosed onto the same fault',true);
+  }
+ }
+ /* Vehicles through poles. A driver steers round a pole — the poles are not in the route-finder, so
+    a lorry cutting a corner past one is a near thing, not a crash. A tank driving through a town
+    takes them down without noticing, and a vehicle with nobody driving it hits whatever is there. */
+ if(this.vehicles&&this.vehicles.length&&this.tick%6===0)for(const v of this.vehicles){
+  if(!v||v.hp<=0||!(v.speedNow>1.5||v.path&&v.path.length||v.derelict&&v.derelict.speed>1))continue;
+  if(!(v.vehicleClass==='tank'||v.derelict&&v.derelict.mode==='runaway'))continue;
+  for(const n of Pw.nodes){
+   if(n.kind!=='pole'||n.dead)continue;
+   if(Math.abs(n.x-v.x)>(v.w||5)/2+.5||Math.abs(n.y-v.y)>(v.w||5)/2+.5)continue;
+   const ca=CinderDMath.cos(v.angle||0),sa=CinderDMath.sin(v.angle||0),dx=n.x-v.x,dy=n.y-v.y;
+   if(Math.abs(dx*ca+dy*sa)<(v.w||5)/2+.2&&Math.abs(-dx*sa+dy*ca)<(v.d||2.5)/2+.2)this.killNode(n,'a vehicle through the pole');
+  }
+ }
+ /* Fire takes the wiring of the building it is in. */
+ if(this.fires&&this.fires.length&&this.tick%30===0)for(const f of this.fires){
+  const b=f.object&&f.object.building!=null?this.buildings?.[f.object.building]:null;
+  if(b&&b.service!=null){const n=Pw.nodes[b.service];if(n&&!n.dead&&(f.intensity||0)>.4)this.killNode(n,'fire in the building');}
+ }
+ /* Generators burn fuel. */
+ for(const n of Pw.nodes)if(n.kind==='genset'&&n.live){n.fuel-=dt;if(n.fuel<=0){n.fuel=0;Pw.dirty=true;}}
+ /* Stage 2 (W2): a running generator is a sound, every two seconds at its level (sound-level.js levels), heard as any
+    other is (the infected, the town), so a lit house with its generator running draws them from a street or two
+    away on a quiet night, and the sound field takes it round the corners. A model: with S.soundFieldModel off, silent. */
+ if(S.soundFieldModel&&S.soundFieldModel.on&&S.soundLevelModel&&S.soundLevelModel.on&&this.soundEvent){
+  const sec=Math.floor(this.time/2);
+  if(this._genHum!==sec){this._genHum=sec;const lv=S.soundLevelModel.levels;
+   for(const n of Pw.nodes)if((n.kind==='genset'||n.kind==='teamgen')&&n.live&&!n.dead)
+    this.soundEvent('generator',n.x,n.y,{L1:n.kind==='teamgen'?lv.fieldGenerator:lv.generator,indoor:false});}
+ }
+ if(this.tick%30===0)this.roomDiscipline();
+ /* Weapon lights: on for the entry and the clearing of a room at night, and off the rest of the time.
+    A torch lights the room for the men coming into it and makes each of them the brightest thing the
+    men inside can see. */
+ const night=this.isDark&&this.isDark();
+ for(const u of this.units){
+  if(!u.alive||u.vehicle||u.zombie){if(u.torch)u.torch=false;continue;}
+  /* CQB 2 (SEE, §4.10): one hook for whether his light is on. Off, or with nothing in his slot about it, today's rule. */
+  const want=!!(night&&u.slot&&u.slot.task==='cqc'&&u.slot.cqcPosture==='stand'&&this.buildingAt&&this.buildingAt(u.x,u.y));
+  u.torch=this.torchWanted?this.torchWanted(u,night,want):want;
+ }
+ this._torches=this.units.filter((u: any)=>u.alive&&u.torch);
+ if(this.tick%150===0)this.teamLights();
+ if(Pw.dirty||this.tick%60===0)this.energise();
+};
+
+/* ---- a side's own lights -----------------------------------------------------------------------
+
+   The places a force works at night — its headquarters, its aid post, its ammunition point, the cage
+   its prisoners are held in, a command post — cannot work in the dark. They run their own generator
+   and put up lights: under canvas or behind blackout where they can, a floodlight over a cage or a
+   loading area where they must. And when the enemy is known to be close, the lights go out: that is
+   the whole of light discipline in the rear, and a lit headquarters is the easiest thing on a field
+   to find at night. The set stays running — it is heard either way. */
+const TEAM_LIGHT: any={hq:{I:250,z:2.3},aid:{I:420,z:2.2},ammo:{I:900,z:3},cage:{I:1600,z:4.5},cp:{I:300,z:2.4},
+ near:180,quiet:60};
+P.teamLights=function(){
+ const Pw=this.power;if(!Pw)return;
+ const dark=this.isDark&&this.isDark();
+ const sites=[];
+ for(const o of this.objects){
+  if(o.hp<=0||o.team==null||!TEAM_LIGHT[o.fixture])continue;
+  sites.push({key:'o'+o.id,team:o.team,x:o.x,y:o.y,kind:o.fixture});
+ }
+ for(const t of [0,1]){
+  const cp=this.hq&&this.hq.cp&&this.hq.cp[t];
+  if(cp&&cp.site&&['OPEN','ESTABLISHING'].includes(cp.state))sites.push({key:'cp'+t,team:t,x:cp.site.x,y:cp.site.y,kind:'cp',cp:true});
+ }
+ for(const s of sites){
+  let l=Pw.lights.find((x: any)=>x.site===s.key);
+  if(!l){
+   if(!dark)continue;
+   const K=TEAM_LIGHT[s.kind],gx=s.x+(s.team?1.8:-1.8),gy=s.y+1.2;
+   const gen=Pw.nodes.length;
+   Pw.nodes.push({id:gen,kind:'teamgen',x:gx,y:gy,z:1,up:-1,hp:90,dead:false,cut:false,live:false,fuse:false,fuel:7200,team:s.team,cp:s.cp?s.team:null});
+   l={id:Pw.lights.length,kind:'work',x:s.x,y:s.y,z:(this.heightAt?.(s.x,s.y)||0)+K.z,node:gen,I:K.I,colour:POWER.source.work.colour,cut:POWER.source.work.cut,
+    on:true,broken:false,hp:POWER.lampHp,lit:false,patch:null,flicker:0,team:s.team,site:s.key,siteKind:s.kind};
+   Pw.lights.push(l);Pw.dirty=true;
+  }
+  /* Out when the enemy is known to be near, back on when it has been quiet a while. */
+  const near=this.units.some((u: any)=>u.alive&&u.team===s.team&&u.memory&&this.time-u.memory.time<TEAM_LIGHT.quiet&&
+   Math.hypot(u.memory.x-s.x,u.memory.y-s.y)<TEAM_LIGHT.near);
+  const want=dark&&!near;
+  if(want!==l.on){
+   l.on=want;Pw.dirty=true;
+   if(!want&&near){const k=s.team+':'+s.key;if(!(Pw.outLogged??={})[k]){Pw.outLogged[k]=true;
+    this.log?.(s.team===0?'LIGHTS OUT':'LIGHTS OUT / THEM',(s.team===0?'Our ':'Their ')+(s.kind==='cp'?'command post':s.kind==='hq'?'headquarters':s.kind==='aid'?'aid post':s.kind==='ammo'?'ammunition point':'prisoner cage')+' has put its lights out: the enemy is close.');}}
+  }
+ }
+};
+/* Living 1 (LIVING-PLAN Appendix B): a light anybody can put up — a patrol car's lightbar, a lamp a household puts on.
+   spec: {x, y, z (above the ground; the kind's height if left out), kind (a source of POWER.source: 'work' if left out),
+   I, colour, yaw and half (a beam), team, on (true if left out), node (a node of the network it hangs off; left out, it
+   has its own battery, which is live until it is killed), extra (fields copied onto the light)}. Lit as every light
+   is, by energise: only in the dark, and only while l.on. Hands back the light. */
+P.addLight=function(spec: any){
+ if(!this.power)this.emptyPower();
+ const Pw=this.power,kind=spec.kind&&POWER.source[spec.kind]?spec.kind:'work',s=POWER.source[kind];
+ let node=spec.node;
+ if(node==null){node=Pw.nodes.length;Pw.nodes.push({id:node,kind:'battery',x:spec.x,y:spec.y,z:1,up:-1,hp:spec.hp||20,dead:false,cut:false,live:false,fuse:false,team:spec.team??null});}
+ const l={id:Pw.lights.length,kind,x:spec.x,y:spec.y,z:(this.heightAt?.(spec.x,spec.y)||0)+(spec.z??s.z),node,I:spec.I??s.I,colour:spec.colour||s.colour,cut:s.cut,
+  on:spec.on!==false,broken:false,hp:POWER.lampHp,lit:false,patch:null,flicker:0,team:spec.team??null,...(spec.extra||{})};
+ if(spec.yaw!=null)l.yaw=spec.yaw;
+ if(spec.half!=null||s.half!=null)l.half=spec.half??s.half;
+ Pw.lights.push(l);Pw.dirty=true;
+ return l;
+};
+/* A light that moves (a lightbar on a car that drives): taken up where it was and laid down where it is. A bake is
+   1.6-3.9 ms (light-results.txt), so a caller moves it when it has gone somewhere, not every step. */
+P.moveLight=function(l: any,x: any,y: any,z: any){
+ const Pw=this.power;if(!Pw||!l)return;
+ if(l.applied){this.applyPatch(l,-1);l.applied=false;}
+ l.x=x;l.y=y;if(z!=null)l.z=z;l.patch=null;
+ if(l.lit){this.bakeLight(l);this.applyPatch(l,1);l.applied=true;}
+ Pw.changed=this.time;Pw.serial++;
+};
+/* Where a source's generator is, for the sound. */
+P.setup=function(){
+ setup.call(this);
+ this.power=null;this._powerBuilt=false;this._torches=[];
+};
+P.step=function(dt: any){
+ if(this.result)return;
+ /* Built when the battle starts: modes and scenarios that lay their own ground do it after setup. */
+ if(!this._powerBuilt){this._powerBuilt=true;this.buildPower();if(this.power){this.buildLightRaster();this.teamLights();this.energise();}}
+ step.call(this,dt);
+ this.stepPower(dt);
+};
+
+/* What the interface and the debrief can say about it. */
+P.powerReport=function(){
+ const Pw=this.power;if(!Pw)return null;
+ const lamps=Pw.lights.filter((l: any)=>l.kind==='street'||l.kind==='flood');
+ return{density:Pw.density,condition:Pw.condition,poles:Pw.poles||0,teamLights:Pw.lights.filter((l: any)=>l.kind==='work').map((l: any)=>({kind:l.siteKind,team:l.team,lit:l.lit})),
+  lamps:lamps.length,lit:lamps.filter((l: any)=>l.lit).length,broken:lamps.filter((l: any)=>l.broken).length,
+  rooms:Pw.lights.filter((l: any)=>l.kind==='room'&&l.lit).length,
+  mains:!Pw.feedDead&&Pw.feeds.length>0&&Pw.feeds.some((f: any)=>{const br=this.breakerOf(f);return!br.lockout&&this.time>=br.outageUntil;}),lockout:Pw.lockout,trips:Pw.trips,feeders:Pw.feeds.length,
+  shotOut:this.stats.lampsShot||0};
+};
+})();

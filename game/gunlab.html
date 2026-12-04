@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cinderline / weapon sound bench</title>
+<style>
+:root{--bg:#10201c;--panel:#162a25;--edge:#27403a;--ink:#d8dac2;--dim:#8fa396;--hot:#e3b780;--live:#a7cbb4}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:12px/1.5 ui-monospace,Menlo,Consolas,monospace}
+header{padding:14px 18px;border-bottom:1px solid var(--edge);display:flex;gap:16px;align-items:baseline;flex-wrap:wrap}
+h1{font-size:13px;margin:0;letter-spacing:.14em;text-transform:uppercase;color:var(--live)}
+header p{margin:0;color:var(--dim);font-size:11px;max-width:62ch}
+main{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:18px;padding:18px;align-items:start}
+@media(max-width:860px){main{grid-template-columns:1fr}}
+section{background:var(--panel);border:1px solid var(--edge);padding:14px}
+h2{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin:0 0 10px}
+canvas{width:100%;height:128px;display:block;background:#0d1a17;border:1px solid var(--edge)}
+canvas+canvas{margin-top:8px}
+button{font:inherit;background:#1d332c;color:var(--ink);border:1px solid var(--edge);padding:6px 11px;cursor:pointer}
+button:hover{background:#26443a;border-color:var(--live)}
+button.go{background:#2c4a3c;border-color:var(--live);color:#e6f0e2}
+.row{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-bottom:9px}
+label{display:grid;grid-template-columns:118px 1fr 56px;gap:8px;align-items:center;margin-bottom:5px;color:var(--dim)}
+label span:last-child{color:var(--ink);text-align:right;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--hot)}
+select{font:inherit;background:#1d332c;color:var(--ink);border:1px solid var(--edge);padding:5px 7px}
+fieldset{border:1px solid var(--edge);padding:9px 11px 5px;margin:0 0 11px}
+legend{color:var(--hot);font-size:10px;letter-spacing:.12em;text-transform:uppercase;padding:0 5px}
+.note{color:var(--dim);font-size:10px;line-height:1.55;border-top:1px solid var(--edge);padding-top:9px;margin-top:11px}
+pre{background:#0d1a17;border:1px solid var(--edge);padding:9px;overflow:auto;max-height:200px;font-size:10px;color:var(--live);margin:0}
+kbd{background:#1d332c;border:1px solid var(--edge);padding:0 4px}
+</style>
+</head>
+<body>
+<header>
+ <h1>Weapon sound bench</h1>
+ <p>Every sound is synthesised from the parameters below. Nothing is sampled or recorded, so
+ nothing here carries a licence obligation. The physical labels are modelling choices, not
+ measured acoustics for any specific weapon, lot, barrel or microphone.</p>
+</header>
+
+<main>
+ <section>
+  <h2>Audition</h2>
+  <div class="row">
+   <select id="weapon"></select>
+   <button class="go" id="fire">Fire (<kbd>space</kbd>)</button>
+   <button id="burst">Burst</button>
+   <button id="reload">Reload</button>
+   <button id="crack">Crack only</button>
+   <button id="impact">Impact</button>
+   <button id="ricochet">Ricochet</button>
+   <button id="explode">Explosion</button>
+  </div>
+  <div class="row">
+   <select id="environment">
+    <option value="district">district</option>
+    <option value="urbanClose">urbanClose</option>
+    <option value="indoor">indoor</option>
+    <option value="open">open</option>
+   </select>
+   <select id="material">
+    <option>concrete</option><option>brick</option><option>wood</option>
+    <option>sand</option><option>earth</option><option>steel</option><option>flesh</option>
+   </select>
+   <button id="sweep">Distance sweep 10 &rarr; 240 m</button>
+  </div>
+  <label><span>distance</span><input type="range" id="distance" min="0" max="300" value="30"><span id="distanceV">30 m</span></label>
+  <label><span>pan</span><input type="range" id="pan" min="-100" max="100" value="0"><span id="panV">0</span></label>
+  <label><span>occluded</span><input type="checkbox" id="occluded"><span></span></label>
+  <canvas id="wave" width="900" height="128"></canvas>
+  <canvas id="spec" width="900" height="128"></canvas>
+  <p class="note">Top: waveform of the rendered one-shot at the reference distance. Bottom:
+  magnitude spectrum, log frequency, 20&nbsp;Hz&ndash;20&nbsp;kHz. Distance, occlusion and
+  environment are applied at playback, not baked into the buffer, so one rendering serves
+  every range &mdash; this is what the running game does.</p>
+ </section>
+
+ <section>
+  <h2>Parameters</h2>
+  <div id="controls"></div>
+  <div class="row">
+   <button id="reset">Reset preset</button>
+   <button id="wav">Export WAV</button>
+   <button id="json">Copy JSON</button>
+  </div>
+  <h2 style="margin-top:14px">Current preset</h2>
+  <pre id="dump"></pre>
+  <p class="note">Export WAV writes the one-shot at the reference distance. Copy JSON gives a
+  preset object you can paste into <code>PRESETS</code> in <code>gunaudio.js</code>. To render
+  the whole asset set to disk instead, run <code>node make-gun-assets.cjs</code>.</p>
+ </section>
+</main>
+
+<script src="gunaudio.js"></script>
+<script>
+'use strict';
+const G=CinderGunAudio,$=s=>document.querySelector(s);
+let ctx=null,player=null,current=null,key='m4a1_556',rendered=null;
+
+/* Sliders are declared against the preset's own shape, so adding a parameter to gunaudio.js
+   only needs a line here to become tunable. */
+const FIELDS=[
+ ['Blast',[
+  ['shock.amp','leading shock',0,1.5,.01],
+  ['shock.T','shock width (s)',.00008,.002,.00001],
+  ['hi.amp','high band',0,1.2,.01],
+  ['hi.f','high band Hz',1500,9000,50],
+  ['hi.tau','high band decay',.0004,.01,.0001],
+  ['body.f','blast peak Hz',90,1600,5],
+  ['body.q','blast peak Q',.3,3,.05],
+  ['body.tau','blast decay',.001,.06,.0005],
+  ['body.amp','blast level',0,1.6,.01],
+  ['sub.f','thump Hz',30,260,1],
+  ['sub.glide','thump glide',1,5,.05],
+  ['sub.tau','thump decay',.005,.3,.001],
+  ['sub.amp','thump level',0,1.6,.01],
+  ['sat','saturation',1,5,.05],
+  ['bright','brightness',.2,1.6,.01],
+  ['barrel','barrel (in)',0,30,.5]]],
+ ['Action',[
+  ['mech.t','action delay (s)',0,.1,.001],
+  ['mech.tau','action decay',.001,.04,.0005],
+  ['mech.amp','action level',0,.6,.005],
+  ['mech.q','action Q',2,20,.5]]],
+ ['Tail',[
+  ['tail.amp','near reflection',0,1,.01],
+  ['tail.tau','reflection decay',.005,.4,.005],
+  ['tail.f','reflection Hz',300,6000,50],
+  ['dur','duration (s)',.15,1.6,.01]]]
+];
+
+const get=(o,path)=>path.split('.').reduce((v,k)=>v&&v[k],o);
+function set(o,path,val){const ks=path.split('.');let t=o;for(let i=0;i<ks.length-1;i++)t=t[ks[i]];t[ks.at(-1)]=val;}
+const clone=o=>JSON.parse(JSON.stringify(o));
+
+function audio(){
+ if(!ctx){ctx=new AudioContext();player=new G.Player(ctx,{volume:.4,variations:3,seed:5,environment:$('#environment').value});}
+ ctx.resume();return player;
+}
+/* The bench overrides the module preset for the selected key, so playback and the drawn
+   waveform always show the same parameters. */
+function applyOverride(){
+ G.PRESETS[key]=clone(current);
+ if(player)player.cache.clear();
+ rendered=G.renderShot(key,{sampleRate:48000,seed:1});
+ draw();dump();
+}
+
+function buildControls(){
+ const host=$('#controls');host.textContent='';
+ for(const [group,fields] of FIELDS){
+  const fs=document.createElement('fieldset'),lg=document.createElement('legend');
+  lg.textContent=group;fs.append(lg);
+  for(const [path,name,min,max,step] of fields){
+   const v=get(current,path);
+   if(v===undefined||v===null)continue;
+   const l=document.createElement('label'),a=document.createElement('span'),
+         i=document.createElement('input'),b=document.createElement('span');
+   a.textContent=name;
+   i.type='range';i.min=min;i.max=max;i.step=step;i.value=v;
+   const show=()=>{b.textContent=(+i.value).toFixed(step<.001?5:step<.1?3:2);};
+   show();
+   i.oninput=()=>{set(current,path,+i.value);show();applyOverride();};
+   l.append(a,i,b);fs.append(l);
+  }
+  host.append(fs);
+ }
+}
+
+function draw(){
+ const w=$('#wave'),c=w.getContext('2d'),W=w.width,H=w.height;
+ c.fillStyle='#0d1a17';c.fillRect(0,0,W,H);
+ c.strokeStyle='#27403a';c.beginPath();c.moveTo(0,H/2);c.lineTo(W,H/2);c.stroke();
+ c.strokeStyle='#a7cbb4';c.beginPath();
+ const n=rendered.length,per=Math.max(1,Math.floor(n/W));
+ for(let x=0;x<W;x++){
+  let lo=1,hi=-1;
+  for(let i=x*per;i<Math.min(n,(x+1)*per);i++){if(rendered[i]<lo)lo=rendered[i];if(rendered[i]>hi)hi=rendered[i];}
+  c.moveTo(x+.5,H/2-hi*H*.47);c.lineTo(x+.5,H/2-lo*H*.47);
+ }
+ c.stroke();
+ c.fillStyle='#8fa396';c.font='10px monospace';
+ c.fillText((n/48000*1000).toFixed(0)+' ms',6,12);
+ spectrum();
+}
+
+/* Goertzel magnitude at log-spaced probe frequencies: enough to see the spectral tilt
+   between calibers without pulling in an FFT. */
+function spectrum(){
+ const cv=$('#spec'),c=cv.getContext('2d'),W=cv.width,H=cv.height,sr=48000;
+ c.fillStyle='#0d1a17';c.fillRect(0,0,W,H);
+ const N=Math.min(rendered.length,8192),mags=[];
+ for(let x=0;x<W;x++){
+  const f=20*Math.pow(1000,x/W);                                // 20 Hz .. 20 kHz
+  const w=2*Math.PI*f/sr,cf=2*Math.cos(w);
+  let s0=0,s1=0,s2=0;
+  for(let i=0;i<N;i++){s0=rendered[i]+cf*s1-s2;s2=s1;s1=s0;}
+  mags.push(Math.sqrt(s1*s1+s2*s2-cf*s1*s2)/N);
+ }
+ const top=Math.max(...mags)||1;
+ c.strokeStyle='#e3b780';c.beginPath();
+ mags.forEach((m,x)=>{
+  const db=20*Math.log10(Math.max(m/top,1e-5)),y=H-((db+100)/100)*H;
+  x?c.lineTo(x+.5,y):c.moveTo(x+.5,y);
+ });
+ c.stroke();
+ c.fillStyle='#8fa396';c.font='10px monospace';
+ for(const f of [100,1000,10000]){const x=W*Math.log(f/20)/Math.log(1000);c.fillText(f>=1000?f/1000+'k':f,x+3,H-4);
+  c.strokeStyle='#1d332c';c.beginPath();c.moveTo(x,0);c.lineTo(x,H);c.stroke();}
+}
+
+function dump(){$('#dump').textContent=JSON.stringify(current,null,1);}
+
+function opts(){
+ return{distance:+$('#distance').value,pan:+$('#pan').value/100,occluded:$('#occluded').checked,
+        indoor:$('#environment').value==='indoor'};
+}
+function fire(){audio().shot(key,opts());}
+
+/* ------------------------------------------------------------------ wiring */
+const sel=$('#weapon');
+for(const k of Object.keys(G.PRESETS)){
+ const o=document.createElement('option');o.value=k;o.textContent=G.PRESETS[k].label+'  ('+G.PRESETS[k].caliber+')';sel.append(o);
+}
+const ORIGINAL=clone(G.PRESETS);
+function load(k){key=k;current=clone(ORIGINAL[k]);buildControls();applyOverride();}
+sel.onchange=()=>load(sel.value);
+$('#reset').onclick=()=>load(key);
+
+$('#fire').onclick=fire;
+$('#burst').onclick=()=>{
+ const p=audio(),base=ctx.currentTime,rpm=G.PRESETS[key].links?650:750,n=G.PRESETS[key].links?8:3;
+ for(let i=0;i<n;i++)p.shot(key,Object.assign(opts(),{when:base+i*60/rpm}));
+};
+$('#reload').onclick=()=>audio().reload(key,Object.assign(opts(),{volume:.9}));
+$('#crack').onclick=()=>{const o=opts();audio().crack({miss:Math.max(1,o.distance/6),distance:Math.max(1,o.distance/6),pan:o.pan});};
+$('#impact').onclick=()=>audio().impact($('#material').value,opts());
+$('#ricochet').onclick=()=>audio().ricochet($('#material').value,opts());
+$('#explode').onclick=()=>audio().explosion(Object.assign(opts(),{size:1.4}));
+$('#sweep').onclick=()=>{
+ const p=audio(),base=ctx.currentTime;
+ [10,25,50,90,140,190,240].forEach((d,i)=>p.shot(key,{distance:d,pan:0,when:base+i*.85,skipDelay:true}));
+};
+$('#environment').onchange=e=>{audio().setEnvironment(e.target.value);};
+$('#distance').oninput=e=>{$('#distanceV').textContent=e.target.value+' m';};
+$('#pan').oninput=e=>{$('#panV').textContent=(e.target.value/100).toFixed(2);};
+
+$('#wav').onclick=()=>{
+ const wav=G.toWav(rendered,48000),url=URL.createObjectURL(new Blob([wav],{type:'audio/wav'}));
+ const a=document.createElement('a');a.href=url;a.download=key+'.wav';a.click();
+ setTimeout(()=>URL.revokeObjectURL(url),4000);
+};
+$('#json').onclick=async()=>{
+ const text=JSON.stringify({[key]:current},null,1);
+ try{await navigator.clipboard.writeText(text);$('#json').textContent='Copied';}
+ catch{$('#json').textContent='Clipboard blocked';}
+ setTimeout(()=>{$('#json').textContent='Copy JSON';},1400);
+};
+addEventListener('keydown',e=>{if(e.code==='Space'&&e.target.tagName!=='INPUT'){e.preventDefault();fire();}});
+
+load(key);
+</script>
+</body>
+</html>

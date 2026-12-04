@@ -1,0 +1,299 @@
+/* Listening to the net.
+
+   Pick a scope — every net on the battlefield, one side, one section, or one man — and read
+   the traffic. Turn LISTEN on and you hear it: synthesised voice through the link it actually
+   came over, so a section commander eight metres away is a shout and the same man relaying
+   through a damaged mast at 300 m is barely readable.
+
+   Two deliberate limits. Only one transmission is audible at a time, because a net that mixes
+   two stations is a net nobody can read — this is why voice procedure exists. And traffic
+   older than a few seconds is never spoken: by the time it would be heard it has been
+   overtaken, so it stays in the transcript and off the speaker. */
+(function(){
+'use strict';
+
+const button=document.createElement('button');
+button.id='commsButton';button.textContent='COMMS';
+button.title='Listen to and read radio traffic (K)';
+document.querySelector('.top-right')!.append(button);
+
+const panel=document.createElement('aside');
+panel.id='commsPanel';panel.className='hidden tactical-panel';
+panel.innerHTML=`<b>NET / RADIO TRAFFIC</b>
+<label>Listen to<select id="commsScope"></select></label>
+<div class="comms-bar">
+ <button id="commsListen" type="button">LISTEN OFF</button>
+ <span id="commsSignal">—</span>
+</div>
+<label>Radio level <input id="radioLevel" type="range" min="0" max="100" value="85"></label>
+<button id="radioCheck" type="button">RADIO CHECK · GROUND / AIR</button>
+<div id="commsFeed"></div>
+<small>Ground FM and aircraft AM have distinct voice, hiss and squelch. Weak links lose syllables.
+Only transmitted reports are heard. Offline voices load once; the transcript remains available.
+Radio check is a receiver test, separate from battle traffic.</small>`;
+document.body.append(panel);
+
+const css=document.createElement('style');
+css.textContent=`
+#radioButton.on{background:#c3ddc8;border-color:#7ea287;color:#26402f}
+#commsPanel{right:14px;top:150px;width:330px}
+#commsPanel .comms-bar{display:flex;align-items:center;gap:8px;margin:2px 0 8px}
+#commsPanel #commsListen{flex:0 0 auto}
+#commsPanel #commsListen.on{background:#c3ddc8;border-color:#7ea287;color:#26402f}
+#commsPanel #commsSignal{font:9px/1.4 monospace;color:#5f7c86;letter-spacing:.06em}
+#commsFeed{max-height:320px;overflow:auto;border-top:1px solid #c2d2ce;margin-top:4px}
+.comms-row{border-bottom:1px solid #d5e0dc;padding:5px 2px;display:grid;
+ grid-template-columns:38px 1fr;gap:6px;align-items:baseline}
+.comms-row time{font:9px monospace;color:#7b9299}
+.comms-row .call{font-weight:bold;letter-spacing:.05em;font-size:10px}
+.comms-row .text{display:block;color:#3a5259;line-height:1.45}
+.comms-row .meta{font:9px monospace;color:#80969c;letter-spacing:.05em}
+.comms-row.flash .call{color:#a8503f}
+.comms-row.priority .call{color:#8a6a33}
+.comms-row.red{background:#f6efe9}
+.comms-row.red .call{color:#9a5c44}
+.comms-row.speaking{background:#e2eee4}
+.comms-quality{display:inline-block;width:26px;height:4px;background:#cdd8d5;
+ vertical-align:middle;margin-left:4px;border-radius:2px;overflow:hidden}
+.comms-quality i{display:block;height:100%;background:#6f9a7e}
+.comms-quality i.weak{background:#b08a4a}
+.comms-quality i.bad{background:#a8584a}
+`;
+document.head.append(css);
+
+const scopeSelect: any=panel.querySelector('#commsScope');
+const listenButton: any=panel.querySelector('#commsListen');
+const feed: any=panel.querySelector('#commsFeed');
+const signal: any=panel.querySelector('#commsSignal');
+
+let listening=false,lastSeen=-Infinity,speaker: any=null,rosterKey='',shown=[];
+
+function scopeValue(){return scopeSelect.value||'all';}
+function scopeArgument(){
+ const v=scopeValue();
+ if(v==='team:0')return 0;
+ if(v==='team:1')return 1;
+ return v;
+}
+
+function rebuildScopes(){
+ const key=sim.operationSeed+':'+sim.squads.map((s: any)=>s.key).join(',')+':'+sim.units.length;
+ if(key===rosterKey)return;
+ rosterKey=key;
+ const previous=scopeSelect.value||'team:0';
+ scopeSelect.replaceChildren();
+ const add=(value: any,label: any,group?: any)=>{
+  const o=document.createElement('option');o.value=value;o.textContent=label;
+  (group||scopeSelect).append(o);
+ };
+ add('all','Everything on the air');
+ add('team:0','Blue — all nets');
+ add('team:1','Red — intercepted');
+ const squads=document.createElement('optgroup');squads.label='Section nets';
+ for(const s of sim.squads)add('squad:'+s.key,((window.sideLabel?sideLabel(s.team):(s.team?'RED':'BLUE'))+' ')+s.key+' · '+sim.squadCallsign(s.key),squads);
+ scopeSelect.append(squads);
+ const people=document.createElement('optgroup');people.label='Individual stations';
+ for(const u of sim.units){
+  if(u.editorRemoved||!u.alive)continue;
+  const person=sim.ensurePerson(u);
+  add('unit:'+u.id,sim.callsign(u)+' · '+(person?person.name:u.id),people);
+ }
+ scopeSelect.append(people);
+ if([...scopeSelect.options].some(o=>o.value===previous))scopeSelect.value=previous;
+}
+
+function qualityBar(r: any){
+ const q=r.quality===null?1:r.quality;
+ const cls=r.quality===null?'':q<.35?'bad':q<.6?'weak':'';
+ return'<span class="comms-quality"><i class="'+cls+'" style="width:'+Math.round(q*100)+'%"></i></span>';
+}
+
+function rowHTML(r: any){
+ const t=Math.floor(r.time);
+ const link=r.quality===null?'VOICE':r.relay?'RELAY':'RADIO';
+ return'<div class="comms-row '+r.priority+(r.team?' red':'')+'" data-id="'+r.id+'">'+
+  '<time>'+String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')+'</time>'+
+  '<div><span class="call">'+r.fromCall+'</span> '+
+  '<span class="meta">'+r.type+' · '+link+qualityBar(r)+'</span>'+
+  '<span class="text">'+r.text+'</span></div></div>';
+}
+
+/* The net has its own audio chain, and does not pass through the weapon player's master bus.
+
+   It used to. That bus carries a limiter set for overlapping automatic fire, so every burst
+   ducked the voice under it, and the one moment you most need to hear a contact report is the
+   moment there is most firing. A radio is in your ear, not in the street: it gets its own gain,
+   its own gentle limiter, and goes straight to the output. */
+let voiceBus=null;
+function ensureSpeaker(){
+ if(speaker)return speaker;
+ if(typeof enableAudio!=='function')return null;
+ enableAudio();
+ if(!audio)return null;
+ const ac=audio.ac;
+ voiceBus=ac.createGain();
+ voiceBus.gain.value=1;
+ const limiter=ac.createDynamicsCompressor();
+ limiter.threshold.value=-4;limiter.knee.value=4;limiter.ratio.value=8;
+ limiter.attack.value=.004;limiter.release.value=.2;
+ /* (Off his ears 7.291) into his helmet's earphones: in a vehicle's seat with his helmet off, heard from his lap
+    (seat-intercom.ts SI.earIn); anywhere else straight on, as before */
+ const SIx=(window as any).CinderSeatIntercom;
+ voiceBus.connect(limiter);limiter.connect(SIx&&SIx.earIn?SIx.earIn(ac):ac.destination);
+ speaker=new CinderRadioVoice.Speaker(ac,voiceBus,{volume:voiceLevel()});
+ return speaker;
+}
+/* Voice tracks the master slider but sits above it: procedure you cannot read is procedure that
+   did not happen, and the slider is usually somewhere near the middle. */
+function voiceLevel(){
+ const v=Number((document.querySelector('#volume') as any)!.value)/100;
+ return v*(Number((panel.querySelector('#radioLevel') as any)!.value)/100)*1.5;
+}
+
+/* ---- the radio is on whether or not the transcript is open --------------------------------
+
+   Listening used to be a control inside a panel, and off by default, so most players never
+   heard the net at all — which is a strange way to ship a command model whose whole point is
+   that orders are spoken. The toggle now lives in the header beside AUDIO, is remembered, and
+   the panel's LISTEN button is a second face of the same switch. */
+const radioButton=document.createElement('button');
+radioButton.id='radioButton';
+radioButton.title='Hear the command net (radio voice)';
+document.querySelector('.top-right')!.insertBefore(radioButton,button);
+
+function syncRadioButtons(){
+ radioButton.textContent=listening?'▮ RADIO ON':'▮ RADIO OFF';
+ radioButton.classList.toggle('on',listening);
+ listenButton.classList.toggle('on',listening);
+ listenButton.textContent=listening?'LISTEN ON':'LISTEN OFF';
+}
+function setListening(on: any){
+ listening=!!on;
+ if(listening&&!ensureSpeaker())listening=false;
+ if(!listening){speaker?.stop();pending.length=0;}
+ try{localStorage.setItem('cinderline.radio',listening?'1':'0');}catch(e){}
+ syncRadioButtons();
+}
+radioButton.onclick=()=>setListening(!listening);
+listenButton.onclick=()=>setListening(!listening);
+/* Remembered between sessions, but never switched on before the player has allowed audio:
+   a browser will not start an audio context without a gesture, so the first gesture applies it. */
+let wanted=true;
+try{wanted=localStorage.getItem('cinderline.radio')!=='0';}catch(e){}
+function arm(){
+ if(wanted&&!listening&&typeof audioOn!=='undefined'&&audioOn)setListening(true);
+ removeEventListener('pointerdown',arm);removeEventListener('keydown',arm);
+}
+addEventListener('pointerdown',arm);addEventListener('keydown',arm);
+syncRadioButtons();
+
+document.querySelector('#volume')!.addEventListener('input',()=>{
+ if(speaker)speaker.setVolume(voiceLevel());
+});
+scopeSelect.onchange=()=>{lastSeen=sim.time-4;heardUpTo=sim.time;pending.length=0;speaker?.stop();shown=[];feed.replaceChildren();};
+(panel.querySelector('#radioLevel') as any)!.oninput=()=>{speaker?.setVolume(voiceLevel());};
+(panel.querySelector('#radioCheck') as any)!.onclick=async()=>{
+ if(!audioOn)(document.querySelector('#audio') as any)!.click();
+ setListening(true);await CinderVoiceBank.load(audio.ac);speaker.stop();
+ speaker.say('Hawk one, radio check. Loud and clear. Over.',{id:'check-ground',quality:.82,channel:'ground'});
+ speaker.say('Talon one, checking in. On station. Over.',{id:'check-air',quality:.72,channel:'aviation',maxWait:20});
+ signal.textContent='RECEIVER TEST · '+CinderVoiceBank.status;
+};
+
+button.onclick=()=>{
+ panel.classList.toggle('hidden');
+ panel.classList.remove('ui-dismissed');
+ if(!panel.classList.contains('hidden')){rebuildScopes();lastSeen=Math.max(-1,sim.time-25);}
+};
+addEventListener('keydown',(e: any)=>{
+ if(e.target&&e.target.matches&&e.target.matches('input,select,textarea'))return;
+ if(e.code==='KeyK'&&!e.repeat){e.preventDefault();button.click();}
+});
+
+/* Two cursors, because the transcript and the speaker are no longer the same thing. The
+   transcript only advances while somebody is reading it; the speaker always advances, so that
+   closing the panel does not silence the net. */
+let heardUpTo=-Infinity;
+let heardSim: any=null,pending: any[]=[],wasRunning=false;
+/* Out loud 7.0.15 (voices-out.js): what was said face to face or shouted is heard where it was said, not here. */
+const enqueue: any=(r: any)=>{if(!listening||!audioOn)return;if(window.CinderVoicesOut&&CinderVoicesOut.takes(r))return;pending.push({...r,received:performance.now()});if(pending.length>24)pending.shift();};
+window.CinderRadio={enqueue,get listening(){return listening&&audioOn;},stop(){speaker?.stop();pending.length=0;},setListening};
+
+function pollTranscript(){
+ if(panel.classList.contains('hidden')||panel.classList.contains('ui-dismissed'))return;
+ if(!sim.radioTraffic)return;
+ rebuildScopes();
+ const fresh=sim.radioTraffic(scopeArgument(),lastSeen);
+ if(fresh.length){
+  lastSeen=Math.max(lastSeen,...fresh.map((r: any)=>r.time));
+  for(const r of fresh){
+   feed.insertAdjacentHTML('afterbegin',rowHTML(r));
+   shown.push(r.id);
+  }
+  while(feed.children.length>60)feed.lastElementChild!.remove();
+ }
+ if(!listening)signal.textContent=sim.radioLog?sim.radioLog.length+' TRANSMISSIONS LOGGED':'—';
+}
+
+/* What the player hears. Scoped to his own side unless the transcript is open on something
+   else: intercepting the enemy's net by default would be omniscience with extra steps. */
+function pollVoice(){
+ const warActive=!!window.CinderWarUI?.isOpen?.();
+ const running=audioOn&&listening&&(warActive?!CinderWarUI.api.paused:!paused);
+ if(!running){if(wasRunning){speaker?.stop();pending.length=0;}wasRunning=false;return;}
+ wasRunning=true;
+ if(!speaker||!sim.radioTraffic)return;
+ if(heardSim!==sim){heardSim=sim;heardUpTo=sim.time-1;pending.length=0;speaker.stop();lastSeen=-Infinity;feed.replaceChildren();}
+ const scope=panel.classList.contains('hidden')||panel.classList.contains('ui-dismissed')?0:scopeArgument();
+ if(heardUpTo===-Infinity)heardUpTo=sim.time-1;
+ const fresh=warActive?[]:sim.radioTraffic(scope,heardUpTo);
+ if(fresh.length)heardUpTo=Math.max(heardUpTo,...fresh.map((r: any)=>r.time));
+ for(const r of fresh)if(sim.time-r.time<8)enqueue(r);
+ /* At most one transmission is synthesised per poll. Rendering is 40-60 ms of main thread
+    each, and a busy net delivering four at once would be a quarter of a second of stall for
+    traffic that is going to queue behind itself anyway. Priority decides which one, so a
+    contact report is not dropped in favour of an acknowledgement that arrived with it. */
+ const rank: any={flash:0,priority:1,routine:2};
+ pending=pending.filter(r=>performance.now()-r.received<(r.priority==='routine'?6000:16000));
+ if(!pending.length||speaker.playingUntil>speaker.ctx.currentTime+.2)return;
+ pending.sort((a,b)=>(rank[a.priority]??2)-(rank[b.priority]??2)||a.received-b.received);
+ /* (His set 7.289) Looking from a vehicle's seat (seat-intercom.js) the earphones are a crewman's, and his helmet is wired
+    to his crew's intercom and to his vehicle's own set, the Harrier in its hull (and in his ear his own personal radio, if
+    the battle gives him one): what he hears of the net is what those sets receive (Simulation.radioNetHears, radio-net.js), each transmission as it reaches the set over the battle's
+    ground from where it was sent, its carrier over the noise there for the radio chain (a weak link's squelch, fades and
+    clicks are the chain's), and nothing of a net they are not on (a section's personal radios when he has none, a battery's
+    or an aircraft's net, the other side's) or of a link too weak to open its squelch. The lines are for his own ears (made
+    before the world's shouts, voice-worker.js), and lie under his crew's calls as they come, as both do in a crewman's
+    helmet. Out of a seat, the side's net as before. */
+ const SIx=(window as any).CinderSeatIntercom,seat=SIx&&SIx.seat?SIx.seat(sim):null;
+ /* (the man in the seat, for the personal radio the battle gives him, if it does: it rides in the vehicle with him) */
+ const c=seat&&sim.stationCrew?sim.stationCrew(seat.v,seat.station):null,his=seat?{v:seat.v,u:c&&c.unitId!=null?sim.unitById(c.unitId):null}:null;
+ speaker.ear=!!seat;
+ let pick: any=null,h: any=null;
+ while(pending.length){
+  const p=pending.shift();
+  h=his&&sim.radioNetHears?sim.radioNetHears(p,his):null;
+  if(h&&!h.heard){HIS.not[h.why]=(HIS.not[h.why]||0)+1;hisLog({id:p.id,t:sim.time,said:p.time,from:p.from,net:p.net,set:h.net,why:h.why,snr:h.snr});continue;}
+  pick=p;break;
+ }
+ if(!pick)return;
+ const q=h?h.quality:pick.quality,relay=h?h.relay:pick.relay;
+ // Speak it only while it is still current. A transmission that has been overtaken is
+ // transcript, not traffic.
+ const played=speaker.say(pick.text,{
+  id:pick.voiceId,name:pick.fromName,from:pick.from,priority:pick.priority,take:pick.id%3,
+  quality:q,relay,cn:h&&h.why!=='self'?h.snr:undefined,stress:pick.stress,maxWait:1,channel:pick.channel,
+  gain:pick.priority==='flash'?1:pick.priority==='priority'?.95:.88
+ });
+ if(h)hisLog({id:pick.id,t:sim.time,said:pick.time,from:pick.from,net:pick.net,set:h.net,why:h.why||'heard',snr:h.snr,readable:h.readable,relay,played:!!played,text:pick.text});
+ if(played)signal.textContent=(q===null?'VOICE':relay?'RELAY '+Math.round(q*100)+'%':'RADIO '+Math.round(q*100)+'%')+' · '+pick.fromCall;
+}
+/* (His set 7.289) what the seat's set made of the net: the lines not heard, by why, and each line it took (for the measures) */
+const HIS: any={not:{},log:[]};
+const hisLog=(x: any)=>{HIS.log.push(x);if(HIS.log.length>400)HIS.log.splice(0,HIS.log.length-400);};
+(window as any).CinderRadio.hisSet=HIS;
+setInterval(pollTranscript,320);
+setInterval(pollVoice,260);
+
+if(window.CinderPanels)window.CinderPanels.register({id:'comms',el:panel,label:'Radio traffic'});
+})();

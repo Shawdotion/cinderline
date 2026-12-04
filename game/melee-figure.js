@@ -1,0 +1,1132 @@
+/* GENERATED from src/melee-figure.ts by scripts/build-ts.cjs: edit the .ts, then run node scripts/build-ts.cjs. */ /* The drawn figure (MELEE-M1A-REVISED.md item 2, "Added 2026-10-17: looks"; melee.md §4.19). Owner: P. Browser only in
+   the game (after portraits.js, gl-world.js, z-draw.js); pure arithmetic but for draw(), so test-melee-pose.cjs loads it in
+   node to check the body and the no-writes rule. Under S.meleePoseModel (drawing only: the step never reads it).
+
+   A man in close combat is drawn as his own body. Sixteen joints (S.cqcJoints, body.js), the bones between them and the
+   hands, feet and head on the ends: about fifteen segments built here in code, no assets. Every length is his: the
+   upper arm, forearm, hand, thigh, shank and foot are S.bodyOf(u)'s segments, the trunk is his shoulder height less his
+   hip height, the shoulders and hips his breadths, the head his own; the thickness of every limb goes with his girth
+   (mass per metre of stature, physique.js) and the trunk's with his fat as well. Never a standard man: a man with no
+   record of his own (a vehicle, a point) is the only one drawn as the standard man, as everywhere else.
+   (Dressed) His limbs are as thick as the map draws them, clothed and tapered from joint to joint (kit.ts S.limbsOf through
+   gl-world.ts GL.api limbsOf: his flesh by his body, the cloth by his dress), so a man is as thick in close combat as before
+   and after it; the girth's own radii here are left to his trunk, hands, feet and boots, and to a map with no limbsOf.
+
+   His LOOKS are the card's: CinderPortraits.forUnit(u, u.person) (portraits.js), the one record the card portrait is drawn
+   from: skin tone, hair and its colour, beard, age (greying), what is on his head and his uniform's colours. What he
+   wears that the battle simulates is drawn from the battle: a helmet if u.armour has one (body-armour.js, else u.headgear
+   as today's figure), a plate carrier or soft vest if u.armour has them. The infected keep the face and skin of the
+   person they were, gone grey (FICTION: the infected's pallor).
+
+   THE POSE is the simulation's. With u.cqc (body.js's export, written by B while he is in contact), every joint is
+   J0 + alpha·(J − J0): last step's and this step's joints, by 6.0's alpha, so a strike drawn reaches its target at the
+   simulated contact. No key poses, no clips. With no u.cqc he stands on his own segments (the hand-off back to today's
+   figure is melee-pose.js's).
+
+   THE ACTIVE RAGDOLL. Each joint is drawn as the pose plus an offset, and the offset is a body: lumped segment masses
+   (Winter 2009, Table 4.1, after Dempster), the bones as distance constraints, the ground, gravity, and muscles that pull
+   the offset back to nothing with a stiffness that is his tone. Undisturbed, the offset is nothing and the drawing is
+   the pose exactly. A blow (u.cqc.hit: an impulse in N·s at a joint) changes the struck part's velocity by J over the
+   mass of that part and the parts joined to it, and takes some of his tone for a moment: the head snaps, the trunk is
+   driven back, the knees give, and the muscles bring him back. A knockout (sim.conscious false) takes all his tone and
+   he goes down as a body does with nothing holding it up; a fall the balance model calls (men-balance.js; u.cqc phase
+   'fall') leaves a little, and he goes the way it sends him. He gets up through his own kneeling and standing poses
+   while his tone comes back, on the simulation's clock while it has him rising (u.cqc phase 'getup': locomotion's
+   posture body lifting him at the power of his legs), else on the figure's own.
+
+   WHAT HE CARRIES. His long gun on its sling across his back and his pistol in its holster (on the belt for an officer,
+   a drop-leg for a soldier), with the holster's retention devices when the simulation names the holster (S.holsters,
+   melee-arms.js). A weapon grabbed (weapon retention, grapple.js's held record) is drawn as an object between two
+   bodies: on the line the simulation gives it, every hand on it where it holds (retain(), below).
+
+   WOUNDS are drawn on the part struck: the wound records' part (seam 1: mech, part, depth) or their region and side; a
+   cut across the segment, a stab a dark hole, a blunt blow a bruise, a bite two; the blood down from it with time and
+   its bleeding. With no technique being run, his free hand goes to the worst fresh wound (clutching), a leg wound takes
+   his weight onto the other leg (the limp), and an object the simulation says he dropped (u.cqc.drop {key, at}, an
+   addition to body.js's export for C and B: a cut forearm's flexors, a disarm) falls and lies where it fell (drawn).
+
+   Drawing only. Nothing here writes to the simulation: the figure's state lives in the figure (the drawing's own memory),
+   and the only things read are u.cqc, u.wounds, u.injury, u.armour, u.headgear, u.person, his weapon slots, the body
+   record, the portraits record and grapple.js's held record. No Math.random: nothing here needs a die.
+
+   THE CONTRACT (as at hands-0, with an optional placement):
+   CinderMeleeFigure.build(u, sim) -> figure     {segs: [{name, from, to, len (m), r (m)}], look (the portraits record),
+                                                 body (S.bodyOf's record), lod}; melee-pose.js caches it per man
+   CinderMeleeFigure.pose(figure, u, alpha[, at]) -> Float32Array    joints in world metres (3 per S.cqcJoints name);
+                                                 at = {x, y, g, f (facing), t (drawn time), ground(x,y), ko, fall,
+                                                 infected}; without it, u.x, u.y, u.angle and ground 0
+   CinderMeleeFigure.draw(gl, figure, joints, frame)   frame = {api (gl-world.js's GL.api), u, t}
+   CinderMeleeFigure.settled(figure)            true when the ragdoll is at rest and nothing of his is being drawn
+                                                 that today's figure would not draw
+   CinderMeleeFigure.retain(held, grips, who) -> line | null    a grabbed weapon placed and the hands on it pinned
+   CinderMeleeFigure.drawHeld(api, line)        draws it */
+(function(root){
+'use strict';
+if(root.CinderMeleeFigure&&root.CinderMeleeFigure.version)return;
+const SIM=root.CinderSim&&root.CinderSim.Simulation;
+const JN=(SIM&&SIM.cqcJoints)||['pelvis','chest','neck','head','lSh','lEl','lWr','rSh','rEl','rWr','lHip','lKn','lAn','rHip','rKn','rAn'];
+const NJ=JN.length,J     ={};JN.forEach((n     ,i     )=>{J[n]=i;});
+
+/* The constants, each cited or EST, in the switch's table (living.js made it; P extends it, never replaces it). */
+const M=SIM?(SIM.meleePoseModel||(SIM.meleePoseModel={on:true})):{on:true};
+Object.assign(M,{
+ near:24,           // fighters drawn whole (MELEE-M1A-REVISED.md item 2, "the ~24 nearest"); the rest are today's figures
+ omega:22,          // rad/s, how fast full tone returns a displaced segment. EST: postural corrections of about 60-120 ms
+ zeta:.8,           // damping of that return. EST: a little short of critical, so a snapped head comes back without ringing
+ sub:1/120,         // s, the ragdoll's own step (drawing only)
+ toneBack:.45,      // s, tone regained after a blow's dip. EST
+ stagJ:40,          // N·s, an impulse that takes most of a man's tone for a moment. EST: a hard punch is of the order of
+                    //   10-25 N·s (about 3 kN for 5-10 ms, Walilko, Viano & Bir 2005, Olympic boxers), a full-body tackle more
+ dvMax:8,           // m/s, the most a blow's impulse is drawn as changing a part's speed. EST
+ fallTone:.12,      // the tone left in a man the balance model has falling (kept for the get-up's start). EST
+ topple:1.2,        // rad/s about his feet as he goes: a man whose legs go is an inverted pendulum given a push. EST
+ limpDamp:1.5,      // 1/s, what slows a limp body besides the ground (clothes, joints). EST
+ downMin:.8,        // s on the ground before he starts to get up. EST
+ getUp:2.2,         // s for the standard man to rise from lying. EST: healthy young adults rise from the floor in about
+                    //   two seconds, older and less fit people in three to six (Alexander et al. 1997); here / sqrt(fitness)
+ settleD:.002,settleV:.02,   // m, m/s: the ragdoll at rest
+ woundFresh:120,    // s a wound is drawn as fresh, wet blood (then darker). EST
+ clutch:30,         // s after a wound that his free hand goes to it. EST
+ dropShow:120,      // s a dropped object stays drawn where it fell (until One World's items hold it). EST
+ grey:45            // years: hair greying from here, all grey thirty years on. EST
+});
+
+/* Lumped masses at the joints, fractions of his mass: each segment's mass half at each end (Winter 2009, Table 4.1:
+   hand .006, forearm .016, upper arm .028, foot .0145, leg .0465, thigh .100, head and neck .081, thorax .216, abdomen
+   .139, pelvis .142). */
+const MF=new Float32Array(NJ);
+{const m     ={pelvis:.281,chest:.216,neck:.011,head:.070,lSh:.014,lEl:.022,lWr:.014,rSh:.014,rEl:.022,rWr:.014,
+  lHip:.050,lKn:.073,lAn:.0375,rHip:.050,rKn:.073,rAn:.0375};
+ for(let i=0;i<NJ;i++)MF[i]=m[JN[i]]||.02;}
+/* How far a joint's centre sits off the ground when he lies on it (m, the standard man's; EST from girths). (Dressed) The
+   knees, hips and elbows his clothed limbs' (kit.ts S.limbsOf, the standard man in issue: 0.079, 0.093 and 0.057 m), where
+   the bare flesh's 0.055, 0.08 and 0.045 let a man lying on them sink his trouser legs and sleeves into the ground; once
+   he is drawn, his own (dressedOf, fig.rad). */
+const RAD=new Float32Array(NJ);
+{const r     ={pelvis:.10,chest:.11,neck:.06,head:.10,lSh:.06,rSh:.06,lEl:.057,rEl:.057,lWr:.035,rWr:.035,lHip:.093,rHip:.093,lKn:.08,rKn:.08,lAn:.045,rAn:.045};
+ for(let i=0;i<NJ;i++)RAD[i]=r[JN[i]]||.05;}
+const pairs=(list     )=>list.map(([a,b]     )=>[J[a],J[b]]).filter(([a,b]     )=>a!=null&&b!=null);
+/* The bones (constraints), with braces that keep the trunk and pelvis rigid. */
+const BONES=pairs([['pelvis','chest'],['chest','neck'],['neck','head'],['chest','lSh'],['chest','rSh'],['lSh','rSh'],
+ ['lSh','lEl'],['lEl','lWr'],['rSh','rEl'],['rEl','rWr'],['pelvis','lHip'],['pelvis','rHip'],['lHip','rHip'],
+ ['lHip','lKn'],['lKn','lAn'],['rHip','rKn'],['rKn','rAn'],['lSh','pelvis'],['rSh','pelvis'],['lHip','chest'],
+ ['rHip','chest'],['neck','lSh'],['neck','rSh'],['head','chest']]);
+const NBR=JN.map(()=>[]);for(const [a,b] of BONES.slice(0,17)){NBR[a].push(b);NBR[b].push(a);}
+
+/* ---- the body record and the looks -------------------------------------------------------------------------------- */
+const STDSEG     ={eye:.936,shoulderH:.818,hipH:.530,kneeH:.285,upperArm:.186,forearm:.146,hand:.108,thigh:.245,shank:.246,
+ foot:.152,shoulderW:.259,hipW:.191,head:.130};     // physique.js's standard proportions, for a record without segments
+function bodyRec(u     ,sim     ){
+ let b=null;
+ /* A man's record is the one the battle made and keeps on him (physique.js P.bodyOf, u.physique). The drawing never asks
+    for one to be made: asking writes u.physique and may write u.person (ensurePerson), and drawing writes nothing. One of
+    the infected as a row keeps its record in physique.js's own memory, not on the battle, so that one may be asked. */
+ if(u&&u.physique&&u.physique.seg)b=u.physique;
+ else if(u&&u.isRow&&sim&&typeof sim.bodyOf==='function')b=sim.bodyOf(u);
+ if(b&&b.seg)return b;
+ const H=1.75,seg     ={};for(const k in STDSEG)seg[k]=STDSEG[k]*H;
+ seg.trunk=seg.shoulderH-seg.hipH;seg.arm=seg.upperArm+seg.forearm+seg.hand;
+ return{stature:H,mass:80,fat:.18,age:28,girth:1,k:1,seg,std:true};
+}
+function lookOf(u     ,sim     ){
+ const CP=root.CinderPortraits;if(!CP||!CP.forUnit||!u)return null;
+ let unit=u,person=u.person;
+ /* One of the infected keeps the face of the person it was (infection.js turnedFrom). */
+ if((u.zombie||u.isRow)&&u.turnedFrom!=null&&sim&&sim.units){const w=sim.units[u.turnedFrom];if(w&&w!==u){unit=w;person=w.person;}}
+ /* The card's own cache, read and never written (portrait-ui.js keeps it on the person). */
+ if(person&&person.portrait&&person.portraitRole===(unit&&unit.weapon))return person.portrait;
+ try{return CP.forUnit(unit,person);}catch(e){return null;}
+}
+function build(u     ,sim     ){
+ const b=bodyRec(u,sim),s=b.seg,H=b.stature||1.75,G=b.girth||1;
+ /* the trunk is thicker with fat than the limbs are (EST: the standard man's 18 % sets the scale) */
+ const T=G*Math.max(.85,Math.min(1.45,1+1.2*((b.fat==null?.18:b.fat)-.18)));
+ const R=(name     ,from     ,to     ,len     ,r     )=>({name,from,to,len,r});
+ const trunk=s.trunk!=null?s.trunk:s.shoulderH-s.hipH;
+ /* (Dressed) the limbs' radii here are drawn only where the api has no limbsOf (dressedOf, below); a piece of harness over
+    a limb still takes its proportions from them, and the trunk, hands, feet and boots are always these */
+ const segs=[
+  R('abdomen','pelvis','chest',trunk*.58,.135*T),R('thorax','chest','neck',trunk*.42+.028*H,.15*T),
+  R('neck','neck','head',H-s.head*.5-s.shoulderH-.028*H,.055*G),
+  R('lShoulder','chest','lSh',s.shoulderW*.4,.07*G),R('rShoulder','chest','rSh',s.shoulderW*.4,.07*G),
+  R('lUpperArm','lSh','lEl',s.upperArm,.048*G),R('lForearm','lEl','lWr',s.forearm,.041*G),R('lHand','lWr',null,s.hand,.03*G),
+  R('rUpperArm','rSh','rEl',s.upperArm,.048*G),R('rForearm','rEl','rWr',s.forearm,.041*G),R('rHand','rWr',null,s.hand,.03*G),
+  R('lHipJoint','pelvis','lHip',s.hipW*.27,.085*T),R('rHipJoint','pelvis','rHip',s.hipW*.27,.085*T),
+  R('lThigh','lHip','lKn',s.thigh,.07*G),R('lShank','lKn','lAn',s.shank,.052*G),R('lFoot','lAn',null,s.foot,.045*G),
+  R('rThigh','rHip','rKn',s.thigh,.07*G),R('rShank','rKn','rAn',s.shank,.052*G),R('rFoot','rAn',null,s.foot,.045*G),
+  R('head','head',null,s.head,s.head*.5*(b.box&&b.box.head?Math.min(1.1,b.box.head):1))];
+ const look=lookOf(u,sim);
+ /* his army: his own, else his side's as the battle already has it (factions.js keeps it; asking could make it) */
+ const faction=u&&(u.faction||(sim&&sim.factionKeys&&u.team!=null?sim.factionKeys[u.team?1:0]:null))||null;
+ return{segs,look,body:b,s,H,G,T,lod:'full',infected:!!(u&&(u.zombie||u.isRow)),id:u&&u.id,faction,
+  st:null,paint:null,L:new Float32Array(NJ*3),O:new Float32Array(NJ*3),Tw:new Float32Array(NJ*3)};
+}
+/* (Dressed) HIS LIMBS AS THE MAP DRAWS THEM, m across: thigh (hip, knee), shin (knee, the boot's top 0.78 of the way down),
+   upper and fore arm (shoulder, elbow; elbow, wrist: fore in his sleeve, foreBare the arm bare), neck, and hips (one bar
+   across his hip joints). A man's are the map's own record of them (gl-world.ts GL.api limbsOf: kit.ts S.limbsOf through
+   his dress, kept on his dress), so he is as thick in close combat as on the map before and after it. One of the infected
+   is in rags (kit.ts's kind, as the map's figure dresses them) on the body it kept, by its kind's bulk as the map draws it
+   (gl-world.ts zombieToneOf: a brute 1.35, a bloater 1.18). Copied onto the figure (the api's record may be shared, and is
+   made again with his dress), with the ground-contact radii of the joints those limbs meet: theirs at the knees, hips and
+   elbows, at least theirs where his trunk, hands or head meet them too. Read by the drawing, the holster's place and the
+   ragdoll's ground. Null where the api has no limbsOf (an older map, the tests' stand-in): his own radii, as before. */
+const LIMBK=['thigh','shin','upper','fore','foreBare'];
+function bulkOf(fig     ,u     ){
+ if(fig.bk&&fig.bkK===u.zombie)return fig.bk;
+ const Z=root.CinderGL&&root.CinderGL.zkit,t=Z&&typeof Z.toneOf==='function'?Z.toneOf(u.id,u.zombie):null;
+ fig.bkK=u.zombie;return fig.bk=t&&t.bulk>0?t.bulk:1;
+}
+function dressedOf(fig     ,u     ,K     ,D      ){
+ const A=K||root.CinderGL&&root.CinderGL.api,w=fig.dw||(fig.dw={thigh:[0,0],shin:[0,0],upper:[0,0],fore:[0,0],foreBare:[0,0],neck:0,hips:0});
+ let L=null,k=1;
+ if(u&&A&&typeof A.limbsOf==='function'&&typeof A.taperF==='function'){
+  if(!fig.infected)L=A.limbsOf(u,D||undefined);
+  else if(SIM&&SIM.limbsOf){L=SIM.limbsOf(fig.body,'rags',w);k=bulkOf(fig,u);}
+ }
+ if(!L||!L.thigh||!(L.thigh[0]>0)){fig.dressed=fig.rad=null;return null;}
+ for(const n of LIMBK){w[n][0]=L[n][0]*k;w[n][1]=L[n][1]*k;}
+ w.neck=L.neck*k;w.hips=L.hips*k;
+ const G=fig.G||1,R=fig.rad||(fig.rad=new Float32Array(NJ));
+ for(let i=0;i<NJ;i++)R[i]=RAD[i]*G;
+ R[J.lKn]=R[J.rKn]=Math.max(w.thigh[1],w.shin[0])/2;R[J.lHip]=R[J.rHip]=Math.max(w.thigh[0],w.hips)/2;
+ R[J.lEl]=R[J.rEl]=Math.max(w.upper[1],w.fore[0])/2;
+ R[J.lSh]=R[J.rSh]=Math.max(R[J.lSh],w.upper[0]/2);R[J.lWr]=R[J.rWr]=Math.max(R[J.lWr],w.fore[1]/2);R[J.neck]=Math.max(R[J.neck],w.neck/2);
+ return fig.dressed=w;
+}
+
+/* ---- the standing body on his own segments, in his frame (x forward, y to his left, z up; origin on the ground
+        under his pelvis) ---------------------------------------------------------------------------------------------- */
+function set(L     ,j     ,x     ,y     ,z     ){const o=j*3;L[o]=x;L[o+1]=y;L[o+2]=z;}
+function norm3(x     ,y     ,z     ){const l=Math.hypot(x,y,z)||1;return[x/l,y/l,z/l];}
+/* Two bones from a root to a target, the middle joint toward a pole: law of cosines. Writes the middle and the end. */
+function solve2(L     ,a     ,m     ,e     ,tx     ,ty     ,tz     ,la     ,lb     ,px     ,py     ,pz     ){
+ const ao=a*3,ax=L[ao],ay=L[ao+1],az=L[ao+2];
+ let dx=tx-ax,dy=ty-ay,dz=tz-az,d=Math.hypot(dx,dy,dz)||1e-6;
+ const most=(la+lb)*.999,least=Math.abs(la-lb)*1.001+1e-4;
+ const dd=Math.max(least,Math.min(most,d));
+ dx/=d;dy/=d;dz/=d;
+ const ex=ax+dx*dd,ey=ay+dy*dd,ez=az+dz*dd;
+ const c=(la*la+dd*dd-lb*lb)/(2*la*dd),along=la*c,h=Math.sqrt(Math.max(0,la*la-along*along));
+ let qx=px-dx*(px*dx+py*dy+pz*dz),qy=py-dy*(px*dx+py*dy+pz*dz),qz=pz-dz*(px*dx+py*dy+pz*dz);
+ const ql=Math.hypot(qx,qy,qz)||1;qx/=ql;qy/=ql;qz/=ql;
+ set(L,m,ax+dx*along+qx*h,ay+dy*along+qy*h,az+dz*along+qz*h);
+ set(L,e,ex,ey,ez);
+}
+function standPose(fig     ,L     ,o     ){
+ const s=fig.s,H=fig.H;
+ const ank=Math.max(.02,s.kneeH-s.shank),leg=s.thigh+s.shank,hy=s.hipW*.27,sy=s.shoulderW*.4;
+ const trunk=s.trunk!=null?s.trunk:s.shoulderH-s.hipH;
+ const limp=o&&o.limp,kneel=o&&o.kneel||0;
+ /* the hips drop and go over the good leg when one is hurt (EST: 1.5 cm and 2.5 cm) */
+ const shift=limp==='L'?-.025:limp==='R'?.025:0;
+ let pz=ank+leg*.995-(limp?.015:0);
+ if(kneel>0)pz=pz*(1-kneel)+(ank+s.shank*.95+s.thigh*.35)*kneel;      // on one knee, hips over the knee
+ set(L,J.pelvis,-.01*kneel,shift,pz);
+ set(L,J.lHip,0,shift+hy,pz);set(L,J.rHip,0,shift-hy,pz);
+ const age=fig.body.age||28,stoop=age>55?Math.min(.05,.02*(age-55)/10):0;   // EST: an old man's stoop
+ const lean=.02+stoop+.12*kneel;
+ set(L,J.chest,lean*.58*trunk/.5,shift,pz+trunk*.58);
+ set(L,J.lSh,lean*trunk/.5,shift+sy,pz+trunk);set(L,J.rSh,lean*trunk/.5,shift-sy,pz+trunk);
+ const nz=pz+trunk+.028*H;
+ set(L,J.neck,lean*trunk/.5+.01+stoop*.5,shift,nz);
+ set(L,J.head,lean*trunk/.5+.02+stoop,shift,pz+trunk+(H-s.head*.5-s.shoulderH));
+ /* the legs: ankles under the hips, a slightly soft knee (pole forward); a hurt leg forward and bent, carrying less;
+    kneeling, the right knee on the ground and the left foot planted */
+ const lAx=limp==='L'?.08:0,rAx=limp==='R'?.08:0;
+ if(kneel>0){
+  solve2(L,J.lHip,J.lKn,J.lAn,.30*kneel,hy*1.05,ank,s.thigh,s.shank,1,0,0);
+  solve2(L,J.rHip,J.rKn,J.rAn,-.25*kneel,-hy*1.05,ank,s.thigh,s.shank,1,0,-.4);
+ }else{
+  solve2(L,J.lHip,J.lKn,J.lAn,lAx,shift+hy*1.05,ank,s.thigh,s.shank,1,0,0);
+  solve2(L,J.rHip,J.rKn,J.rAn,rAx,shift-hy*1.05,ank,s.thigh,s.shank,1,0,0);
+ }
+ /* the arms hang a little forward of the trunk, the forearms a little more */
+ for(const [sh,el,wr,side] of [[J.lSh,J.lEl,J.lWr,1],[J.rSh,J.rEl,J.rWr,-1]]){
+  const o3=sh*3,[ux,uy,uz]=norm3(.10,.10*side,-1),[fx,fy,fz]=norm3(.42,.02*side,-1);
+  const ex=L[o3]+ux*s.upperArm,ey=L[o3+1]+uy*s.upperArm,ez=L[o3+2]+uz*s.upperArm;
+  set(L,el,ex,ey,ez);set(L,wr,ex+fx*s.forearm,ey+fy*s.forearm,ez+fz*s.forearm);
+ }
+ return L;
+}
+
+/* ---- where a wound is, on his joints (world or his frame alike) --------------------------------------------------- */
+const NEXT     ={pelvis:'chest',chest:'neck',neck:'head',head:'head',lSh:'lEl',lEl:'lWr',lWr:'lWr',rSh:'rEl',rEl:'rWr',rWr:'rWr',
+ lHip:'lKn',lKn:'lAn',lAn:'lAn',rHip:'rKn',rKn:'rAn',rAn:'rAn'};
+const PARTS     ={hand:'Wr',wrist:'Wr',forearm:'El',arm:'Sh',upperArm:'Sh',elbow:'El',shoulder:'Sh',thigh:'Hip',leg:'Hip',
+ knee:'Kn',shin:'Kn',shank:'Kn',calf:'Kn',ankle:'An',foot:'An'};
+function siteOf(w     ){
+ const side=w.side==='R'?'r':w.side==='L'?'l':null;
+ let j=w.part!=null&&J[w.part]!=null?w.part:w.joint!=null&&J[w.joint]!=null?w.joint:null;
+ if(!j&&w.part&&PARTS[w.part])j=(side||'l')+PARTS[w.part];
+ if(!j){
+  const r=w.region;
+  j=r==='brain'?'head':r==='chest'?'chest':r==='abdomen'?'pelvis':r==='arms'?(side||'l')+'Sh':r==='legs'?(side||'l')+'Hip':'chest';
+ }
+ const k=j==='head'?0:j==='chest'?.35:j==='pelvis'?.5:j.endsWith('Wr')||j.endsWith('An')?0:.5;
+ return{a:J[j],b:J[NEXT[j]],k};
+}
+const MECH=(w     )=>w.mech||w.kind||(/bite|bitten/i.test(w.cause||'')?'bite':/blade|knife|cut|stab/i.test(w.cause||'')?'cut':
+ /blunt|club|butt|fist|punch|kick|fall/i.test(w.cause||'')?'blunt':'hole');
+
+/* ---- the pose: the simulation's joints, by alpha, in the world; then the ragdoll ---------------------------------- */
+function ensureState(fig     ){
+ if(!fig.st)fig.st={t:null,tone:1,mode:'up',quiet:true,hitAt:undefined,D:new Float32Array(NJ*3),V:new Float32Array(NJ*3),
+  X:new Float32Array(NJ*3),P:new Float32Array(NJ*3),down0:0,up0:0,upT:0,objKey:null,objW:null,drop:null,driven:false,clutch:null};
+ return fig.st;
+}
+function freshWound(u     ,t     ){
+ const W=u.wounds;if(!W||!W.length)return null;
+ let best=null,score=0;
+ for(let i=W.length-1;i>=0&&i>=W.length-8;i--){
+  const w=W[i];if(!(w.time!=null)||t-w.time>M.clutch||t<w.time-1||w.region==='brain'||w.treated)continue;
+  const sc=(w.severity||0)+(w.bleed||0)*50;if(sc>score){score=sc;best=w;}
+ }
+ return best;
+}
+function legHurt(u     ){
+ const I=u.injury;
+ if(I&&I.bones)for(const b of I.bones)if(b&&(b.site==='thigh'||b.site==='shin'||b.site==='femur'||b.site==='tibia'||b.site==='lower leg'||b.site==='upper leg'))return b.side==='R'?'R':'L';
+ const W=u.wounds;if(W)for(let i=W.length-1;i>=0&&i>=W.length-8;i--){const w=W[i];if(w.region==='legs'&&(w.severity||0)>.25)return w.side==='R'?'R':'L';}
+ return null;
+}
+/* How far through getting up he is, 0..1: the simulation's own rise when it has one (men-balance.js 'rising', locomotion's
+   posture body: u.cqc phase 'getup', s), else the figure's clock. */
+function riseOf(st     ,c     ,t     ){
+ if(c&&c.phase==='getup'&&c.s!=null)return Math.max(0,Math.min(1,+c.s));
+ return st.riseSim?1:(t-st.up0)/(st.upT||1);
+}
+function pose(fig     ,u     ,alpha     ,at     ){
+ const st=ensureState(fig),L=fig.L,T=fig.Tw,O=fig.O;
+ const x=at&&at.x!=null?at.x:u.x||0,y=at&&at.y!=null?at.y:u.y||0,g=at&&at.g!=null?at.g:0;
+ const f=at&&at.f!=null?at.f:(u.angle||0),t=at&&at.t!=null?at.t:0;
+ const c=u.cqc;
+ /* body.js draws a fall as the posed body turned stiff about the line of his ankles. A body going down is not stiff: the
+    fall is the ragdoll's (melee.md §4.19.5), started by the simulation's mode and direction, and the get-up follows the
+    simulation's own rise through the kneel. So B's joints are followed while he fights, not while he falls or rises. */
+ const simFall=!!(c&&(c.phase==='fall'||c.phase==='getup'));
+ const hasJ=!!(c&&c.J&&c.J.length>=NJ*3)&&!simFall;
+ st.driven=hasJ;st.held=null;
+ /* Limp (falling, lying), the body is where gravity and the ground took it: the pose under it is held still, so nothing
+    the simulation's pose does afterwards drags a limp body about. */
+ /* (a figure made again, his body record remade, keeps his motion but has no last picture of its own: posed anew) */
+ const same=st.tw===T;st.tw=T;
+ const src=(st.mode==='falling'||st.mode==='down')&&st.t!=null&&same?'limp':hasJ?'sim':'stand';
+ const cs=Math.cos(f),sn=Math.sin(f);
+ /* Motion 6.4.9: the body posed at the very moment drawn (body.js S.bodyPoseAt: the plan's own curves), not on a straight
+    line between the last two steps' poses; the straight line where the body cannot say */
+ st.ex=null;
+ if(src==='sim'&&M.exact!==false&&at&&at.sim&&SIM&&SIM.bodyPoseAt)st.ex=SIM.bodyPoseAt(at.sim,u,t,L);
+ if(src==='sim'&&!st.ex){
+  const a=alpha==null?1:Math.max(0,Math.min(1,alpha)),A=c.J0&&c.J0.length===c.J.length?c.J0:c.J,B=c.J;
+  for(let i=0;i<NJ*3;i++)L[i]=A[i]+(B[i]-A[i])*a;
+ }else if(src==='stand'){
+  const kneel=st.mode==='getup'?Math.max(0,1-Math.abs(riseOf(st,c,t)-.35)/.35):0;
+  standPose(fig,L,{limp:legHurt(u),kneel});
+  /* clutching: the free hand to the worst fresh wound, unless both hands hold something */
+  st.clutch=null;
+  const w=st.mode==='up'?freshWound(u,t):null;
+  if(w){
+   const site=siteOf(w),ao=site.a*3,bo=site.b*3,k=site.k;
+   let px=L[ao]+(L[bo]-L[ao])*k,py=L[ao+1]+(L[bo+1]-L[ao+1])*k,pz=L[ao+2]+(L[bo+2]-L[ao+2])*k;
+   const armSide=JN[site.a]&&JN[site.a][0];
+   const objHand=st.objKey?'r':null;
+   const hand=JN[site.a].length>2&&(armSide==='l'||armSide==='r')&&/Sh|El|Wr/.test(JN[site.a])?(armSide==='l'?'r':'l'):(objHand==='r'?'l':'r');
+   if(hand!==objHand){
+    px+=.06;                                          // on the front of the part, not inside it
+    const sh=hand==='l'?J.lSh:J.rSh,el=hand==='l'?J.lEl:J.rEl,wr=hand==='l'?J.lWr:J.rWr,sd=hand==='l'?1:-1;
+    const so=sh*3,reach=Math.hypot(px-L[so],py-L[so+1],pz-L[so+2]);
+    if(reach<fig.s.upperArm+fig.s.forearm+fig.s.hand*.5){solve2(L,sh,el,wr,px,py,pz,fig.s.upperArm,fig.s.forearm,.2,.6*sd,-1);st.clutch={hand,w};}
+   }
+  }
+ }
+ /* Hands 6.7.2 (hands.js): the Hold's dagger drawn as an act. His right hand goes off the weapon to the hilt at his hip,
+    finds it (his head down while he fumbles), and brings it point down into his guard, on the battle's own steps. */
+ const HP=src!=='limp'&&at&&at.sim&&SIM&&SIM.handlingPoseModel&&SIM.handlingPoseModel.on&&SIM.handsPoseAt?SIM.handsPoseAt(at.sim,u,t):null;
+ st.take=null;
+ if(HP&&HP.act==='take'&&HP.R&&SIM.handsSites){
+  /* (By hand 7.37.9: the battle's strokes, round his body and off the hilt and corrected, on this figure's own joints;
+     a point of a way round comes as [joint, forward, left, up], as a site does) */
+  const site=(n     )=>{const sd=Array.isArray(n)?n:SIM.handlingModel.sites[n];if(!sd)return null;
+   const jn=({chest:J.chest,shR:J.rSh,hipR:J.rHip,pelvis:J.pelvis,head:J.head}       )[sd[0]],o=(jn??J.chest)*3;
+   return[L[o]+sd[1],L[o+1]+sd[2],L[o+2]+sd[3]];};
+  const q=HP.mo&&SIM.handsTrackAt?SIM.handsTrackAt(HP.mo,'R',HP.t,site,null):null;
+  const a     =site(HP.R[0]),b     =site(HP.R[1]),s=HP.s,arc=q?0:.04*Math.sin(Math.PI*HP.k);
+  if(q)solve2(L,J.rSh,J.rEl,J.rWr,q[0],q[1],q[2],fig.s.upperArm,fig.s.forearm,.2,-.6,-1);
+  else solve2(L,J.rSh,J.rEl,J.rWr,a[0]+(b[0]-a[0])*s,a[1]+(b[1]-a[1])*s-arc,a[2]+(b[2]-a[2])*s+arc,fig.s.upperArm,fig.s.forearm,.2,-.6,-1);
+  if(HP.look){const ho=J.head*3;L[ho]+=.05;L[ho+2]-=.05;}
+  st.take=HP.ph;
+ }
+ /* into the world: his drawn place and facing */
+ if(src!=='limp')for(let i=0;i<NJ;i++){const o=i*3,lx=L[o],ly=L[o+1];T[o]=x+lx*cs+ly*sn;T[o+1]=y+lx*sn-ly*cs;T[o+2]=g+L[o+2];}   // (Right-handed) his left, (sin, -cos) here
+ /* The pose's source changed (the fight's joints, his own standing, the limp body): the drawn body goes on from where it
+    was, and the muscles (or gravity) take it from there. Never a jump in one picture. */
+ if(same&&st.src&&src!==st.src&&src!=='limp'&&st.t!=null&&t-st.t<.25){const D=st.D;for(let i=0;i<NJ*3;i++)D[i]=O[i]-T[i];st.quiet=false;}
+ st.src=src;
+ /* The object in his hands. body.js gives its grip and tip at the step's end while the hands are drawn between steps (by
+    alpha), so the object is drawn from the drawn hand, along its direction between the last two exports: at a fast blow
+    the hand moves a quarter of a metre in a step, and an object drawn at the step's end would leave the hand behind. */
+ let ob=c&&c.obj&&c.obj.grip&&c.obj.tip?c.obj:null;
+ /* posed at the drawn moment, what he holds is where it is at that moment too */
+ const ex=st.ex;
+ if(ex)ob=ex.key!=null&&ex.grip&&ex.tip?{key:ex.key,grip:ex.grip,tip:ex.tip,side:ex.side}:null;
+ if(ob&&ex){st.ob0=st.ob1=[ob.tip[0]-ob.grip[0],ob.tip[1]-ob.grip[1],ob.tip[2]-ob.grip[2]];st.obT=c.t;}
+ if(ob){
+  if(!ex&&st.obT!==c.t){
+   const d1=[ob.tip[0]-ob.grip[0],ob.tip[1]-ob.grip[1],ob.tip[2]-ob.grip[2]];
+   st.ob0=st.ob1&&st.objKey===ob.key&&c.t-st.obT<.1?st.ob1:d1;st.ob1=d1;st.obT=c.t;
+  }
+  /* the hand on its grip is the hand of the side he strikes from (body.js puts that wrist on the grip) */
+  st.objHand=(ob.side||c.side)==='L'?J.lWr:J.rWr;
+  /* reaching for the dagger, the weapon he had stays in his left hand */
+  if(st.take&&st.take!=='draw'&&st.objHand===J.rWr)st.objHand=J.lWr;
+  if(st.objKey!==ob.key)st.drop=null;
+  st.objKey=ob.key;
+ }else if(st.objKey&&st.objW){
+  /* Out of his hand. Dropped only when the simulation says so (u.cqc.drop {key, at}: a cut forearm's flexors, a
+     disarm, a grip broken): then it falls from where it was and lies where it lands. Otherwise it was put away, or
+     he is today's figure again, which draws what he carries. */
+  const dr=c&&c.drop;
+  if(dr&&dr.at!==st.dropAt){st.dropAt=dr.at;st.drop={key:dr.key||st.objKey,W:Float32Array.from(st.objW),v:0,t0:t};}
+  /* a man going down out of the fight lets go of what he held (Motion 6.4.9: it vanished with the hand that held it) */
+  else if(!u.alive&&!st.drop)st.drop={key:st.objKey,W:Float32Array.from(st.objW),v:0,t0:t};
+  st.objKey=null;st.objW=null;
+ }
+ ragdoll(fig,st,u,T,O,t,cs,sn,at||{});
+ if(ob){
+  const W=st.objW||(st.objW=new Float32Array(6)),a=alpha==null?1:Math.max(0,Math.min(1,alpha)),d0=st.ob0,d1=st.ob1;
+  const lx=d0[0]+(d1[0]-d0[0])*a,ly=d0[1]+(d1[1]-d0[1])*a,lz=d0[2]+(d1[2]-d0[2])*a;
+  const k=Math.hypot(d1[0],d1[1],d1[2])/(Math.hypot(lx,ly,lz)||1e-9),h=st.objHand*3;
+  W[0]=O[h];W[1]=O[h+1];W[2]=O[h+2];
+  W[3]=W[0]+(lx*cs+ly*sn)*k;W[4]=W[1]+(lx*sn-ly*cs)*k;W[5]=W[2]+lz*k;
+ }
+ if(st.drop)dropStep(st,t,at&&at.ground?at.ground:null,g);
+ return O;
+}
+/* A dropped object falls to the ground under each end and lies there (drawn until M.dropShow). */
+function dropStep(st     ,t     ,gr     ,g     ){
+ const d=st.drop,dt=Math.max(0,Math.min(.1,t-(d.tl==null?d.t0:d.tl)));d.tl=t;
+ d.v+=9.81*dt;
+ for(let e=0;e<2;e++){const o=e*3,gz=(gr?gr(d.W[o],d.W[o+1]):g)+.02;d.W[o+2]=Math.max(gz,d.W[o+2]-d.v*dt);}
+ if(t-d.t0>M.dropShow)st.drop=null;
+}
+/* Which way he goes: the balance model's fall (men-balance.js u.mbal, zbody.js u.bal for the infected), else the way the
+   last blow drove him, else backwards (EST: a man whose knees go sits back and over). Every part is given the speed of a
+   body turning about its feet at M.topple; gravity does the rest. */
+function topple(st     ,u     ,T     ,t     ,cs     ,sn     ){
+ const b=u&&(u.zombie||u.isRow?u.bal:u.mbal),d=b&&(b.fallDir||b.dir);
+ let dx,dy;
+ if(d&&(d.x||d.y)){dx=d.x;dy=d.y;}
+ else if(st.lastHit&&t-st.lastHit.t<1.5){dx=st.lastHit.x;dy=st.lastHit.y;}
+ else{dx=-cs;dy=-sn;}
+ const l=Math.hypot(dx,dy)||1;dx/=l;dy/=l;
+ const z0=Math.min(T[J.lAn*3+2],T[J.rAn*3+2]);
+ for(let i=0;i<NJ;i++){const k=M.topple*Math.max(0,T[i*3+2]-z0);st.V[i*3]+=dx*k;st.V[i*3+1]+=dy*k;}
+}
+function ragdoll(fig     ,st     ,u     ,T     ,O     ,t     ,cs     ,sn     ,at     ){
+ const D=st.D,V=st.V,X=st.X,Pp=st.P,b=fig.body,mass=b.mass||80;
+ /* (Dressed) each joint held off the ground by his limbs as drawn (dressedOf), else by the table and his girth */
+ const RG=fig.rad,G1=fig.G||1;
+ const dt=st.t==null?0:Math.max(0,Math.min(.1,t-st.t));st.t=t;
+ const c=u.cqc,hit=c&&c.hit;
+ /* a new blow: its impulse into the struck part and the parts joined to it */
+ if(hit&&hit.at!==st.hitAt){
+  if(st.hitAt!==undefined||t-(hit.at||0)<.5){
+   /* body.js keeps the impulse as it was given (P.bodyImpulse's J, the same the balance model takes): in the world */
+   const j=J[hit.joint]!=null?J[hit.joint]:J.chest,I=hit.J||[0,0,0];
+   const Jx=+(I[0]!=null?I[0]:I.x)||0,Jy=+(I[1]!=null?I[1]:I.y)||0,Jz=+(I[2]!=null?I[2]:I.z)||0,Jm=Math.hypot(Jx,Jy,Jz);
+   let m=MF[j];for(const n of NBR[j])m+=MF[n];m*=mass;
+   const k=Math.min(1,M.dvMax/(Jm/m||1))/m;
+   for(const n of [j,...NBR[j]]){const o=n*3;V[o]+=Jx*k;V[o+1]+=Jy*k;V[o+2]+=Jz*k;}
+   st.tone=Math.min(st.tone,1-.7*Math.min(1,Jm/M.stagJ));
+   st.quiet=false;
+   const Jh=Math.hypot(Jx,Jy);if(Jh>0)st.lastHit={x:Jx/Jh,y:Jy/Jh,t};
+  }
+  st.hitAt=hit.at;
+ }
+ /* what his muscles are doing: a knockout; the balance model's fall (men-balance.js, its mode in u.mbal and u.cqc); the
+    simulation's rise when it has one */
+ const ko=!!at.ko,falls=!!at.fall||!!(c&&c.phase==='fall'),rising=!!(c&&c.phase==='getup');
+ if((ko||falls)&&(st.mode==='up'||st.mode==='getup')){st.mode='falling';st.quiet=false;topple(st,u,T,t,cs,sn);}
+ let goal=1;
+ if(st.mode==='falling'||st.mode==='down')goal=ko?0:falls?M.fallTone:0;
+ if(st.mode==='falling'){
+  const pz=T[J.pelvis*3+2]+D[J.pelvis*3+2],gz=at.ground?at.ground(T[J.pelvis*3]+D[J.pelvis*3],T[J.pelvis*3+1]+D[J.pelvis*3+1]):(at.g||0);
+  let sp=0;for(let i=0;i<NJ*3;i++)sp=Math.max(sp,Math.abs(V[i]));
+  if(pz-gz<.35*fig.H&&sp<.4){st.mode='down';st.down0=t;}
+ }
+ if((st.mode==='down'||st.mode==='falling'&&rising)&&!ko&&!falls&&(rising||t-st.down0>=M.downMin)){
+  st.mode='getup';st.up0=t;st.riseSim=false;
+  const fit=b.fitness&&b.fitness.index>0?b.fitness.index:1,age=b.age||28;
+  st.upT=M.getUp/Math.sqrt(fit)*(age>40?1+(age-40)*.02:1);
+ }
+ if(st.mode==='getup'){
+  /* on the simulation's clock while it has him rising; when it says he is up (its rise over), he is */
+  if(rising)st.riseSim=true;
+  const p=riseOf(st,c,t);
+  goal=Math.min(1,.08+.92*p);
+  if(p>=1){st.mode='up';st.riseSim=false;}
+ }
+ if(st.quiet&&st.mode==='up'&&!(dt>0&&st.tone<1)){O.set(T);return;}
+ const n=dt>0?Math.min(16,Math.ceil(dt/M.sub)):0,h=n?dt/n:0;
+ const rate=st.mode==='up'||st.mode==='getup'?1/M.toneBack:(ko?1/.06:1/.15);
+ /* Going down and lying, nothing holds him up or holds his shape: the muscles that set a standing man back on his pose
+    are off, gravity is all of it, and the bones, the ground and its grip make the fall. */
+ const limp=st.mode==='falling'||st.mode==='down';
+ for(let s=0;s<n;s++){
+  st.tone+=(goal-st.tone)*Math.min(1,rate*h);
+  const w=limp?0:M.omega*st.tone,w2=w*w,c2=limp?M.limpDamp:2*M.zeta*w,gz=limp?-9.81:-9.81*(1-st.tone);
+  for(let i=0;i<NJ*3;i++){const a=-w2*D[i]-c2*V[i]+(i%3===2?gz:0);V[i]+=a*h;Pp[i]=D[i]+V[i]*h;X[i]=T[i]+Pp[i];}
+  /* the bones keep their lengths (the pose's own), heavier parts moving less */
+  for(let it=0;it<4;it++){
+   for(const [a,bb] of BONES){
+    const ao=a*3,bo=bb*3;
+    const rx=T[bo]-T[ao],ry=T[bo+1]-T[ao+1],rz=T[bo+2]-T[ao+2],rest=Math.hypot(rx,ry,rz);
+    let dx=X[bo]-X[ao],dy=X[bo+1]-X[ao+1],dz=X[bo+2]-X[ao+2];const d=Math.hypot(dx,dy,dz)||1e-9;
+    const wa=1/MF[a],wb=1/MF[bb],q=(d-rest)/d/(wa+wb);
+    X[ao]+=dx*q*wa;X[ao+1]+=dy*q*wa;X[ao+2]+=dz*q*wa;X[bo]-=dx*q*wb;X[bo+1]-=dy*q*wb;X[bo+2]-=dz*q*wb;
+   }
+   /* the ground under every part, and its grip on what lies on it */
+   for(let i=0;i<NJ;i++){
+    /* on his feet the pose says where his feet are (a slope under a toe never lifts a standing man's ankle off it) */
+    const o=i*3,g0=(at.ground?at.ground(X[o],X[o+1]):(at.g||0))+(RG?RG[i]:RAD[i]*G1),gz=limp?g0:Math.min(g0,T[o+2]);
+    if(X[o+2]<gz){X[o+2]=gz;if(it===3){const fr=Math.max(0,1-14*h);V[o]*=fr;V[o+1]*=fr;}}
+   }
+  }
+  for(let i=0;i<NJ*3;i++){const nd=X[i]-T[i];V[i]+=(nd-Pp[i])/h;D[i]=nd;}
+ }
+ let big=0,fast=0;for(let i=0;i<NJ*3;i++){big=Math.max(big,Math.abs(D[i]));fast=Math.max(fast,Math.abs(V[i]));}
+ if(st.mode==='up'&&st.tone>.995&&big<M.settleD&&fast<M.settleV){D.fill(0);V.fill(0);st.tone=1;st.quiet=true;}
+ for(let i=0;i<NJ*3;i++)O[i]=T[i]+D[i];
+}
+function settled(fig     ){
+ const st=fig&&fig.st;if(!st)return true;
+ return st.quiet&&st.mode==='up'&&!st.clutch;      // a dropped object is drawn by itself (drawDrop)
+}
+
+/* ---- the looks, in the renderer's packed colours (made once a figure) --------------------------------------------- */
+function paint(fig     ,K     ){
+ if(fig.paint)return fig.paint;
+ const CP=root.CinderPortraits,mix=CP&&CP.mixHex?CP.mixHex:(a     ,b     ,t     )=>a;
+ const L=fig.look,b=fig.body,age=b.age||(L&&L.age)||28;
+ let skin=L?L.skin.base:'#c99d7c',hair=L?L.hair.color:'#2b2018',jacket=L&&L.uniform?L.uniform.base:'#5b6650',
+  trousers=L&&L.uniform?L.uniform.shade||jacket:'#4c5644',helmet=L&&L.uniform&&L.uniform.helmet||'#4b5340';
+ if(age>M.grey)hair=mix(hair,'#b9b5ae',Math.min(1,(age-M.grey)/30));
+ if(fig.infected){skin=mix(skin,'#8b9a83',.45);jacket=mix(jacket,'#3a3a34',.35);trousers=mix(trousers,'#2f2f2a',.35);}
+ const c=K.col,FD=!fig.infected&&SIM&&SIM.factions&&fig.faction&&SIM.factions[fig.faction],fd=FD&&FD.dress||{};
+ fig.paint={skin:c(skin),skinD:c(mix(skin,'#000000',.18)),hair:c(hair),stubble:c(mix(skin,hair,.45)),
+  jacket:c(jacket),trousers:c(trousers),boot:c(fd.boot||'#2a2622'),helmet:c(helmet),vest:c(fd.vest||mix(jacket,'#2b2d27',.45)),
+  rim:c(fd.rim||mix(helmet,'#ffffff',.2)),
+  cap:c(mix(jacket,'#000000',.2)),wound:c('#5e0f0c'),blood:c('#7d1d16'),old:c('#3b1512'),bruise:c('#4d3446'),
+  shadow:c('#00000030'),steel:c('#b9c0c6'),dark:c('#24221f'),wood:c('#8a6a44'),alu:c('#a9b0b4'),black:c('#1d1d1d'),
+  olive:c('#4f553f')};
+ return fig.paint;
+}
+
+/* ---- the object in his hands, at its real length and shape (melee-arms.js's phys; a plain shape where none) ------- */
+function kindOf(key     ,rec     ){
+ if(rec&&rec.kind)return rec.kind;
+ const k=String(key||'').toLowerCase();
+ return /knife|bayonet|machete|katana|sword|blade|gladius|messer/.test(k)?'blade':/axe|hatchet|halligan/.test(k)?'axe':
+  /sledge|hammer/.test(k)?'hammer':/crowbar|pry/.test(k)?'pry':/rifle|butt|gun|carbine/.test(k)?'long gun':
+  /spear|shovel|pole/.test(k)?'polearm':/bat|baton|club|golf/.test(k)?'club':'club';
+}
+function drawObject(K     ,P     ,W     ,key     ,dropped     ){
+ const S2=SIM&&SIM.meleeObjects,rec=S2&&S2[key]||null,ph=rec&&rec.phys||{};
+ const gx=W[0],gy=W[1],gz=W[2],tx=W[3],ty=W[4],tz=W[5];
+ let ax=tx-gx,ay=ty-gy,az=tz-gz;const fwd=Math.hypot(ax,ay,az)||1e-6;ax/=fwd;ay/=fwd;az/=fwd;
+ const Lall=ph.L>0?ph.L:fwd+.1,behind=Math.max(.02,Math.min(.7,Lall-fwd));
+ const bx=gx-ax*behind,by=gy-ay*behind,bz=gz-az*behind;
+ const at=(k     )=>[bx+ax*k,by+ay*k,bz+az*k];
+ /* a direction across the object, in the plane of it and the vertical: where an edge or a head points */
+ let px=-az*ax,py=-az*ay,pz=1-az*az;const pl=Math.hypot(px,py,pz);if(pl<1e-3){px=1;py=0;pz=0;}else{px/=pl;py/=pl;pz/=pl;}
+ if(dropped){const s=Math.sign(pz)||1;px*=s;py*=s;pz*=s;}
+ const R=K.SEG_ROUND|K.SEG_SHADED,seg=(a     ,b     ,w     ,c     )=>K.seg(a[0],a[1],a[2],b[0],b[1],b[2],w,1,c,R);
+ const kind=kindOf(key,rec),Lt=behind+fwd;
+ if(isPistol(key,rec)){drawPistol(K,P,at(behind),[ax,ay,az],[px,py,pz],ph.L>0?ph.L:.2);return;}
+ if(kind==='knife'||kind==='blade'){
+  const bl=ph.edge&&ph.edge.len?ph.edge.len:ph.point&&ph.point.blade?ph.point.blade:Lt*(Lt>.5?.72:.55);
+  /* a sword's blade is broad at the cross and narrows to the point (Steel 6.6: drawn as two lengths, the forte wider) */
+  const hw=ph.point&&ph.point.width?ph.point.width:Lt>.5?.032:.022,start=Math.max(.04,Lt-bl),sword=Lt>.8&&!!(ph.guard&&ph.guard.cross);
+  seg(at(0),at(start),.03,P.dark);
+  if(sword){const mid=start+(Lt-start)*.55;seg(at(start),at(mid),Math.max(hw*1.6,.045),P.steel);seg(at(mid),at(Lt),Math.max(hw*1.1,.03),P.steel);}
+  else seg(at(start),at(Lt),hw,P.steel);
+  if(sword&&ph.blunt&&ph.blunt.area>=3)seg(at(0),at(.001),.055,P.steel);
+  if(ph.guard&&ph.guard.cross)K.seg(...at(start).map((v,i)=>v+[px,py,pz][i]*ph.guard.cross),...at(start).map((v,i)=>v-[px,py,pz][i]*ph.guard.cross),.015,1,P.dark,R);
+ }else if(kind==='axe'||kind==='hammer'){
+  const hAt=ph.headAt>0?Math.min(Lt,behind+ph.headAt):Lt-.04,hd=at(hAt),big=(ph.head||1)>2.5;
+  seg(at(0),at(Lt),kind==='hammer'&&big?.034:.03,P.wood);
+  const fw=kind==='axe'?(big?.17:.11):big?.16:.09,bw=kind==='axe'?.04:fw*.6;
+  K.seg(hd[0]-px*bw,hd[1]-py*bw,hd[2]-pz*bw,hd[0]+px*fw,hd[1]+py*fw,hd[2]+pz*fw,kind==='hammer'&&big?.07:.04,1,kind==='axe'?P.steel:P.dark,R);
+  /* a staff weapon's head (Steel 6.6: the poleaxe, the halberd, the bill): a broad blade, a hammer or a beak behind, a spike on top */
+  if(kind==='axe'&&Lt>1.4){K.seg(hd[0]+px*.02,hd[1]+py*.02,hd[2]+pz*.02,hd[0]+px*.16,hd[1]+py*.16,hd[2]+pz*.16,.12,1,P.steel,R);
+   K.seg(hd[0]-px*.03,hd[1]-py*.03,hd[2]-pz*.03,hd[0]-px*.1,hd[1]-py*.1,hd[2]-pz*.1,.05,1,P.steel,R);
+   seg(at(hAt),at(Math.min(Lt+.18,hAt+.2)),.025,P.steel);seg(at(hAt-.35),at(hAt),.036,P.steel);}
+ }else if(kind==='pry'){
+  seg(at(0),at(Lt),.024,P.dark);
+  const e=at(Lt);K.seg(e[0],e[1],e[2],e[0]-ax*.05+px*.06,e[1]-ay*.05+py*.06,e[2]-az*.05+pz*.06,.022,1,P.dark,R);
+ }else if(kind==='long gun'){
+  drawLong(K,P,at(0),[ax,ay,az],Lt,'rifle');
+  if(/bayonet/.test(String(key)))seg(at(Lt),at(Lt+.17),.02,P.steel);
+ }else if(kind==='polearm'){
+  seg(at(0),at(Lt*.82),.035,P.wood);seg(at(Lt*.82),at(Lt),/shovel/.test(String(key))?.2:.04,P.steel);
+ }else{
+  const alu=/alumin/.test(String(key))||ph.material&&/alumin/.test(ph.material.kind||'');
+  seg(at(0),at(Lt*.45),.036,alu?P.alu:P.wood);seg(at(Lt*.45),at(Lt),.06,alu?P.alu:P.wood);
+ }
+}
+const isPistol=(key     ,rec     )=>/pistol|handgun|revolver/i.test(String(key||''))||!!(rec&&/pistol|revolver/i.test(rec.name||''));
+/* A pistol: the slide forward of the hand along the bore, the grip down from it (g the hand's place, a the bore, p up). */
+function drawPistol(K     ,P     ,g     ,a     ,p     ,L     ){
+ const R=K.SEG_ROUND|K.SEG_SHADED,up=.035;
+ const bx=g[0]+p[0]*up,by=g[1]+p[1]*up,bz=g[2]+p[2]*up;
+ K.seg(bx-a[0]*.03,by-a[1]*.03,bz-a[2]*.03,bx+a[0]*(L-.03),by+a[1]*(L-.03),bz+a[2]*(L-.03),.03,1,P.black,R);
+ K.seg(bx,by,bz,g[0]-p[0]*.06-a[0]*.015,g[1]-p[1]*.06-a[1]*.015,g[2]-p[2]*.06-a[2]*.015,.028,1,P.dark,R);
+}
+/* A long gun along its line, butt to muzzle: the stock, the receiver, the barrel; a launcher a tube (ragdoll.js's gun
+   table gives its length and class). */
+function drawLong(K     ,P     ,b     ,d     ,L     ,cls     ){
+ const R=K.SEG_ROUND|K.SEG_SHADED,at=(k     )=>[b[0]+d[0]*k,b[1]+d[1]*k,b[2]+d[2]*k],seg=(q     ,r     ,w     ,c     )=>K.seg(q[0],q[1],q[2],r[0],r[1],r[2],w,1,c,R);
+ if(cls==='tube'){seg(at(0),at(L),.09,P.olive);return 1;}
+ const mg=cls==='mg';
+ /* the stock, the receiver, the handguard, the barrel; the magazine under the receiver, square to the bore and down
+    the way the gun is turned (EST proportions of an M4's: a magazine about 0.18 m, the handguard to two thirds along) */
+ seg(at(0),at(L*.28),mg?.065:.055,P.dark);seg(at(L*.28),at(L*.45),mg?.065:.058,P.black);
+ seg(at(L*.45),at(L*.7),mg?.055:.045,P.black);seg(at(L*.7),at(L),mg?.03:.02,P.black);
+ const vz=1-d[2]*d[2],dn=vz>1e-4?norm3(d[2]*d[0],d[2]*d[1],-vz):[0,0,-1],m=at(L*.38),ml=mg?.1:.17;
+ K.seg(m[0],m[1],m[2],m[0]+dn[0]*ml+d[0]*.03,m[1]+dn[1]*ml+d[1]*.03,m[2]+dn[2]*ml+d[2]*.03,mg?.09:.035,1,P.dark,R);
+ return 5;
+}
+
+/* ---- what he carries that is not in his hands: drawn where it is carried, as today's figure draws it (gl-world.js
+        kitOnHim) -------------------------------------------------------------------------------------------------------- */
+/* His long gun and his pistol, from the battle's slots (combat-options.js: the active weapon, u.primaryWeapon while the
+   pistol is out, u.sidearm while it is not) and ragdoll.js's gun table. What is in his hands is u.cqc.obj; everything
+   else he carries is on its sling or in its holster. A person of the town carries nothing drawn: a concealed pistol is
+   concealed (civ-arms.js), and nothing is guessed onto him. */
+function kitOf(u     ){
+ /* a man the battle says has no firearm (the duel yard's fighters: the yard's arm set leaves the rifle's name on him,
+    emptied) carries none: the integrator's join at 6.4 */
+ if(!u||u.zombie||u.isRow||u.civilian||u.noFirearm||u.routine&&u.routine.unarmed)return null;
+ const R=root.CinderRagdoll;if(!R||!R.gunOf)return null;
+ const sec=u.activeSlot==='secondary',cur={weapon:u.weapon,weaponId:u.weaponId};
+ const a=sec?u.primaryWeapon:cur,p=sec?cur:u.sidearm;
+ const gun=(w     )=>w&&w.weapon?R.gunOf(w.weapon,w.weaponId):null,ga=gun(a);
+ let long     =null,pis=null;
+ if(ga&&ga.cls==='pistol')pis={w:a,g:ga};else{if(ga)long={w:a,g:ga};const gp=gun(p);if(gp&&gp.cls==='pistol')pis={w:p,g:gp};}
+ /* Hands 6.7.2 (hands.js): where the battle says the long gun is (hanging in front on its sling once he has let it go);
+    put down for another (Kit 6.7.3, kit.js), it is on the ground and not on him */
+ const HS=SIM&&SIM.handlingPoseModel&&SIM.handlingPoseModel.on&&SIM.handsHeld?SIM.handsHeld(u):null;
+ if(long&&HS&&HS.long==='none')long=null;
+ if(!long&&!pis)return null;
+ if(long)long.at=HS?HS.long:null;
+ return{long,pis,police:!!u.police};
+}
+/* The holster: on the belt at his right hip (a police duty belt), or a drop-leg on his right thigh (the army's, and
+   today's figure's). Its retention devices are drawn from the holster the simulation has him carry (S.holsters[key],
+   melee-arms.js: Level II a hood over the back of the pistol, Level III the hood and a lock), never guessed: with no key,
+   a plain holster. The pistol's grip stands out of its mouth, canted back. (Dressed) On his clothed thigh and hip, not in
+   them: out from the bone by his trouser leg's radius there (w, dressedOf) and half the holster's own thickness (HOLW);
+   with no dressed widths, as before. */
+const HOLW=.055;
+function holsterSite(O     ,kit     ,key     ,F     ,w      ){
+ const H=key&&SIM&&SIM.holsters&&SIM.holsters[key]||null,lvl=H&&H.level||0;
+ const leg=key?/army|leg|drop/i.test(key+' '+(H&&H.name||'')):!(kit&&kit.police);
+ const o=(i     )=>[O[i*3],O[i*3+1],O[i*3+2]];
+ const rh=o(J.rHip),lh=o(J.lHip),pe=o(J.pelvis),ch=o(J.chest),kn=o(J.rKn);
+ const sd=norm3(rh[0]-lh[0],rh[1]-lh[1],rh[2]-lh[2]),up=norm3(ch[0]-pe[0],ch[1]-pe[1],ch[2]-pe[2]);
+ let mouth,axis;
+ if(leg){const k=.22,out=w?(w.thigh[0]+(w.thigh[1]-w.thigh[0])*k+HOLW)/2:.075;
+  mouth=[rh[0]+(kn[0]-rh[0])*k+sd[0]*out,rh[1]+(kn[1]-rh[1])*k+sd[1]*out,rh[2]+(kn[2]-rh[2])*k+sd[2]*out];
+  axis=norm3(kn[0]-rh[0],kn[1]-rh[1],kn[2]-rh[2]);}
+ else{const out=w?(Math.max(w.thigh[0],w.hips)+HOLW)/2:.07;
+  mouth=[rh[0]+sd[0]*out+up[0]*.06,rh[1]+sd[1]*out+up[1]*.06,rh[2]+sd[2]*out+up[2]*.06];axis=[-up[0],-up[1],-up[2]];}
+ const top=[mouth[0]-axis[0]*.1-F[0]*.025,mouth[1]-axis[1]*.1-F[1]*.025,mouth[2]-axis[2]*.1-F[2]*.025];
+ return{mouth,axis,top,sd,lvl,leg};
+}
+/* his front and his up, from the drawn joints */
+function frameOf(O     ){
+ const o=(i     )=>i*3;
+ const ax=O[o(J.lSh)]-O[o(J.rSh)],ay=O[o(J.lSh)+1]-O[o(J.rSh)+1],az=O[o(J.lSh)+2]-O[o(J.rSh)+2];
+ const ux=O[o(J.neck)]-O[o(J.pelvis)],uy=O[o(J.neck)+1]-O[o(J.pelvis)+1],uz=O[o(J.neck)+2]-O[o(J.pelvis)+2];
+ return{F:norm3(ay*uz-az*uy,az*ux-ax*uz,ax*uy-ay*ux),V:norm3(ux,uy,uz),Lf:norm3(ax,ay,az)};
+}
+/* (Dressed) his pouches, knife, aid kit and the rest flagged as the map's figure flags the same items (gl-world.js KIT_PUT: a
+   man's cloth, 8), so they are lit by the same sun as the jacket they hang on; no gun is drawn through it here (gun: null) */
+let KIT_J     =null;const KIT_COL     ={},KIT_PUT={K:null,KD:null,seg(           a     ,b     ,w     ,c     ){const K     =this.K;K.seg(a[0],a[1],a[2],b[0],b[1],b[2],w,1,KIT_COL[c]||(KIT_COL[c]=K.col(this.KD .PAL[c]||'#333')),K.SEG_ROUND|K.SEG_SHADED|(K.SEG_CLOTH|0));},gun:null};
+function kitItems(K     ,O     ,u     ,KD     ){
+ if(!u||u.zombie||u.isRow)return 0;
+ KIT_PUT.K=K;KIT_PUT.KD=KD;
+ return KD.drawMan(u,O,KIT_J||(KIT_J=KD.jointsMF(J)),KIT_PUT,{from:'melee'});
+}
+function drawKit(K     ,P     ,fig     ,O     ,u     ,st     ){
+ /* Kit 6.7.3 (kit-draw.js, S.kitPoseModel): the rest of what he carries, on this figure's own joints: a soldier's pouches,
+    grenades, knife and aid kit; the Hold's man's scabbard at his left hip and his dagger's sheath at his right */
+ const KD=root.CinderKitDraw&&root.CinderKitDraw.on()?root.CinderKitDraw:null,n0=KD&&!fig.infected?kitItems(K,O,u,KD):0;
+ const kit     =kitOf(u);if(!kit)return n0;
+ const R=K.SEG_ROUND|K.SEG_SHADED,S2=SIM&&SIM.meleeObjects,inRec=st.objKey&&S2?S2[st.objKey]:null;
+ const inHand=st.objKey?(isPistol(st.objKey,inRec)?'pistol':kindOf(st.objKey,inRec)):null,H=st.held;
+ const {F,V,Lf}=frameOf(O);let n=n0;
+ /* the long gun on its sling across his back, as today's figure slings it, unless it is in his hands or grabbed */
+ if(kit.long&&kit.long.at==='hang'&&inHand!=='long gun'&&!(H&&!H.pistol)){
+  /* on its two-point sling in front, muzzle down and to his left, the grip at his belly */
+  const g=kit.long.g,c=[O[J.chest*3],O[J.chest*3+1],O[J.chest*3+2]];
+  const d=norm3(F[0]*.25+Lf[0]*.35-V[0]*.9,F[1]*.25+Lf[1]*.35-V[1]*.9,F[2]*.25+Lf[2]*.35-V[2]*.9),gr=g.grip||.22;
+  const h=[c[0]+F[0]*.16-Lf[0]*.04-V[0]*.38,c[1]+F[1]*.16-Lf[1]*.04-V[1]*.38,c[2]+F[2]*.16-Lf[2]*.04-V[2]*.38];
+  n+=drawLong(K,P,[h[0]-d[0]*gr,h[1]-d[1]*gr,h[2]-d[2]*gr],d,g.len,g.cls);
+ }else if(kit.long&&inHand!=='long gun'&&!(H&&!H.pistol)){
+  const g=kit.long.g,c=[O[J.chest*3],O[J.chest*3+1],O[J.chest*3+2]];
+  const b=[c[0]-F[0]*.17+Lf[0]*.15+V[0]*.08,c[1]-F[1]*.17+Lf[1]*.15+V[1]*.08,c[2]-F[2]*.17+Lf[2]*.15+V[2]*.08];
+  const m=[c[0]-F[0]*.2-Lf[0]*.14-V[0]*(g.len*.82-.08),c[1]-F[1]*.2-Lf[1]*.14-V[1]*(g.len*.82-.08),c[2]-F[2]*.2-Lf[2]*.14-V[2]*(g.len*.82-.08)];
+  const d=norm3(m[0]-b[0],m[1]-b[1],m[2]-b[2]);
+  n+=drawLong(K,P,b,d,g.len,g.cls);
+ }
+ /* the holster, with the pistol in it unless it is out (in his hand, or pulled from it) */
+ if(kit.pis&&u.posture!=='prone'){
+  const key=H&&H.holster||u.holster||kit.pis.w&&kit.pis.w.holster||(SIM&&SIM.holsterOf?SIM.holsterOf(u):null)||null,hs=holsterSite(O,kit,key,F,fig.dressed);
+  const inIt=inHand!=='pistol'&&!(H&&H.pistol&&!H.holstered),hl=Math.max(.13,Math.min(.26,(kit.pis.g.len||.2)*.95));
+  const e=[hs.mouth[0]+hs.axis[0]*hl,hs.mouth[1]+hs.axis[1]*hl,hs.mouth[2]+hs.axis[2]*hl];
+  K.seg(hs.mouth[0],hs.mouth[1],hs.mouth[2],e[0],e[1],e[2],HOLW,1,P.black,R);n++;
+  if(hs.leg){const q=[hs.mouth[0]+hs.axis[0]*hl*.6,hs.mouth[1]+hs.axis[1]*hl*.6,hs.mouth[2]+hs.axis[2]*hl*.6];
+   K.seg(q[0]-hs.sd[0]*.08,q[1]-hs.sd[1]*.08,q[2]-hs.sd[2]*.08,q[0]+hs.sd[0]*.01,q[1]+hs.sd[1]*.01,q[2]+hs.sd[2]*.01,.02,1,P.black,R);n++;}
+  if(inIt){
+   K.seg(hs.mouth[0],hs.mouth[1],hs.mouth[2],hs.top[0],hs.top[1],hs.top[2],.03,1,P.dark,R);n++;
+   /* Level II and III: the hood over the back of the pistol; Level III: the lock at the mouth (drawn closed: the
+      simulation opens them, and a drawn pistol is out) */
+   if(hs.lvl>=2){K.seg(hs.top[0]-F[0]*.03,hs.top[1]-F[1]*.03,hs.top[2]-F[2]*.03,hs.top[0]+F[0]*.03,hs.top[1]+F[1]*.03,hs.top[2]+F[2]*.03,.024,1,P.black,R);n++;}
+   if(hs.lvl>=3){K.disc(hs.mouth[0]+F[0]*.03,hs.mouth[1]+F[1]*.03,hs.mouth[2]+F[2]*.03,.012,1,P.steel,1,K.DISC_SHADED);n++;}
+  }
+ }
+ return n;
+}
+
+/* ---- weapon retention: the grabbed weapon as an object between two bodies (MELEE-M1A-REVISED.md, "Added 2026-10-18";
+        grapple.js's held record and grips, C's) ----------------------------------------------------------------------
+   The simulation says where the weapon points (held.muzzle) and where each hand is on it (held.at[grip id], metres from
+   the butt); the drawing puts the weapon on that line from the hand that has it (the one it now belongs to, else its
+   owner's own hand on it, else the sling at his chest, else the first hand on it) and every other hand on it where the
+   simulation says it holds, by each arm's own reach: an untrained man hauling back at the muzzle, an officer's hand
+   clamped over his own holster, the infected's fist round a barrel. A slung weapon shows its sling running to his
+   shoulder, which is why it can only be turned. A snatch at a holstered pistol is a hand on the grip in the holster.
+   who(id) -> {u, f (his figure), O (his drawn joints)} for a man drawn whole this picture, else null: a hand not drawn
+   whole is not pinned, and a weapon whose owner is not drawn whole is today's figure's to draw. Writes only the
+   figures' joints for this picture and the owner's figure's memory (st.held); never the simulation. */
+function pinHand(h     ,w     ,p     ){
+ const s=h.f.s,sh=w===J.rWr?J.rSh:J.lSh,el=w===J.rWr?J.rEl:J.lEl;
+ solve2(h.O,sh,el,w,p[0],p[1],p[2],s.upperArm,s.forearm,0,0,-1);
+}
+function retain(held     ,grips     ,who     ){
+ if(!held)return null;
+ const own=who(held.owner);if(!own)return null;
+ const ost=ensureState(own.f),kit     =kitOf(own.u)||{};
+ const key=String(held.weapon||''),rec=SIM&&SIM.meleeObjects&&SIM.meleeObjects[key]||null;
+ const pistol=held.holster!=null||isPistol(key,rec);
+ const longKey=!pistol&&(rec&&rec.kind==='long gun'||/rifle|butt|bayonet|carbine|shotgun|gun/i.test(key));
+ const g=pistol?kit.pis&&kit.pis.g:longKey?kit.long&&kit.long.g:null;
+ const L=g&&g.len||(rec&&rec.phys&&rec.phys.L>0?rec.phys.L:pistol?.2:longKey?.9:.5);
+ const {F,V}=frameOf(own.O);
+ const mine=(grips||[]).filter((q     )=>q&&q.weapon!=null&&q.weapon===held.id);
+ const atOf=(q     )=>{const a=held.at&&held.at[q.id];return a!=null?Math.max(0,Math.min(L,+a)):pistol?.04:L*.3;};
+ const out     ={key,pistol,longKey,holstered:held.holster!=null,holster:held.holster||null,L,cls:g?g.cls:longKey?'rifle':null,
+  B:[0,0,0],d:[0,0,0],sling:null,owner:own,hands:0};
+ if(out.holstered){
+  /* (Dressed) the holster where his figure draws it: on his clothed thigh (his widths from his last picture, else asked now) */
+  const hs=holsterSite(own.O,kit,held.holster,F,own.f.dressed||dressedOf(own.f,own.u,null));
+  out.B=hs.top;out.d=[-hs.axis[0],-hs.axis[1],-hs.axis[2]];
+  for(const q of mine){const h=who(q.holder);if(h){pinHand(h,J.rWr,hs.top);out.hands++;}}
+  ost.held=out;return out;
+ }
+ let d=held.muzzle?norm3(+held.muzzle.x||0,+held.muzzle.y||0,+held.muzzle.z||0):F;
+ if(!held.muzzle||!(held.muzzle.x||held.muzzle.y||held.muzzle.z))d=F;
+ const wr=(h     ,j     )=>[h.O[j*3],h.O[j*3+1],h.O[j*3+2]];
+ const cust=held.custody!=null&&held.custody!==held.owner?mine.find((q     )=>q.holder===held.custody&&who(q.holder)):null;
+ const ownG=mine.find((q     )=>q.holder===held.owner)||null,first=mine.find((q     )=>who(q.holder))||null;
+ let A,a;
+ /* His own hands on it: where body.js puts his hand while it plans one (a grab, a frame, a pull), else held in to the
+    front of his body below the chest, where anyone hangs on to a thing being pulled from him and where retention is
+    taught to hold it (EST: 0.28 m in front of the chest, 0.1 m below it, a hand's breadth to his strong side) */
+ const planned=(u     )=>!!(u.cqc&&u.cqc.tech&&u.cqc.phase!=='hold');
+ if(cust){A=wr(who(cust.holder),J.rWr);a=atOf(cust);}
+ else if(ownG&&planned(own.u)){A=wr(own,J.rWr);a=atOf(ownG);}
+ else if(ownG){const c=wr(own,J.chest),{Lf}=frameOf(own.O);
+  A=[c[0]+F[0]*.28-V[0]*.1-Lf[0]*.08,c[1]+F[1]*.28-V[1]*.1-Lf[1]*.08,c[2]+F[2]*.28-V[2]*.1-Lf[2]*.08];a=atOf(ownG);}
+ else if(held.sling){const c=wr(own,J.chest);A=[c[0]+F[0]*.2-V[0]*.12,c[1]+F[1]*.2-V[1]*.12,c[2]+F[2]*.2-V[2]*.12];a=.1;}
+ else if(first){A=wr(who(first.holder),J.rWr);a=atOf(first);}
+ else{A=wr(own,J.rWr);a=L*.3;}
+ const B=[A[0]-d[0]*a,A[1]-d[1]*a,A[2]-d[2]*a],on=(k     )=>[B[0]+d[0]*k,B[1]+d[1]*k,B[2]+d[2]*k];
+ out.B=B;out.d=d;
+ /* each hand where it holds; a man holding with both has his other hand a forearm's breadth along it, toward the middle
+    (EST 0.2 m: a rifle's wrist and handguard, two fists on a barrel) */
+ for(const q of mine){
+  const h=who(q.holder);if(!h)continue;
+  const s=atOf(q);pinHand(h,J.rWr,on(s));out.hands++;
+  if(q.hands===2||q.by==='hands'){pinHand(h,J.lWr,on(Math.max(0,Math.min(L,s+(s<L/2?.22:-.2)))));out.hands++;}
+ }
+ /* the sling from its two swivels over his shoulder (EST: the rear at the butt, the front two thirds along) */
+ if(held.sling){const sh=wr(own,J.lSh);out.sling=[on(Math.min(.1,L*.1)),on(Math.min(L*.62,L-.1)),sh];}
+ ost.held=out;return out;
+}
+/* An object in his hands, drawn from his hand (grip) to its striking point (tip), both in the world, as the figure draws it:
+   for the man's own eyes (M1b, gl-world.js drawPovMelee), where his figure is not drawn. */
+function drawObjectAt(K     ,key     ,grip     ,tip     ){
+ if(!K||!key)return 0;
+ const c=K.col,P={steel:c('#b9c0c6'),dark:c('#24221f'),wood:c('#8a6a44'),alu:c('#a9b0b4'),black:c('#1d1d1d'),olive:c('#4f553f'),shadow:c('#00000030')};
+ drawObject(K,P,new Float32Array([grip[0],grip[1],grip[2],tip[0],tip[1],tip[2]]),key,false);
+ return 2;
+}
+function drawHeld(K     ,rec     ){
+ if(!rec||rec.holstered||!K)return 0;
+ const fig=rec.owner.f,P=paint(fig,K),R=K.SEG_ROUND|K.SEG_SHADED,b=rec.B,d=rec.d;
+ let n=0;
+ if(rec.pistol){
+  const vz=1-d[2]*d[2],p=vz>1e-4?norm3(-d[2]*d[0],-d[2]*d[1],vz):[1,0,0];
+  drawPistol(K,P,[b[0]+d[0]*.04,b[1]+d[1]*.04,b[2]+d[2]*.04],d,p,rec.L);n+=2;
+ }else if(rec.longKey){n+=drawLong(K,P,b,d,rec.L,rec.cls);}
+ else{const W=new Float32Array([b[0]+d[0]*.1,b[1]+d[1]*.1,b[2]+d[2]*.1,b[0]+d[0]*rec.L,b[1]+d[1]*rec.L,b[2]+d[2]*rec.L]);drawObject(K,P,W,rec.key,false);n+=2;}
+ if(rec.sling){const [r,f,s]=rec.sling;
+  K.seg(r[0],r[1],r[2],s[0],s[1],s[2],.012,1,P.dark,R);K.seg(f[0],f[1],f[2],s[0],s[1],s[2],.012,1,P.dark,R);n+=2;}
+ return n;
+}
+
+/* ---- drawing ------------------------------------------------------------------------------------------------------ */
+function draw(gl     ,fig     ,O     ,frame     ){
+ const K=frame&&frame.api;if(!K||!O)return 0;
+ const P=paint(fig,K),u=frame.u,st=fig.st||ensureState(fig),G=fig.G||1,T=fig.T||G;
+ /* (Dressed) his cloth and skin (RC) and the balls of his head (DS) flagged as the map's figure flags them, so that in the
+    battle's own light the map's sun lights them (GL.api SEG_CLOTH 8, DISC_CLOTH 1: gl-core.js bodyShade) and a man taken
+    into close combat keeps the side the sun is on, where the screen-fixed rim had turned his light to the screen's right.
+    R stays for what is not him (his weapons, what he holds, a shield), as the map's weapons keep their own shading. A kit
+    without the bits (a test's stand-in) gives nought: the old rim. */
+ const R=K.SEG_ROUND|K.SEG_SHADED,RC=R|(K.SEG_CLOTH|0),DS=K.DISC_SHADED|(K.DISC_CLOTH|0);
+ const X=(i     )=>O[i*3],Y=(i     )=>O[i*3+1],Z=(i     )=>O[i*3+2];
+ /* His dress as the map draws him (gl-world.js dressOf, when GL.api offers it: the same colours and his army's pattern,
+    which rides in the flags), else his army's colours (factions.js, the card's own). */
+ const D=!fig.infected&&u&&typeof K.dressOf==='function'?K.dressOf(u,false):null;
+ const JK=D&&D.jacket!=null?D.jacket:P.jacket,TR=D&&D.trousers!=null?D.trousers:P.trousers,BO=D&&D.boot!=null?D.boot:P.boot;
+ const HE=D&&D.helmet!=null?D.helmet:P.helmet,VE=D&&D.vest!=null?D.vest:P.vest;
+ const FJ=RC|((D&&D.camoJ||0)<<4),FT=RC|((D&&D.camoT||0)<<4),FH=DS|((D&&D.camoH||0)<<4);
+ const S=(a     ,b     ,w     ,c     ,fl      )=>K.seg(X(a),Y(a),Z(a),X(b),Y(b),Z(b),w,1,c,fl||RC);
+ const sz=fig.segs,W=(n     )=>{for(const s of sz)if(s.name===n)return s.r*2;return .1;};
+ /* (Dressed) his limbs as the map draws them (dressedOf), each from its width at one joint to its width at the next, tapered
+    as the map's figure tapers them (api.taperF: the far end's width rides in the flags); with none, his own radii as before */
+ const LM=dressedOf(fig,u,K,D),TP=(fl     ,a     ,b     )=>LM?K.taperF(fl,a,b):fl;
+ const ST=(a     ,b     ,wA     ,wB     ,c     ,fl      )=>K.seg(X(a),Y(a),Z(a),X(b),Y(b),Z(b),wA,1,c,TP(fl||RC,wA,wB));
+ const t0=LM?LM.thigh[0]:W('lThigh'),t1=LM?LM.thigh[1]:t0,s0=LM?LM.shin[0]:W('lShank'),s1=LM?LM.shin[1]:s0;
+ /* his front: across his shoulders and up his trunk */
+ const ax=X(J.lSh)-X(J.rSh),ay=Y(J.lSh)-Y(J.rSh),az=Z(J.lSh)-Z(J.rSh);
+ const ux=X(J.neck)-X(J.pelvis),uy=Y(J.neck)-Y(J.pelvis),uz=Z(J.neck)-Z(J.pelvis);
+ let [fx,fy,fz]=norm3(uy*az-uz*ay,uz*ax-ux*az,ux*ay-uy*ax);const [vx,vy,vz]=norm3(ux,uy,uz);   // (Right-handed) up x left
+ let n=0;
+ /* shadow under him */
+ if(K.groundDecal){const gx=X(J.pelvis),gy=Y(J.pelvis),gr=K.hAt?K.hAt(gx,gy):Z(J.lAn)-.04;K.groundDecal(gx,gy,.36,.3,Math.atan2(fy,fx),P.shadow,1,(u&&u.id)|0,1,0,0,gr);}
+ /* legs: trousers to the top of the boot, the boot, the foot along his front */
+ for(const [hp,kn,an] of [[J.lHip,J.lKn,J.lAn],[J.rHip,J.rKn,J.rAn]]){
+  ST(hp,kn,t0,t1,TR,FT);
+  const k2=.78,mx=X(kn)+(X(an)-X(kn))*k2,my=Y(kn)+(Y(an)-Y(kn))*k2,mz=Z(kn)+(Z(an)-Z(kn))*k2;
+  K.seg(X(kn),Y(kn),Z(kn),mx,my,mz,s0,1,TR,TP(FT,s0,s1));K.seg(mx,my,mz,X(an),Y(an),Z(an),W('lShank')*.95,1,BO,RC);
+  /* the foot: along his front, square to the shank */
+  const sx=X(an)-X(kn),sy=Y(an)-Y(kn),szz=Z(an)-Z(kn),sl=Math.hypot(sx,sy,szz)||1,dot=(fx*sx+fy*sy+fz*szz)/sl;
+  const [qx,qy,qz]=norm3(fx-dot*sx/sl,fy-dot*sy/sl,fz-dot*szz/sl),fl=fig.s.foot*.72;
+  K.seg(X(an)-qx*fl*.2,Y(an)-qy*fl*.2,Z(an)-qz*fl*.2,X(an)+qx*fl,Y(an)+qy*fl,Z(an)+qz*fl,W('lFoot'),1,BO,RC);
+  n+=4;
+ }
+ /* (Dressed) his seat one bar across his hip joints, as wide as the map's figure draws it; without, two from his pelvis */
+ if(LM)S(J.lHip,J.rHip,LM.hips,TR,FT);else{S(J.pelvis,J.lHip,W('lHipJoint'),TR,FT);S(J.pelvis,J.rHip,W('rHipJoint'),TR,FT);}
+ /* the film's hakama (duel-yard.js dress, Hands 6.4.4): split trousers so wide they hang like a skirt, pleated, from the
+    waist to above the ankle, flaring as the legs part and swinging with them (each panel follows its own leg); as cloth
+    that hangs and swings (Motion 6.4.9) where the renderer can draw cloth */
+ if(D&&D.hakama&&K.tri&&CL.on){n+=hakama(K,fig,st,O,frame.t,TR,fx,fy);}
+ else if(D&&D.hakama){
+  const pz=Z(J.pelvis),mid=[(X(J.lAn)+X(J.rAn))/2,(Y(J.lAn)+Y(J.rAn))/2,(Z(J.lAn)+Z(J.rAn))/2];
+  for(const [hp,kn,an] of [[J.lHip,J.lKn,J.lAn],[J.rHip,J.rKn,J.rAn]]){
+   const lo=[X(an)+(X(an)-mid[0])*.25,Y(an)+(Y(an)-mid[1])*.25,Z(an)+.13];
+   K.seg(X(hp),Y(hp),Z(hp)+.06,X(kn),Y(kn),Z(kn),W('lThigh')*1.9,1,TR,FT);
+   K.seg(X(kn),Y(kn),Z(kn),lo[0],lo[1],lo[2],W('lThigh')*2.3,1,TR,FT);n+=2;
+  }
+  K.seg(X(J.pelvis),Y(J.pelvis),pz+.08,mid[0],mid[1],mid[2]+.2,W('abdomen')*1.15,1,TR,FT);n++;
+ }
+ /* trunk and shoulders */
+ S(J.pelvis,J.chest,W('abdomen'),JK,FJ);S(J.chest,J.neck,W('thorax'),JK,FJ);
+ S(J.chest,J.lSh,W('lShoulder'),JK,FJ);S(J.chest,J.rSh,W('rShoulder'),JK,FJ);n+=6;
+ /* what the battle has him wearing (body-armour.js): a plate carrier, or a soft vest, over the chest. (Carriers 7.179) The
+    carrier the map draws (kit.ts S.carrierWorn: body-armour.ts S.carrierOf), its plates in it or not: as far off his chest as
+    what is in it; where there is none, the record's layers as before */
+ const A=u&&u.armour,SSm=root.CinderSim&&root.CinderSim.Simulation,CWm=SSm&&SSm.carrierWorn?SSm.carrierWorn(u):undefined;
+ const CDm=CWm===true?(SSm.carrierStd?SSm.carrierStd():null):CWm;
+ if(CWm!==undefined?!!CDm:A&&(A.plate||A.soft)){
+  const vest=CDm?CDm.kind==='softvest':!A.plate,plated=CDm?!!CDm.plates:!!A.plate;
+  const k1=vest?.25:.15,k2=.92,o=CDm?Math.max(.005,(CDm.front||0)-.01):plated?.025:.012;
+  K.seg(X(J.pelvis)+(X(J.neck)-X(J.pelvis))*k1+fx*o,Y(J.pelvis)+(Y(J.neck)-Y(J.pelvis))*k1+fy*o,Z(J.pelvis)+(Z(J.neck)-Z(J.pelvis))*k1+fz*o,
+   X(J.pelvis)+(X(J.neck)-X(J.pelvis))*k2+fx*o,Y(J.pelvis)+(Y(J.neck)-Y(J.pelvis))*k2+fy*o,Z(J.pelvis)+(Z(J.neck)-Z(J.pelvis))*k2+fz*o,
+   W('thorax')*(plated?1.12:1.05),1,VE,RC);n++;   // (Dressed) as the map's carrier (gl-world.js drawKit), lit as he is
+ }
+ /* his long gun on its sling and his pistol in its holster, when they are not in his hands */
+ n+=drawKit(K,P,fig,O,u,st);
+ /* arms: sleeves, then bare forearms if his sleeves are rolled, hands: the palm and the knuckles, the fingers closed (a
+    hand is about 0.6 of its length so) */
+ const HN=D&&D.harness||null;
+ /* (Dressed) his sleeves rolled where the map has them rolled (his dress), so a forearm is as thick and as bare in close
+    combat as out of it; the card's only where there is no dress to say (the card rolls a third of men's, the map a tenth
+    of ours: either had him change at the elbow as he came into the fight) */
+ const rolled=!HN&&(D?!!D.rolled:!!(fig.look&&fig.look.uniform&&fig.look.uniform.sleeves))||fig.infected;
+ /* Steel 6.6: the arms of a man in harness are steel, mail or his jack (dressOf's colours) */
+ let ARM=HN?(HN.key==='jack'?JK:HN.key==='mail'||HN.key==='transitional'?HN.mail:HN.steel):JK,ARM2=HN&&HN.key==='transitional'?HN.steel:ARM;
+ /* Harness 6.8: his sleeves are what he has on his arms (mail, his doublet or jack); the plates are drawn over them below */
+ const HP=HN&&HN.pieces||null;
+ if(HP){const W0=HP.on,has=(id     )=>W0[id]&&W0[id]!=='fallen';ARM=has('hauberk')||has('haubergeon')?HN.mail:has('jack')||has('gambeson')?HN.linen||JK:HN.cloth||JK;ARM2=has('hauberk')?HN.mail:ARM;}
+ /* (Dressed) his arms as the map's figure draws them, tapered shoulder to elbow and elbow to wrist (the sleeve, or the arm
+    bare); the hakama's jacket's sleeves the wider over them */
+ const hk=D&&D.hakama?1.35:1,hk2=rolled?1:D&&D.hakama?1.5:1,FA=LM?(rolled?LM.foreBare:LM.fore):null;
+ const u0=(LM?LM.upper[0]:W('lUpperArm'))*hk,u1=LM?LM.upper[1]*hk:u0,f0=(FA?FA[0]:W('lForearm'))*hk2,f1=FA?FA[1]*hk2:f0;
+ for(const [sh,el,wr] of [[J.lSh,J.lEl,J.lWr],[J.rSh,J.rEl,J.rWr]]){
+  ST(sh,el,u0,u1,ARM,FJ);if(rolled)ST(el,wr,f0,f1,P.skin);else ST(el,wr,f0,f1,ARM2,FJ);
+  if(D&&D.hakama&&K.tri&&CL.on)n+=sleeve(K,fig,st,O,frame.t,JK,sh,el,wr);
+  const [hx,hy,hz]=norm3(X(wr)-X(el),Y(wr)-Y(el),Z(wr)-Z(el)),hl=fig.s.hand*(st.objKey&&st.objHand===wr?.45:.6);
+  K.seg(X(wr),Y(wr),Z(wr),X(wr)+hx*hl,Y(wr)+hy*hl,Z(wr)+hz*hl,W('lHand')*1.25,1,D&&D.glove!=null?D.glove:P.skin,RC);n+=3;
+ }
+ /* (Dressed) a piece of harness over a limb stands as far proud of it as it did (f times the limb's old width, over the old
+    width), the limb now as drawn: grown by as much as the limb's mean width has grown, so a plate is not buried in a
+    clothed arm or leg ('plate' dress already counts the plate into the limb: a cuisse 0.16 m inside a thigh 0.205-0.165) */
+ const DW     =LM?{lThigh:(t0+t1)/2,lShank:(s0+s1)/2,lUpperArm:(u0+u1)/2,lForearm:(f0+f1)/2,neck:LM.neck}:null;
+ const WL=(nm     ,f     )=>W(nm)*f+(DW&&DW[nm]!=null?DW[nm]-W(nm):0);
+ /* Steel 6.6: his harness over his body (harness.js; dressOf's colours): a full harness's breastplate and fauld, pauldrons,
+    couters, poleyns and gauntlets; a coat of plates over the surcoat; a hauberk's skirt under the surcoat; a jack's skirts */
+ if(HN){
+  const P3=(j     )=>[X(j),Y(j),Z(j)],lp=(a     ,b     ,t     )=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+  /* (Dressed) what he wears over his limbs and trunk, lit as they are (the map's figure draws him in harness in its colours,
+     and lights them so) */
+  const sg=(a     ,b     ,w     ,c     )=>{K.seg(a[0],a[1],a[2],b[0],b[1],b[2],w,1,c,RC);n++;},fw=(p     ,o     )=>[p[0]+fx*o,p[1]+fy*o,p[2]+fz*o];
+  const pel=P3(J.pelvis),ch=P3(J.chest),nk=P3(J.neck),kn=lp(P3(J.lKn),P3(J.rKn),.5),stl=HN.steel;
+  if(HP){
+   /* Harness 6.8: each piece he has on, where it sits on his joints; a piece hanging by a strap is drawn swung down and out
+      from where it should be (its lower end most: EST, drawing only); a fallen one is not on him (gl-world.js draws it
+      on the ground) */
+   const W0=HP.on,st=(id     )=>W0[id]&&W0[id]!=='fallen'?W0[id]:null,[lx,ly,lz]=norm3(ax,ay,az);
+   const put=(id     ,a     ,b     ,w     ,c     ,out      )=>{const s=st(id);if(!s)return;
+    if(s==='hanging'||s==='loose'){const o=out||[fx,fy,fz];a=[a[0]+o[0]*.04,a[1]+o[1]*.04,a[2]-.03];b=[b[0]+o[0]*.09,b[1]+o[1]*.09,b[2]-.1];}
+    sg(a,b,w,c);};
+   const sides=[['L',J.lSh,J.lEl,J.lWr,J.lHip,J.lKn,J.lAn,[lx,ly,lz]],['R',J.rSh,J.rEl,J.rWr,J.rHip,J.rKn,J.rAn,[-lx,-ly,-lz]]];
+   const coat=HN.sur,ml=HN.mail;
+   put('hauberk',lp(pel,ch,.2),lp(pel,kn,.55),W('abdomen')*1.36,ml);put('haubergeon',lp(pel,ch,.2),lp(pel,kn,.25),W('abdomen')*1.34,ml);
+   put('mailskirt',lp(pel,ch,.1),lp(pel,kn,.3),W('abdomen')*1.34,ml);
+   put('jack',lp(pel,ch,.25),lp(pel,kn,.32),W('abdomen')*1.34,HN.linen||JK);put('gambeson',lp(pel,ch,.25),lp(pel,kn,.4),W('abdomen')*1.3,HN.linen||JK);
+   put('coatofplates',lp(pel,nk,.15),lp(pel,nk,.85),W('thorax')*1.12,coat);put('brigandine',lp(pel,nk,.12),lp(pel,nk,.86),W('thorax')*1.12,coat);
+   if(st('hauberk')&&!st('coatofplates')&&!st('breast'))sg(lp(pel,ch,.4),lp(pel,kn,.42),W('abdomen')*1.44,coat);
+   put('breast',fw(lp(pel,nk,.2),.028),fw(lp(pel,nk,.86),.032),W('thorax')*1.13,stl);
+   put('back',fw(lp(pel,nk,.24),-.03),fw(lp(pel,nk,.84),-.03),W('thorax')*1.1,stl,[-fx,-fy,-fz]);
+   put('fauld',lp(pel,ch,.18),[pel[0]-vx*.13,pel[1]-vy*.13,pel[2]-vz*.13],W('abdomen')*1.32,stl);
+   put('bevor',fw(nk,.03),fw([nk[0]+vx*.08,nk[1]+vy*.08,nk[2]+vz*.08],.05),WL('neck',1.7),stl);
+   put('aventail',nk,[nk[0]+vx*.07,nk[1]+vy*.07,nk[2]+vz*.07],WL('neck',1.8),ml);put('coif',nk,[nk[0]+vx*.08,nk[1]+vy*.08,nk[2]+vz*.08],WL('neck',1.7),ml);
+   for(const [sd,sh,el,wr,hp,kj,an,out] of sides){
+    const S3=P3(sh),E3=P3(el),W3=P3(wr),H3=P3(hp),K3=P3(kj),A3=P3(an);
+    put('pauldron.'+sd,[S3[0]+vx*.035,S3[1]+vy*.035,S3[2]+vz*.035],lp(S3,E3,.32),WL('lUpperArm',1.8),stl,out);
+    put('spaulder.'+sd,[S3[0]+vx*.03,S3[1]+vy*.03,S3[2]+vz*.03],lp(S3,E3,.25),WL('lUpperArm',1.5),stl,out);
+    put('rerebrace.'+sd,lp(S3,E3,.35),lp(S3,E3,.92),WL('lUpperArm',1.22),stl,out);
+    put('couter.'+sd,E3,[E3[0]+.002,E3[1],E3[2]],WL('lUpperArm',1.5),stl,out);
+    put('vambrace.'+sd,lp(E3,W3,.12),lp(E3,W3,.9),WL('lForearm',1.3),stl,out);
+    put('gauntlet.'+sd,lp(E3,W3,.72),W3,WL('lForearm',1.5),stl,out);
+    put('tasset.'+sd,fw(lp(H3,K3,.02),.06),fw(lp(H3,K3,.3),.07),WL('lThigh',1.1),stl,out);
+    put('cuisse.'+sd,fw(lp(H3,K3,.1),.012),fw(lp(H3,K3,.88),.012),WL('lThigh',1.14),stl,out);
+    put('poleyn.'+sd,fw(K3,.025),[K3[0]+.002,K3[1],K3[2]],WL('lThigh',1.22),stl,out);
+    put('greave.'+sd,lp(K3,A3,.1),lp(K3,A3,.9),WL('lShank',1.2),stl,out);
+   }
+  }else if(HN.key==='plate'||HN.key==='transitional'){
+   sg(fw(lp(pel,nk,.2),.028),fw(lp(pel,nk,.86),.032),W('thorax')*1.13,HN.key==='plate'?stl:HN.sur);
+   sg(lp(pel,ch,.18),[pel[0]-vx*.13,pel[1]-vy*.13,pel[2]-vz*.13],W('abdomen')*1.32,stl);
+   for(const [a,b] of [[J.lSh,J.lEl],[J.rSh,J.rEl]]){const p=P3(a);sg([p[0]+vx*.035,p[1]+vy*.035,p[2]+vz*.035],lp(p,P3(b),.32),WL('lUpperArm',1.8),stl);}
+   for(const j of [J.lEl,J.rEl]){const p=P3(j);sg(p,[p[0]+.002,p[1],p[2]],WL('lUpperArm',1.5),stl);}
+   for(const j of [J.lKn,J.rKn]){const p=P3(j);sg(fw(p,.025),[p[0]+.002,p[1],p[2]],WL('lThigh',1.22),stl);}
+   for(const [e,w] of [[J.lEl,J.lWr],[J.rEl,J.rWr]]){const a=P3(e),b=P3(w);sg(lp(a,b,.7),b,WL('lForearm',1.5),stl);}
+  }else if(HN.key==='mail'){
+   sg(lp(pel,ch,.2),lp(pel,kn,.55),W('abdomen')*1.36,HN.mail);
+   sg(lp(pel,ch,.4),lp(pel,kn,.42),W('abdomen')*1.44,HN.sur);
+  }else if(HN.key==='jack'){
+   sg(lp(pel,ch,.25),lp(pel,kn,.32),W('abdomen')*1.34,JK);
+  }
+ }
+ /* Steel 6.6: a shield on his left arm (u.meleeShield): on the forearm by its straps (a heater), at the fist (a buckler, a
+    round shield's centre grip), its face out to his left front; a fan of triangles where the renderer draws them */
+ if(D&&D.shield&&SIM&&SIM.meleeObjects&&SIM.meleeObjects[D.shield.key]&&K.tri){
+  const sp=SIM.meleeObjects[D.shield.key].phys.shield,el=[X(J.lEl),Y(J.lEl),Z(J.lEl)],wr=[X(J.lWr),Y(J.lWr),Z(J.lWr)];
+  const lp=(a     ,b     ,t     )=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+  const [lx,ly,lz]=norm3(ax,ay,az),[nx,ny,nz]=norm3(fx*.85+lx*.4,fy*.85+ly*.4,fz*.85+lz*.4);
+  /* (Dressed) its back on his forearm as drawn, not through it: 5 cm out, or his forearm's radius at the strap and 3 mm (a
+     plated forearm is 0.052 m in radius at the enarmes) */
+  const ks=sp.strap==='enarmes'?.5:.9,c0=lp(el,wr,ks),so=Math.max(.05,(f0+(f1-f0)*ks)/2+.003),c=[c0[0]+nx*so,c0[1]+ny*so,c0[2]+nz*so];
+  let [qx,qy,qz]=[vx-nx*(vx*nx+vy*ny+vz*nz),vy-ny*(vx*nx+vy*ny+vz*nz),vz-nz*(vx*nx+vy*ny+vz*nz)];[qx,qy,qz]=norm3(qx,qy,qz);
+  const rx=ny*qz-nz*qy,ry=nz*qx-nx*qz,rz=nx*qy-ny*qx;
+  const at=(a     ,b     )=>[c[0]+rx*a+qx*b,c[1]+ry*a+qy*b,c[2]+rz*a+qz*b];
+  const pts=[],m=18;
+  if(sp.round)for(let i=0;i<m;i++){const t=2*Math.PI*i/m;pts.push(at(Math.cos(t)*sp.w/2,Math.sin(t)*sp.h/2));}
+  else{const w=sp.w/2,h=sp.h;for(let i=0;i<=6;i++)pts.push(at(-w+2*w*i/6,h*.42));
+   for(let i=1;i<=6;i++){const t=i/6;pts.push(at(w*(1-t*t)*Math.cos(t*.6),h*.42-h*t));}
+   for(let i=5;i>=1;i--){const t=i/6;pts.push(at(-w*(1-t*t)*Math.cos(t*.6),h*.42-h*t));}}
+  const N1=[nx,ny,nz],N2=[-nx,-ny,-nz],face=D.shield.face;
+  for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length];K.tri(c,a,b,face,0,N1,N1,N1,null);K.tri(c,b,a,face,0,N2,N2,N2,null);n+=2;}
+  for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length];K.seg(a[0],a[1],a[2],b[0],b[1],b[2],.022,1,D.shield.rim,R);n++;}
+  if(sp.boss)K.seg(c[0]+nx*.02,c[1]+ny*.02,c[2]+nz*.02,c[0]+nx*.045,c[1]+ny*.045,c[2]+nz*.045,sp.w<.4?.11:.13,1,D.shield.boss,R),n++;
+ }
+ /* neck and head, his hair, beard and what is on his head */
+ const hr=sz[sz.length-1].r,hx=X(J.head),hy=Y(J.head),hz=Z(J.head);
+ /* (Dressed) his neck as the map's figure draws it; the solid head's own short neck (head-style-toynose.ts: 2.4 times neckR
+    across) just inside it, so the neck seen is his, 0.122 m for the standard man, in close combat as out of it */
+ const NK=LM?LM.neck:W('neck');
+ K.seg(X(J.neck),Y(J.neck),Z(J.neck),hx-vx*hr*.6,hy-vy*hr*.6,hz-vz*hr*.6,NK,1,P.skin,RC);
+ const L=fig.look,hairStyle=L&&L.hair?L.hair.style:'crop',beard=L&&L.beard?L.beard.style:'none';
+ /* a helmet if the battle gives him one (body-armour.js u.armour.helmet; else his headgear, as the map's figure) */
+ const helm=!!(A&&A.helmet)||u&&u.headgear==='helmet'||!!HN&&(!HP||!!HP.helm);   // (6.8: a man whose helm is on the ground is bare-headed)
+ const medHelm=HN?HN.gear:null;
+ const gear=helm?'helmet':u&&u.headgear&&u.headgear!=='none'?u.headgear:fig.infected?'bare':L&&!u.armour&&!u.headgear?(L.headgear==='helmet'?'bare':L.headgear):'bare';
+ /* near enough to be seen, a solid head (head-mesh.js): his skull, his hair or beard, what he wears, the face circle */
+ const HM=root.CinderHeadMesh,G0=root.CinderGL;
+ const short0=hairStyle==='buzz'||hairStyle==='high-fade'||hairStyle==='crop';
+ const solid=HM&&HM.on&&HM.styles&&HM.styles[HM.style]&&K.tri&&G0&&HM.px(G0,[hx,hy,hz],hr)>=HM.minPx?HM.draw(K,{
+  c:[hx,hy,hz],up:[vx,vy,vz],fwd:[fx,fy,fz],r:hr,skin:P.skin,hair:short0?P.stubble:P.hair,bald:hairStyle==='bald',
+   beard:!!(beard&&beard!=='none'&&beard!=='stubble'),gear:medHelm||(gear==='scarf'?'beanie':gear),visor:HP?HP.helm==='sallet'||HP.helm==='bascinet'||HP.helm==='greatbascinet':medHelm==='sallet'||medHelm==='bascinet',
+   /* Harness 6.8: the visor raised and the helm knocked round (harness.js), for head-style-toynose.js to draw */
+   visorUp:!!(u&&u.harness&&u.harness.visorUp),askew:u&&u.harness&&u.harness.askew?HP&&HP.askew||1:0,
+   /* (the review of 6.8: an open sallet is drawn open-faced, and the band at his chin only while a bevor is on him) */
+   open:!!(HP&&HP.helm==='opensallet'),bevor:HP?!!(HP.on.bevor&&HP.on.bevor!=='fallen'):null,gearCol:helm?HE:P.cap,gearCol2:helm?(medHelm==='bascinet'||medHelm==='coif'?HN.mail:medHelm==='sallet'?HN.steel:P.rim):P.cap,neckFrom:[X(J.neck),Y(J.neck),Z(J.neck)],neckR:LM?NK*.4:NK/2,duel:!!(D&&D.hakama),
+   face:{at:[hx+fx*hr*.9,hy+fy*hr*.9,hz+fz*hr*.9-vz*hr*.2],r:hr*.62,col:P.skin}}):-1;
+ if(solid>=0)n+=solid;
+ else{
+ /* his face: the front of his head, under the helmet's brim when he has one */
+ const fo=helm?hr*.72:hr*.3,fr=helm?hr*.62:hr*.86;
+ K.disc(hx+fx*fo-vx*hr*(helm?.28:0),hy+fy*fo-vy*hr*(helm?.28:0),hz+fz*fo-vz*hr*(helm?.28:0),fr,1.3,P.skin,1,DS);
+ if(!helm)K.disc(hx,hy,hz,hr,2,P.skin,.95,DS);
+ n+=2;
+ if(beard&&beard!=='none'){
+  const c=beard==='stubble'?P.stubble:P.hair,r=beard==='moustache'?hr*.3:beard==='goatee'?hr*.34:hr*.55,bo=fo+fr*.45;
+  K.disc(hx+fx*bo-vx*hr*.55,hy+fy*bo-vy*hr*.55,hz+fz*bo-vz*hr*.55,r,1,c,.8,DS);n++;
+ }
+ if(gear==='helmet'){
+  K.disc(hx+vx*hr*.1,hy+vy*hr*.1,hz+vz*hr*.1,hr*1.04,2,HE,.95,FH);
+  K.disc(hx+vx*hr*.5,hy+vy*hr*.5,hz+vz*hr*.5,hr*.74,1,P.rim,.5,0);n+=2;
+ }
+ else if(gear==='cap'||gear==='beanie'||gear==='boonie'||gear==='scarf'){
+  const r=gear==='boonie'?hr*1.3:hr*1.02;
+  K.disc(hx+vx*hr*.55,hy+vy*hr*.55,hz+vz*hr*.55,r,1,P.cap,gear==='boonie'?.4:.62,DS);n++;
+  if(gear==='cap'){K.disc(hx+vx*hr*.45+fx*hr*.85,hy+vy*hr*.45+fy*hr*.85,hz+vz*hr*.45+fz*hr*.85,hr*.5,1,P.cap,.3,DS);n++;}
+ }else if(hairStyle!=='bald'){
+  const short=hairStyle==='buzz'||hairStyle==='high-fade'||hairStyle==='crop';
+  K.disc(hx+vx*hr*.3-fx*hr*.22,hy+vy*hr*.3-fy*hr*.22,hz+vz*hr*.3-fz*hr*.22,hr*(short?.88:.98),1,short?P.stubble:P.hair,.85,DS);n++;
+ }
+ }
+ /* the object in his hands, at its length; the one he dropped, where it lies */
+ if(st.objKey&&st.objW){drawObject(K,P,st.objW,st.objKey,false);n+=2;}
+ if(st.drop){drawObject(K,P,st.drop.W,st.drop.key,true);n+=2;}
+ /* (Dressed) a wound on a limb on the limb's drawn surface: its radius there, as drawn (the trouser leg to the boot's top) */
+ const rOn=LM?(sg     ,k     )=>{const m=sg.name.slice(1);
+  return m==='Thigh'?(t0+(t1-t0)*k)/2:m==='Shank'?(k<.78?(s0+(s1-s0)*k/.78)/2:sg.r*.95):m==='UpperArm'?(u0+(u1-u0)*k)/2:
+   m==='Forearm'?(f0+(f1-f0)*k)/2:sg.name==='neck'?NK/2:sg.r;}:null;
+ n+=drawWounds(K,P,fig,O,u,frame.t,fx,fy,fz,rOn);
+ return n;
+}
+/* ---- cloth (Motion 6.4.9): the hakama's legs and the jacket's sleeves hang and swing -------------------------------
+   Each hakama leg is a ring of panels from the waist to a hem a hand above the ankle; each hem point is pulled toward
+   where the cloth hangs at rest under the leg as the leg now is, by the cloth's own stiffness and a little short of
+   critical damping, so a leg that moves fast leaves its hem behind for a moment, and the hem swings past and settles.
+   A sleeve's hanging edge does the same under the arm. The cloth never stretches past its length and never goes into
+   the ground. EST: a hakama's leg swings at about 1.6 Hz, a sleeve at 2.2 Hz. Drawing only, on the drawn clock (slow
+   motion slows the cloth with everything else); its memory is the figure's. */
+const CL=M.cloth=Object.assign(M.cloth||{},{on:true,hem:10,hz:1.6,zeta:.32,sleeveHz:2.2,sleeveZeta:.28,top:.15,hemR:.2,slack:1.05,sub:1/120,
+ drop:[.17,.21]});
+function clothOf(st     ){return st.cl||(st.cl={t:null,legs:[{P:new Float32Array(CL.hem*3),V:new Float32Array(CL.hem*3)},{P:new Float32Array(CL.hem*3),V:new Float32Array(CL.hem*3)}],
+ arms:{},snap:true});}
+/* one hanging point toward its rest R, held within len of its anchor A; h the step, w the stiffness (rad/s), z the damping */
+function hang(P     ,V     ,o     ,R     ,A     ,len     ,w     ,z     ,h     ,gz     ){
+ const px=P[o],py=P[o+1],pz=P[o+2];
+ V[o]+=(w*w*(R[0]-px)-2*z*w*V[o])*h;V[o+1]+=(w*w*(R[1]-py)-2*z*w*V[o+1])*h;V[o+2]+=(w*w*(R[2]-pz)-2*z*w*V[o+2])*h;
+ let x=px+V[o]*h,y=py+V[o+1]*h,zz=pz+V[o+2]*h;
+ const dx=x-A[0],dy=y-A[1],dz=zz-A[2],d=Math.hypot(dx,dy,dz);
+ if(d>len){const k=len/d;x=A[0]+dx*k;y=A[1]+dy*k;zz=A[2]+dz*k;}
+ if(zz<gz)zz=gz;
+ V[o]=(x-px)/h;V[o+1]=(y-py)/h;V[o+2]=(zz-pz)/h;P[o]=x;P[o+1]=y;P[o+2]=zz;
+}
+function clothDt(st     ,t     ){
+ const c=clothOf(st);let dt=c.t==null?0:t-c.t;
+ if(c.t!=null&&(dt<0||dt>.25))c.snap=true;
+ c.t=t;return Math.max(0,Math.min(.05,dt));
+}
+function hakama(K     ,fig     ,st     ,O     ,t     ,TR     ,fx     ,fy     ){
+ const c=clothOf(st),N=CL.hem,G=fig.G||1,dt=clothDt(st,t),snap=c.snap;
+ const X=(i     )=>O[i*3],Y=(i     )=>O[i*3+1],Z=(i     )=>O[i*3+2];
+ let hl=Math.hypot(fx,fy)||1;const Fx=fx/hl,Fy=fy/hl,Lx=Fy,Ly=-Fx;   // (Right-handed) his left
+ const ground=K.hAt?K.hAt(X(J.pelvis),Y(J.pelvis)):Math.min(Z(J.lAn),Z(J.rAn))-.07;
+ const tops=[],hems=[];let drawn=0;
+ for(let k=0;k<2;k++){
+  const s=k?-1:1,hp=k?J.rHip:J.lHip,kn=k?J.rKn:J.lKn,an=k?J.rAn:J.lAn,leg=c.legs[k];
+  /* the two legs' tops overlap at the middle: the hakama is one garment down to the fork, split only below it */
+  const ct=[X(hp)-Lx*s*.035,Y(hp)-Ly*s*.035,Z(hp)+.06],rt=CL.top*G;
+  const ch=[X(an)+(X(kn)-X(an))*.12+Lx*s*.05,Y(an)+(Y(kn)-Y(an))*.12+Ly*s*.05,Math.max(Z(an)+.1,ground+.06)],rh=CL.hemR*G;
+  const top=[],hem=[];
+  const w=6.283185307179586*CL.hz,n=dt>0?Math.ceil(dt/CL.sub):0,h=n?dt/n:0;
+  for(let i=0;i<N;i++){
+   const a=6.283185307179586*i/N,ca=Math.cos(a),sa=Math.sin(a);
+   const T0=[ct[0]+rt*(ca*Fx+sa*Lx*s),ct[1]+rt*(ca*Fy+sa*Ly*s),ct[2]];
+   const R=[ch[0]+rh*(ca*Fx+sa*Lx*s),ch[1]+rh*(ca*Fy+sa*Ly*s),ch[2]];
+   const len=Math.hypot(R[0]-T0[0],R[1]-T0[1],R[2]-T0[2])*CL.slack,o=i*3;
+   if(snap){leg.P[o]=R[0];leg.P[o+1]=R[1];leg.P[o+2]=R[2];leg.V[o]=leg.V[o+1]=leg.V[o+2]=0;}
+   else for(let q=0;q<n;q++)hang(leg.P,leg.V,o,R,T0,len,w,CL.zeta,h,ground+.015);
+   top.push(T0);hem.push([leg.P[o],leg.P[o+1],leg.P[o+2]]);
+  }
+  for(let i=0;i<N;i++){const j=(i+1)%N;K.quad(top[i],top[j],hem[j],hem[i],TR,K.MAT_CLOTH);drawn+=2;}
+  tops.push(top);hems.push(hem);
+ }
+ c.snap=false;
+ return drawn;
+}
+function sleeve(K     ,fig     ,st     ,O     ,t     ,JK     ,sh     ,el     ,wr     ){
+ const c=clothOf(st),key=sh,A=c.arms[key]||(c.arms[key]={P:new Float32Array(6),V:new Float32Array(6),t:null,snap:true});
+ let dt=A.t==null?0:t-A.t;if(A.t!=null&&(dt<0||dt>.25))A.snap=true;A.t=t;dt=Math.max(0,Math.min(.05,dt));
+ const p=(i     )=>[O[i*3],O[i*3+1],O[i*3+2]],a0=p(sh),a1=p(el),w0=p(wr),a2=[a1[0]+(w0[0]-a1[0])*.55,a1[1]+(w0[1]-a1[1])*.55,a1[2]+(w0[2]-a1[2])*.55];
+ const G=fig.G||1,R1=[a1[0],a1[1],a1[2]-CL.drop[0]*G],R2=[a2[0],a2[1],a2[2]-CL.drop[1]*G];
+ const w=6.283185307179586*CL.sleeveHz,n=dt>0?Math.ceil(dt/CL.sub):0,h=n?dt/n:0;
+ for(const [o,R,An,L] of [[0,R1,a1,CL.drop[0]*G*1.1],[3,R2,a2,CL.drop[1]*G*1.1]]       ){
+  if(A.snap){A.P[o]=R[0];A.P[o+1]=R[1];A.P[o+2]=R[2];A.V[o]=A.V[o+1]=A.V[o+2]=0;}
+  else for(let q=0;q<n;q++)hang(A.P,A.V,o,R,An,L,w,CL.sleeveZeta,h,-1e9);
+ }
+ A.snap=false;
+ const h1=[A.P[0],A.P[1],A.P[2]],h2=[A.P[3],A.P[4],A.P[5]];
+ K.tri(a0,a1,h1,JK,K.MAT_CLOTH);K.quad(a1,a2,h2,h1,JK,K.MAT_CLOTH);
+ return 3;
+}
+function drawWounds(K     ,P     ,fig     ,O     ,u     ,t     ,fx     ,fy     ,fz     ,rOn      ){
+ const list=[];
+ if(u&&u.wounds)for(let i=u.wounds.length-1;i>=0&&list.length<10;i--)list.push(u.wounds[i]);
+ const c=u&&u.cqc;if(c&&c.wounds)for(const w of c.wounds)if(list.length<14)list.push({joint:w.joint,kind:w.kind,time:w.at});
+ let n=0;const DS=K.DISC_SHADED,R=K.SEG_ROUND|K.SEG_SHADED;
+ for(const w of list){
+  const s=siteOf(w),ao=s.a*3,bo=s.b*3,k=s.k;
+  let x=O[ao]+(O[bo]-O[ao])*k,y=O[ao+1]+(O[bo+1]-O[ao+1])*k,z=O[ao+2]+(O[bo+2]-O[ao+2])*k;
+  const seg=fig.segs.find((q     )=>q.from===JN[s.a])||fig.segs[0],r=rOn?rOn(seg,k):seg.r;
+  /* on the surface of the part, on his front */
+  x+=fx*r*.9;y+=fy*r*.9;z+=fz*r*.9;
+  const age=w.time!=null&&t!=null?Math.max(0,t-w.time):0,fresh=age<M.woundFresh,col=fresh?P.wound:P.old,mech=MECH(w);
+  const sev=Math.max(.15,Math.min(1,w.severity!=null?w.severity:.5));
+  if(mech==='blunt'){K.disc(x,y,z,.02+.03*sev,1,P.bruise,.7,DS);n++;continue;}
+  if(mech==='cut'){
+   /* across the part: square to its axis and to his front */
+   const [axx,axy,axz]=norm3(O[bo]-O[ao]||1e-6,O[bo+1]-O[ao+1],O[bo+2]-O[ao+2]);
+   const [cx,cy,cz]=norm3(axy*fz-axz*fy,axz*fx-axx*fz,axx*fy-axy*fx),h=.03+.06*Math.min(1,(w.depth||.01)/.03+sev*.3);
+   K.seg(x-cx*h,y-cy*h,z-cz*h,x+cx*h,y+cy*h,z+cz*h,.012,1,col,R);n++;
+  }else if(mech==='bite'){
+   K.disc(x,y,z,.016,1,col,.8,DS);K.disc(x+fx*.005,y+fy*.005,z-.03,.016,1,col,.8,DS);n+=2;
+  }else{K.disc(x,y,z,.012+.012*sev,1,col,.85,DS);n++;}
+  /* the blood running down from it, with its bleeding and the time since (EST: drawn, not measured) */
+  const run=Math.min(.28,.02+age*(w.bleed||.002)*6);
+  if(run>.025&&!(w.treated)){K.seg(x,y,z,x,y,z-run,.018+.02*sev,1,fresh?P.blood:P.old,K.SEG_ROUND);n++;}
+ }
+ return n;
+}
+
+/* An object he dropped, drawn where it lies when he himself is no longer drawn here (he is today's figure again). */
+function drawDrop(gl     ,fig     ,frame     ){
+ const st=fig&&fig.st,K=frame&&frame.api;if(!st||!st.drop||!K)return 0;
+ if(frame.t!=null)dropStep(st,frame.t,K.hAt||null,0);
+ if(!st.drop)return 0;
+ drawObject(K,paint(fig,K),st.drop.W,st.drop.key,true);return 2;
+}
+
+root.CinderMeleeFigure={version:1,build,pose,draw,drawDrop,settled,standPose,siteOf,bodyRec,lookOf,solve2,retain,drawHeld,kitOf,drawObjectAt,
+ holsterSite,JN,J,BONES,MF,M};
+})(typeof globalThis!=='undefined'?globalThis:this);

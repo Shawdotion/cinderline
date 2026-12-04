@@ -1,0 +1,17 @@
+# The cores (HYBRID.md §3.1): one Cargo workspace, std only, no crates from anywhere (cargo runs --offline).
+# dmath is the maths kit every core links; zrow is the store's column list and binding (the store! macro); each core
+# is a crate with crate-type ["cdylib", "rlib"], built by `node build-wasm.cjs` into wasm/<core>.wasm.
+[workspace]
+members = ["dmath", "zrow", "hdemo", "zcrowd"]
+resolver = "2"
+
+# The one profile. build-wasm.cjs passes the same values on cargo's command line, so a profile in somebody's own
+# .cargo/config.toml cannot change them (HYBRID §3.2).
+[profile.release]
+opt-level = 3
+codegen-units = 1
+lto = "fat"
+panic = "abort"
+debug = false
+debug-assertions = false
+overflow-checks = false

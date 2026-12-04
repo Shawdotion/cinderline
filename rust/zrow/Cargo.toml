@@ -1,0 +1,7 @@
+[package]
+name = "zrow"
+version = "0.1.0"
+edition = "2021"
+description = "The packed store's column list and binding (the store! macro), as wasm-core.js lays it out; HYBRID Appendix A"
+
+[dependencies]

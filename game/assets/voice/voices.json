@@ -1,0 +1,31 @@
+{
+ "names": [
+  "am_adam",
+  "am_echo",
+  "am_eric",
+  "am_fenrir",
+  "am_liam",
+  "am_michael",
+  "am_onyx",
+  "am_puck",
+  "bm_daniel",
+  "bm_fable",
+  "bm_george",
+  "bm_lewis",
+  "dima"
+ ],
+ "rows": 510,
+ "dims": 256,
+ "type": "f16",
+ "timbre": [
+  0,
+  128
+ ],
+ "prosody": [
+  128,
+  256
+ ],
+ "model": {
+  "dima": "ru"
+ }
+}

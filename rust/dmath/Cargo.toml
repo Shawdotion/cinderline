@@ -1,0 +1,7 @@
+[package]
+name = "dmath"
+version = "0.1.0"
+edition = "2021"
+description = "The deterministic maths kit: fdlibm's algorithms from + - * / sqrt, the same bits as dmath.js"
+
+[dependencies]

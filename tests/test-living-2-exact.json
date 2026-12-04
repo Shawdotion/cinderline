@@ -1,0 +1,21 @@
+{
+ "made": "2026-10-16",
+ "from": "snapFN (v6.2-firstnight)",
+ "runs": {
+  "siege": {
+   "seed": 4,
+   "secs": 45,
+   "digest": "5:7b90eca7 10:94d20040 15:6945f45e 20:de4bfc35 25:cd15b327 30:72f24591 35:452ce8ff 40:f0c90dfe 45:74ba2236"
+  },
+  "relay": {
+   "seed": 1,
+   "secs": 60,
+   "digest": "5:51865fba 10:cd884bca 15:7942ae1f 20:e790640c 25:b609af5c 30:4f3186e1 35:b7ecdd 40:d46f647d 45:f76b2e6f 50:3cd71651 55:f99c9859 60:e7563a97"
+  },
+  "firstnight-small": {
+   "seed": 1,
+   "secs": 60,
+   "digest": "5:4f570bea 10:22e90661 15:fc62d266 20:547e7b1d 25:629a4142 30:c3bd11b9 35:65a5ab88 40:e92942a1 45:6427c8f0 50:3a3e3e09 55:7441bdd8 60:44279bf1"
+  }
+ }
+}

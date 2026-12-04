@@ -1,0 +1,858 @@
+/* GENERATED from src/body.ts by scripts/build-ts.cjs: edit the .ts, then run node scripts/build-ts.cjs. */ /* Weight 6.1 — a load slot, kept by the frame (PLAN-61 Appendix A) so that index.html need not change again.
+   Owner: Motor (W2, stages B1-B3).
+   The man's upper body and weapon (u.motor): plans, the hold, the trigger, recoil from the weapon's frame, bodyImpulse, placeMotor.
+
+   MELEE M1a (melee.md §4.2, §4.3, §15.3 B1, §15.12; MELEE-M1A-REVISED.md item 1): the Motor has not landed, so B fills
+   this slot with 61-body §11's subset, here, not in a melee file, so the Motor adopts it in place. Owner in M1: B.
+
+   THE BODY THAT FIGHTS. No canned motion: every strike, thrust, parry, grab, shove and recovery is a trajectory worked
+   out for this man, now, from his own body (S.bodyOf: arm length, mass, grip strength), the object's mass, point of
+   balance and moment of inertia about the grip (melee-arms.js phys), his footing (men-balance.js), his fatigue, his
+   fear and his skill. Three things decide a blow, and none is a dice roll:
+   - the PHYSICS. A swing is a rotation about the shoulder chain, the torque falling with speed on Hill's line
+     τ(ω) = τ0·(1 − ω/ω0), against his arms' own moving inertia plus the object's about the pivot; and the wrists must
+     turn the object too, giving at most τ_W. That wrist limit is what makes a heavy, far-weighted object slow to arrive
+     and slow to stop (the claymore against the katana against the knife) with nothing tuned to make it so. τ0 232 N·m
+     and ω0 20.5 rad/s were fitted to five measured strikes (Sprenger et al. 2016; Siegenthaler et al. 2018) for a
+     middling man (design-work/melee/results.txt E1); he brings his own: τ0 by his grip strength, his arms' inertia by
+     his mass and arm length. A thrust drives the hand along its line, force on its own force-velocity line, moving the
+     object, his arm and, in a lunge, a share of his body. Braking is eccentric work, stronger than concentric (EST 1.3×):
+     a heavy object carries on past its target and must be stopped and brought back by the same arms.
+   - the PATH. Minimum jerk (Flash & Hogan 1985): each phase is a quintic from where the joint is, moving as it is, to
+     where it is going; the strike phase arrives at its target at the speed the physics gives (a quintic with an end
+     velocity), so the drawn blow and the struck blow are one.
+   - the MAN. Skill buys a shorter premotor time, an economical path (a smaller wind-up, so less to read), a smaller
+     endpoint error and a truer edge; never strength his body does not have. Fear spoils fine control first: the
+     endpoint error grows with speed (signal-dependent noise: Harris & Wolpert 1998; Meyer et al. 1988), the edge wanders,
+     the wind-up grows (the panicked man flails) and the start is late; gross force is kept (adrenaline).
+
+   THE CONTRACT (what C, M and P build against):
+
+   S.Plan(x0, v0, a0, x1, T[, v1, a1])   a minimum-jerk quintic for one channel (rad or m), from position, velocity and
+                               acceleration to x1 after T s, at rest unless v1 and a1 are given (a strike arriving
+                               moving). plan.at(t) -> {x, v, a} at t s after its start (held at x1, moving on at v1,
+                               after T). Pure arithmetic.
+   S.bodyChannels              the registry: register(name, {tauMax, inertia}), get(name), names(). Registered here:
+                               thrust, roll, shoulder, elbow (the standard man's limits; each man's come from his body).
+                               In M1a a man's arms run one plan at a time, so the torque budget is shared by
+                               construction: a new intent starts where his arms are and waits for what they carry to be
+                               braked (the Motor, when it lands, splits it across channels in place).
+   P.bodyIntent(u, kind, args) -> plan | null
+                               kind 'strike' {obj, tech ('cut'|'thrust'|'swing'|'punch'|'butt'|'stamp'), target {x,y,z}
+                               (world; z above his ground, else by part), part, line ('diag'|'down'|'flat'|'up'), side,
+                               lunge, arc (rad of clear chamber: the arc check's answer), chamber (a wind-up he chooses,
+                               rad), skill, fear (overrides; the duel yard)}; 'parry' {obj, line | target}; 'grab' {other,
+                               part}; 'frame' {other}; 'shove' {other}; 'brace'; 'recover'. obj: an S.meleeObjects key, a
+                               record with phys, or null (his hands). Every one starts from where his arms are and how they
+                               are moving now, so a new intent in the middle of a heavy swing waits for the swing to be
+                               braked (commitment emerges). Under S.menBalanceModel (null while it is off).
+                               plan = {kind, tech, t0 (absolute: his movement starts, after his premotor time), T (s from
+                               t0 to contact), tContact (absolute: the striking point arrives), tEnd (absolute: back at
+                               guard), v (m/s at contact), me (kg effective at the striking point), E (J, ½·me·v²), path
+                               (m the striking point travels to contact), chamber (rad of wind-up), reach (m), short (m
+                               the striking point falls short of the target; 0 when it reaches), lat (s), cue (absolute:
+                               when the intent can first be read), telegraph (s from cue to the strike phase), err (m sd at
+                               the endpoint), miss {across, up, along} (m, his own dice: where this blow lands off the
+                               aim), edgeErr (rad), recover (s from contact to guard), J (N·s, a shove), overreach {x,y}
+                               (N·s into his own balance if a lunge or shove meets nothing), side, obj, hands}.
+                               null: he cannot (no balance to strike from, no room for the arc, both hands held).
+   P.bodyImpulse(u, channel, J, at)
+                               'com' (J {x,y} N·s at his centre of mass) or a joint of S.cqcJoints (J {x,y,z} at that
+                               segment: a blow, a shove, a grip's pull); at = the absolute time inside the step. A blow
+                               high on the body tips him more than one at his hips (the inverted pendulum about his
+                               ankles). zbody.js keeps the infected's 'com'; men's go to men-balance.js (P.manImpulse).
+   P.bodyPointAt(u, t[, along]) -> {p:[x,y,z], v:[x,y,z], phase} | null   the striking point (the object's hit point, or
+                               the fist; or the point `along` m from his hands) in world metres and m/s at absolute time
+                               t: what melee-contact.js meets at an event's time.
+   P.bodyState(u) -> the plan he is on, or null.
+   P.bodyActive(u)             he has something to show (men-balance.js: a stagger, a fall); P.bodyExport() writes u.cqc
+                               for every such man (men-balance.js's step-end hook calls it, after the balance).
+   u.cqc (written at each step's end while he has a plan, a hit or a disturbed balance, and S.meleeModel is on; deleted a
+   second after; drawing reads, never writes):
+     {t, tech, phase ('chamber'|'strike'|'contact'|'recover'|'hold'|'fall'|'getup'), s (0..1 through it), side, aim,
+      guard, J, J0 (Float32Array(3·16): joints now and at the last export, in his frame: origin on the ground under the
+      pelvis, x along u.angle, y to his left, z up), obj {key, grip, tip} | null, grips [{joint, other, otherJoint}],
+      hit {joint, J, at} | null, wounds [{joint, kind, at}], strike {p, v} | null (world, the striking point now)}
+   S.cqcJoints                 the joint names, in the order of J. */
+(function(root){
+'use strict';
+if(!root.CinderSim)return;
+const {Simulation:S}=root.CinderSim,P=S.prototype;
+const DM=()=>root.CinderDMath;
+const clamp=(x     ,a     ,b     )=>x<a?a:x>b?b:x;
+
+class Plan{                                                                                                                                                        
+ constructor(x0     ,v0     ,a0     ,x1     ,T     ,v1      ,a1      ){
+  this.x0=x0;this.x1=x1;this.T=T>0?T:1e-6;this.v1=v1||0;
+  const t=this.T,d=x1-x0,v=v0*t,a=a0*t*t,V=(v1||0)*t,A=(a1||0)*t*t;
+  this.c1=v;this.c2=a/2;
+  this.c3=10*d-6*v-4*V-1.5*a+.5*A;this.c4=-15*d+8*v+7*V+1.5*a-A;this.c5=6*d-3*v-3*V-.5*a+.5*A;
+ }
+ at(t     ){
+  if(!(t<this.T))return{x:this.x1+this.v1*(t-this.T),v:this.v1,a:0};
+  const T=this.T,s=t>0?t/T:0;
+  const x=this.x0+s*(this.c1+s*(this.c2+s*(this.c3+s*(this.c4+s*this.c5))));
+  const v=(this.c1+s*(2*this.c2+s*(3*this.c3+s*(4*this.c4+s*5*this.c5))))/T;
+  const a=(2*this.c2+s*(6*this.c3+s*(12*this.c4+s*20*this.c5)))/(T*T);
+  return{x,v,a};
+ }
+}
+S.Plan=Plan;
+
+if(!S.bodyChannels){
+ const reg=new Map();
+ S.bodyChannels={
+  register(name     ,spec     ){reg.set(name,{name,tauMax:+(spec&&spec.tauMax)||0,inertia:+(spec&&spec.inertia)||0});return reg.get(name);},
+  get(name     ){return reg.get(name)||null;},
+  names(){return[...reg.keys()];}
+ };
+}
+if(!S.cqcJoints)S.cqcJoints=['pelvis','chest','neck','head','lSh','lEl','lWr','rSh','rEl','rWr','lHip','lKn','lAn','rHip','rKn','rAn'];
+const JN=S.cqcJoints,JI     ={};JN.forEach((n     ,i     )=>JI[n]=i);
+
+/* ---- the numbers (S.bodyMotor; EST unless cited) ---------------------------------------------------------------- */
+const BM     =S.bodyMotor={
+ /* A swing (§4.3). tau0/w0 fitted (above); rg the grip's radius from the shoulder chain's pivot, Ib2/Ib1 the arms' and
+    trunk's own moving inertia (two hands, one), kappa the share of it behind the blow at contact, tauW the wrists
+    (two hands a hand's breadth apart about 50 N·m, one hand 25: EST), one: a one-handed swing's share of the torque.
+    theta: the full arc to contact of a swing, a knife's slash and a butt stroke (rad). ecc: eccentric over concentric
+    torque (braking; EST 1.3, the literature's 1.2-1.8). back: the return's top speed over w0 (not all-out). */
+ swing:{tau0:232,w0:20.5,rg:.45,Ib2:.55,Ib1:.30,kappa:.35,one:.6,tauW2:50,tauW1:25,ecc:1.3,back:.6,wind:.5,
+  theta:{swing:2.4,cut:1.3,butt:1.6},cutIb:.5},
+ /* A thrust: F0 N and v0 m/s for a middling man (proto.cjs: 330 + 260·strength, 8 + 4.5·speed at .5; a punch so reaches
+    7.3 m/s in about 105 ms over 0.5 m, as a middling man does: Walilko's boxers 9.1). armMass: one arm's share of his
+    mass (Winter 2009: .028 + .016 + .006). armShare .75 of it moves; two hands 1.6×; a lunge puts .12 of his body
+    behind it and reaches .35 m further (scaled by his legs). two: two hands push 1.7× one. */
+ thrust:{F0:460,v0:10.25,armMass:.05,armShare:.75,couple:[.4,.85],two:1.6,twoF:1.7,lunge:.35,lungeShare:.12,guard:.42},
+ /* A stamp or a kick: the leg's push (knee extension: S.bodyOf strength.knee over the standard man's), EST. */
+ stamp:{F0:1100,v0:6,legShare:.16,D:.45},
+ /* A two-hand shove (§4.9): arms and legs behind it, capped by what his feet can hold on this ground (μ·M·g: on dry
+    ground 500-680 N, as CCOHS's braced push), held for push s. */
+ shove:{share:.3,D:.35,push:.2},
+ /* Reaching, parrying, framing: hand moves inside the arm's limits (EST: fast reaches peak at 2-5 m/s). */
+ reach:{vmax:4.5,amax:45,close:.1},
+ /* A parry between men (M1b, under S.meleeMenModel): a short ballistic move of the hands, not a reach: peak speeds as a
+    punch's (4-7 m/s; a cross covers 0.5 m in about 0.22 s, Piorkowski 2011) and accelerations of 100-200 m/s² (EST), by
+    his skill (x .7 for a man who never fought to x 1.2 for an expert); what he holds still slows it by its inertia. */
+ parry:{vmax:6,amax:140,skill:[.7,1.2]},
+ /* The man (EST): premotor time (61-body §2.5: .20 − .10·skill + .06·fear); the wind-up's size (economy); endpoint sd
+    = k·mean speed; the edge's sd at contact; readable pre-movement in the untrained (shoulder, breath, eyes). */
+ rt:{base:.20,skill:.10,fear:.06},
+ econ:{base:1.15,skill:.35,fear:.25},
+ err:{base:.012,skill:.008,fear:.8},
+ edge:{base:.35,skill:.28,fear:.6},
+ pre:.15,
+ guard:.9,                           // rad: the guard's angle back toward the chamber
+ lag:1.1,                            // rad: the wrist cocked in the chamber
+ std:{arm:.77,mass:80},              // the standard man (physique.js: .44 × 1.75 m of arm)
+ stance:{square:.92,fighting:1,braced:1},
+ posture:{stand:1,crouch:.8,prone:.45},
+ partZ:{head:.93,face:.92,neck:.87,chest:.72,trunk:.65,belly:.58,groin:.5,arm:.62,hand:.5,leg:.3,knee:.28,foot:.04},
+ jointZ:{head:.93,neck:.87,chest:.72,lSh:.82,rSh:.82,lEl:.63,rEl:.63,lWr:.48,rWr:.48,pelvis:.53,lHip:.53,rHip:.53,lKn:.29,rKn:.29,lAn:.04,rAn:.04},
+ linger:1,                           // s u.cqc stays after it all ends
+ stats:{plans:0,nulls:0,impulses:0,exports:0}
+};
+S.bodyChannels.register('thrust',{tauMax:460,inertia:3.2});      // N and kg along the line, the middling man
+S.bodyChannels.register('roll',{tauMax:25,inertia:.02});
+S.bodyChannels.register('shoulder',{tauMax:232,inertia:.55});
+S.bodyChannels.register('elbow',{tauMax:70,inertia:.08});
+
+const ON=()=>!!(S.menBalanceModel&&S.menBalanceModel.on);
+const MEN_ON=()=>!!(S.meleeMenModel&&S.meleeMenModel.on&&S.meleeModel&&S.meleeModel.on);
+const POSE=()=>!!(S.meleeModel&&S.meleeModel.on);
+
+/* ---- the object -------------------------------------------------------------------------------------------------- */
+const FIST={key:null,m:0,L:0,Ig:0,pob:0,hit:0,hands:1,point:null,edge:null};
+function objOf(o     ){
+ if(o==null)return FIST;
+ const rec=typeof o==='string'?(S.meleeObjects&&S.meleeObjects[o]):o;
+ if(!rec)return FIST;
+ const ph=rec.phys||rec,m=+ph.m||((+ph.shaft||0)+(+ph.head||0));
+ const L=+ph.L||0,hAt=ph.headAt!=null?+ph.headAt:L;
+ const pob=ph.pob!=null?+ph.pob:m>0?(((+ph.shaft||0)*L/2+(+ph.head||0)*hAt)/m):0;
+ const Ig=ph.Ig!=null?+ph.Ig:((+ph.shaft||0)*L*L/3+(+ph.head||0)*hAt*hAt);
+ return{key:typeof o==='string'?o:(rec.key||null),m,L,Ig,pob,hit:ph.hit!=null?+ph.hit:L,hands:ph.hands===2?2:1,
+  point:ph.point||null,edge:ph.edge||null};
+}
+
+/* ---- the man ----------------------------------------------------------------------------------------------------- */
+function fearOf(sim     ,u     ){
+ const bpm=sim.arousalBpm?sim.arousalBpm(u):0;
+ return clamp(Math.max(u.suppression||0,(bpm-115)/60),0,1);       // Grossman's bands (heart.js): fine control from 115
+}
+function manOf(sim     ,u     ,args     ,hands     ,side     ){
+ const b=sim.bodyOf?sim.bodyOf(u):S.bodyOf(u),seg=b.seg,std=BM.std;
+ const armK=seg.arm/std.arm,massK=b.mass/std.mass;
+ const skill=clamp(args.skill!=null?+args.skill:u.cqcSkill!=null?+u.cqcSkill:sim.meleeSkill?sim.meleeSkill(u):.5,0,1);
+ const fear=clamp(args.fear!=null?+args.fear:fearOf(sim,u),0,1);
+ const fat=clamp(u.fatigue||0,0,1);
+ const L=u.injury&&u.injury.limbs,armHurt=L?(hands===2?(L.lArm+L.rArm)/2:side==='L'?L.lArm:L.rArm):0;
+ const bal=sim.manBalance?sim.manBalance(u):null,stance=(bal&&bal.stance)||(u.mbal&&u.mbal.stance)||'square';
+ const ph=u._ph!=null?u._ph:1,post=ph>=.78?'stand':ph>=.34?'crouch':'prone';
+ const mu=u._lcap&&u._lcap.mu?u._lcap.mu:.8;
+ const ground=clamp(mu/.6,.4,1)*(BM.stance[stance]||1)*BM.posture[post]*(bal&&bal.mode==='sway'?.85:1);
+ const t=sim.talentOf?sim.talentOf(u):null,spd=t&&t.attr&&t.attr.speed!=null?t.attr.speed:.5;
+ /* (Blows 7.80) a built body's arms are driven by the actuators that drive its legs: they move at its legs' top speed
+    against a man's (physique.js S.bodyBuilt limbs.k), not at a man's worked from his talent, as locomotion.js drives its
+    legs; and its actuators hold its joints at contact (lk: the thrust's coupling, below). melee-arms.js meleeDerive, which
+    judges the blow, reads the same. */
+ const lk=b.limbs&&b.limbs.k>0?b.limbs.k:0;
+ const tech=(.8+.25*skill)/.925,quick=lk||.9+.2*spd;
+ const str=b.strength.index*(1-.3*fat)*clamp(1-armHurt,0,1);
+ const M=u._lcap&&u._lcap.mass>0?u._lcap.mass:b.mass;
+ const K0=S.bodySizeModel&&S.bodySizeModel.standard&&S.bodySizeModel.standard.strength.knee;
+ const knee=b.strength.knee&&!b.std&&K0?b.strength.knee/K0:1;
+ return{b,seg,stature:b.stature,mass:b.mass,M,armK,massK,skill,fear,fat,stance,post,ground,mu,lk,
+  tau0:BM.swing.tau0*str*ground,w0:BM.swing.w0*tech*quick,
+  F0:BM.thrust.F0*str*ground,v0:BM.thrust.v0*tech*quick,
+  leg:BM.stamp.F0*knee*(1-.3*fat)*clamp(mu/.6,.4,1),
+  Ib2:BM.swing.Ib2*massK*armK*armK,Ib1:BM.swing.Ib1*massK*armK*armK,rg:BM.swing.rg*armK,
+  armM:BM.thrust.armMass*b.mass,bal};
+}
+
+/* ---- the physics: a torque-limited swing and a force-limited thrust, from rest (1 ms steps; plain arithmetic) ---- */
+function swingRun(tau0     ,w0     ,I     ,aW     ,Th     ){
+ let w=0,th=0,t=0;const dt=.001;
+ while(t<3){
+  const f=1-w/w0,a=Math.min(tau0*(f>0?f:0)/I,aW),w1=w+a*dt,th1=th+w1*dt;
+  if(th1>=Th){const k=(Th-th)/(th1-th);return{T:t+k*dt,w:w+(w1-w)*k};}
+  if(a<=1e-9&&w1<=1e-9)break;
+  w=w1;th=th1;t+=dt;
+ }
+ return{T:t,w,stuck:true};
+}
+function lineRun(F0     ,v0     ,m     ,D     ){
+ let v=0,x=0,t=0;const dt=.001;
+ while(t<3){
+  const f=1-v/v0,v1=v+F0*(f>0?f:0)/m*dt,x1=x+v1*dt;
+  if(x1>=D){const k=(D-x)/(x1-x);return{T:t+k*dt,v:v+(v1-v)*k};}
+  if(v1<=1e-9)break;
+  v=v1;x=x1;t+=dt;
+ }
+ return{T:t,v,stuck:true};
+}
+/* The shortest minimum-jerk move inside a top speed and a top acceleration (61-body §2.5). */
+function Tlim(D     ,vmax     ,amax     ){D=Math.abs(D);if(D<1e-9)return 0;return Math.max(1.875*D/vmax,Math.sqrt(5.774*D/amax));}
+
+/* ---- his frame --------------------------------------------------------------------------------------------------- */
+function toFrame(u     ,p     ){
+ const D=DM(),a=u.angle||0,c=D.cos(a),s=D.sin(a),dx=p.x-u.x,dy=p.y-u.y;
+ return[dx*c+dy*s,dx*s-dy*c,p.z];   // (Right-handed) y to his left, (sin a, -cos a) in this world
+}
+function toWorld(u     ,q     ,out     ){
+ const D=DM(),a=u.angle||0,c=D.cos(a),s=D.sin(a);
+ out[0]=u.x+q[0]*c+q[1]*s;out[1]=u.y+q[0]*s-q[1]*c;out[2]=q[2];return out;   // (Right-handed) as toFrame
+}
+const sub=(a     ,b     )=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],add=(a     ,b     )=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],mul=(a     ,k     )=>[a[0]*k,a[1]*k,a[2]*k];
+const dot=(a     ,b     )=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],len=(a     )=>Math.sqrt(dot(a,a)),unit=(a     )=>{const l=len(a);return l>1e-9?mul(a,1/l):[1,0,0];};
+function shoulders(m     ,side     ){
+ const sw=m.seg.shoulderW||.4,z=m.seg.shoulderH*(m.post==='crouch'?.78:1);
+ return{L:[0,sw/2,z],R:[0,-sw/2,z],mid:[0,0,z],own:side==='L'?[0,sw/2,z]:[0,-sw/2,z]};
+}
+function targetOf(sim     ,u     ,m     ,args     ){
+ const t=args.target,part=args.part||'chest';
+ if(t&&t.x!=null){
+  const q=toFrame(u,t);
+  if(t.z==null){const o=args.other!=null?(typeof args.other==='object'?args.other:sim.entity?sim.entity(args.other):null):null;
+   const H=o&&!o.vehicle?(sim.bodyOf(o).stature):m.stature;q[2]=H*(BM.partZ[part]||.72);}
+  return q;
+ }
+ return[m.seg.reach*.95,0,m.stature*(BM.partZ[part]||.72)];
+}
+
+/* ---- the dice: his own (living.js livingDice), never the battle's --------------------------------------------------- */
+function rnd(sim     ,u     ,bp     ){
+ const id=typeof u.id==='number'?u.id:0;
+ return S.livingDice((sim.diceSeed>>>0)^0x6d1e7a5b,id,bp.n++);
+}
+function gauss(sim     ,u     ,bp     ){
+ const D=DM(),a=Math.max(1e-12,rnd(sim,u,bp)),b=rnd(sim,u,bp);
+ return Math.sqrt(-2*D.ln(a))*D.cos(6.283185307179586*b);
+}
+
+/* ---- the plan state on him ---------------------------------------------------------------------------------------- */
+function stateOf(u     ){return u._bp||(u._bp={n:0,plan:null,geo:null,segs:null,hit:null,J:null,J0:null,until:0});}
+P.bodyState=function(u     ){return u&&u._bp&&u._bp.plan||null;};
+function active(sim     ,u     ){(sim._bodyActive||(sim._bodyActive=new Set())).add(u);}
+
+/* Where the channel is and how it moves at time t: the plan's piecewise quintics. */
+function chanAt(bp     ,t     ){
+ const sg=bp.segs;if(!sg||!sg.length)return{x:0,v:0,i:-1};
+ if(t<sg[0].t0){const p=sg[0].p.at(0);return{x:p.x,v:0,i:-1};}
+ for(let i=0;i<sg.length;i++){const g=sg[i];if(t<g.t1||i===sg.length-1){const p=g.p.at(t-g.t0);return{x:p.x,v:p.v,i,g};}}
+ return{x:0,v:0,i:-1};
+}
+/* The geometry: the hand (grip) and the object's tip in his frame, for a channel value. */
+function handAt(geo     ,q     ){
+ if(geo.type==='arc'){
+  const D=DM(),Th=geo.Th,f=Th>1e-6?clamp(q/Th,-1,1.5):0;
+  const r=geo.r1+(geo.r0-geo.r1)*clamp(f,0,1),c=D.cos(q),s=D.sin(q);
+  const grip=add(geo.piv,add(mul(geo.e1,r*c),mul(geo.e2,r*s)));
+  const w=q+geo.lag*clamp(f,0,1),cw=D.cos(w),sw=D.sin(w);
+  const dir=add(mul(geo.e1,cw),mul(geo.e2,sw));
+  return{grip,tip:add(grip,mul(dir,geo.hit)),dir};
+ }
+ /* what he holds points where it is held (geo.odir: a parry across the line, a guard), else along the move (a thrust) */
+ const grip=add(geo.G,mul(geo.dir,q)),od=geo.odir||geo.dir;
+ return{grip,tip:add(grip,mul(od,geo.hit)),dir:od};
+}
+
+/* The hands from where they are (Motion 6.4.9). Every plan was to start from where his arms are (the contract above), and
+   a parry or a recovery did; but a cut has its own path (an arc in the plane of its line), and from a parry, a guard or a
+   blow on another line that path does not start where his hands are: the hands were moved there in an instant, 0.3-1 m
+   (56 of 79 changes of plan in four film fights). Now a plan whose path starts elsewhere brings the hands from where
+   they are onto it, on the same minimum-jerk curve as everything else: over the whole of the wind-up for a cut, over
+   the move itself for a parry, a guard or a recovery, and for a blow with no wind-up left (one raised and held) in its
+   first moments. A blow is always back on its own path before the last 0.12 s, which is what the parry follows, so where
+   it lands is where the physics says. A model change: the time to reach the path is spent, and the wind-up's shape is his. */
+function handAtT(geo     ,q     ,t     ){
+ const h=handAt(geo,q),F=geo.from;
+ if(!F||!(t<F.t1))return h;
+ const w=t<=F.t0?0:mj5((t-F.t0)/(F.t1-F.t0)),grip=add(F.grip,mul(sub(h.grip,F.grip),w));
+ const dir=unit(add(mul(F.dir,1-w),mul(h.dir,w)));
+ return{grip,tip:add(grip,mul(dir,geo.hit)),dir};
+}
+
+/* ---- P.bodyIntent ------------------------------------------------------------------------------------------------- */
+P.bodyIntent=function(u     ,kind     ,args     ){
+ if(!ON()||!u||u.dead||!u.alive||u.zombie)return null;
+ args=args||{};
+ const now=args.at!=null?+args.at:this.time,bp=stateOf(u);
+ const bal=this.manBalance?this.manBalance(u):null;
+ const fallen=bal&&(bal.mode==='stagger'||bal.mode==='falling'||bal.mode==='down');
+ const oIn=args.obj!==undefined?args.obj:bp.objIn!==undefined?bp.objIn:null,o=objOf(oIn);   // what is in his hand stays there
+ const tech=kind==='strike'||kind==='ready'?(args.tech||(o.key==null?'punch':o.point&&!o.edge?'thrust':'swing')):kind;
+ const hands=args.hands||(tech==='punch'||tech==='cut'||tech==='stamp'?1:o.hands);
+ const side=args.side||'R';
+ /* both hands held by grips (grapple.js): he cannot strike with a hand, only knee, stamp or butt with his head */
+ const gr=this.gripsOn?this.gripsOn(u):[];
+ let held=0;for(const g of gr)if(g&&g.held===u.id&&(g.part==='lWr'||g.part==='rWr'||g.part==='lEl'||g.part==='rEl'))held++;
+ if(kind!=='brace'&&kind!=='recover'&&tech!=='stamp'&&held>=2){BM.stats.nulls++;return null;}
+ if(fallen&&kind!=='recover'&&kind!=='brace'&&!(bal.mode==='down'&&kind==='strike')){BM.stats.nulls++;return null;}
+ const m=manOf(this,u,args,hands,side);
+ /* where his arms are now and how they move: a new intent starts there, and a swing in flight must first be braked */
+ const cur     =bp.plan&&bp.segs?chanAt(bp,now):null;
+ let fromHand=null,fromDir=null,brake=0;
+ /* (M1b on: a plan that has run its course still has his hands where it left them, until the export lets it go) */
+ if(cur&&bp.geo&&(now<bp.until||MEN_ON()&&MO.cont.held&&bp.plan)){
+  const h=handAtT(bp.geo,cur.x,now);fromHand=h.grip;fromDir=h.dir;
+  /* the time to stop what is moving (the channel's rate in the physics' units, braked eccentrically) */
+  const vq=Math.abs(cur.v)*(bp.geo.kq||1);
+  brake=bp.geo.aMax>0?vq/(BM.swing.ecc*bp.geo.aMax):0;
+ }
+ const lat=Math.max(0,BM.rt.base-BM.rt.skill*m.skill+BM.rt.fear*m.fear)+(kind==='recover'?0:brake)*(kind==='parry'?.6:1);
+ const t0=now+lat,sh=shoulders(m,side);
+ const plan     ={kind,tech,side,hands,obj:o.key,t0,T:0,tContact:t0,tEnd:t0,v:0,me:0,E:0,path:0,chamber:0,reach:0,short:0,
+  lat,cue:t0,telegraph:0,err:0,miss:{across:0,up:0,along:0},edgeErr:0,recover:0,J:0,overreach:null,at:now};
+ const T=targetOf(this,u,m,args);
+ let geo     ,segs=[];
+ if((kind==='strike'||kind==='ready')&&(tech==='swing'||tech==='cut'||tech==='butt')){
+  /* ---- a swing: the arc, the wind-up, the strike, the follow-through and the way back ----
+     'ready' (6.4.1) is the wind-up alone, held: a man who sees it coming raises what he swings and keeps it cocked, so
+     that when it comes into reach only the blow is left (a fire axe's wind-up is about 0.6 s of its 1.1) */
+  const one=hands===1,piv=one?sh.own:sh.mid,ln=args.line||'diag',ss=side==='L'?1:-1;
+  const e1=unit(sub(T,piv));
+  let c=ln==='down'?[-.3,0,1]:ln==='flat'?[-.3,ss,0]:ln==='up'?[-.3,ss*.6,-.6]:[-.3,ss*.7,.65];
+  c=unit(sub(c,mul(e1,dot(c,e1))));
+  const Ib=(one?m.Ib1:m.Ib2)*(tech==='cut'?BM.swing.cutIb:1);
+  const Iw=o.Ig+o.m*(m.rg*m.rg+2*m.rg*o.pob),I=Ib+Iw;
+  const tauW=(one?BM.swing.tauW1:BM.swing.tauW2)*(.8+.4*m.b.strength.index)*(1-.3*m.fat);
+  const aW=o.m>0?tauW/Math.max(1e-6,o.Ig+o.m*o.pob*m.rg):1e9;
+  const tau=m.tau0*(one?BM.swing.one:1),aMax=Math.min(tau/I,aW);
+  let Th=(BM.swing.theta[tech]||2.4)*(BM.econ.base-BM.econ.skill*m.skill+BM.econ.fear*m.fear);
+  if(args.chamber!=null)Th=+args.chamber;
+  if(args.arc!=null)Th=Math.min(Th,+args.arc);
+  if(Th<.3){BM.stats.nulls++;return null;}                    // no room to swing at all
+  const run=swingRun(tau,m.w0,I,aW,Th),r=m.rg+o.hit;
+  const reachC=Math.min(m.seg.arm*.92,Math.max(m.rg,len(sub(T,piv))-o.hit));
+  geo={type:'arc',piv,e1,e2:c,Th,r0:m.rg*.85,r1:reachC,lag:BM.lag*(o.m>0?1:.3),hit:o.hit,aMax};
+  const g0=Math.min(BM.guard,Th);
+  const fromQ=fromHand&&bp.geo&&bp.geo.type==='arc'?clamp(cur.x,-Th,Th):g0;
+  const Tc=Tlim(Th-fromQ,BM.swing.wind*m.w0,aMax);
+  const w=run.w,aB=Math.min(BM.swing.ecc*tau/I,BM.swing.ecc*aW),thF=w*w/(2*aB),tF=w>0?2*thF/w:0;
+  const Tr=Tlim(g0+thF,BM.swing.back*m.w0,aMax);
+  const tS=t0+Tc,tC=tS+run.T;
+  /* the drawn arc carries the struck speed: the channel's rate at contact is the physics' speed at the striking point
+     over how fast the drawn tip moves per radian there (the wrist uncocking into the blow adds to it), and the
+     follow-through carries the tip as far as the braking does */
+  const e=1e-3,h0=handAt(geo,0).tip,kS=len(sub(handAt(geo,e).tip,h0))/e,kF=len(sub(handAt(geo,-e).tip,h0))/e;
+  const wq=kS>1e-6?w*r/kS:w,qF=kF>1e-6?thF*r/kF:thF;geo.kq=kS>1e-6?kS/r:1;
+  segs.push({t0,t1:tS,p:new Plan(fromQ,0,0,Th,Tc||1e-6),ph:'chamber'});
+  if(kind==='ready')Object.assign(plan,{T:tS-t0,tContact:tS,tEnd:tS,chamber:Th-fromQ,reach:reachC+o.hit+len(piv.slice(0,2).concat(0))});
+  else{
+  segs.push({t0:tS,t1:tC,p:new Plan(Th,0,0,0,run.T,-wq,0),ph:'strike'});
+  segs.push({t0:tC,t1:tC+tF,p:new Plan(0,-wq,0,-qF,tF||1e-6),ph:'recover'});
+  segs.push({t0:tC+tF,t1:tC+tF+Tr,p:new Plan(-qF,0,0,g0,Tr||1e-6),ph:'recover'});
+  Object.assign(plan,{T:tC-t0,tContact:tC,tEnd:tC+tF+Tr,v:w*r,me:(Iw+BM.swing.kappa*Ib)/(r*r),chamber:Th-fromQ,
+   path:Th*(reachC+o.hit),reach:reachC+o.hit+len(piv.slice(0,2).concat(0)),recover:tF+Tr,omega:w,I,aW,tauW});
+  plan.short=Math.max(0,len(sub(T,piv))-(m.seg.arm*.92+o.hit));
+  plan.cue=Math.min(t0,now+Math.max(0,lat-BM.pre*(1-m.skill)*(1+m.fear)))+(Tc>0?0:.05);
+  plan.telegraph=Math.max(0,tS-plan.cue);
+  }
+ }else if(kind==='ready'){BM.stats.nulls++;return null;
+ }else if(kind==='strike'||kind==='shove'){
+  /* ---- a thrust, a punch, a stab, a stamp, a shove: the hand (or the foot) driven along its line ---- */
+  const isStamp=tech==='stamp',isShove=kind==='shove',two=hands===2||isShove;
+  const lunge=!!args.lunge,legK=m.seg.hipH/(.53*1.75);
+  /* the hand is on the line of what it is driven at: brought to its height, a little under it (the point rising into
+     the face meets the face, not the throat beneath it), between his hip and his shoulder (EST; the 6.4 review, now that
+     the contact meets the point where it is, a stab at the eye from a guard at the chest went up into the throat) */
+  const sz=m.seg.shoulderH*(m.post==='crouch'?.78:1);
+  const G=isStamp?[.1,side==='L'?.12:-.12,.45*m.seg.kneeH]:
+   [BM.thrust.guard*m.seg.arm,(two?0:side==='L'?.12:-.12),clamp(T[2]-.1,Math.min(m.seg.hipH,sz-.22),Math.max(sz-.22,sz))];
+  const toT=sub(T,G),dist=len(toT),dir=unit(toT);
+  const maxExt=(isStamp?BM.stamp.D*legK:(m.seg.arm-BM.thrust.guard*m.seg.arm+.12))+(lunge?BM.thrust.lunge*legK:0);
+  const need=Math.max(.12,dist-o.hit),D=Math.min(need,maxExt);
+  let F,v0,mm;
+  if(isStamp){F=m.leg;v0=BM.stamp.v0*(m.lk||1);mm=BM.stamp.legShare*m.mass;}   // (Blows 7.80) a frame's leg is the actuator lk is measured from
+  else{
+   F=m.F0*(two?BM.thrust.twoF:1);v0=m.v0;
+   /* how much of the arm comes with it is learned (6.4.1; melee-arms.js MOTOR_DEF.thrust.couple): .4 of it for a man who never
+      fought to .85 for an expert; a shove keeps .75 (it is a push, held). (Blows 7.80) A built body's actuators hold wrist,
+      elbow and shoulder at contact as the expert has learned to: its arm at the locked end, whatever its skill. */
+   const cp=BM.thrust.couple||[.4,.85],share=isShove?BM.thrust.armShare:m.lk?cp[1]:cp[0]+(cp[1]-cp[0])*clamp(m.skill,0,1);
+   mm=o.m+m.armM*share*(two?BM.thrust.two:1)+(lunge?BM.thrust.lungeShare*m.mass:0)+(isShove?BM.shove.share*m.mass:0);
+  }
+  const run=lineRun(F,v0,mm,D),v=run.v;
+  geo={type:'line',G,dir,hit:o.hit,aMax:F/mm};
+  const fromX=0,aB=BM.swing.ecc*F/mm,xF=isShove?0:v*v/(2*aB),tF=isShove?BM.shove.push:(v>0?2*xF/v:0);
+  const Tr=Tlim(D+xF,.6*v0,F/mm);
+  const tC=t0+run.T;
+  segs.push({t0,t1:tC,p:new Plan(fromX,0,0,D,run.T,v,0),ph:'strike'});
+  segs.push({t0:tC,t1:tC+tF,p:isShove?new Plan(D,0,0,D,tF):new Plan(D,v,0,D+xF,tF||1e-6),ph:isShove?'hold':'recover'});
+  segs.push({t0:tC+tF,t1:tC+tF+Tr,p:new Plan(D+xF,0,0,0,Tr||1e-6),ph:'recover'});
+  Object.assign(plan,{T:run.T,tContact:tC,tEnd:tC+tF+Tr,v,me:mm,path:D,chamber:0,reach:len(G)+maxExt+o.hit,
+   short:Math.max(0,need-maxExt),recover:tF+Tr});
+  if(isShove){
+   /* the push he can hold: his arms on their line, no more than his feet can hold on this ground (μ·M·g) */
+   const Fp=Math.min(F*.8,m.mu*m.M*9.81);
+   plan.J=mm*v+Fp*BM.shove.push;
+  }
+  plan.lunge=lunge;
+  if(lunge||isShove){const D2=DM(),a=u.angle||0,k=(lunge?BM.thrust.lungeShare:BM.shove.share)*m.mass*v;
+   const wd=[dir[0]*D2.cos(a)+dir[1]*D2.sin(a),dir[0]*D2.sin(a)-dir[1]*D2.cos(a)];   // (Right-handed) his frame into the world
+   plan.overreach={x:wd[0]*k,y:wd[1]*k};}
+  /* a thrust shows little before it moves: the untrained man's drawn-back hand is his telegraph */
+  plan.cue=Math.min(t0,now+Math.max(0,lat-BM.pre*(1-m.skill)*(1+m.fear)))+.04;
+  plan.telegraph=Math.max(0,t0-plan.cue);
+ }else{
+  /* ---- a parry, a grab, a frame, a recovery, a brace: the hand to a place, at rest there ---- */
+  const one=hands===1,obj=o;
+  let G=fromHand||[BM.thrust.guard*m.seg.arm,side==='L'?.12:-.12,m.seg.shoulderH-.22];
+  let E;
+  if(kind==='recover'&&args.target&&MEN_ON())E=T;          // back to a guard of his own (M1b: melee-men.js names it)
+  else if(kind==='recover'||kind==='brace')E=[BM.thrust.guard*m.seg.arm,side==='L'?.12:-.12,m.seg.shoulderH-.22];
+  else if(kind==='frame')E=[.35*m.seg.arm,0,m.seg.shoulderH-.12];
+  else if(kind==='grab')E=T;
+  else{const ln=args.line,z=ln==='high'?m.stature*.95:ln==='low'?m.seg.hipH:m.seg.shoulderH;
+   E=args.target?T:[.45*m.seg.arm,ln==='left'?.3:ln==='right'?-.3:0,z];}
+  const toE=sub(E,G),dist=len(toE),dir=unit(toE);
+  /* a heavy object is slow to bring across: its inertia about the shoulder on the arms' torque */
+  const I=(one?m.Ib1:m.Ib2)+obj.Ig+obj.m*(m.rg*m.rg+2*m.rg*obj.pob),aRot=m.tau0*(one?BM.swing.one:1)/I;
+  const fast=kind==='parry'&&MEN_ON()&&BM.parry,sk=fast?BM.parry.skill[0]+(BM.parry.skill[1]-BM.parry.skill[0])*m.skill:1;
+  const amax=Math.min((fast?BM.parry.amax*sk:BM.reach.amax)*(m.F0/BM.thrust.F0),aRot*(m.rg+obj.hit*.5));
+  const vmax=(fast?BM.parry.vmax*sk:BM.reach.vmax)*(m.v0/BM.thrust.v0);
+  const reachMax=m.seg.arm*.95;
+  const Dm=kind==='grab'?Math.min(dist,Math.max(0,reachMax-len(sub(G,shoulders(m,side).own))+dist)):dist;
+  const Tm=Tlim(Dm,vmax,amax),tC=t0+Tm+(kind==='grab'?BM.reach.close:0);
+  geo={type:'line',G,dir,hit:obj.hit,aMax:amax};
+  /* Men against men (M1b): an object brought to a parry is held across the line it meets (args.odir, in his frame), and one
+     brought back to guard or braced is held up and forward, point toward the man in front of him (EST: a middle guard),
+     not pointing along the way the hand moved */
+  if(obj.key!=null&&(kind==='parry'||kind==='recover'||kind==='brace')&&MEN_ON())geo.odir=unit(args.odir||[.5,side==='L'?.08:-.08,.86]);
+  segs.push({t0,t1:t0+Tm,p:new Plan(0,0,0,Dm,Tm||1e-6),ph:kind==='recover'?'recover':'strike'});
+  segs.push({t0:t0+Tm,t1:t0+Tm+1e9,p:new Plan(Dm,0,0,Dm,1),ph:'hold'});
+  Object.assign(plan,{T:tC-t0,tContact:tC,tEnd:tC,path:Dm,reach:reachMax+obj.hit,short:kind==='grab'?Math.max(0,len(sub(E,shoulders(m,side).own))-reachMax):0});
+  plan.cue=t0;
+  if(kind==='brace'&&this.manStance)this.manStance(u,'braced');
+ }
+ /* the endpoint: signal-dependent noise, his own dice (across, up and along the movement; along twice across) */
+ if(plan.path>0&&plan.T>0){
+  const vm=plan.path/Math.max(1e-3,plan.tContact-(segs[0].ph==='chamber'?segs[1].t0:t0));
+  plan.err=(BM.err.base-BM.err.skill*m.skill)*(1+BM.err.fear*m.fear)*vm;
+  plan.miss={across:plan.err*.5*gauss(this,u,bp),up:plan.err*.5*gauss(this,u,bp),along:plan.err*gauss(this,u,bp)};
+ }
+ if(o.edge&&kind==='strike')plan.edgeErr=(BM.edge.base-BM.edge.skill*m.skill)*(1+BM.edge.fear*m.fear)*gauss(this,u,bp);
+ plan.E=.5*plan.me*plan.v*plan.v;
+ plan.skill=m.skill;plan.fear=m.fear;
+ /* from where his hands are onto the plan's own path (handAtT, above) */
+ if(MEN_ON()&&MO.cont.on&&fromHand&&geo&&segs.length){
+  const s0=segs[0],h0=handAt(geo,s0.p.at(0).x),far=len(sub(h0.grip,fromHand));
+  if(far>.01||dot(h0.dir,fromDir)<.999){
+   let t1;
+   if(kind==='strike'||kind==='ready'){
+    /* a blow starts where its own path starts: his hands must first get there, at a reach's speed (BM.reach), over its
+       wind-up if it has one; what the wind-up does not cover is time added before the blow (a fist left out is a slow
+       next punch, and an opening). The blow's own path, and so where and how hard it lands, is as planned. */
+    const Tb=Tlim(far,BM.reach.vmax*(m.v0/BM.thrust.v0),BM.reach.amax*(m.F0/BM.thrust.F0));
+    const ch=segs.find(g=>g.ph==='chamber'),Tc=ch?ch.t1-ch.t0:0,sh=Math.max(0,Tb-Tc);
+    if(sh>0){for(const g of segs){g.t0+=sh;g.t1+=sh;}plan.T+=sh;plan.tContact+=sh;plan.tEnd+=sh;plan.telegraph+=sh;}
+    t1=ch?ch.t1:t0+Math.max(Tb,.03);
+   }else{
+    /* a parry, a guard, a recovery: the hands go on the plan's own line already; what turns is what they hold, and the
+       wrists turn it (their torque on its inertia about the hands: a katana a quarter turn in about 0.12 s), not as slowly
+       as the hands travel */
+    const ang=Math.acos(clamp(dot(h0.dir,fromDir),-1,1)),tw=(hands===2?BM.swing.tauW2:BM.swing.tauW1)*(.8+.4*m.b.strength.index);
+    const aR=tw/Math.max(.01,o.Ig+.02),Tr=Math.sqrt(5.774*ang/aR);
+    t1=far>.01?(s0.t1<1e8?s0.t1:t0+.15):t0+Tr;
+   }
+   geo.from={grip:fromHand,dir:fromDir,t0,t1:Math.max(t1,t0+.03)};
+  }
+ }
+ /* A motion that cannot be made is no plan, as a swing with no room is (above). Faces in the crowd 7.37.24: a pistol
+    swung by a man whose arm put no speed into it (the swing's run at w = 0) came back with its time to contact no
+    number, and a frame planned the same way put that time on the melee's clock, which stopped the step (the relay,
+    seed 3, at 4:50). Every caller already takes null as "he cannot", and the frame falls back to its own timing. */
+ if(!Number.isFinite(plan.tContact)){BM.stats.nulls++;BM.stats.noTime=(BM.stats.noTime|0)+1;return null;}
+ /* the drawing's memory of the change (Motion 6.4.9): the body goes from the old plan's drive into the new one's */
+ if(MO.on){const d=drawOf(u);d.prev=bp.plan&&bp.geo&&bp.segs?{plan:bp.plan,geo:bp.geo,segs:bp.segs}:null;d.none=!bp.plan;d.sw=now;d.made=this.time;}
+ bp.plan=plan;bp.geo=geo;bp.segs=segs;bp.until=kind==='grab'||kind==='frame'||kind==='parry'||kind==='brace'||kind==='ready'?Infinity:plan.tEnd;
+ bp.aim=args.part||null;bp.guard=args.line||null;bp.objKey=o.key;bp.objIn=oIn;
+ BM.stats.plans++;
+ active(this,u);
+ return plan;
+};
+
+/* ---- held where it is (6.4.1) -------------------------------------------------------------------------------------
+   A blade or a head stuck in a body keeps his hands where the blow left them until it is worked free (melee-contact.js):
+   the follow-through and the way back become a hold at the contact. */
+P.bodyHold=function(u     ,until     ){
+ const bp=u&&u._bp;if(!ON()||!bp||!bp.segs||!bp.plan)return;
+ if(MO.on){const d=drawOf(u);d.prev={plan:bp.plan,geo:bp.geo,segs:bp.segs};d.none=false;d.sw=d.made=this.time;}
+ const i=bp.segs.findIndex((s     )=>s.ph==='recover');if(i<1)return;
+ const g=bp.segs[i-1],x=g.p.at(g.t1-g.t0).x,t1=Math.max(until,g.t1+1e-3);
+ bp.segs=bp.segs.slice(0,i).concat([{t0:g.t1,t1,p:new Plan(x,0,0,x,t1-g.t1),ph:'hold'}]);
+ bp.until=Math.max(bp.until||0,t1);
+};
+
+/* ---- stopped where it met something (M1b) -------------------------------------------------------------------------
+   A blow that lands, or meets a parry, does not sweep on through the body or the other man's blade as if through air:
+   its arms are where they were at the moment it met (the channel's value then), held until `until`, and the way back
+   starts from there (melee-men.js asks for 'recover' then). */
+P.bodyStop=function(u     ,t     ,until     ){
+ const bp=u&&u._bp;if(!ON()||!bp||!bp.segs||!bp.plan)return;
+ if(MO.on){const d=drawOf(u);d.prev={plan:bp.plan,geo:bp.geo,segs:bp.segs};d.none=false;d.sw=t;d.made=this.time;}
+ const c=chanAt(bp,t),t1=Math.max(until,t+1e-3);
+ const keep=bp.segs.filter((g     )=>g.t1<=t+1e-9).map((g     )=>g);
+ const cut=bp.segs.find((g     )=>g.t0<t&&g.t1>t);
+ if(cut)keep.push({t0:cut.t0,t1:t,p:cut.p,ph:cut.ph});
+ bp.segs=keep.concat([{t0:t,t1,p:new Plan(c.x,0,0,c.x,t1-t),ph:'hold'}]);
+ bp.until=t1;
+};
+
+/* ---- the other hand (M1b) ------------------------------------------------------------------------------------------
+   Where the hand his plan does not move is, in the world (poseInto's rest, the drawn one): with a one-handed plan it is free,
+   at his chest or at his chin; with two hands on the object it is on the object, and null is returned. */
+P.bodyOffHand=function(u     ){
+ const bp=u&&u._bp;if(!bp||!bp.plan||bp.plan.hands===2)return null;
+ const b=this.bodyOf?this.bodyOf(u):S.bodyOf(u),g=b.seg,H=b.stature;
+ const st=(u.mbal&&u.mbal.stance)||'square',drop=st!=='square'?.05*H:0,shz=g.shoulderH-drop,s=bp.plan.side==='L'?-1:1;
+ const q=u._mmHigh&&MEN_ON()?[.25*g.arm,s*.12,H*.84-drop]:[.3*g.arm,s*.14,shz-.28];
+ return toWorld(u,q,[0,0,0]);
+};
+
+/* ---- the striking point at any moment (for contact at an event's exact time) -------------------------------------- */
+P.bodyPointAt=function(u     ,t     ,along     ){
+ const bp=u&&u._bp;if(!bp||!bp.plan||!bp.geo)return null;
+ const c=chanAt(bp,t),c2=chanAt(bp,t-.001);
+ const h=handAtT(bp.geo,c.x,t),h2=handAtT(bp.geo,c2.x,t-.001);
+ /* along: another point of the object, m from his hands (the 6.4 review: the blade's inner part, when he is too close
+    for its striking point to meet the body) */
+ const p=toWorld(u,along!=null?add(h.grip,mul(h.dir,along)):h.tip,[0,0,0]),p2=toWorld(u,along!=null?add(h2.grip,mul(h2.dir,along)):h2.tip,[0,0,0]);
+ return{p,v:[(p[0]-p2[0])*1000,(p[1]-p2[1])*1000,(p[2]-p2[2])*1000],phase:c.g?c.g.ph:'chamber'};
+};
+
+/* ---- the world pushes the body ------------------------------------------------------------------------------------ */
+P.bodyImpulse=function(u     ,channel     ,J     ,at     ){
+ if(!u||!J||u.zombie||!ON())return;
+ const t=at!=null?at:this.time;
+ if(channel==='com'){if(this.manImpulse)this.manImpulse(u,{x:+J.x||0,y:+J.y||0},t,J.why||'blow');return;}
+ const k=JI[channel];if(k===undefined)return;
+ BM.stats.impulses++;
+ const bp=stateOf(u);bp.hit={joint:channel,J:[+J.x||0,+J.y||0,+J.z||0],at:t};
+ /* the inverted pendulum about his ankles: an impulse at height h moves his centre of mass as J·h/(1.1·l) (l the
+    centre of mass's height; 1.1 for the body's own inertia about its centre: EST) */
+ const f=clamp((BM.jointZ[channel]||.55)/(1.1*.56),.4,1.6);
+ if(this.manImpulse)this.manImpulse(u,{x:(+J.x||0)*f,y:(+J.y||0)*f},t,J.why||'blow');
+ active(this,u);
+};
+
+/* ---- the export: u.cqc each step's end (men-balance.js's step-end hook calls it after the balance) ---------------- */
+function ik(S0     ,W     ,a     ,b     ,pole     ){
+ const d=sub(W,S0),L=Math.max(1e-6,Math.min(len(d),a+b-1e-4)),u=unit(d);
+ const x=(a*a-b*b+L*L)/(2*L),h=Math.sqrt(Math.max(0,a*a-x*x));
+ const p=unit(sub(pole,mul(u,dot(pole,u))));
+ return add(S0,add(mul(u,x),mul(p,h)));
+}
+function put(J     ,name     ,p     ){const i=JI[name]*3;J[i]=p[0];J[i+1]=p[1];J[i+2]=p[2];}
+function rotZ(p     ,c     ,s     ){return[p[0]*c-p[1]*s,p[0]*s+p[1]*c,p[2]];}
+/* ---- the body behind the hands (Motion 6.4.9) ---------------------------------------------------------------------
+   The arms have always moved on the plan (the quintics above) while the trunk, the hips and the feet stood set, and a man
+   between actions held his last pose like a statue. A blow is not thrown by the arms: the hips turn first, then the chest,
+   then the arms and the blade (the proximal-to-distal sequence of every striking and throwing skill: Putnam 1993), the
+   weight goes onto the front foot as the hands go out and back as they come in, and he breathes. So the body here is
+   driven by the same plan as the hands, read a little ahead: the hips turn toward where the hands will be in 80 ms, the
+   chest toward where they will be in 40 ms, the trunk leans out as they reach out and back as they rise, and the weight
+   shifts with them; the knees bend because the feet stay planted while the hips move (the legs' own lengths). A man who
+   never fought arms the blow (the gains are smaller); an expert puts his body behind it. The hands themselves are never
+   moved by any of this: they are where the plan has them, which is where the contact meets them.
+   Between actions he breathes, at a rate his arousal and his fatigue set, and his weight sways as a standing man's does,
+   more when he is tired or frightened. Drawing only: nothing in the battle reads u.cqc's joints. */
+const MO=S.bodyMotion=Object.assign(S.bodyMotion||{},{
+ on:true,
+ lead:{pelvis:.08,chest:.04},          // s the hips and the chest run ahead of the hands (EST, after Putnam 1993's sequence)
+ yaw:{pelvis:.45,chest:.8,maxP:.55,maxC:.95,near:.18},   // of the hands' bearing off his front; caps (rad); m in front
+ lean:{ext:.5,high:.25,min:-.1,max:.26},   // rad per metre the hands are out past a guard, per metre above the shoulder
+ shift:{ext:.4,min:-.06,max:.12},     // m of weight onto the front foot per metre out (EST)
+ skill:[.55,1],                        // the gains for a man who never fought .. an expert (EST: the novice arms it)
+ stance:{len:[.2,.34],two:1.15,wid:[1.1,1.25],slide:.9,from:.04,trained:.4},  // ankle to ankle × stature; × half hip width
+ breath:{rest:13,perBpm:.25,max:44,amp:[.004,.012]},   // breaths a minute at rest (12-16) to heavy work (40-50); m
+ sway:{amp:.006,f:[.21,.37]},          // m: quiet standing sways a few mm (EST), more with fatigue and fear
+ blend:{sw:.12,carry:.45,raise:.2},
+ /* every plan from where the hands are, in the battle itself (handAtT; a finished plan's hands are where it left them). OFF in
+    6.4.9: measured, it takes from parries the help the old instant hands gave them (expert katana: 7 blows in 55 turned aside
+    over eight duels, then none in 33), and the parry's own geometry must be made to hold first (a defender who steps or turns
+    while his parry is up carries it off the line). Until then the drawing brings the hands across (handsFrom, below). */
+ cont:{on:false,held:false},
+ draw:{v:3.5,min:.06,max:.3,clear:.06},    // s: one plan's body into the next's; into and out of carrying it
+ carry:{fwd:.22,lat:.08,z:.08,pitch:-.62}   // the object carried low in his hand, point forward and down (EST)
+});
+const DRAW=new WeakMap();               // the drawing's own memory per man: the plan before, when it changed, his breath
+/* When the change shows: a plan is often dated back (an answer to his reaction time ago), but the pictures before it was
+   made were drawn on the old one, so the drawing goes over from when it was made, never from earlier */
+const swOf=(d     )=>Math.max(d.sw,d.made!=null?d.made:-1e9);
+const drawOf=(u     )=>{let d=DRAW.get(u);if(!d)DRAW.set(u,d={prev:null,sw:-1e9,none:true,br:null,J:null,J0:null});return d;};
+const EMPTY={plan:null,geo:null,segs:null,objKey:null};
+const mj5=(x     )=>{x=clamp(x,0,1);return x*x*x*(10+x*(-15+6*x));};
+/* where the hands work on a plan at time t, in his frame: a third of the way up what they hold */
+function workAt(geo     ,segs     ,t     ){
+ const c=chanAt({segs},t),h=handAtT(geo,c.x,t);
+ return add(h.grip,mul(sub(h.tip,h.grip),.35));
+}
+function driveOf(m     ,geo     ,segs     ,t     ,sk     ,out     ){
+ const wp=workAt(geo,segs,t+MO.lead.pelvis),wc=workAt(geo,segs,t+MO.lead.chest),n=MO.yaw.near;
+ const bear=(w     )=>Math.atan2(w[1],Math.max(n,w[0])),ext=(w     )=>Math.hypot(w[0],w[1])-.42*m.arm;
+ const k=MO.skill[0]+(MO.skill[1]-MO.skill[0])*sk;
+ out.yP=clamp(MO.yaw.pelvis*bear(wp)*k,-MO.yaw.maxP,MO.yaw.maxP);
+ out.yC=clamp(MO.yaw.chest*bear(wc)*k,-MO.yaw.maxC,MO.yaw.maxC);
+ out.lean=clamp((MO.lean.ext*ext(wc)-MO.lean.high*Math.max(0,wc[2]-m.shz))*k,MO.lean.min,MO.lean.max);
+ out.w=clamp(MO.shift.ext*ext(wp)*k,MO.shift.min,MO.shift.max);
+ return out;
+}
+const Z4=()=>({yP:0,yC:0,lean:0,w:0});
+/* what he carries with no plan: low in his right hand, point forward and down */
+function carryOf(m     ,key     ,pz     ,hw     ){
+ if(key==null)return null;
+ const o=objOf(key);if(!(o.hit>0))return null;
+ const C=MO.carry,D=DM(),gr=[C.fwd,-(hw+C.lat),pz+C.z],dir=[D.cos(C.pitch),-.12,D.sin(C.pitch)],l=len(dir);
+ return{grip:gr,tip:add(gr,mul(dir,o.hit/l)),dir:mul(dir,1/l)};
+}
+/* The hands across, in the drawing (Motion 6.4.9, while MO.cont is off): a new plan whose path starts somewhere other than
+   where his hands were drawn at the change brings them there over a moment, at about a fast reach's speed; always done
+   before a blow's contact (by MO.draw.clear), so where it lands is drawn where it lands. */
+function handsFrom(dr     ,bp     ,t     ,h     ){
+ if(MO.cont.on||!dr||!dr.prev||!dr.prev.geo||!bp.plan||!h.grip)return h;
+ /* a moment drawn before the change (the picture runs up to a step behind the battle): the plan he was on then */
+ const sw=swOf(dr);
+ if(t<sw){const pc=chanAt(dr.prev,t);return handAtT(dr.prev.geo,pc.x,t);}
+ if(!dr.hf||dr.hf.sw!==sw||dr.hf.plan!==bp.plan){
+  const pc=chanAt(dr.prev,sw),o=handAtT(dr.prev.geo,pc.x,sw),c0=chanAt(bp,sw),n0=handAtT(bp.geo,c0.x,sw);
+  const d=len(sub(n0.grip,o.grip)),ang=Math.acos(clamp(dot(n0.dir,o.dir),-1,1));
+  let T=clamp(Math.max(d/MO.draw.v,ang*.08),MO.draw.min,MO.draw.max);
+  if(bp.plan.kind==='strike')T=Math.min(T,Math.max(.02,bp.plan.tContact-MO.draw.clear-sw));
+  dr.hf={sw,plan:bp.plan,grip:o.grip,dir:o.dir,T,far:d>.01||ang>.03};
+ }
+ const F=dr.hf;if(!F.far||t>=sw+F.T)return h;
+ const w=mj5((t-sw)/F.T),grip=add(F.grip,mul(sub(h.grip,F.grip),w)),dir=unit(add(mul(F.dir,1-w),mul(h.dir,w)));
+ return{grip,tip:add(grip,mul(dir,len(sub(h.tip,h.grip)))),dir};
+}
+function poseInto(sim     ,u     ,bp     ,t     ,J     ){
+ const b=sim.bodyOf?sim.bodyOf(u):S.bodyOf(u),g=b.seg,H=b.stature,D=DM();
+ const st=(u.mbal&&u.mbal.stance)||'square',fight=st!=='square';
+ const ph=u._ph!=null?u._ph:1,drop=(fight?.05*H:0)+(ph<1?(1-Math.max(ph,.55))*.9*g.hipH:0);
+ const pz0=g.hipH-drop,hw=(g.hipW||.3)/2,sw=(g.shoulderW||.4)/2,shz0=g.shoulderH-drop;
+ const mo=MO.on&&MEN_ON(),dr=DRAW.get(u)||null;
+ const c=bp.segs?chanAt(bp,t):null;
+ let gr=null,tip=null,dir=null;
+ if(bp.geo&&c){const h=handsFrom(DRAW.get(u),bp,t,handAtT(bp.geo,c.x,t));gr=h.grip;tip=h.tip;dir=h.dir;}
+ const side=bp.plan&&bp.plan.side==='L'?'L':'R',two=bp.plan&&bp.plan.hands===2;
+ const sk=clamp(bp.plan&&bp.plan.skill!=null?bp.plan.skill:u.cqcSkill!=null?+u.cqcSkill:.5,0,1);
+ const m={shz:shz0,arm:g.arm,H};
+ /* the body's drive: the plan he is on, blended in from the one before it (a new plan's look-ahead is not the old one's) */
+ let dv     =Z4();
+ const key=bp.plan?bp.objKey:(bp.objKey!=null?bp.objKey:u.meleeObj||null);
+ let carry=null,from=null,fs=1;
+ if(mo){
+  if(bp.plan&&bp.geo)driveOf(m,bp.geo,bp.segs,t,sk,dv);
+  if(dr&&dr.prev&&t-swOf(dr)<MO.blend.sw){
+   const pv=driveOf(m,dr.prev.geo,dr.prev.segs,t,sk,Z4()),s=mj5((t-swOf(dr))/MO.blend.sw);
+   for(const k in dv)dv[k]=pv[k]+(dv[k]-pv[k])*s;
+  }
+  /* no plan: what he holds is carried low; coming out of a plan into the carry, or raising it from the carry into one,
+     the hands go between the two over a moment (the blade is not in the fight while it is low) */
+  if(!bp.plan){
+   carry=carryOf(m,key,pz0,hw);
+   if(carry&&dr&&dr.prev&&t-swOf(dr)<MO.blend.carry){
+    const pc=chanAt(dr.prev,t),h=handAtT(dr.prev.geo,pc.x,t);from={grip:h.grip,tip:h.tip,two:dr.prev.plan&&dr.prev.plan.hands===2,side:dr.prev.plan&&dr.prev.plan.side};
+    fs=mj5((t-swOf(dr))/MO.blend.carry);
+   }
+  }else if(dr&&dr.none&&gr&&t-swOf(dr)<MO.blend.raise){
+   const k0=carryOf(m,key,pz0,hw);if(k0){from={grip:k0.grip,tip:k0.tip,two:false,side:'R'};fs=mj5((t-swOf(dr))/MO.blend.raise);}
+  }
+ }
+ /* breathing (its phase kept by the export, so a changing rate never jumps it) and the sway of a man standing */
+ let br=0,sx=0,sy=0;
+ if(mo&&dr&&dr.br){
+  const B=dr.br,ph2=B.ph+(t-B.t)*B.w;br=B.a*D.sin(ph2);
+  const A=MO.sway.amp*B.s,id=(typeof u.id==='number'?u.id:0)*1.37;
+  sx=A*D.sin(6.283185307179586*MO.sway.f[0]*t+id);sy=A*.7*D.sin(6.283185307179586*MO.sway.f[1]*t+id*2.1);
+ }
+ /* his feet: a fighting stance from his training and what he holds (a long thing in two hands wider and longer, the foot
+    on the side of the forward hand leading; anything else as before, the other foot leading) */
+ const o=key!=null?objOf(key):null,longTwo=!!(o&&o.hands===2&&o.L>=.6);
+ let lead=fight?(side==='R'?1:-1):0;
+ if(mo&&fight&&longTwo)lead=side==='R'?-1:1;
+ let sl=.18*g.hipH,back=.4,wid=1.15;
+ if(mo&&fight){const S2=MO.stance;sl=H*(S2.len[0]+(S2.len[1]-S2.len[0])*sk)*(longTwo?S2.two:1)*.55;back=.45/.55;wid=S2.wid[0]+(S2.wid[1]-S2.wid[0])*sk;}
+ const lAn=[lead>0?sl:lead<0?-sl*back:0,hw*wid,.07],rAn=[lead<0?sl:lead>0?-sl*back:0,-hw*wid,.07];
+ /* the front foot slides on with a trained man's cut as his weight goes onto it, and back as it comes off (EST) */
+ if(mo&&lead&&sk>=MO.stance.trained){const f=lead>0?lAn:rAn;f[0]+=Math.max(0,dv.w-MO.stance.from)*MO.stance.slide;}
+ /* a lunge: the front foot goes out with the thrust (body.js's lunge reach is the leg's) */
+ if(mo&&lead&&bp.plan&&bp.plan.lunge&&bp.geo&&bp.geo.type==='line'&&c){const f=lead>0?lAn:rAn,legK=g.hipH/(.53*1.75);f[0]+=BM.thrust.lunge*legK*clamp(c.x/Math.max(.05,bp.plan.path||.3),0,1);}
+ /* his feet (M1b): a step of footwork (melee-men.js u._mmStep: where his body goes, from when, how long) moves the foot
+    on the side he steps toward first and brings the other after it, each lifted a hand's breadth as it goes; walking or
+    running in a fight (locomotion.js's stride) swings them on his stride. The body is where the step has put it, so a
+    planted foot stays where it is on the ground while the body passes over it. */
+ if(MEN_ON()){
+  const st=u._mmStep,ca=D.cos(u.angle||0),sa=D.sin(u.angle||0),mj=(x     )=>{x=clamp(x,0,1);return x*x*x*(10+x*(-15+6*x));};
+  if(st&&t>=st.t0&&t<st.t0+st.T){
+   const s=(t-st.t0)/st.T,mx=st.dx*ca+st.dy*sa,my=st.dx*sa-st.dy*ca,fb=mj(s);
+   const lFirst=mx*lAn[0]+my*lAn[1]>=mx*rAn[0]+my*rAn[1];
+   const f1=mj(s/.6),f2=mj((s-.4)/.6),fl=lFirst?f1:f2,fr=lFirst?f2:f1;
+   const lift=(a     ,b     )=>.07*D.sin(Math.PI*clamp((s-a)/b,0,1));
+   lAn[0]+=mx*(fl-fb);lAn[1]+=my*(fl-fb);lAn[2]+=lFirst?lift(0,.6):lift(.4,.6);
+   rAn[0]+=mx*(fr-fb);rAn[1]+=my*(fr-fb);rAn[2]+=lFirst?lift(.4,.6):lift(0,.6);
+  }else if(u._strideHz>0&&(u._vx||u._vy)){
+   const vx=u._vx*ca+u._vy*sa,vy=u._vx*sa-u._vy*ca,sp=Math.sqrt(vx*vx+vy*vy);
+   if(sp>.2){
+    const A=Math.min(.38,sp/(4*u._strideHz)),ph=6.283185307179586*(u._stride||0),k=D.sin(ph),ux=vx/sp,uy=vy/sp;
+    lAn[0]+=ux*A*k;lAn[1]+=uy*A*k;rAn[0]-=ux*A*k;rAn[1]-=uy*A*k;
+    lAn[2]+=.06*Math.max(0,D.cos(ph));rAn[2]+=.06*Math.max(0,-D.cos(ph));
+   }
+  }
+ }
+ /* the pelvis: where the weight has gone, turned by the hips, and as low as the planted feet make it (the legs' lengths) */
+ const cP=D.cos(dv.yP),sP=D.sin(dv.yP);
+ let px=dv.w+sx,py=sy,pz=pz0;
+ const lHip0=[px-hw*sP,py+hw*cP],rHip0=[px+hw*sP,py-hw*cP],leg=(g.thigh+g.shank)*.99;
+ for(const [hp,an] of [[lHip0,lAn],[rHip0,rAn]]){const h=Math.hypot(hp[0]-an[0],hp[1]-an[1]);pz=Math.min(pz,an[2]+Math.sqrt(Math.max(0,leg*leg-h*h)));}
+ if(!mo)pz=pz0;
+ const pel=[px,py,pz],lHip=[lHip0[0],lHip0[1],pz],rHip=[rHip0[0],rHip0[1],pz];
+ /* the trunk: turned by the chest's yaw and leaned on the pelvis; the breath lifts the chest and what it carries */
+ const cC=D.cos(dv.yC),sC=D.sin(dv.yC),cL=D.cos(dv.lean),sL=D.sin(dv.lean);
+ const up=(q     )=>{const x=q[0]*cC-q[1]*sC,y=q[0]*sC+q[1]*cC,z=q[2];return[px+x*cL+z*sL,py+y,pz-x*sL+z*cL];};
+ const chest=up([.3*br,0,.6*(g.shoulderH-g.hipH)+br*.5]),neck=up([0,0,shz0+.05-pz0+br]),head=up([0,0,H-.115-drop-pz0+br]);
+ const lSh=up([0,sw,shz0-pz0+br]),rSh=up([0,-sw,shz0-pz0+br]);
+ put(J,'pelvis',pel);put(J,'chest',chest);put(J,'neck',neck);put(J,'head',head);put(J,'lSh',lSh);put(J,'rSh',rSh);
+ const ua=g.upperArm,fa=g.forearm+g.hand*.5;
+ /* the hand that is not on the plan: at his chest, or (M1b) up at his chin in a man who keeps his guard up (melee-men.js
+    u._mmHigh), the same place the contact meets it (P.bodyOffHand): it stays where the contact has it, whatever the trunk does */
+ const rest=(s     )=>u._mmHigh&&MEN_ON()?[.25*g.arm,s*.12,H*.84-drop]:[.3*g.arm,s*.14,shz0-.28];
+ let hG=gr,hT=tip,hD=dir,hS=side,hTwo=two;
+ if(carry){hG=carry.grip;hT=carry.tip;hD=carry.dir;hS='R';hTwo=false;}
+ if(from&&hG){const f2=fs;hG=add(from.grip,mul(sub(hG,from.grip),f2));hT=add(from.tip,mul(sub(hT,from.tip),f2));hD=unit(sub(hT,hG));
+  if(f2<.5){hTwo=!!from.two;hS=from.side==='L'?'L':'R';}}
+ let rW=hS==='R'&&hG?hG:rest(-1),lW=hS==='L'&&hG?hG:rest(1);
+ /* two hands on a long hilt keep their places on it (the right by the guard, the left behind it) whichever side the cut
+    comes from: a swordsman does not change his grip between cuts, and drawn so the wrists slid along it in an instant */
+ if(hTwo&&hG&&hD){const bk=sub(hG,mul(hD,.11));if(mo&&longTwo){rW=hG;lW=bk;}else if(hS==='R')lW=bk;else rW=bk;}
+ put(J,'rWr',rW);put(J,'lWr',lW);
+ const pr=rotZ([-.3,-1,-.8],cC,sC),pl=rotZ([-.3,1,-.8],cC,sC);
+ put(J,'rEl',ik(rSh,rW,ua,fa,pr));put(J,'lEl',ik(lSh,lW,ua,fa,pl));
+ put(J,'lHip',lHip);put(J,'rHip',rHip);put(J,'lAn',lAn);put(J,'rAn',rAn);
+ const kp=rotZ([1,0,0],D.cos(dv.yP*.5),D.sin(dv.yP*.5));
+ put(J,'lKn',ik(lHip,lAn,g.thigh,g.shank,kp));put(J,'rKn',ik(rHip,rAn,g.thigh,g.shank,kp));
+ /* lying, falling, getting up: the whole figure turned about the line of his ankles toward the fall */
+ const mb=u.mbal,mode=mb&&mb.mode;
+ let beta=0,fd=[1,0];
+ if(mode==='falling'){beta=1.5708*clamp((t-mb.t0)/Math.max(.1,mb.fallFor||.85),0,1);}
+ else if(mode==='down'||ph<.34)beta=1.5708;
+ else if(mode==='rising')beta=1.5708*clamp(1-(ph-.12)/.88,0,1);
+ if(mb&&mb.dir){const a=u.angle||0,ca=D.cos(a),sa=D.sin(a);fd=[mb.dir.x*ca+mb.dir.y*sa,mb.dir.x*sa-mb.dir.y*ca];}
+ if(beta>0){
+  const cb=D.cos(beta),sb=D.sin(beta);
+  for(let i=0;i<JN.length;i++){
+   const x=J[i*3],y=J[i*3+1],z=J[i*3+2],along=x*fd[0]+y*fd[1],across=-x*fd[1]+y*fd[0];
+   const a2=along*cb+z*sb,z2=-along*sb+z*cb;
+   J[i*3]=a2*fd[0]-across*fd[1];J[i*3+1]=a2*fd[1]+across*fd[0];J[i*3+2]=Math.max(.05,z2);
+  }
+ }
+ return{grip:hG,tip:hT,c,key:hG?key:null,side:hS};
+}
+function phaseOf(sim     ,u     ,bp     ,c     ,t     ){
+ const mb=u.mbal,mode=mb&&mb.mode;
+ if(mode==='falling'||mode==='down')return['fall',mode==='falling'?clamp((t-mb.t0)/Math.max(.1,mb.fallFor||.85),0,1):1];
+ if(mode==='rising')return['getup',clamp(((u._ph||.12)-.12)/.88,0,1)];
+ const p=bp.plan;if(!p||!c||!c.g)return['hold',1];
+ if(Math.abs(t-p.tContact)<.03&&p.kind==='strike')return['contact',.5];
+ const g=c.g;return[g.ph,clamp((t-g.t0)/Math.max(1e-6,g.t1-g.t0),0,1)];
+}
+/* His breath (Motion 6.4.9): its rate from his heart (u.bpm: arousal and work together) and his fatigue, about 13 a minute
+   at rest to 44 at the end of his strength; the phase is carried on, so a rate that changes never jumps it. And how much he
+   sways: more tired, more frightened. */
+/* (Struggle 7.236) the law, one for his drawing and his voice (grasp.ts: the breath blown under a load): breaths a minute */
+S.breathRate=function(u     ){const bpm=u.bpm>0?u.bpm:75,fat=clamp(u.fatigue||0,0,1),R=MO.breath;return clamp(R.rest+R.perBpm*Math.max(0,bpm-70)+18*fat,R.rest,R.max);};
+function breathe(sim     ,u     ,t     ){
+ const d=drawOf(u),B=d.br,fat=clamp(u.fatigue||0,0,1),R=MO.breath;
+ const rr=S.breathRate(u),w=6.283185307179586*rr/60;
+ const a=R.amp[0]+(R.amp[1]-R.amp[0])*clamp((rr-R.rest)/(R.max-R.rest),0,1),sw=1+2*fat+1.5*fearOf(sim,u);
+ if(!B)d.br={ph:((typeof u.id==='number'?u.id:0)*2.39)%6.283185307179586,t,w,a,s:sw};
+ else{B.ph=(B.ph+(t-B.t)*B.w)%6.283185307179586;B.t=t;B.w=w;B.a=a;B.s=sw;}
+}
+P.bodyExport=function(){
+ /* the duel (Motion 6.4.9): every fighter is drawn as his own body all the time, not handed back to the battle's figure
+    between actions (which drew the rifle the yard had taken from him, and a section commander's radio) */
+ const keepAll=MO.on&&MEN_ON()&&POSE()&&this.scenario==='duel';
+ const A=keepAll?(this._bodyActive||(this._bodyActive=new Set())):this._bodyActive;if(!A)return;
+ if(keepAll)for(const u of this.units)if(u&&u.alive&&!u.dead&&!u.zombie&&!u.editorRemoved&&!u.vehicle)A.add(u);
+ if(!A.size)return;
+ const t=this.time,show=POSE();
+ for(const u of A){
+  const bp=u._bp;
+  const busy=bp&&(bp.plan&&t<bp.until+BM.linger||bp.hit&&t<bp.hit.at+BM.linger)||u.mbal&&u.mbal.mode&&u.mbal.mode!=='steady';
+  if(bp&&!busy&&bp.plan&&MO.on){const d=drawOf(u);d.prev={plan:bp.plan,geo:bp.geo,segs:bp.segs};d.none=false;d.sw=t;}
+  if(!u.alive||u.dead||!busy||!bp){
+   if(bp&&!busy){bp.plan=null;bp.segs=null;bp.geo=null;}
+   /* (6.7.5) cleared, not deleted: a deleted field turns a man into a table the engine searches by name (test-tempo-51) */
+  if(!(keepAll&&show&&u.alive&&!u.dead&&!u.zombie&&!u.editorRemoved)){if(u.cqc)u.cqc=null;A.delete(u);continue;}
+  }
+  if(!show){if(u.cqc)u.cqc=null;continue;}
+  if(MO.on)breathe(this,u,t);
+  const q=bp||EMPTY,hold=bp||drawOf(u);
+  const n=JN.length*3,J0=hold.J||new Float32Array(n),J=hold.J0&&hold.J0!==J0?hold.J0:new Float32Array(n);
+  const r=poseInto(this,u,q,t,J);
+  if(!hold.J)J0.set(J);
+  hold.J0=J0;hold.J=J;
+  const [phase,s]=phaseOf(this,u,q,r.c,t);
+  const ws=[];if(u.wounds)for(let i=Math.max(0,u.wounds.length-6);i<u.wounds.length;i++){const w=u.wounds[i];if(w&&w.part&&JI[w.part]!==undefined)ws.push({joint:w.part,kind:w.mech||w.cause||'',at:w.at!=null?w.at:w.t});}
+  const grips=[];if(this.gripsOn)for(const g of this.gripsOn(u)){if(!g)continue;const by=g.holder===u.id;grips.push({joint:by?(g.by==='teeth'?'head':'rWr'):g.part,other:by?g.held:g.holder,otherJoint:by?g.part:(g.by==='teeth'?'head':'rWr')});}
+  const sp=q.plan&&q.geo&&r.tip?this.bodyPointAt(u,t):null;
+  u.cqc={t,tech:q.plan?q.plan.tech:null,phase,s,side:q.plan?q.plan.side:r.side||'R',aim:q.aim||null,guard:q.guard||null,J,J0,
+   obj:r.key!=null&&r.grip?{key:r.key,grip:r.grip,tip:r.tip}:null,drop:u._mfDrop||null,grips,hit:q.hit||null,wounds:ws,
+   strike:sp?{p:sp.p,v:sp.v}:null};
+  BM.stats.exports++;
+ }
+};
+/* A man the body has something to show for (a fall, a stagger): men-balance.js says so. */
+P.bodyActive=function(u     ){if(u&&!u.zombie)active(this,u);};
+/* His joints at any moment, for the drawing (Motion 6.4.9): the same pose the export makes, at the moment the picture is
+   drawn rather than at the step's end, so the drawn body moves on the plan's own curves between steps, not on straight
+   lines between two exports. In his frame, with what he holds ({grip, tip, key, side}); null if the body has nothing of
+   him. Reads only. */
+S.bodyDrawOf=(u     )=>DRAW.get(u)||null;   // the drawing's memory of him (read by the gallery's tools)
+S.bodyPoseAt=function(sim     ,u     ,t     ,J     ){
+ if(!MO.on||!u||!sim)return null;
+ if(!u._bp&&!DRAW.get(u))return null;
+ return poseInto(sim,u,u._bp||EMPTY,t,J);
+};
+})(typeof globalThis!=='undefined'?globalThis:this);

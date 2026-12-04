@@ -1,0 +1,18 @@
+[package]
+name = "hdemo"
+version = "0.1.0"
+edition = "2021"
+description = "Hybrid H0's demonstration core: a small crowd that walks, keeps apart and groans; its twin is hdemo-twin.js. Used by the tests only."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+dmath = { path = "../dmath" }
+zrow = { path = "../zrow" }
+
+# What build-wasm.cjs needs to know of a core beyond its sources: the JavaScript files it translates (their hash is the
+# manifest's twinHash, HYBRID §3.2) and the prefix of its exports.
+[package.metadata.cinder]
+twin = ["hdemo-schema.js", "hdemo-twin.js"]
+prefix = "hd_"

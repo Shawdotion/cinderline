@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Cinderline — Blast Lab</title>
+<style>
+ :root{color-scheme:dark}
+ body{margin:0;background:#1a2126;color:#c9d2c8;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace}
+ header{padding:12px 16px;border-bottom:1px solid #2d383c;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+ h1{font-size:13px;letter-spacing:.14em;margin:0;font-weight:600;color:#e6ecdf}
+ label{display:flex;gap:6px;align-items:center;color:#93a294}
+ input[type=range]{width:120px}
+ button{background:#2b373b;color:#cfd8cb;border:1px solid #3d4b4f;padding:5px 11px;cursor:pointer;letter-spacing:.08em}
+ button.on{background:#5d6f4b;color:#f2f6ec}
+ .strip{padding:14px 16px}
+ .row{display:flex;gap:4px;margin-bottom:4px;align-items:flex-start;flex-wrap:nowrap}
+ .cell{position:relative}
+ .cell canvas{display:block;background:#4a5550;border:1px solid #2d383c}
+ .cell b{position:absolute;left:4px;top:3px;font-size:9px;color:#dfe6d6;text-shadow:0 1px 2px #000;font-weight:500}
+ .rowlab{width:62px;flex:none;color:#8fa08f;padding-top:26px;font-size:10px}
+ .note{padding:0 16px 24px;max-width:860px;color:#8c9a8c}
+ #liveWrap{padding:0 16px 16px}
+ #live{background:#4a5550;border:1px solid #2d383c;display:block}
+ #liveWrap{padding:0 16px 10px}
+</style></head>
+<body>
+<header>
+ <h1>BLAST LAB</h1>
+ <label>seed <input id="seed" type="number" value="7" style="width:60px;background:#222b2e;color:#cfd8cb;border:1px solid #3d4b4f"></label>
+ <label>ground <input id="ground" type="range" min="0" max="1" step="1" value="1"></label>
+ <button id="shoot">FILMSTRIP</button>
+ <button id="run" class="on">LIVE</button>
+ <button id="fire">FIRE ONE</button>
+ <label>scale <input id="k" type="range" min="3" max="45" step="1" value="24"> <span id="kv">2.4</span></label>
+ <span id="count" style="color:#7f8f80"></span>
+</header>
+<div id="liveWrap"><canvas id="live" width="900" height="300"></canvas></div>
+<div class="strip" id="strip"></div>
+<p class="note">Each row is one blast scale; each column is the same burst at a fixed age, rendered by stepping
+the effect clock rather than by waiting. The isometric projection, ground shading and metre scale match the
+battlefield renderer so that what reads here reads there. Times are seconds after detonation.</p>
+
+<script src="dmath.js"></script><script src="materials.js"></script><script src="sim.js"></script>
+<script>
+'use strict';
+/* The lab supplies the three globals the effect module expects from the battlefield renderer:
+   a 2D context, a metres-to-pixels scale, and an isometric projection. Nothing else of the game
+   is loaded, so anything visible here is the effect and only the effect. */
+let ctx=null,SCALE=13,ORIGIN={x:0,y:0};
+function scale(){return SCALE;}
+function project(x,y,z=0){
+ const dx=x-25,dy=y-20,k=SCALE;
+ return{x:ORIGIN.x+(dx-dy)*k,y:ORIGIN.y+(dx+dy)*k*.51-z*k*1.48};
+}
+window.project=project;window.scale=scale;
+</script>
+<script src="blast-fx.js"></script>
+<script>
+'use strict';
+const FX=window.CinderBlastFX;
+/* A stand-in for the simulation: the effect module only ever asks for time, wind, height and
+   somewhere to keep the scorch marks. */
+const fakeSim={time:0,wind:{x:2.2,y:.8,speed:2.4,dir:.35,gust:1.2},scorch:[],heightAt:()=>0};
+window.cinderline={sim:fakeSim};
+
+function groundPlate(c,w,h){
+ c.fillStyle='#4e5a54';c.fillRect(0,0,w,h);
+ // A metre grid, so the size of a burst is readable rather than impressionistic.
+ c.strokeStyle='#5a665f';c.lineWidth=1;
+ for(let gx=-14;gx<=14;gx+=2)for(let gy=-14;gy<=14;gy+=2){
+  const a=project(25+gx,20+gy),b=project(25+gx+2,20+gy),d=project(25+gx,20+gy+2);
+  c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.moveTo(a.x,a.y);c.lineTo(d.x,d.y);c.stroke();
+ }
+ // One two-metre reference box: a man is about this tall.
+ const bx=25+7,by=20-5;
+ const p0=project(bx,by,0),p1=project(bx,by,2);
+ c.strokeStyle='#8e9a8d';c.beginPath();c.moveTo(p0.x,p0.y);c.lineTo(p1.x,p1.y);c.stroke();
+ c.fillStyle='#8e9a8d';c.font='9px monospace';c.fillText('2 m',p1.x+4,p1.y+3);
+}
+
+const TIMES=[.03,.09,.22,.5,1.1,2.4,5];
+const SCALES=[.5,1.2,2.4,3.8];
+function filmstrip(){
+ const host=document.querySelector('#strip');
+ host.replaceChildren();
+ const header=document.createElement('div');
+ header.className='row';
+ header.innerHTML='<div class="rowlab"></div>'+TIMES.map(t=>'<div class="cell" style="width:104px;color:#93a294;font-size:10px">'+t.toFixed(2)+' s</div>').join('');
+ host.append(header);
+ for(const k of SCALES){
+  const row=document.createElement('div');row.className='row';
+  const lab=document.createElement('div');lab.className='rowlab';lab.textContent='scale '+k;row.append(lab);
+  for(const t of TIMES){
+   const cell=document.createElement('div');cell.className='cell';
+   const cv=document.createElement('canvas');cv.width=104;cv.height=94;
+   cell.append(cv);row.append(cell);
+   renderAt(cv,k,t);
+  }
+  host.append(row);
+ }
+}
+/* Render one burst of scale k at age t, from a clean state, by stepping the effect clock at the
+   renderer's own rate. Deterministic: the same cell always draws the same picture. */
+function renderAt(canvasEl,k,t){
+ const prev=ctx,prevScale=SCALE,prevOrigin=ORIGIN;
+ ctx=canvasEl.getContext('2d');
+ SCALE=4.4;ORIGIN={x:canvasEl.width/2,y:canvasEl.height*.68};
+ fakeSim.scorch=[];
+ FX.particles().length=0;
+ FX.updateBlastFX(0);                       // reset nothing, just make sure the clock exists
+ FX.spawnBlastFX(fakeSim,{x:25,y:20,z:.4,blastScale:k});
+ let elapsed=0;
+ while(elapsed<t){const dt=Math.min(1/60,t-elapsed);FX.updateBlastFX(dt);elapsed+=dt;}
+ groundPlate(ctx,canvasEl.width,canvasEl.height);
+ FX.drawScorch();
+ FX.drawBlastFX();
+ ctx=prev;SCALE=prevScale;ORIGIN=prevOrigin;
+}
+
+/* ---- live view ---- */
+const liveCanvas=document.querySelector('#live');
+const liveCtx=liveCanvas.getContext('2d');
+let running=true,lastFrame=performance.now(),autoAt=0;
+document.querySelector('#run').onclick=e=>{running=!running;e.target.classList.toggle('on',running);};
+document.querySelector('#fire').onclick=()=>fireLive();
+document.querySelector('#shoot').onclick=filmstrip;
+const kSlider=document.querySelector('#k');
+kSlider.oninput=()=>document.querySelector('#kv').textContent=(kSlider.value/10).toFixed(1);
+function fireLive(){
+ FX.spawnBlastFX(fakeSim,{x:25+(Math.random()-.5)*10,y:20+(Math.random()-.5)*8,z:.4,
+  blastScale:kSlider.value/10});
+}
+function loop(now){
+ const dt=Math.min(.05,(now-lastFrame)/1000);lastFrame=now;
+ ctx=liveCtx;SCALE=13;ORIGIN={x:liveCanvas.width/2,y:liveCanvas.height*.62};
+ if(running){
+  FX.updateBlastFX(dt);
+  fakeSim.time+=dt;
+  if(fakeSim.time>autoAt){autoAt=fakeSim.time+1.6;fireLive();}
+ }
+ groundPlate(liveCtx,liveCanvas.width,liveCanvas.height);
+ FX.drawScorch();
+ FX.drawBlastFX();
+ document.querySelector('#count').textContent=FX.particles().length+' particles';
+ requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+filmstrip();
+</script>
+</body></html>

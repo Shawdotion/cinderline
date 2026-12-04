@@ -1,0 +1,2215 @@
+/* GENERATED from src/edition.ts by scripts/build-ts.cjs: edit the .ts, then run node scripts/build-ts.cjs. */ /* Which edition of the game is on the screen, in the header, so that an old copy of the folder served
+   from somewhere else is obvious at a glance rather than a mystery. The folder name comes from the
+   server when there is one (serve.cjs answers /__cinderline); opened from disk it is the file path. */
+(function(){
+'use strict';
+/* Living 1, First Night: the first stage of the living town, on top of 6.1 (LIVING-PLAN D29: the living stages ship on
+   6.1 and merge forward into 6.2 and 6.3 when those resume). Living 1b: the outbreak's stage, the withdrawal, the body's
+   faults, and what the merge was found to need (UPDATE-LIVING-1.md §8). First Night 6.2: Stage 1 and Living 1b
+   released as edition 6.2 (UPDATE-FIRST-NIGHT-62.md); 6.2 Ground's pieces come in later editions.
+   Stage 2, Neighbourhood, is built in merges numbered 6.2.1 to 6.2.8 (STAGE2-PLAN D-S2-13) and released as 6.3; 6.2.1
+   is its M0, the gate and the hybrid's seam, with the simulation's maths on the deterministic kit; 6.2.2 is M1, stream
+   W's works under the ground (route grids kept by tile, light baked by tiles where it is read, an indexed indoors, the
+   infected's walk raster), every battle the same to the bit; 6.2.3 is M2, the infected out of this.units: rows of a
+   packed store with bodies that shoulder and shove, minds on their own timer, drawn from the store (streams Z and V);
+   6.2.4 is M3, the first Rust core: the infected's body step compiled to WebAssembly (wasm/zcrowd.wasm, embedded in
+   the page), its JavaScript twin's to the bit, so every battle is the same; 6.2.5 is M4, the grown town (stream G):
+   a town grown as a plan, and FIRST NIGHT and the army missions fought on a window raised from it when asked for
+   (UPDATE-LIVING-2.md); 6.2.6 is M5, the town alive (streams W, Z, V, K, O): sound round corners, eyes by the stage of
+   the infected, crowds perceived as crowds, siege herds, the town's word, phones and arrivals, strangers banding, spots,
+   rescues and police as groups. 6.3 is Stage 2 released, Neighbourhood (UPDATE-NEIGHBOURHOOD-63.md). 6.3.1 is its
+   first fixes from play: the patrol car by the roads and back into it, INSPECT from any card, the field sandbox tools
+   (UPDATE-NEIGHBOURHOOD-63.md §9). 6.3.2 brings in three pieces built beside it: real pistols (pistols.js), the
+   townspeople's own guns (civ-arms.js) and a body for every person (physique.js), wired together (UPDATE-632.md).
+   6.3.3, Traverse: over, through and under — windows, walls, cars, hedges and gaps crossed by the body that crosses
+   them (traverse.js, UPDATE-TRAVERSE.md); with FIRST NIGHT's "How it begins", weapons held by every body, first person
+   polished (the sights let go, every sight and pistol its own) and the officer on his way (UPDATE-633.md).
+   6.3.4, Neighbourhood: the Battle Director (director-stream.js, director.js: the Pulse, NOW, the auto-director, the
+   dashboard, helmet cams), Bring him in (bring-in.js: one order to recover, secure, capture, rescue, arrest or bring in
+   the body, given from the Director's HUNT too), the personnel database (personnel-db.js: every person the game knows
+   as a record, a query bar, window.CinderDB; PERSONNEL-DB.md), magnified optics built as optics (pov-optics.js), the
+   infected going down drawn in every picture and counted, and M for the marks while watching (UPDATE-634.md).
+   6.4, Hands: melee M1a, Quiet killing: every swing, thrust, grab and fall worked out from the man's own body and the
+   object's mass and balance (body.js, men-balance.js), objects, contact, wounds by mechanism, grips and weapon retention
+   (melee-arms.js, melee-contact.js, grapple.js), the sound of a fight, going quiet, the log and the duel yard
+   (melee-sound.js, melee-mind.js, melee-log.js, duel-yard.js), and the drawn body that is the simulated one
+   (melee-figure.js, melee-pose.js) (UPDATE-HANDS-M1A.md).
+   6.4.1, the Melee Duel: the gallery's bugs fixed by the model (a punch's coupled mass learned, the fist soft on the body,
+   the trunk hurt by how far it is pushed in, no bones under teeth, a heavy thing raised as it comes and a man who stops
+   where it strikes), the narrator's grammar, the drawn snap and stick, and a mode of its own: six arenas, a dozen
+   matchups, slow motion, slow on blows and replays of the highlights (duel-arenas.js, duel-ui.js; UPDATE-HANDS-641.md).
+   6.4.2, Close Quarters 2 Stage 1 "Clear by sight" with its 1.1 fixes: what a man has not seen (room-grid.js, coverage.js,
+   coverage-fx.js), one team engine for a pair and a man alone, calls as sounds (cqb-team.js, cqb-door.js, cqb-calls.js),
+   what each man knows of rooms (cqb-know.js, cqb-forces.js), grenades judged and reacted to (devices.js); and, by the
+   men's reading of the room, the carry (the muzzle off a mate), the first look on the hard corner, and one reaction to
+   every grenade he knows of (UPDATE-CQB2-1.md, UPDATE-CQB2-11.md).
+   6.4.3, Duel sides: the Melee Duel with one to eight men a side (mode-duel.js, duel-yard.js, duel-arenas.js, duel-ui.js),
+   a man with a knife no longer counted out of ammunition (prisoners.js), and the end of every game a notice with the
+   field running on beneath it, not a frozen screen behind a card (run-on.js; UPDATE-DUEL-643.md).
+   6.4.4, Hands, men against men (melee M1b): the read, the parry as two objects meeting, the guard as a place, the bind,
+   footwork and measure, the line chosen for the opening, blows that stop where they land, and melee in first person
+   (melee-men.js; body.js, melee-contact.js, melee-figure.js, gl-world.js); the yard's starting spots on a clear line
+   (UPDATE-HANDS-644.md).
+   6.4.5, the film: a reference sword duel recreated as a test: the film's still camera (gl-world.js 'cinema'),
+   four film places, swordsmen in hakama, sparks where steel meets steel (duel-film.js, duel-arenas.js, duel-yard.js,
+   melee-figure.js), with a frank verdict on what it does not yet match (UPDATE-FILM-645.md).
+   6.4.6, the register: people the game knows by name before any campaign makes them, the film's two swordsmen first,
+   with their lore, bodies, skills, where they are and what they can be posted as (notables.js); the personnel database
+   lists them (source 'register') and gains the close-combat fields; the duel fights them by name (UPDATE-REGISTER-646.md).
+   6.4.7, Trees: leaves from among the men are solid and hide what is behind them (no far trees showing through near
+   ones), spruces of branch whorls with snow on them, crowns and bushes of many clumps (gl-world.js, gl-core.js;
+   UPDATE-TREES-647.md).
+   6.4.8, notes in the game: every edition's notes, for the player, under the edition tag (WHAT'S NEW), and a notice once
+   when a new edition is loaded (notes.js; UPDATE-NOTES-648.md). From now on no edition ships without its notes.
+   6.4.9, Motion: the body behind the blow (hips, chest, weight and feet from the same plan as the hands, read ahead),
+   breathing and sway, the body posed at the moment drawn, the hands carried across a change of plan, blades met where they
+   meet, the hakama and sleeves as cloth, the sound of the fight, and no rifle or radio on a swordsman (body.js,
+   melee-men.js, melee-figure.js, melee-audio.js; UPDATE-MOTION-649.md).
+   6.5, the Duel, beautiful: the duel's own sun, sky, air and shadows, finished like a photograph; the film places built
+   with facades, raised ground and a city all round, and a place the seed makes; every head near enough to see a solid
+   in the chosen style, Toy Nose (gl-core.js, gl-world.js, duel-arenas.js, head-mesh.js, head-style-toynose.js;
+   UPDATE-DUEL-65.md).
+   6.5.1, Swinging on a hill: the wind-up's room measured over the ground a man stands on, in battles as in duels; a man on
+   a rise higher than his shoulder had no swing at all (melee-contact.js; UPDATE-HILLSIDE-651.md). Battles change where men
+   fight hand to hand on raised ground. */
+/* 6.6, Steel: the medieval update's first stage (MEDIEVAL.md; UPDATE-STEEL-66.md): swords, polearms, maces and shields as
+   objects, the ways of holding them (half-swording, the murder stroke), armour by period and by part with its gaps
+   (harness.js), blows that cost breath, and The Hold (hold.js, hold-ui.js): a band against the dead or another band,
+   stations nobody orders, the dead finding the living by scent, sound and each other. Battles change where men fight
+   hand to hand with no room to swing and where blows tire them (S.meleeRoomModel, S.meleeBreathModel). */
+/* 6.7, Household: the medieval update's second stage (MEDIEVAL.md §2; UPDATE-HOUSEHOLD-67.md): fighters you keep, hired
+   from a market of real people, whose skill is the practice they have done (melee M1c: the pell, paired drills, sparring
+   and wrestling, each from the model, never a roll), whose teachers' habits pass on, who carry their wounds, and who are
+   put through the lists, the gauntlet, the mêlée and the gate; death permanent, knighthood earned (household.js,
+   household-ui.js). No battle changes. */
+/* 6.7.1, Fair yard: two fighters asked for alike in the duel yard have even chances from either corner. Each man looks
+   for the other from his own side of the pillar (mode-duel.js nearSide: both had been sent to its east face), and a man
+   with no body asked for is one of his yard side's people, not his army's (duel-yard.js). S.duelFairModel; men against
+   men only; battles, the Hold against the dead and the yard against the infected are unchanged (UPDATE-FAIR-671.md). */
+/* 6.7.2, Hands and ways out: among the infected a raise lasts while its reason does, a section's leader reckons whether
+   they are found, whether the people they came for are in danger and whether the job can still be done, from what
+   reaches him, and acts on it: weapons up, the quiet dropped, operators moving under cover, pulling back or calling it
+   off (reckon.js, S.reckonSwitches; the Hold's break-away). And a change of weapon, a magazine or a sling is an act of
+   the body, drawn from its phases (hands.js, S.handlingSwitches). UPDATE-WAYSOUT-672.md. */
+/* 6.7.3, Kit: everything a man carries has a site on him and is drawn there (kit.js S.kitOf, kit-draw.js), and every
+   draw, pick-up and hand-across is an act of his body timed from the man: grenades, knives, the spade, the bayonet,
+   the launcher, first aid, stripping and passing magazines, weapons picked up off the ground (S.kitSwitches). And the
+   Hold's prisoners drawn as men, not the map's boxes (prisoners-fx.js, gl-world.js). UPDATE-KIT-673.md. */
+/* 6.7.4, The House: why the House lost its wins (6.4's grab as forces, 6.4.2's lone clearing, 6.6's breath) and the three
+   defects among them fixed: no clearing alone against his own book (cqb-forces.js S.cqbAloneModel), the gun in his
+   hands is what he strikes with (melee-arms.js S.meleeHandsModel), and the quiet rung waits only on one that is coming
+   (melee-mind.js S.meleeLetComeModel). Built on 6.6 as 6.6.1, carried onto 6.7.3. UPDATE-HOUSE-674.md. */
+/* 6.7.5, Fixes: nineteen review findings in 6.7.2-6.7.4 (the leader's reckoning, grenades as acts and the stack's
+   timing, kit acts and their drawing) and the fields of a man at grips declared (test-tempo-51). UPDATE-FIX-675.md. */
+/* 6.7.6, Fixed bayonets: the loose ends of 6.7.2 and 6.7.3. The relay reached and held round its mast (reckon.js,
+   outbreak.js, withdraw.js), the Hold's leader asks before breaking away, a man yields lying down (S.outFixSwitches);
+   the rifle taken back loaded, the fumble from the hands, bayonets fixed, the launcher kept, legs during acts, the reach
+   drawn right, a kit act's words given back (hands.js, kit.js; S.handsFixSwitches). UPDATE-BAYONETS-676.md. */
+/* 6.8, Harness: armour as pieces with derived mass and effort, the point's angle, damage that stays and fit (harness.js);
+   the visor as a choice, down and up, wrestling and the dagger to a gap (harness-body.js, wrestle.js); arming, taking it
+   off and taking it from the dead as acts (arming.js). UPDATE-HARNESS-68.md. */
+/* 6.9, Mates part 1: the slice of defects behind men who fight alone: the check-fire shift kept by the arbiter, the
+   trench's fire steps, the sand's pinned flag, the casualty's two gates read from the way, the Hold's step in and its
+   care, the quiet kill that yields to a grabbed mate (mates-fire.js, mates-section.js, mates-close.js; S.matesSwitches).
+   UPDATE-MATES-69.md. */
+/* 7.0, The Old Coast: The Parish: the Household grown into a roguelike on the lore's own ground, Lower Normandy
+   1424-1450: the parish grown from its rules, its register, the window raised, raids that end by men, the field after,
+   ransom on real estates, the run and its book (coast-*.js, stands.js; S.coastSwitches). UPDATE-COAST-70.md. */
+/* 7.0.1, The Old Coast reviewed: seventeen defects in the first stage (soft-locks, rematches, the record, a hidden
+   die, a crash). UPDATE-COAST-701.md. */
+/* 7.0.2, The free camera: an eye that belongs to nobody, flown from any view (the map, a man's eyes, the film's camera, a
+   replay), its speed its height, on the wall's clock; and the film's light on any battle from it (free-cam.js, gl-world.js
+   povFreeCamera). UPDATE-FREECAM-702.md. */
+/* 7.0.3, The Stronghold: a squad against a squad in one house, with hostages; doors with leaves and the breach; the light
+   and the sound of a fight indoors (house-plan.js, breach.js, mode-stronghold.js, stronghold-ui.js, interior-light.js).
+   UPDATE-STRONGHOLD-703.md. */
+/* 7.0.4, The way in: a team with an aim in a building goes by the way there and passes the corridor; its leader chooses
+   the way in, door or window, from what he knows (way-in.js; S.wayInModel); the Stronghold's charge, escort and quiet
+   house fixed. UPDATE-WAYIN-704.md. */
+/* 7.0.5, The Horde: a horde of the infected walking in from one side of a generated town, and the time before it gets
+   there; the leader reads the ground by what he knows and they get ready (a house barred and posted, a line with wire and
+   mines); the city's edge, after Yonkers; a grenade with its pin out never just gone; goggles up at dusk (horde.js,
+   horde-ui.js; S.hordeModel, S.liveDropModel, S.gogglesDuskModel). UPDATE-HORDE-705.md. */
+/* 7.0.6, Sooner: the horde's time before it one to three minutes, by default and in every battle at a click; the
+   tally minimised to a line or closed to a chip (horde.js, horde-ui.js). UPDATE-SOONER-706.md. */
+/* 7.0.7, Holding in depth: men taught to hold a house hold it from the inside out, ambushes from the far side of the rooms
+   on the ways to its heart, falling back a room as the assault takes rooms, firing through the partition where they were
+   taught to; a man taught what stops fragments throws no grenade through an opening with his own beside him (hold-depth.js;
+   S.holdDepthModel). UPDATE-DEPTH-707.md. */
+/* 7.0.8, Go firm: a man walking while a mate fights stops where he has a line and fires, as far as he was taught the
+   contact drill and has drilled it; a recruit walks on or drops flat (mates-firm.js; S.mateFirmModel). UPDATE-FIRM-708.md. */
+/* 7.0.9, Smoke and steel: a pistol's slide and a rifle's bolt cycle on each shot and hold open when empty; powder smoke
+   off the muzzle, a hot barrel's thread of smoke, steam in the wet and the cold (gl-world.js, pov-control.js).
+   UPDATE-ACTION-709.md. */
+/* 7.0.10, The call: a man who sees the enemy calls it, a sound his mates hear or miss, carrying the clock, range and
+   feature he was taught to give; a mate believes the words, looks there, goes firm on it and passes it on (mates-word.js;
+   S.mateWordModel). UPDATE-CALL-710.md. */
+/* 7.0.11, At grips: in the Hold a man goes to a mate the enemy has hold of, by what his people teach of it; the trained
+   send the two nearest to the holder's open side, the untrained close up as before (mates-close.js; S.mateGripsModel part
+   'help'). UPDATE-GRIPS-711.md. */
+/* 7.0.12, Metal: a round on metal rings at the metal's own modes, a post's ping, a truck's boom and rattle, armour's long
+   tonk, where it was noise through one filter (gunaudio.js renderMetal; ballistics.js vehicleSkin, S.metalSoundModel).
+   UPDATE-METAL-712.md. */
+/* 7.0.13, Tap: every sound at its own battle moment through one clock, the 44 voices to the loudest on one dB scale,
+   stand-ins for six kinds that played as a carbine, takes rendered in a worker and primed per battle (sound-tap.js,
+   sound-worker.js, rounds.js). The floor the sound editions after it stand on. UPDATE-TAP-713.md. */
+/* 7.0.14, Strike: every round lands somewhere you can hear, voiced from the energy it gave up, how square it came, how
+   long the contact lasted and what it struck; a ricochet whines by its own Doppler, a door opened and a door kicked are
+   two sounds, far strikes and fragments go to one grain player (impact-audio.js, impact-voice.js). UPDATE-STRIKE-714.md. */
+/* 7.0.15, Out loud: spoken words heard where they are said, at the effort they are said with: a voice for the world
+   shaped by effort (an LF glottal pulse and six formants), the headset keeping only real radio, WORDS on the screen,
+   a soldier's voice a man's (voice-source.js, voices-out.js; comms-ui.js, voice-bank.js). UPDATE-OUTLOUD-715.md. */
+/* 7.0.16, Report: every gun's report made from its load (powder, pressure, bore, barrel, action) off the nearest of ten
+   anchors, carried by its own level and aimed by its muzzle's pattern; a suppressor its own cough with a cold can's pop,
+   a battle priming only the keys it fields and a reload once a kind (gun-report.js). UPDATE-REPORT-716.md. */
+/* 7.0.17, Crack: a passing round cracks from where its shock was sent, solved each step from the battle's own flight
+   and timed and panned from there, Whitham's length and strength from the flying body; and one rule for the report's
+   step, kept by the tap for a round's strikes and its crack alike (crack-field.js; sound-tap.js, impact-voice.js).
+   UPDATE-CRACK-717.md. */
+/* 7.0.18, Engines: each vehicle's engine driven by its drivetrain (its engine, gears, tracks or tyres, mass and what
+   the battle has it do), heard at the state it was in when the sound left it, each aircraft a voice of its own, the
+   siren the car's; and the parity battles fought with every reader of the tap at work (vehicle-voice.js;
+   test-engine-60-parity.cjs PAGE_READERS); and the wave's integration review: a voice held from when its sound begins,
+   a man's crack born at his muzzle and only the heard battle's, one man one line, a word cut only by a flash word
+   (sound-tap.js, impact-voice.js, crack-field.js, voices-out.js). UPDATE-ENGINES-718.md. */
+/* 7.0.19, Struck: a round's strike is a strike, not an instrument. Struck metal is a dense, damped ring under the splash
+   (third-octave bands of noise, each dying at the loss factor the thing has where it stands, radiating from its edges
+   under its critical frequency), where 7.0.12 rang a few clean modes for seconds; a container, a lorry's cab and a car
+   each their own sheet; a take lands by its first tenth of a second under a strike's ceiling, its top into the ear's
+   overload once; a plank, a board and a door crack and knock where 7.0.14 rang a marimba's bar; a helmet on a head is
+   damped over the head's thump; the soundscape's own wood, concrete and brick ring as bands (gunaudio.js METAL, STRUCK,
+   metalStrike, renderMetal, MATERIALS; impact-audio.js timber, helmet and metal; impact-voice.js materialOf). And the
+   world speaks in the old voice again, its phrase bank given the world's words so a shout is one voice's, not the
+   bank's and a synthesiser's word by word, rendered in the sound worker and captioned at the rate it is played
+   (voices-out.js, voice-source.js, voice-bank.js, make-radio-assets.cjs, assets/radio). UPDATE-STRUCK-719.md. */
+/* 7.0.20, The Foundry: a combatant that is not a man — the Foundry's frames, a body by parts with plates, actuators, a
+   core and luck by what a round meets (machines.js), a mind with nothing human in it and a killer's sums (the datalink,
+   shooters fixed by their reports, fire shared out, the value of a man down: machines-mind.js), plasma, a rotary gun and
+   a 12.7 rifle (machines-arms.js), the years of the war and each side's size and make-up (machines-era.js, ui-shell.js),
+   the men's answer — AP, the M107, aim where it tells, the dead frames' guns (machines-men.js) — and the pieces that come
+   off them (machines-fx.js, gl-world.js). UPDATE-FOUNDRY-720.md. */
+/* 7.0.21, Mending: a Hold from its own screen starts again. The page's form writes the landing's coast by name into
+   every battle's settings, and coast-fights.js read any coast as an Old Coast fight with sides; it now reads only the
+   coast fight S.coastFightSettings makes. UPDATE-MENDING-721.md. */
+/* 7.1, The Seed: the first stage of the move to TypeScript (src/*.ts, built to same-lined .js by build-ts.cjs; sim.js
+   rewritten as src/sim.ts) and the engine it grows from (src/engine.ts: tables, systems, events), with three models
+   seeded on it: smoke as a field the wind carries (smoke-field.js, smoke.js, S.smokeFieldModel), materials as
+   properties (materials.js, S.materialsModel: rounds that skip, cover men know), and the battle off the main thread
+   (snapshot.js, battle-link.js, battle-worker.js: the Household's unseen trials). UPDATE-SEED-71.md. */
+/* 7.2, The ops room: the base's operations room as a command centre. A battle fought in the worker, and the room's
+   screens reading it: the company's picture, a drone, a helmet, the radio, strength by SITREP (ops-board.js on the
+   battle's side, ops-room.js on the page: one canvas atlas, one texture, one draw call). UPDATE-OPSROOM-72.md. */
+/* 7.2.1, Smoke, as it looks: the smoke field drawn as a volume, walked by a ray for every pixel through the same smoke
+   the men's sight reads, with billows from a noise that keeps its mean, sunlight through it and its shadow on the ground
+   (smoke-look.js; gl-world.js draws the frame into its own picture when there is smoke). UPDATE-SMOKELOOK-721.md. */
+/* 7.3, At the double: the same battles for less, every battle the same to the bit as 7.2's. Seven switches: one layout
+   for a man and the battle (S.speedMove), the sight batch read first (S.speedPerceive), the trigger's checks asked of
+   the men index (S.speedFire), the cheapest question first (S.speedMinds), the bookkeeping round the men
+   (S.speedUpkeep), the renderer without its garbage (S.speedDraw), a spare battle worker (S.speedLoad).
+   UPDATE-SPEED-73.md. */
+/* 7.3.1, Eyes on the door: the stronghold's holders see. Told where to keep their eyes they were given a point where
+   every reader takes a bearing, and their heads went to NaN, which sees nobody (mode-stronghold.js now gives the
+   bearing); and its hostages can be hurt, where a prisoner's wound was thrown away (battle-integration.js).
+   UPDATE-EYES-731.md. */
+/* 7.3.2, One master: the house defence (cqc.js buildingDefence) posts only the men free to take a post, as hold-depth.js
+   does: not the Stronghold's guard, whose work is the hostages. Posted, he watched a window post's arc from where he
+   crouched instead of the hostages' door. UPDATE-GUARD-732.md. */
+/* 7.3.3, Carried out: a hostage down past walking leaves the file being led out (the man behind him followed him and
+   both stayed in), and a man of the assault goes back and carries him out by medical.js's carry to the team's casualty
+   point, now where it formed up, outside (mode-stronghold.js). UPDATE-CARRY-733.md. */
+/* 7.4, Over the river: an air assault on a map of 2.2 by 1.5 km (an airfield on the Vir, a mall across the road, the edge
+   of a town: airfield.js, mall-plan.js); helicopters as shapes made of parts that the battle's own rounds find (rotors.ts);
+   the raid for the post in the mall, its officer's choice and the town's quick reaction force (mode-river.js); the fuel
+   fires' black columns (smoke.ts fuelFire, river-fx.js); and the fires' spread read from each fire's own reach, the same
+   to the bit (fire.js). UPDATE-RIVER-74.md. */
+/* 7.4.1, The plan: the raid's commander reads the mall's doorways off its plan before take-off (river-plan.js): the
+   ground each doorway looks onto, by his fieldcraft; ways in by staff doors; landings, forming-up places and a cut-off
+   on the back doors in dead ground; each section given its part before take-off; smoke for a crossing an eye looks onto;
+   the escorts called onto doorways that fire on the raid; the aircraft relaying the sets, flying on past a waypoint they
+   swing wide of, and their door gunners not firing across their own aircraft (rotors.ts). UPDATE-PLAN-741.md. */
+/* 7.4.2, Heat: the guard's shoulder-fired heat-seeking missiles and the aircraft's flares, as a general model of the
+   mechanism (heat.ts: the hot things, the seeker's cone, the missile as a round steered by proportional navigation, the
+   crews' flares, warnings and breaks; manpads.ts: the gunner's act from the untrained to the elite; rotors.ts: the break,
+   a burst high in the air on the aircraft alone); the guard's launchers and the crews' flares as river details; and the
+   aircraft sent to the case, with the wounded carried to them (mode-river.js). UPDATE-HEAT-742.md. */
+/* 7.5, Lift after lift: a large air assault on the same airfield against the Foundry's treaty frames of year one, in
+   cells at the tower, the terminal, the mall and the hangars (mode-lift.js); the brigade's lifts of eight transports,
+   each read for dead ground by its planners before it flies (lift-plan.js, on river-plan.js's tools); its commander's
+   call for the next lift by the frames he believes standing; and the battle's screen and panel (lift-ui.js).
+   UPDATE-LIFT-75.md. */
+/* 7.6, Three trades: pararescue, SEALs and Rangers, and the line infantry they are measured against, as what each man
+   knows, carries and is for (trades.js: skills round each trade's centre, the close-quarters curriculum, the medicine
+   levels with their tiers and whole blood, the doctrine on contact); three missions on the airfield, one for each
+   (mode-trades.js: a downed crew brought out by HH-60s, a night reconnaissance from a boat with the pump man's dilemma,
+   a company's parachute assault on the runway); the H-60 in the helicopter model (rotors.ts, river-fx.js, heat.ts); the
+   screen and panel (trades-ui.js). UPDATE-TRADES-76.md. */
+/* 7.7, Clear view: the screen in three levels, FULL, CLEAR (the default) and BARE, with the rail behind ☰ and the command
+   deck to one row; a fold on every panel; every mission's tally in a frame of its own in the right-hand column, that folds
+   to a line and closes to a chip (clear-view.js); and a night interface, by hand-set tokens and a pass that gives every
+   file's written-out colours their night twins, on its own at dusk and at night by the battle's light (night.js,
+   clear.css). Presentation only. UPDATE-CLEAR-77.md. */
+/* 7.7.1, Working parts: every gun's parts move by its own system (actions.js): a slide on its measured stroke, a carrier
+   on the gun's own cycle with the handle that rides it, a turn-bolt and a pump worked by the man's hand after each shot,
+   hammers cocked and let down as each gun's are, a revolver's drawn back by the pull with its cylinder turning, belts fed
+   a link a shot, the RPG-7's hammer, the M107's barrel and a tank gun's recoil; the townsman's pump, the AKM, the Kar 98k
+   and the deer rifle drawn as the guns they are (gl-world.js, ragdoll.js, pov-weapons.js, pov-control.js). Presentation
+   only. UPDATE-PARTS-771.md. */
+/* 7.8, Ways: a route is a reading of the ground (ways.js, WAYS.md). The fields a company or a section keeps of what the
+   enemy it knows of can see, standing and crouching, and of where its men have been hit, pinned and shot at, read by
+   every man's route at his own weighting (his fieldcraft, his task, his fear) through the search's own layer; the long
+   routes planned coarse on the same fields and walked a leg at a time; the section's route and the flank on the same.
+   Off, every battle is 7.7's to the bit. UPDATE-WAYS-78.md. */
+/* 7.9, Headroom: the static world in squares (gl-world.js, S.worldTiles): built square by square, drawn only where the
+   camera looks (nearest first from a man's eyes), a change built again in its own square with the light's occluders and
+   the boxes near a body over its ground; nothing a frame does walks the whole world (the minimap's fixed things drawn once,
+   district.js; the labels; the crowns' shadows); static layers for other files' fixed things (GL.statics). Presentation
+   only. UPDATE-HEADROOM-79.md. */
+/* 7.9.1, Asked once: two loops that asked a route every step, fixed where they start. The second man of a two-man carry
+   is the nearest who can walk to the casualty and is able to carry, not the nearest over a wall or a man who has broken,
+   and one with no way to his place lets go (medical.js); a man crossing to his new section is not sent while he is
+   broken, dazed or able only to crawl, and is otherwise given his route once a second at most (reorganisation.js).
+   UPDATE-ASKED-791.md. */
+/* 7.9.2, Mend: a broken femur, pelvis or shin bleeds inside as it was meant to (its clot time was never where the
+   clotting looks, so the bleeding went NaN and stopped), at rates set by what a closed fracture loses (injuries.js,
+   medical.js); in JOLLY the crew carry a casualty to the lee of their wreck and then to the landing, not to a collection
+   point six hundred metres off (mode-trades.js). UPDATE-MEND-792.md. */
+/* 7.9.3, Quiet glass: the first of the Instrument's steps. In CLEAR the sections are rings at the foot of the screen,
+   four arcs broken where each is short (men up, ammunition, the pinned, the net) and the drill in the middle; a section's
+   new WHAT and WHY stand over the rings for six seconds; an amber dot marks news the camera has not been to; halos at the
+   screen's edge for the sections and the Director's moments off it (glass.js, glass.css; ux-sections.js's reading
+   shared). Presentation only: the battle is the same to the bit with it on and off. UPDATE-GLASS-793.md. */
+/* 7.9.4, The morning: NIGHTWATCH's guard keeps a book of every way it learns of the team (seen, heard firing, told by the
+   pump man, or told when he is found), at its own error and in the words the post would use; the pump man walks one
+   round, is expected back when it should have ended, stays in under an alarm and carries no set; left tied in the hide,
+   the night runs on past the boat, the post's search walks his round, and the battle ends when he is found, comes in or
+   at first light (mode-trades.js, S.morningModel; trades-ui.js). UPDATE-MORNING-794.md. */
+/* 7.9.5, The next night: HARD LANDING opened from NIGHTWATCH's end with the guard's book (THE NEXT NIGHT on the tally);
+   where the book last put men in the woods, the guard sends two more men to a grove's edge to watch that ground and the
+   way to it from the water as the guard knows it, one with goggles, and the company's plan does not know of them; the
+   tally says what the book left the guard, when the guard, the post and its leader first knew of the jump, when the post
+   first fired and at what, when the garrison's commander first heard from it and whether its leader took command
+   (mode-trades.js, S.nextNightModel; trades-ui.js). UPDATE-NEXTNIGHT-795.md. */
+/* 7.9.6, The command room: the ops room finished as a place to stand in and command from. You walk it as yourself, a man
+   of your own whose name and body are kept from visit to visit (you.js; places.js placeYou), in first person or over your
+   shoulder at a place (V); a man walked by hand comes up to a wall or a table and goes along it (possess.js). The plot
+   table is the post's own screen (ops-room.ts): a section, an order and the ground, and ZERO calls SUNRAY on the
+   battalion net, who passes it down his own as his order (post.ts); the company's reins, four wars for the wall, and
+   the battalion net in the room's loudspeaker. UPDATE-ROOM-796.md. */
+/* 7.10, Pristan: a new place and the special forces' work in it. Nizhnyaya Pristan, a Line town on a backwater of the Vir
+   (pristan.js on the building kit, build-kit.js); the other side living its night there, posts, rounds, sleepers woken by
+   what reaches their beds, reports, the alarm on evidence, the turn-out, the battery and the reserve (life.js); river
+   craft (craft.js), the hover, ropes, hoist, armed H-60s and a ditching by its own fall (rotors.ts), the controllers
+   (jtac.js), cold water (cold.js), Delta and SWCC and the trades' medicine (trades.js); a planner that reads the ground
+   from what our side believes (sof-plan.js) and three missions on it, THE BOOK, THE BARGE and COLD WATER (mode-pristan.js,
+   pristan-ui.js); and a look for every building in the game, the airfield of Over the river retrofitted.
+   UPDATE-PRISTAN-710.md. */
+/* 7.10.1, Meridian: a sixth army, the Meridian Contract Group, a company and not a country (factions.js, colours.js,
+   peoples.js): veteran contractors under one equipment standard, issued through the kit every army already has (plates,
+   goggles, a radio each, suppressed rifles, tourniquets, role loads the legs read, locomotion.js), and a commander who
+   breaks contact or defends by the SITREPs that reached him, never the truth. An observer's equipment ledger for every
+   army in The armies panel, and the soldier's card shows his suppressor, load and radio (factions-ui.js). Brought from
+   the v.1795 folder without its grass and foliage. UPDATE-MERIDIAN-7101.md. */
+/* 7.11, The draw: the battle the game opens on, drawn. A coin: an even fight between any two armies of the game (the
+   Foundry among them, on the same sections) on the old draw of sizes, ground and vehicles, or an uneven one from a table
+   of eight (the Foundry against the guns and the drones, a swarm, armour, guns, air or gunships for one side, a night
+   raid, veterans against a levy), the side it favours drawn by a second coin (random-start.js). What one side has of its
+   own is `settings.sides[team]`, read where the shared settings are (fire-support.js, drones.js, drone-crews.js,
+   operations.js, factions.js); gunships over a skirmish (side-gunships.js); the draw at the head of the card of the
+   opposing forces, which now opens the first battle too (colours-ui.js). UPDATE-DRAW-711.md. */
+/* 7.12, In hot: the attack aircraft flown by the forces on them (flight.ts: a gunship's rotor by momentum and blade-element
+   theory, a jet's lift, drag and thrust), their crews' sights (sights.ts), fire control (firecontrol.ts), the gunship's run
+   and the jet's pass flown as crews fly them (runs.ts, passes.ts); the crew's own sight or head-up display in a window as
+   they line up (sight-view.js, gl-world.js GL.camShot); a player's hands on a gunship (stick.ts, cockpit.js); and aircraft
+   drawn at their real attitude and range (battle-air.js, cabin.ts). UPDATE-INHOT-712.md. */
+/* 7.11, The draw: the battle the game opens on, drawn. A coin: an even fight between any two armies of the game (the
+   Foundry among them, on the same sections) on the old draw of sizes, ground and vehicles, or an uneven one from a table
+   of eight (the Foundry against the guns and the drones, a swarm, armour, guns, air or gunships for one side, a night
+   raid, veterans against a levy), the side it favours drawn by a second coin (random-start.js). What one side has of its
+   own is `settings.sides[team]`, read where the shared settings are (fire-support.js, drones.js, drone-crews.js,
+   operations.js, factions.js); gunships over a skirmish (side-gunships.js); the draw at the head of the card of the
+   opposing forces, which now opens the first battle too (colours-ui.js). UPDATE-DRAW-711.md. */
+/* 7.13, Living ground: every battle has a day of the year that agrees with its biome (season.js); the ground's kinds are
+   painted on every map by one painter the battle's grid shares (sward.js S.groundPaint), tinted by the date; grass is
+   drawn round the eye in rings of tufts and the battle knows its height cell for cell, a man lying in a July meadow hidden
+   from a field's length (sward.js, swardModel); autumn turns the crowns tree by tree, leaves fall and lie, the crowns and
+   the grass move in a gusting wind that the smoke and the fires feel too (sward.js S.gustAt, gustModel; smoke-field.ts,
+   fire.js; ground-life.js, gl-core.js, gl-world.js). UPDATE-GROUND-713.md. */
+/* 7.14, The atlas: every battle placed on the map of its world, dated and kept. The Vir's sheet grown from its lore
+   (tools/atlas: the stream-power law under the lore's course and fall; atlas-vir-data.js) and the planet around it
+   (atlas-planet-data.js), read by atlas.ts; one clock, the war's own count, the sun and the moon, the climate and the day's
+   weather (atlas-time.ts); the war's theatres, a fight placed where its armies met and shaped by the place and the day, the
+   record handed to the battle before it sets up (atlas-place.ts, atlas-battle.ts); every battle and every man kept
+   (ledger.ts); the map, the world and the ledger in one panel, the day and the place in the title bar (atlas-map.ts); the
+   Compact's names the planet's own (colours.js, peoples.js). UPDATE-ATLAS-714.md. */
+/* 7.15, The keep: the command room's air wall, the attack jet's targeting pod and its cockpit under the head-up display,
+   drawn from the board's aircraft and falling bombs (air-feeds.ts, ops-room.ts, ops-board.ts); the headquarters' guard,
+   three reliefs on its doors and round the block; pictures painted from seeds and the atlas, the roll of honour, and turned
+   sculptures: Watt's governor, a coal ship, the aviator (hall-art.ts, places-fx.js, places.js). UPDATE-KEEP-715.md. */
+/* 7.16, Wings, the first flight: fixed-wing aircraft and airships flown by the forces on them, built from their parts
+   (air.ts, wings.ts: the air to 200 km, a wing through 360 degrees, the spin, piston and steam engines, propellers from
+   their blades with their swing and slipstream, wheels, gas cells, ballast and the air a hull carries), and two of them in
+   the player's hands at the air viewer's airfield (wings-fly.ts, wings-range.js; PLAY, IN THE AIR). UPDATE-WINGS-716.md. */
+/* 7.17, Wings, the guns: aircraft armed and fighting, every round flown and every wound its own physics (the gun effect, airrounds.ts,
+   the strike volumes and wounds in wings.ts, airfight.ts's pilots, crews and men); four fights in the page (PLAY, IN THE AIR).
+   UPDATE-COMBAT-717.md. */
+/* 7.19, Wings, fieldcraft: the country under the air fights, the sky's own light and the battle's eye, and a man down
+   using the ground and the dark by his skill (airground.ts, airmen.ts).
+   7.18, Wings, the silk: men out of lost aircraft, falling, under their canopies and on the ground, taken or brought in
+   (airmen.ts; airfight.ts, wings-range.js); a new fight in the page (PLAY, IN THE AIR, Down over their line).
+   UPDATE-SILK-718.md. */
+/* 7.20, the world: a square of the war's ground is a window onto the world (its ground on the world's lattice, its
+   woods, fields and houses the world's own: war-battle.js, trees.js, country.js), and you walk it as yourself, the
+   window going with you and the war's clock running (world-walk.ts, world-walk-ui.js). UPDATE-WORLD-720.md. */
+/* 7.21, the roll: each people's lists of names three times as long, the common names commoner (names-more.js,
+   peoples.js; S.namesModel). UPDATE-ROLL-721.md. */
+/* 7.22, the world, the same men: when the window of ground moves the men in it stay where and as they were and so do
+   you, a unit on the march keeps up with the war, and a fight of the war's near you is fought in your window
+   (world-walk.ts; war-visit.js, war-command.js). UPDATE-WORLD-722.md. */
+/* 7.22.1: a man's name is drawn on a run of its own, so the longer lists of 7.21 no longer move what kind of soldier he
+   is, nor any battle (factions.js makePerson). UPDATE-NAMES-7221.md. */
+/* 7.23, the airbase: the headquarters stands beside its airfield, on one map 2.4 km across (places.js: the compound a
+   precinct at its origin; src/airbase.ts: the field, its fleet, the tower, its people). The battle's own jets have
+   wheels (flight.ts wingRoll) and its helicopters a cold start (rotors.ts PARKED, STARTING, STOPPING); a base vehicle
+   moves when a man of the base is at its wheel. UPDATE-AIRBASE-723.md. */
+/* 7.24, the cable: a jet home with no brakes takes the arresting cable (flight.ts: the hook, arrestMake, arrestPull:
+   each tape on a reel whose brake's pressure goes as the square of the reel's speed, the reel emptying as she runs),
+   the crash crew drive to her, a tug draws her off on a bar (towbar.ts), and the runway is closed till the cable is
+   wound in (src/airbase.ts THE EMERGENCY). A practice engagement from the tower's board. An aircraft on her wheels
+   at the field is a hull to every driver (vehicle-drive.js hulls). UPDATE-CABLE-724.md. */
+/* 7.25, the cab: the control tower is a place a man can walk into (src/airbase-tower.ts: the cab's plan, what its
+   screens are given, the stair for a man the player has taken; src/tower-cab.ts: twelve live screens and the lean-in;
+   places-fx.js and airbase-fx.js: the console and its fittings). A tower assistant at the third position by day.
+   UPDATE-CAB-725.md. */
+/* 7.26, the lines: a battalion of 368 lives at the base (src/cantonment.ts: the lines, the armoury, the ammunition
+   point, the range, the yard; src/battalion.ts: the roll, its day, its guard and a platoon's range day; src/armoury.ts:
+   arms drawn and handed in at the hatch by storemen's legs; src/range.ts: a gallery range conducted as one is; the
+   page's drawing in muster-fx.js and THE LINES board in muster-ui.js). The operation is 7.27. UPDATE-LINES-726.md. */
+/* 7.26.1, going over: a trip is the ground's (malfunctions.js trip.ground) and a fall that hurts is the ankle, named
+   through the wound seam: a graze at most, a break one time in ten. UPDATE-FALLS-7261.md. */
+/* 7.27, the chassis: a vehicle on the ground is a body (src/chassis.ts: the hull on its wheels or tracks, tyres, engines,
+   gearboxes, brakes and the invisible hand; src/chassis-ground.ts: the soil by the day, ruts, things, hulls and water;
+   src/driver.ts: one driver at the pedals and wheel for every vehicle, the AI's and yours; battlefield.js: made roads
+   graded; boarding.js: the crew feel the hull; src/racing.ts and racing-ui.js: Cinder Park, a lap race). Switches
+   S.chassisModel and S.roadBeds. UPDATE-CHASSIS-727.md. */
+/* 7.28, the tracks: the gun as one thing (src/gunlay.ts: the muzzle from the hull, turret and elevation; the gunner's
+   own error; recoil into the hull; a bursting round's line clear, operations.js); crews drive off a rocket's line
+   (ai-vehicles.js); men and hulls cannot share a place (src/hullmen.ts; the driver stops for his own men,
+   vehicle-drive.js); the coxswain looks along his lane (seaborne.js, landing.js); the track's band and the glacis
+   (src/chassis.ts); every ground vehicle on Cinder Park from a handicap start (src/racing.ts, racing-ui.js).
+   Switches S.tracksSwitches. UPDATE-TRACKS-728.md. */
+/* 7.28.1, a clear sky: the race's drones by choice (racing-ui.js THE SKY, S.settings.drones), a player's car held to its
+   handicap start and its laps timed from it (src/racing.ts). */
+/* 7.29, overhead: the close-support jet (A-10, Su-25) flies its pass low over the site with retarded bombs (src/passes.ts
+   LETDOWN, RUNIN, OVER); a bomb falls through the battle's wind and its pipper assumes the wind at the jet (src/flight.ts
+   stepRound `air`); the sight window watches the battle's own jet from the ground (sight-view.js EYES), and the staged
+   film no longer opens for a flown pass (battle-air.js). Switches S.overheadSwitches. UPDATE-OVERHEAD-729.md. */
+/* 7.29.1, from the tube: every mortar and gun round fired from a tube of its battery with firing data the FDC works out
+   and flown through the battle's air (src/shells.ts; flight.ts drag by Mach and by height); its spread is the tube's
+   wear, the propellant, the layer's hand and bubble, the bedding and the wind; the war's helicopter pass a flown gunship
+   (src/passes.ts). Switches S.overheadSwitches. UPDATE-OVERHEAD-729.md. */
+/* 7.30, muzzles: every round leaves the end of its barrel. A vehicle's machine guns where they are and drawn (src/gunlay.ts
+   mountMuzzle, gl-world.js glMountGuns), a man's rifle from the muzzle of the pose he is drawn in (src/muzzles.ts, ragdoll.js
+   in the battle), a blind-fire hold that ends when he is moved off it (corners.js). No proof switch. UPDATE-MUZZLES-730.md. */
+/* 7.30.1, the cry: a man's scream is a breath pushed through folds that will not hold one note (gunaudio.js
+   renderScream; the LF pulse and resonator moved in from voice-source.js unchanged). The pressure holds while the air
+   lasts and drives the folds; each of a man's eight takes draws its share of breaks, the false folds' growl, a yelp and
+   a dying fall, the head register, a second breath with sobs, and three recordings' colour (tools/voice). UPDATE-CRY-7301.md. */
+/* 7.30.2, the wheat: a cry is the battle's (src/cry.ts): who cries is pain past what he masks, how is his breath and his
+   blood, and it is heard by every man its level reaches over the din where he stands (sound-level.js, the country quieter
+   than a town); a mate down is known by what a man saw, heard or was told, not felt; the shot gate cannot lay on what
+   the corn hides, a shooter told to wound lays on the hips, and the corn's sight wants a clear line from the eye
+   (operations.js, stands.js, marksmanship.js); and the mission A man in the wheat (src/wheat.ts). Switches S.crySwitches,
+   S.wheatModel. UPDATE-WHEAT-7302.md. */
+/* 7.31, the line: say what to put on the field in a sentence (src/spawn-line.ts reads it into parts, plans where every
+   body stands and makes them by the battle's own makers; src/spawn-line-ui.ts the bar, chips and ghost with the field
+   tools, the ` key); sections graded by their own talent, in any army's kit, given orders over their net; sneaking
+   parties covert and quiet (ai-section.js t.quiet, extraction.js concealment against either side); arrivals from an
+   edge, the infected as county rows walking in (horde-county.js C.line, zombies.js zs.sent); the field tools' count kept
+   by the battle (sandbox.js adminSerial). Setters, scenes and code behind the developer switch. UPDATE-LINE-731.md. */
+/* 7.32, windage: every round with drag flies through the battle's wind by one drag rule (src/flight.ts dragThrough,
+   ballistics.js), and a shooter aims off by the drift he reckons, by his marksmanship (src/windage.ts). UPDATE-WINDAGE-732.md. */
+/* 7.33, the field: the wheat drawn as wheat by its date and its wind, trees, bushes and hedges in their own shapes, the leaf
+   over seen men thinned (gl-world.js, gl-core.js, ground-life.js); the wheat map's orchard and one date (src/wheat.ts, trees.js
+   fruit); maize and sunflowers as stands (stands.js, country.js); effort as a critical-power balance (effort.js); a heard
+   casualty sought where he was heard (cry.js); reverb from the place and the range (gunaudio.js); rockets that turn into
+   the wind and a sight for them, the wind read along the line (flight.ts, ordnance.js, windage.ts); the line's describe,
+   timers and triggers (spawn-line.ts). UPDATE-FIELD-733.md. */
+/* 7.34, the Vir line: THE WORLD begins. The atlas's railway as a working network (src/rail.ts), the train's motion as one
+   model at every distance (src/trains.ts, loaded with the battle), the world's trains, the signalmen and every load's
+   papers (src/freight.ts), and the world on the atlas: its clock, the trains as they run, a train's waybill and a load's
+   papers (src/world-ui.ts, src/atlas-map.ts). UPDATE-VIRLINE-734.md. */
+/* 7.35, watch it pass: a window on the line ahead of a train of the world's (src/freight.ts watchSettings); the line laid
+   in the battle as a road the beds grade, ballast underfoot (src/railwatch.ts), the rolling stock as the battle's
+   vehicles with what they carry riding them, drawn by gl-world.js glRailCar and glRailway, placed each step from the
+   world's run. UPDATE-WATCH-735.md. */
+/* 7.36, riding: Hitch a ride on a train of the world's: to where it next stands (src/freight.ts nextStand), aboard
+   through its doors as the battle boards any vehicle, the window raised again ahead of it with you aboard
+   (src/railwatch.ts ride, src/freight.ts rideSettings, src/world-ui.ts), a rider's places in the vehicle view
+   (gl-world.js); wagons empty on purpose, not knocked out. UPDATE-RIDE-736.md. */
+/* 7.36.1, leaf in its place: through a perspective eye a clump of leaf's depth is its near side's (gl-core.js DISC_VS:
+   w moves with z), so a bush or a crown no longer draws over the men, walls and trees in front of it. Drawing only.
+   UPDATE-LEAF-7361.md. */
+/* 7.36.2, braced: a wounded man screams at pain that is new, not on a clock (src/cry.ts): fear raises a call, never a
+   scream; what he holds in rises with the share of his pain he has borne; a voice that has screamed in the last minute
+   takes more to scream again. UPDATE-BRACED-7362.md. */
+/* 7.37, sea lanes: ships on the Grey Sea in THE WORLD (src/ships.ts: a displacement hull's resistance, frictional,
+   wave-making and in a seaway, against its engine, and a master; src/sea.ts: the ports, lanes by A* over a finer sea
+   grid kept deep enough, voyages a minute at a time with one ship to a quay); the papers cross the sea both ways.
+   UPDATE-SEA-737.md. */
+/* 7.37.1, hold on: a wounded man who knows help is coming (a MAN DOWN about him heard, a mate beside him, a mate seen on
+   his way) tries his best to keep quiet: he holds a call in as far as his whole mask, and a call of pain held comes out
+   as a moan (src/cry.ts cryHelpComing). UPDATE-HOLDON-7371.md. */
+/* 7.37.2, nobody came: a wounded man whose calls bring nothing comes to believe, by Bayes' rule on what calls in the
+   battle are like, that nobody hears him, and calls less, moaning or silent between; his belief comes back with time
+   and any sign of help; every cry spends the voice at its pressure (src/cry.ts cryListen, cryHope). UPDATE-NOBODY-7372.md. */
+/* 7.37.3, thick and thin: smoke hides what is in it from the player as from the men (a ray 98% smoke still pays for the
+   rest of its way; a pixel no half-size walk fits is walked at full size; on the map the leaf before the smoke); the
+   map's grass keeps its tufts in place as the camera zooms, thinning tuft by tuft, and from high up the ground draws
+   the sward the battle has: tussocks, gaps, the stems' wall and shadow at an edge (smoke-look.ts, ground-life.js,
+   gl-core.js swardLook). UPDATE-THICK-7373.md. */
+/* 7.37.4, the kick: the battle tank built as a tank is (gl-world.js glMBTHull, glMBTTurret); its gun's recoil the battle's,
+   run out by its recuperator, the hull given every bit of the shot's momentum (src/gunlay.ts gunKick, stroke); the blast
+   puts the charge's smoke and the dust the ground gives into the battle's air (gunlay.ts blastOf, src/smoke.ts gunSmoke,
+   blastDust, blastSnow), drawn as it forms (glGunBlast); cases leave their own guns' ports at their own length
+   (casings.js portOf). UPDATE-KICK-7374.md. */
+/* 7.37.5, face on: every pilot of the battle has a camera on his panel looking at his face (face-cam.js, sight-view.js
+   FACE), and he looks about as the man he is (src/aircrew.ts: every pilot a person of his army, schooled as aircrew;
+   src/pilot-look.ts: his look from his task and his nature, his head by the minimum-jerk curve, slowed by g); a Ka-52 that
+   loses its rotor puts its crew out in their seats (src/ejection.ts: the K-37-800, and the jets' seats for when a jet can
+   be lost), the camera staying in the aircraft. UPDATE-FACEON-7375.md. */
+/* 7.37.6, their fire: a belt-fed gun spits fire round by round, a stab of flame a picture or two long with its hider's
+   star or the .50's ball, sized by its cartridge's charge (gl-world.js mgFire, weapons.js charge, belt), and throws a
+   link with every case (casings.js); every fighting vehicle is built as what it is, the Kestrel, Merlin, Mule, Jackal,
+   Saker, Snapper, Terrapin, Caiman and Otter, each gun drawn so its recoil is seen (gl-vehicles.js, VLOOK).
+   UPDATE-FIRE-7376.md. */
+/* 7.37.8, take it back: Ctrl+Z takes back the last hand edit, from the field tools or the line, newest first (sandbox.js
+   adminMark, adminKeep, adminUndo: what an edit added read off the battle's own lists, a man taken off put back);
+   sandbox-ui.js the key. UPDATE-UNDO-7378.md. */
+/* 7.37.9, by hand: a man's hands as his body moves them, in the battle and in every view: a reach goes round his body and
+   takes the longer way's time; a drilled man's chained strokes run through without stopping; a load slows a stroke by
+   what his shoulders can give it (hands.js reachA); the drawn hand misses by the battle's error and comes back onto it;
+   first person draws the same strokes (pov-control.js handAt); a call on the radio is his hands' act, its words keyed
+   and arriving when said (hands.js, the radio by hand); a door is opened by his hand and swings on its hinges
+   (breach.js openByHand). UPDATE-BYHAND-7379.md. */
+/* 7.37.11, eyes out: a pilot's look is the battle's eye (src/pilot-look.ts: stepped by the battle, kept on his record; heat.ts's
+   crews see a launch only inside a man's useful field round where he looks); a helicopter that loses its rotor falls from
+   rest (src/rotors.ts vzFall); a seat's parachute opens on its own clock, the ACES II's from its manual, and a man down
+   before it is the battle's thrown body (src/ejection.ts); the jets and the transports built to their own shapes and sizes
+   (air-models.js a10, su25, f16, f18, su27, transport). UPDATE-EYES-73711.md. */
+/* 7.37.12, round the glass: a telescope with the other eye shut no longer closes the view in until its eyepiece fills the
+   screen, black round it; the picture is in its glass, the scope's body round it and the world past it at the sights'
+   view (picture in picture: pov-control.js wayOf, gl-world.js the optic's uWay). L goes round the glass, both eyes (up
+   to six power) and the eye pressed to it, the old picture. UPDATE-GLASS-73712.md. */
+/* 7.37.13, aboard: the men in a hull that moves ride it with their bodies (src/aboard.ts: the trunk on the hips and the
+   head on the neck as damped pendulums, a bounce on the seat, moved by what the hull does where each man is and held by
+   his muscles, solved exactly each step); every man on a ring, roof or post gun stands or sits behind its grips with his
+   hands on them, the gun placed from him outward and kicked back on its cradle by each round (src/gunlay.ts THE GUNNER
+   AT HIS GUN, mountGrips); the M2, M240 and Mk 19 built as the guns they are (gl-vehicles.js drawMG); passengers carry
+   their rifles and hold on; a man knocked out or killed stays in his seat limp, or goes down into his hatch.
+   UPDATE-ABOARD-73713.md. */
+/* 7.37.14, built to carry: every load carrier of the battle is built of its parts (lorry.ts, the build sheet: the
+   3-tonner, the field transport, the low-loader, the bowser and the crash tender, each part a box or cylinder with its
+   mass and make-up); the body the battle drives takes its mass, centre of mass and inertia from them (chassis.ts),
+   springs made for the lorry laden; each is drawn from the same sheet (gl-lorries.js); the ring mark drawn flat on the
+   side and the recognition panel on the roof (gl-world.js). UPDATE-CARRY-73714.md. */
+/* 7.37.15, in good time: the radio by hand keeps the net's own rules: a call his handset cannot get out within the net's
+   patience (routine 4 s, priority 9) is not sent, as the net drops it, so an order is never held behind his own reports
+   (they waited up to 37 s and his sections sat without a task); a call put down for a magazine gives up its slot; a
+   shout is his voice, not his set (hands.js, the radio by hand). UPDATE-INTIME-73715.md. */
+/* 7.37.16, aboard (the crew as soldiers): a gun on the move leaves its rounds off by how far it swings in its gunner's
+   reaction (aboard.ts AB.swayOf, gunlay.ts); every crewman and passenger aboard is a soldier of the battle (crewmen.ts:
+   seated as embark.js seats a man, getting out as himself, a dead man staying in his seat), in his army's crew kit
+   (coveralls, crewman's or padded tank helmet, 1944 and Cold War crews their own; what protects him) or field kit;
+   a hit aboard a wound on him that bleeds, dressed by himself or a mate aboard out of a fight; a seated gunner turns at
+   the waist; men seen through a cab's glass (gl-world.js B.glass); the first person's eye rides with his head.
+   UPDATE-ABOARD-73716.md. */
+/* 7.37.17, the proving ground: the battle's lorries at work on every kind of road (proving.ts, proving-ui.js: one loop
+   of 7.8 km laid by racing.ts in sections, the highway, a town, a country road, a gravel pass in widened hairpins and a
+   rough track; each lorry driven by the battle's own driver along its lane, to the lorry ahead and the limits); every
+   driver's bends kept within his share of what keeps the vehicle on its wheels, from its body, and his braking for
+   what is ahead planned on the slope (driver.ts); the race planner reads the body (racing.ts); a chosen day not
+   overruled by the atlas. UPDATE-PROVING-73717.md. */
+/* 7.37.18, on the benches: a lorry's passengers sit on its troop seats (aboard.ts benchSeat, from the lorry's own sheet:
+   lorry.ts bench.L and bench.R), facing in across the bed, their feet on it; the battle lists them there (boarding.js
+   crewOutside), so they are drawn under the tilt, feel the ride where they sit and are thrown out if it rolls; a seated
+   man's legs solved from his hip to his foot for the seat's height (gl-world.js aboardMan). Before, a 3-tonner's men were
+   held under its bed's floor, its back four behind its tailgate, and none was drawn. UPDATE-BENCHES-73718.md. */
+/* 7.37.19, on the rail: a weapon's sight and kit are the man's own, issued by his army by its means and its leaders and
+   carried by his own habits within the room they give him (attach.ts, factions.js kit.fit); the battle's eye looks through
+   his glass, his aim takes his sight's error, goggles cannot get behind a day scope, his bipod is his weapon's; the first
+   person draws the sight he has and nothing his weapon cannot take. UPDATE-RAIL-73719.md. */
+/* 7.37.20, on the grade: the battle's lorries on a narrow mountain road and a slippery grade. On the proving ground each
+   lorry keeps its own lane by its width, its outer wheels inside the edge (proving.ts); a lorry's brakes are laid out for
+   a lorry's half-g stop, not a car's 0.8 g (chassis.ts run.brakeG); the driver eases his pedal for a locking wheel only
+   if it carries weight, keeps his foot off the floor on a slick surface and lifts it before reverse (driver.ts); stalled
+   climbing a grade he holds where it beats him instead of rocking or backing down it (reinforcements.js); the field
+   transport's tilt raised for men on its benches (lorry.ts). UPDATE-GRADE-73720.md. */
+/* 7.37.21, clear sight: the fast line of sight (sim-fastpath.js, Engine 6.0) answers again. Every layer of
+   collisionCandidates added after it (rotors.ts's aircraft parts, life.js's dogs, craft.js's river craft) had stood it
+   aside in every battle since 7.4; each now says when it adds nothing to a stretch (.inner, .quiet), and while all are
+   quiet the fast walk gives the chain's answer. The same battles, to the bit, sooner. UPDATE-CLEARSIGHT-73721.md. */
+/* 7.37.22, alive aboard: every man aboard looks about as his station and the battle ask (crew-look.ts, the pilots' look:
+   pilot-look.ts styleFor, the same style, choice, dwell and head turn), a hit or a contact first; a rider checks his rifle
+   by hand (hands.js act 'check', able in his seat: crewmen.ts S.aboardAble, stepCrewChecks) with his eyes on it; his
+   rifle rides on the spring of his arms (aboard.ts AB.held, heldAt); a man under a roof too low bows (aboard.ts stoop).
+   UPDATE-ALIVE-73722.md. */
+/* 7.37.23, articulated: tractor units drawing semi-trailers (a flatbed, a box van, a fuel tanker, a low-bed), each a
+   vehicle of the battle, coupled by the battle's own joints, now a pin and a plate as well as a rope and a bar (chassis.ts
+   hitchTrailer); a trailer's brakes down its tractor's air line; the driver knows what he draws and never backs it; diff
+   locks and a held gear for a lorry spinning a lifted wheel at a crawl (chassis.ts, driver.ts); the proving ground's
+   articulated fleets. UPDATE-ARTIC-73723.md. */
+/* 7.37.24, faces in the crowd: the infected a man's look has asked about in the last second (sight-lines.js wantRow) are bodies
+   in the end-of-step batch of lines of sight, as men are (sight-lines.js), and so worked out on the sight workers while
+   the page draws (sight-worker.js keeps their stand-ins apart from the men's); his look takes their lines from the batch
+   and passes over at once those it says are hidden. One step of latency for them, as for men since Cores 5.4.
+   UPDATE-CROWD-73724.md. */
+/* 7.37.25, hot metal: a jet is a body of parts the battle's rounds, bursts and fragments strike (airframe.ts: the pilot
+   and the armour round him, engines by stage, fuel cells that leak by Torricelli and seal, hydraulics, control runs, spars
+   that fail under the load he pulls, the gun's drum, stores), what each hit does by what it is, its effect on the flying
+   (flight.ts reads af.fly), the loss, the seat and the wreck; men on the ground fire at a low jet (rotors.ts); a jet is
+   a heat source by its nozzles and throttle, with each type's aspect, its own flares, warners, eyes and wingmen, the
+   break; the MANPADS gunner takes on jets; a proximity fuze and a fragmenting warhead (heat.ts, manpads.ts, passes.ts).
+   UPDATE-HOTMETAL-73725.md. */
+/* 7.38.1, those that count: a man's fire plan against the infected (fire-modes.js zFirePlan) and his reading of what is
+   coming at his hands (melee-mind.js threatsOf) visit only the rows that can pass their test (made out, fired at, within
+   10 m) instead of every row in a 120 m box; his armed mates are counted asking first where each man stands; the sight
+   batch keeps the rows its looks asked about by zid (sight-lines.js). Every plan the same, every battle the same to the
+   bit. UPDATE-COUNT-7381.md. */
+/* 7.39, open water: the sea is the battle's sea. Waves from the wind, its fetch and how long it has blown, and a swell from
+   far off (waves.ts: JONSWAP and Mitsuyasu, deep water's dispersion, the choppy Lagrangian surface), the one law of a wind sea
+   for the world's ships too; every chassis hull afloat rides it (chassis-ground.ts); the page draws the same waves on the
+   battle's clock to the horizon (water.js); a beach landing's chosen sea is a real swell. Ships are bodies on it, from their
+   lines (hull.ts: buoyancy and Froude-Krylov by section, strip theory's damping and added mass, ships.ts's resistance, screw,
+   rudder, helmsman); AT SEA, a window on the open sea with ships on it (atsea.ts, atsea-ui.js). UPDATE-OPENWATER-739.md. */
+/* 7.40, Heave: every loose thing a body (things.ts: crates, ammunition boxes, jerrycans, sandbags, drums, cartons,
+   furniture, a man's dropped rifle and magazines fall, tumble, slide and come to rest, ride a lorry's bed and press on its
+   springs); hands on things (handle.ts: lift, carry as his load, put down, throw; the haul); what rides in a vehicle (stow.ts:
+   a load as pallets lashed and stores loose, a mounted gun's spare belts in a rack the gunner reaches into); things that
+   strike men (a blow through his balance and a blunt wound where it lands); sandbag works laid a bag at a time, and props
+   made bodies when moved (sandbags.ts). UPDATE-HEAVE-740.md. */
+/* 7.40.1, hands full: a man carrying a thing between acts (handle.ts's carry pose) is drawn with his hands on it; in 7.40
+   the pose named no hand and kit-draw.js looked for one in an act that was not there, and every frame threw while anyone
+   carried. UPDATE-HEAVE-7401.md. */
+/* 7.40.2, one layout: every man, every handle on a row of the infected, every row's mind and every person is made with
+   the fields the battle's files come to hang on it (soldier-shape.js, z-store.js SIDE_LATER and S.zMindState, people.js),
+   so that each kind keeps one layout to the JavaScript engine and its reads stay quick; since 7.3 the list had fallen
+   behind and the soldiers of an overrun town split into 46 layouts. The same battle to the bit, about twice as fast late
+   in the evacuation. test-layout-7402.cjs guards it. UPDATE-LAYOUT-7402.md. */
+/* 7.40.3, vehicles too: every vehicle is made with the fields the battle's files come to hang on it (vehicles.js
+   makeVehicle, S.vehicleShape), so the vehicles of a battle keep one layout as men do since 7.40.2 (big480's 6 had 6);
+   and a man's scanning drift (experience.js) weighs the certainties that grew in a look from a note of what each was
+   (weapons.js, trucks.js, z-percept.js) instead of copying all he holds. Both exact. test-vehicles-7403.cjs.
+   UPDATE-VEHICLES-7403.md. */
+/* 7.42, afloat: a ship in your hands. Her bridge and her chase boom for the camera (gl-world.js povVehicleEye), her
+   helm and telegraph in your hands (atsea-ui.js), the engine room answering it through stop before astern (hull.ts); the
+   wind on her side and the short waves her bow throws back as forces on her (hull.ts, ships.ts reflectRes, one law with the
+   world's); a ship's orders her helm's, not the vehicles' AI's; a man swimming rides the waves (gl-world.js poseLiving).
+   UPDATE-AFLOAT-742.md. */
+/* 7.43, the fleet: a fleet carrier and an attack transport from their lines (hull.ts: her hangar and flight deck, her
+   island; the transport's landing craft in davits), drawn in gl-world.js glShip; each ship's watch the battle's soldiers at
+   their stations (crewmen.ts makes them, hull.ts crewOutside stands them in her frame, aboard.ts sways them); the wheel a
+   man's: with the helmsman down it is left until the next man reaches it. UPDATE-FLEET-743.md. */
+/* 7.43.1, on the scope: the airfield's radar (src/radar.ts): a surveillance set and a precision approach set that see the
+   battle's own aircraft, birds, vehicles and ground through its own air and rain, plots and tracks with the transponders'
+   codes, and the tower's screens drawn from them; a field aircraft in an emergency squawks 7700. The aerials turn in 3D;
+   Hot metal's fireball, flares in jet battles, the A-10's gun side and the pilots' eyes. test-scope-7431.cjs.
+   UPDATE-SCOPE-7431.md. */
+/* 7.43.2, take hold: the player's own hands on things (handle.ts lookHit, playerTake, playerPut, playerThrowThing,
+   playerLetFall; pov-control.js E, G, a click): what his eye's ray meets within his reach is taken up by the battle's own
+   lift, put down where he looks (flush on the face it goes on), thrown to land where he looks at no more than his arms'
+   speed and straying by the grenade's own rule (grenades.js S.throwSigma); his rifle out of his view while he carries.
+   Two 7.40 faults found by measuring it: the throw act let go from inside his chest (now at the end of the swing), and a
+   thing added at rest stood level on a slope until woken (now flush with it; things.ts seatFlush). The 11 battles the
+   same to the bit. test-takehold-7432.cjs. UPDATE-TAKEHOLD-7432.md. */
+/* 7.43.4, lying low: a man lying down lies on the ground and looks from his head. Drawn, each joint keeps its height over
+   the ground under it (gl-world.js drapeOnGround), so on a bank or in snow his face and boots no longer sink into it; the
+   dead laid out in the row the same. The battle's one eye (operations.js P.eyeAt, S.proneHead): a lying man's eye 0.58 m
+   ahead along his facing, 0.4 m over the ground under his head, asked by sight, sight-lines.js, smoke.ts and the grass,
+   leaf and corn lines; ragdoll.js draws the head at the same number. test-lyinglow-7434.cjs. UPDATE-LYINGLOW-7434.md. */
+/* 7.43.5, Flares: an aircraft's flares are lights, their smoke stays, and they look as bright as they are. A flare's
+   candela is its band light through Planck's curve at its flame's 2200 K (heat.ts decoyCandela, flameColour: an MJU-7
+   687,000 cd, orange), pushed as a light (gl-world.js lights). Its smoke is laid as the battle's smoke aloft (new
+   aloft.ts: puffs carried by windAt, widened by Richardson's 4/3 law, dimming by tau = kappa m / 2 pi sigma^2, merged
+   keeping mass and spread), which parachute candles lay too (flares.js); drawn by gl-world.js glAloft. Glare by Stiles-
+   Holladay against the battle's own light (gl-world.js flareGlare). Candles drawn at their height through a camera,
+   drifting with windAt at their height (the one change to a battle: night240 DIFF, the other ten the same).
+   test-flares-7435.cjs. UPDATE-FLARES-7435.md. */
+/* 7.43.6, fill and lay: the player's own sandbag work (sandbags.ts playerGroundAct, playerMarkWall, playerFill, fillStep,
+   playerSlot, playerLayBag; pov-control.js E, the line, drawWorks): the engineers' wall marked where he looks from the
+   same stores, a bag filled where he kneels at the soil's own rate, laid in the free place nearest his look that the
+   bags under it can take. A bag laid into a wall (anyone's) goes over its place and down into it, and a sack being laid
+   does not press its wall's laid sacks (things.ts layInto). The 11 battles the same to the bit. test-fillandlay-7436.cjs.
+   UPDATE-FILLANDLAY-7436.md. */
+/* 7.43.7, at his knees: the thing the player's man means is the one his eye's ray meets, or, where his look meets the
+   ground, the one he could lift ahead of him nearest there (handle.ts thingLookedAt; pov-control.js takeable): a sandbag he
+   had just filled lay below the lowest he can look kneeling, and E filled another. test-atknees-7437.cjs.
+   UPDATE-ATKNEES-7437.md. */
+/* 7.45, big guns: a warship's guns laid by her own men on a deck that moves (gunnery.ts: each turret driven after the
+   order taken back through her attitude, fired as it comes on), her director's plot (rangefinder R^2/b, a least-squares
+   track) and her spotter's bracket, her shells flown in the battle's air, her armour by De Marre's law from the
+   battle's 7.62 mm figure; the air's and the smoke's ground over water its surface (air.ts, smoke.ts). UPDATE-BIGGUNS-745.md. */
+/* 7.46, holed: the sea into a ship through her holes, compartment by compartment, from her own lines (holed.ts: each
+   hole an orifice, the water inside level in the world and cut against her sections, its weight at its middle; list,
+   trim and the free surface from that; her damage control's plugs, pumps and counter-flooding; ABANDON SHIP; she
+   capsizes or founders by her own stability). UPDATE-HOLED-746.md. */
+/* 7.47, quick: a second fire plan beside the battle's own, FIRE PLAN in the setup and the officer's panel (fire-pace.ts:
+   the aim by Fitts' law from the mark's angular width and the swing, the turn in the aim, a rifle's pull as fire-modes.js
+   chose it and the look back by the same law, laid fire at a place at the classic pace; no opening ripple, the rifle
+   before the grenade at men he can see, the handset down for a close enemy, the nearest armed man first, the plan against
+   the infected made at his think). The classic plan the battle as it was. UPDATE-QUICK-747.md. */
+/* 7.47.1, one eye: every place a man looks from asks the battle's one eye (operations.js eyeAt, its heights S.eyeHeight;
+   a spot he might take, eyeAtSpot, lying at his head facing what he would watch; a place asked as if a man stood there is
+   of standard build): a thing or a flash he might see, a mast on the skyline, an aircraft, a lamp to shoot out, a
+   grenade's burst, the camera through a watcher's eyes, the grass, leaf and corn lines. Eighteen sites had their own sums
+   (standing 1.55 to 1.65 m, lying 0.3 to 0.4 m at his middle); now one. test-oneeye-7471.cjs. UPDATE-ONEEYE-7471.md. */
+/* 7.48, on deck: a carrier's flight deck as ground the battle's jets stand and roll on (flight.ts wingRoll on a moving
+   frame, deck.ts her deck's plane and its motion, the jets' weight on her), her catapults (the officer's setting from the
+   wind over her deck), and the battle's jets flying in the battle's moving air (wingStep: airspeed, the crab); in a
+   calm a shell meets the sea at its still level, not its bed (gunnery.ts seaTop). UPDATE-ONDECK-748.md. */
+/* 7.49, recovery: a carrier's jets come back aboard. Her angled deck and its four wires, each on an arresting engine
+   whose officer sets it for the jet's weight (a constant run-out cam over an accumulator's standing pull); the pattern in
+   her own frame down to the groove, flown at her airspeed through the wind's triangle solved exactly (flight.ts); her
+   landing signal officer, one of her crew, talking each jet down on the paddles net and waving off. UPDATE-RECOVERY-749.md. */
+/* 7.50, broadside: a ship's guns shown as they fire, from the battle's own numbers. Each barrel recoils and runs out
+   by the battle's one recoil model (gunlay.ts kickOf, the tank gun's), and the kick on her lasts its stroke; each salvo's
+   power kept (each shell's m v^2 / 2, each gun's kick) and shown on AT SEA's GUNS line; her shells drawn in flight;
+   the blast on the water under her muzzles, out to where it still reaches. UPDATE-BROADSIDE-750.md. */
+/* 7.51, ship to shore: a landing's bombardment and its destroyers after the lift are real ships of the battle off the
+   beach, their own guns, shells and gunnery officers where landing.js rolled dice; the sea floor runs on down past the
+   map's edge; their danger to our own men is where their short shells would burst on the ground itself.
+   UPDATE-SHORE-751.md. */
+/* 7.52, boats away: a landing's craft are boats of the battle, afloat on its sea by their own lines, pushed by their
+   own screws and conned by their coxswains onto the beach where their keels take the ground and off it again, where
+   they were boxes slid along their lanes at a figure's speed. UPDATE-BOATS-752.md. */
+/* 7.53, one light: one model of the sun, the sky and the air lights every picture seen through an eye, by day and
+   through dusk (skylight.ts: the beam as e^(-tau) through the molecules, the haze and the ozone; the sky as what the air
+   scatters out of it, by direction; what both put on a face; the eye's exposure). The sun stands where the atlas has it
+   for the cloud, the shadows and the sky alike; a face's value is taken once, after the sun, the sky, the ground's bounce
+   and the lamps are summed as light (gl-core.js LIGHT_GLSL, gl-world.js oneResolve); the cloud, the smoke and the grass
+   are lit by the same; glare is the eye's own scatter in the light's colour; smoke aloft is drawn as smoke. REAL LIGHT
+   among the view tools puts it off. Drawing only. test-onelight-753.cjs. UPDATE-ONELIGHT-753.md. */
+/* 7.53.1, crowns: one tree. The battle's crown is its own shape (trees.js crownSpan: a spheroid, a conifer's cone, a
+   bush's dome) standing on its own ground, and carries the day's share of its leaves (the atlas's season.leaf); the drawn
+   crown is that crown: its clumps read it (gl-world.js crownsTex), the eye sees through it e^(-sigma L) of its lines, each
+   pixel is the first leaf the eye meets in it, lit by e^(-sigma Ls) of the beam, reflecting and passing it on as leaves
+   turned every way do (gl-core.js DISC_FS), and its shade on the ground, the grass and the men is the leaf map's
+   (leafMapDraw, leafT). test-crowns-7531.cjs. UPDATE-CROWNS-7531.md. */
+/* 7.54, cloud shape: the cloud reads as cloud from the ground by its shape, in the one density the men's sight and the
+   drawing share (sky.ts): a deck's edge ragged at every scale (its pattern warped and carried into two finer octaves),
+   sheets thinning away and heaps ending in lumps, altocumulus as cloudlets, stratocumulus in cells; cirrus wherever the
+   upper air is near saturation over ice, its ice trailing under its heads along the shear; under a deck the sky's light
+   through the column over the point; far towers listed to 160 km; the first picture waits for the cloud's program.
+   test-cloudshape-754.cjs. UPDATE-CLOUDSHAPE-754.md. */
+/* 7.55, surf: the sea comes ashore as a sea does, its waves slower, shorter and higher over the shallows until they
+   break by depth (McCowan's 0.78, then a bore's 0.4), in the battle and the drawn sea alike, and a boat in it feels the
+   water's own flow. UPDATE-SURF-755.md. */
+/* 7.56, dig in: a section's work party at its engineer's works in bags and at the player's own wall (sandbags.ts PARTY,
+   recruit, partyStep, nextPlace with places claimed, canLay; the system's run): men of the section while it is quiet and
+   holding, one rule for every man (carry a ready bag to the next place, else fill one), back to their posts at contact.
+   The hand fill rate from two sources: 220 s x soil + 15 s (20 bags an hour in sand). test-digin-756.cjs.
+   UPDATE-DIGIN-756.md. */
+/* 7.57, room: a step costs by what happens on the ground, not how much ground there is. The fixtures registry keeps the
+   aid posts, built aid posts, emplacements and the economy's facilities; grids for buildingAt (grenades.js) and the
+   crowns over a man (drones.js droneCover); the sight batch reads hit points as its lines meet them (sim-fastpath.js
+   standingIn) and leaves out pairs beyond each man's reach by day (weapons.js sightReach, sight-lines.js). Exact.
+   test-room-757.cjs. UPDATE-ROOM-757.md. */
+/* 7.58, tailgate: a convoy's stores come off its lorry by hand (unload.ts): its order as crates on its bed (stow.ts
+   itemsAboard), the tailgate let down (things.ts partsOf), the work party's men taking the rearmost from behind the tail and
+   one in the back passing the deeper ones (an aboard man standing in the bed, his hands his own: handle.ts footOf; drawn
+   by gl-world.js glAboard), each crate the side's stores at the dump. test-tailgate-758.cjs. UPDATE-TAILGATE-758.md. */
+/* 7.59, the far view: on ground with more than 40,000 structures each 64 m square of what does not move is built in full
+   only while it is big on the screen (gl-world.js S.worldTiles.far, sqTiers, sqFull), else drawn from its far tier
+   (sqFar: a building the shell of its look with its roof pitched, big things as boxes, crowns without limbs); the sun's
+   map draws far squares by their tier; the light's occluder map held to 64 MB (OCC_MAX). test-farview-759.cjs.
+   UPDATE-FARVIEW-759.md. */
+/* 7.60, heavy things: a sack in each hand (handle.ts lift2, carry2; the engineer's pairs where his soil is 4 m off,
+   sandbags.ts), two men to a thing too heavy for one (the heavy crate, or any box between one man's lift and two men's:
+   pairable, the pair job, pairHold: his arms give within his reach, the mate steps the way his end pulls him), and a
+   full drum walked on its rim (rim, rimHold: tipped to near its balance, rolled by his hands at his pace without slip,
+   his pace no faster than his hands roll it: locomotion.js carry.legV). test-heavy-760.cjs. UPDATE-HEAVY-760.md. */
+/* 7.61, lie of the land: the ground at a man's scale from its causes, in the one ground. A made road is drained (its bed's
+   verge and side ditch, battlefield.js S.roadBeds.drain, piped under junctions and frontages); the country's fall
+   (lie.ts: priority flood, D8, catchments) leads a road's low points and each network of field ditches out down it; a
+   hedge's bank has the ditch it was dug from; the steppe's fields have their furrows by crop and date (lands and dead
+   furrows, roots in ridges: heightAt and groundHit, the sight workers' copy); the chance ditch lines are gone; the
+   drawing draws a square holding any of it from a grid of its own (gl-world.js fineTerrain). test-lie-761.cjs.
+   UPDATE-LIE-761.md. */
+/* 7.62, the meadow: the grass from a man's eyes denser and further. Past 5 m the ground under long grass is drawn where
+   the eye meets the grass (gl-core.js TERRAIN_VS: H - sin(slant)/k down into grass H tall, k the battle's own, sward.js),
+   coloured and lit as its blades are; only what of a blade stands out of it is drawn, and a fourth ring of tips stands out
+   of it to 120 m; the rings nearer denser at what the grass cost before; only the cells in view listed for the card (and a
+   switched-off whole-number attribute given whole numbers: WebGL 2 drops the whole draw otherwise). test-meadow-762.cjs.
+   UPDATE-MEADOW-762.md. */
+/* 7.63, the roads: roads as their traffic, weather and years leave them. The drawing knows where on its road a point
+   of the ground lies (gl-world.js roadFrame: the battle's roads as pieces, each metre near a road its two nearest), and
+   draws each lane's wheel tracks worn smooth, the oil between them, patches, the edge broken into the verge in the verge's
+   own colour, the lines of the battle's year, water where the crown sheds it; a made carriageway is crowned 1 in 40 in the
+   battle's ground (battlefield.js S.roadCrownModel), eased level in a junction; a track is two bare ruts with grass on
+   the hump, in the drawing and the battle's grass alike. test-roads-763.cjs. UPDATE-ROADS-763.md. */
+/* 7.64, the wind: the wind heard, by the men and the player alike. One law for its noise at an ear (senses.js
+   S.windNoise, 18 + 26 log10(1 + v) dB against the place's quiet): a man hears through the battle's own wind at his ear,
+   gusts and all (soundCarry(u)); the player's ear the same, its wind bed driven by the gust at the listener and carrying
+   none of its own; and what the wind moves is heard where it is, as loud as the gust there: leaves, pines, bare twigs,
+   long grass (gunaudio.js renderRustle, soundscape.js rustle). test-wind-764.cjs. UPDATE-WIND-764.md. */
+/* 7.64.1, the last step: the walk that draws the ground smoke counts the step that reaches what its ray stops at only as
+   far as the surface (smoke-look.ts walk: dl = min(dt, t1 - t), its sample inside that part); it was counted whole, so
+   smoke over open ground near the eye came out in bands, one for each whole step. Drawing only. test-laststep-7641.cjs.
+   UPDATE-LASTSTEP-7641.md. */
+/* 7.65, boxes that turn (part one): a box of the battle can be turned (an object's yaw; sim.ts segmentTurned, the line
+   turned into the box's own frame; boxHalfX/Y, the grid's square round it; boxNear, a man's circle in its frame), kept
+   with its world box and its rules (battlefield.js, seat.js, sim-fastpath.js turnedEdges/hitK, sight-workers.js), in the
+   grid's records (operations.js) and the walking tests and their mirrors (walk-raster.js, z-store.js); a turned face's
+   own normal for rounds, ricochets, bounces and belief (ballistics.js, materials.ts, grenades.js, ai-soldier.js,
+   devices.js); a loose thing lying on a face its own box (things.ts tell, S.turnedBoxModel); contacts and the chassis
+   ground take the turn. test-boxes-765.cjs. UPDATE-BOXES-765.md. */
+/* 7.66, the country at scale: a skirmish of a kilometre and more is a window of a world of its own (country-scale.ts:
+   W.skirmishWorld, W.skirmishWindow, LAYOUTS.country; objectives its places by name, start lines its sides); the world's
+   woods by their own outline (war-battle.js W.woodAt; trees.js worldWood, S.inGrove), fields as fields (W.fieldModel,
+   country.js), towns as places (W.townPlan: streets, lots, buildings planned by the district's planner), roads as they
+   run (W.roadLine). MAP SIZE 1 to 3 km (5 km kept hidden until it sets up faster). test-country-766.cjs.
+   UPDATE-COUNTRY-766.md. */
+/* 7.67, walls at any angle (Boxes that turn, part two): the lab turns what it places by any multiple of 15 degrees
+   (sandbox.js: a quarter turn as before, any other angle a turned box; a building by quarter turns), and a turned
+   structure is drawn as it lies (gl-world.js mvert turned about its middle as it is built; its shadow, the light's
+   occluders under it, the caches), on the map (game.js), by a body (ragdoll.js) and by a round's mark (gore-fx.js);
+   cover spots round it (ai-section.js, battlefield.js safeCover), its crossings (traverse.js) and the coverage rooms
+   (room-grid.js) in its own frame. test-walls-767.cjs. UPDATE-WALLS-767.md. */
+/* 7.68, room to set up: the relief index grows by what was added (battlefield.js growIndex, growView: each cell's list
+   the same list in the same order, so the same sums to the bit; S.reliefGrowModel), the Lie's meeting ditches found
+   through a 64 m grid (lie.ts), a tree asks only the roads near it (trees.js roadRuns). 5 km back in MAP SIZE.
+   test-setup-768.cjs. UPDATE-SETUP-768.md. */
+/* 7.69, square: three things that changed with how they were told, not with what happened. A fill from a box moves what
+   the box has or the man has room for, and the box loses exactly that (ammunition.js fillFrom, S.stockModel; kit.js
+   no longer takes a whole load off as well); a hand-across checks the round. A man's hit boxes turn with him (wounds.js
+   bodyVolumes: his own length and width and his facing as their yaw, met by sim.js segmentTurned; S.turnedBodyModel). A
+   round cracks past a man once, by the closest it came (ballistics.js crackOn, S.crackOnceModel). test-square-69.cjs.
+   UPDATE-SQUARE-769.md. */
+/* 7.70, green: the grass as leaves, dense and far, with seed heads and flowers, lit as thin leaves (ground-life.js GRASS_VS,
+   RINGS); the fields used (country.js, W.fieldUseModel: pastures grazed in the battle's own sward), hedgerow standards and
+   meadow bushes (W.hedgeTreeModel), far hedges as lumps (gl-world.js farBox0); the open ground's field read at each reader's own size (sward.js fieldRow, S.groundFieldAt; the drawing's
+   per pixel, gl-core.js OPEN_GLSL), the grass's colour at its size in the world (gl-core.js swardTone, the blades the
+   same), the picture's tint one colour a kind (ground-life.js), speckles only where they are grit (district.js), and a
+   world's window keeping its meadows for the battle (sward.js authoredForBattle). test-green-770.cjs. UPDATE-GREEN-770.md. */
+/* 7.71, roads that go somewhere: the world's roads as one network laid once, junctions meeting square (war-battle.js
+   W.roadNet); a town's streets ending at a T or going on as a track, crossing a world road (W.townPlan,
+   W.townStreetModel); kerbed streets with pavements, unmade country roads and village streets, the war's tracks as
+   tracks; tar and flags in their own colours, no lines across a junction's mouth or along a kerbed street (gl-core.js
+   roadLook, gJunction). test-roads-771.cjs. UPDATE-ROADS-771.md. */
+/* 7.72, iron: a frame of the Foundry is the body it was built as (physique.js S.bodyBuilt, P.bodyOf; machines.js
+   P.frameBody, MB.series strength and legs, MB.body): its mass, strength and legs read by everything that reads a body;
+   its legs' own force-velocity line (locomotion.js capsFor), its run and sprint from its legs and its walk from its
+   height (machines.js movementFactor; heart.js and talent.js stand aside for it), its load its gun and its rounds. One
+   law for every throw (handle.ts S.throwSpeed, HB.over): grenades take their speed and reach from the thrower's arm
+   (grenades.js grenadeArc, P.throwReach; kit.js). test-iron-772.cjs. UPDATE-IRON-772.md. */
+/* 7.73, in the flash: the night drawn in the one light (gl-world.js oneResolve; skylight.ts moonFor: off the atlas a moon
+   whose phase gives the battle's own night light), exposed for the eye where it stands (oneEye; skylight.ts eyeStep: the
+   battle's own light there and the flashes round it, the battle's own eye's times, the rods' floor), seen by rods where it
+   is too dim for cones (FINAL_FS rods); a man lit by the side he turns to each light (gl-core.js bodyLuxN, pointLuxW); a
+   room handing a flash round off its walls (lightFill, fillLux); the men's weapon lights drawn as the battle's beam
+   (pushBeam, lightBeam); the brightest flash near the eye throwing its own shadows (FLASHMAP, flashShadow).
+   test-flash-773.cjs. UPDATE-FLASH-773.md. */
+/* 7.74, contact: a body meets a body and both feel it (src/contact.ts: one law, J = (1 + e) mu v, the other body woken and
+   pushed (things.ts thingImpulse), a hull's push through the chassis's force hook, a sandbag wall given as its bags, the
+   man's answer through men-balance.js and his part's share of the energy by give as a blunt wound); the walker's lost way
+   (locomotion.js) and a stagger a wall stopped (men-balance.js) are the meetings, a man into a hull in hullmen.ts (his own
+   mass, not 78 kg), men into men faster than a jostle; a man who sees his way stops short (S.contactBlind); the push held
+   to the braced grip. test-contact-774.cjs. UPDATE-CONTACT-774.md. */
+/* 7.75, lived in: a town's plots (war-battle.js W.townPlan: each lot's frontage, a front garden where the house stands
+   back from its pavement, a garden behind as deep as its place in the town gives, no two sharing ground; W.townLifeModel)
+   and what they hold (dressTowns): a front wall, pickets or privet on the pavement open at the gate, the sides and back
+   walled, fenced or hedged, a shed with its door to the house (box-geom.js shed), a woodpile, a fruit tree in a long
+   garden, cars at the kerb (parkCar), the square's benches, bins, kiosk and monument or a village's well; every house's
+   roof and stacks as the battle has them (stacksOf, drawn where it laid them: box-geom.js plant), and a lit fire's smoke
+   out of the pot as the battle's smoke aloft (aloft.ts chimney, S.chimneyModel; a puff kept while a line through it, its
+   neighbours too, is dark enough to see). test-towns-775.cjs. UPDATE-TOWNS-775.md. */
+/* 7.76, high ground: a placed battle's world is grown round its place from the atlas's heights (src/landform.ts: the
+   stream-power steady state, S = min(sc, q/sqrt(A)), q fitted to the atlas; the river at its atlas level, the streams
+   burnt in, rock's erodibility and threshold slope varied), its window centred on the place (country-scale.ts), its
+   settlements the atlas's own (war-world.js), its ground's key the place too (district.js, battlefield-ui.js); the
+   buildings' pads cut and filled level in the road beds (battlefield.js layPads, S.padModel; seat-seal.js lays them);
+   a man's pace on a slope Tobler's (battlefield.js S.slopeWalk, S.slopeWalkModel); vehicles set down on ground they can
+   hold (country-scale.ts); the skirt the world's ground out to 25 km, no flat far skirt on it (gl-world.js buildSkirt,
+   buildFarSkirt); a landing's ground not levelled. test-highground-776.cjs.
+   UPDATE-HIGHGROUND-776.md. */
+/* 7.77, snow: the snow as the wind laid it (src/snow.ts: the winds since it began to lie from the atlas's sky, weighed by
+   (U - 5)^3; Winstral's Sx upwind 100 m over the ground and what stands on it; D = Dm e^(kT(Sx - Sx0)) to the mean that
+   fell; the evergreens' crowns, the steep, open water, made carriageways (banks beside them) and footprints), laid on the
+   ground for everyone (battlefield.js P.groundLayer: a world's bake or a bake of the layer alone; seat-seal.js after
+   the seal); its own surface in the ground's shader (gl-core.js: snow's white, sastrugi and ripples by the wind and
+   exposure, the ground through thin snow, the sun's glints; a made road's packed snow and glazed wheel tracks;
+   pavements by their depth), its field on unit 19 (gl-world.js snowBind), the skirt carrying its mean on. test-snow-777.cjs.
+   UPDATE-SNOW-777.md. */
+/* 7.77.1, set down: a vehicle set down on the snow, not across a drift's face or a plough's bank. The country's last
+   pass of setup (country-scale.ts P.standAgain: every vehicle, man and objective moved to the nearest place he can
+   stand) asked again by the snow once it is laid (snow.ts), of the ground as it then is. test-setdown-7771.cjs.
+   UPDATE-SETDOWN-7771.md. */
+/* 7.78, off his feet: one flight for every body that leaves the ground (blast-throw.js P.launchBody, handHold,
+   handRelease, stepThrownBodies: gravity, a turn from his caught feet, meetings by contact.ts's law, the landing by the
+   part his turn brings down under the battle's one fall law, rotors.ts S.fallModel, now shared and read for walls and
+   vehicles' faces too; the run-out of a feet landing by his legs' own top speed); the lab's hand and sweep (sandbox-ui.js
+   THE HAND; contact.ts P.sweepLegs); a hull's strike by the contact law (contact.ts struckBy, hullmen.ts) for the part it
+   drew by lot; a man bowled by a frame flies; a thing to the head knocks out by the melee's law and counts the melee's
+   300 J (things.ts); a living man in flight drawn as a body (ragdoll.js flung, gl-world.js glFlung).
+   test-off-778.cjs. UPDATE-OFF-778.md. */
+/* 7.78.1, out of the way: the test only. test-conduct-19's ride (a section in the Mule, ordered 60 m at seed 4242) holds
+   the rest of its own side out of the Mule's way as it holds the enemy: since High ground 7.76 a man of the other section
+   walks a gentle descent at his own pace (Tobler), reached his cover in a ditch on the Mule's way as it did, and it
+   stopped short of him on the ditch's bank, which it could not climb from a standstill; the player's order after it
+   (45 m on the same bench) the same. UPDATE-WAY-7781.md. */
+/* 7.79, breath of the town: a fire's flue gas and its water (aloft.ts chimney, S.breathModel), the town's air (airOf: the
+   sky's where the battle stands in it, else its date's), the mist where the mixing line holds more water than saturation
+   allows (mist, steamOf: a table per kind of stove made when the air is read again), a plume's rise by the plume laws in
+   still air and in a wind and its top in stable air, the plume from the pot at the flue's own width with wood smoke's
+   own extinction, a chimney's neighbouring puffs made one a little sooner; the fires lit by the air (war-battle.js
+   dressTowns); drawn white by its share of the light (gl-world.js glAloft). test-breath-779.cjs. UPDATE-BREATH-779.md. */
+/* 7.80, blows: a frame's arms at its actuators' speed and held at contact in the planner that throws a blow and the
+   judge that weighs it (body.js manOf, melee-arms.js meleeDerive: limbs.k from physique.js S.bodyBuilt); a frame struck
+   as its own parts (melee-contact.js meleeStruckMass, meleeWound: a plate, a lens, the striker's give in series with the
+   plate; machines.js mechStruck: it keeps F^2/2k_plate; no scream); a frame's fist is its plate; the fist takes the blow
+   back whatever it lands on (meleeFistBack: a man's knuckles past 4.8 kN); a fist's give on the crown as everywhere.
+   test-blows-780.cjs. UPDATE-BLOWS-780.md. */
+/* 7.81, the trial: men and Foundry frames on one course through the battle's own systems (src/trial.ts: a lab battle,
+   S.trialSettings; the pistol at a range.ts figure at 100 m, u.longShot; the empty pistol thrown, things.ts kind pistol,
+   handle.ts gunThrow at the angle that carries furthest; the sprint; the sandbag and the crate carried; the run told to go
+   through, contact.ts lowMeet, thingMat from the kind, traverse.js no vault; the charge on a body's own mass and size,
+   blast-throw.js windBody; the ring in the duel yard, duel-yard.js frames and carried men, machines.js S.makeFrame,
+   machines-arms.js no gun for a frame the yard left bare; no aid tent in the yard, field-medicine.js; a man's own army's
+   people and name, physique.js, factions.js; a strike's energy at its first touch, things.ts). test-trial-781.cjs.
+   UPDATE-TRIAL-781.md. */
+/* 7.82, breaking trail: a man in snow presses it at each footfall by the wheels' law (Bekker's plate, chassis-ground.ts
+   GM.footIn) into the battle's record of pressed ground (P.rutAt), in the deepest print within his reach; a step costs
+   Pandolf's with Richmond et al. 2019's terrain factor by what it pressed, his pace keeps its power (V/sqrt(eta)), routes
+   price snow by its time, wheels sink by the snow where they are (src/trail.ts); last year's grass stands out of thin snow
+   as the battle's own (sward.js S.stalkModel); the prints and the stalks drawn (gl-core.js, gl-world.js trailBind,
+   ground-life.js). UPDATE-TRAIL-782.md. */
+/* 7.86, the ride: one click to the motorway's window with no war on it (src/ride.ts, battlefield-ui.js), the machine ridden
+   in the traffic by its own rider until the player takes the bars and taken back from where he leaves it (traffic.ts adopt,
+   retake); a rider steady at a crawl, steering under the fall (bikes.ts slow), and in his lane, leaning for its bend
+   (driver.ts bikeLane); a man on the carriageway seen by drivers by the battle's eye (traffic.ts seeMen), a still man on a
+   road's surface plainer than in grass (weapons.js S.bareGroundModel); civilians' dipped beams as the battle's light and
+   drawn (traffic.ts lamps, gl-world.js, gl-vehicles.js); drivers taking the road as it is (traffic.ts caution).
+   UPDATE-RIDE-786.md. */
+/* 7.87, the evacuation: a skirmish fought from a base (THE BASE on the setup), its vehicles kept beside its road on hard
+   standing; when its commander reads the base as lost (his break-off, or the enemy inside it), or the player calls it
+   (EVACUATE), every man runs for the nearest vehicle with room, the first to an empty one at its wheel, and each vehicle
+   goes when it is full, when nobody else is coming or the enemy is on it, by the road to the company's own edge, counted
+   out with the withdrawal (src/evacuate.ts, evacuate-ui.js); cars, vans and motorcycles have seats, a pillion included
+   (traffic.ts, bikes.ts, occupants.js, aboard.ts); a rider paddles tight bends and rough ground with his feet down,
+   keeps them down till he is rolling, and leads his bars at a crawl (bikes.ts, driver.ts); a man at the wheel drives with
+   his own training (places.js); civilians' cars are nobody's to withdraw (aftermath.js, campaign-retreat.js,
+   ai-company.js). UPDATE-EVAC-787.md. */
+/* 7.88, bring them out (src/evacuate.ts): in the evacuation the wounded are carried to the nearest vehicle still waiting
+   with room and lifted in at its door (the drag's destination; boarding.js's casualty seconds); a driver goes when his own
+   stress, built in his cab by people.js's law from the fire on his vehicle and the enemy he sees, passes the point at which
+   he would seek cover, held a little by mates near his door; a man inside takes the wheel of a driver killed at it; a vehicle
+   on its way with room stops for a man of ours on foot near it while its driver has the nerve. UPDATE-OUT-788.md. */
+/* 7.89, the ring (src/ring.ts; the road network, piece 1): each city the motorway passes has a ring motorway round it, the
+   world's own, of the motorway's design, its route the cheapest closed way round the city (Bellman round the ring), its
+   line a Fourier series cut where it would bend tighter than the design speed allows; a window lays it whole as a loop
+   (motorway.ts, several motorways into one); its traffic held at the stream's density and, with a rider on it, kept in a
+   bubble round him, coming in at its edges as the stream crosses them (traffic.ts); RIDE THE RING; a ride is no longer
+   ended by the company's break-off (ride.ts). UPDATE-RING-789.md. */
+/* 7.90, the statues (src/statues.ts): the country's public art, the world's own. Each city the motorway passes has its great
+   statue, a bronze figure 26 m to the head on a 7 m plinth of stone, standing where its head sees the most of the city's
+   ring and the motorway (lines of sight over the world's heights); every town's square a figure of its own where the plain
+   obelisk stood; the subjects the country's history (the Founder, the aviators, the airshipmen, the engine-wrights, the
+   sentry); in the battle stone and bronze boxes (bronze a cast shell, materials.ts), drawn as their subjects inside them
+   (box-geom.js 'statue'). UPDATE-STATUES-790.md. */
+/* 7.91, the race (src/race.ts; the road network, piece 3): RACE THE RING, the rider and his rivals on a rolling grid round
+   the ring through its traffic, each a battle vehicle driven by a man of the battle's own by the traffic's law with a
+   racer's figures; the race's book (distance, laps, places, gaps where the leader passed the same mark, the finish). The
+   rider who holds his line at a race's speeds: read against his lane where he is, not a chord of the route ahead
+   (driver.ts bikeLane), the share more lean he finds his bike needs, a spring no quicker than his lean, his push on the
+   bars growing with his speed to 70 m/s (bikes.ts vCap); moving across, he is held by the one ahead in the lane he is
+   leaving only if he would reach it before he is clear of it (traffic.ts heldBy). UPDATE-RACE-791.md. */
+/* 7.92, the base (src/camp.ts, camp-fx.js; life.js lifted): a forward base laid on any skirmish ground for its side, the
+   battle's own objects with the headquarters' kinds (a wall of HESCO with a gate in a side wall at the end of the park's
+   lane, sangars, canvas tents with bed spaces, a CP, an ammunition point, a generator and floods on power.js), staffed by
+   life.js lifted to any side (the guard in reliefs, the company asleep as men on the tents' floors, the alarm, the duty
+   officer's camp plan), the rush (a man woken with the danger on him leaves his plates), the trail carry (hands.js,
+   ragdoll.js), and the evacuation out through its gate. UPDATE-BASE-792.md. */
+/* 7.92.1, down to earth (gl-world.js farBox0): drawing only. The far tier's walls, hedges, banks, cars and containers
+   laid level from the foot of the battle's seated box, not by the draped box, which added the ground under them a
+   second time (a band of slabs 20 to 40 m over the far roofs of RIDE THE RING's city). UPDATE-EARTH-7921.md. */
+/* 7.93, the mortar line (src/tubes.ts, src/camp.ts, camp-fx.js): a side's tubes standing on the ground, worked by its own
+   men: the camp's mortar pits behind its CP, a round only from a tube with its crew at it, the bombs at the tubes and the
+   stock at the ammunition point counted and carried up by hand, the final protective fire registered beyond the wall, the
+   crews holding in the fall and burning the tubes with thermite; the camp's CP calls its side's fire. UPDATE-MORTAR-793.md. */
+/* 7.94, in strength (sim-fastpath.js, operations.js, sight-lines.js, src/smoke.ts, machines-era.js, the setup): a line to
+   a vehicle that passes over it answered the fast way (the same answer; a base battle 1.4 times faster), an eye looks at a
+   car or a motorbike on the vehicle and not 1.7 m over it (S.hullLook), and a side raised to 64 sections (a base of 94
+   against 408). UPDATE-STRENGTH-794.md. */
+/* 7.95, the logbook (src/logbook.ts, tactical-ui.js, battlefield.js, seat.js, armor.js, trucks.js): a vehicle's card read
+   from the vehicle the battle has, in its own terms (its plan to scale, its running gear, engine, top speed, plate, who is
+   aboard, its parts by what it has, its hits where they struck); and where a round meets a hull (S.hitPlaceModel): its box
+   where it stands, not as high again as the ground, its band from its own datum, a right-side hit on its right track.
+   UPDATE-LOGBOOK-795.md. */
+/* 7.96, on station (src/aew.ts, src/aew-scope.ts, src/radar.ts, src/wings-lift.ts, the setup, the drawing): a radar
+   aircraft over the battle, the Stork AEW.3 flown by its forces in the battle's air, its crew flying their racetrack, and
+   its radar looking down: Doppler from a moving aerial, three high rates and the ground folded into every gate, the dome
+   tilting in a turn; its scope on F9. UPDATE-STATION-796.md. */
+/* 7.97, as it stands (battlefield.js, seat.js, sim-fastpath.js, mounts.js, sight-workers.js, room-grid.js, src/hull-plan.ts,
+   ballistics.js, armor.js, impact-voice.js, src/logbook.ts, src/chassis.ts): a round meets a hull on the chassis as it
+   stands. Its box turns with its heading (S.turnedHullModel: S.boxYaw, S.inHullXY, and every copy of the kept-box rule),
+   so a round square to a turned hull's side meets its side square and one beside it flies on; the plate's face and angle
+   are the hull's own. Inside the box a round meets the hull's solids (S.hullPlanModel: the runs or wheels, the tub, the
+   hull over the runs, the turret, its mantlet, gun and sights) and passes on where it meets none; what it breaks is the
+   first bay on its line in from where it struck (the stations, the engine and drive, the fuel, the rounds, the ring, the
+   passengers' seats), not a part drawn from a table by the dice; a run or a wheel breaks on its own side. The card draws
+   the bays and each hit's line in. UPDATE-HULLS-797.md. */
+/* 7.98, eye level (battlefield.js zBase, trees.js, sward.js, stands.js): a hull's eye over the grass, the corn and the
+   leaves is its own roof, not the ground counted twice (its z is already the world's height), and a hull looked at
+   through leaves is looked at where it stands (S.hullEyeModel). UPDATE-EYELEVEL-798.md. */
+/* 7.99, vision points (src/vision.ts; operations.js eyeAt and sight, senses.js vehicleEye, sight-lines.js, trees.js,
+   sward.js, stands.js, gl-world.js povVehicleEye, src/aboard.ts, src/crew-look.ts, src/gunlay.ts): a vehicle sees from the
+   places its seeing is done, the commander's head or cupola, the gunner's sight head, the driver's periscope or windscreen,
+   a ring gunner's eyes, each with its own field and glass and the man at it looking his way, carried with the hull's pitch
+   and roll (S.visionModel). UPDATE-VISION-799.md. */
+/* 7.100, by name (withdraw.js): its wrap of the shot calls its own wdShoot by name, not this.wdShoot, so a script loaded
+   twice doubles the chain of wraps and no longer ties it in a loop that ran the page out of stack; the page names each
+   script once (test-byname-7100.cjs). UPDATE-BYNAME-7100.md. */
+/* 7.101, hush (soundscape.js windBed, rustle; gunaudio.js renderWind, renderWhistle, Player.weather and loop): the wind
+   bed heard by the battle's own law for the wind's noise at an ear over the rest of the place's noise, its gain by its
+   decibels, where it was 0.22 whatever the wind; its texture broad and smooth, no longer a rough roar under 150 Hz; a
+   bed's band kept on its edge and the old bed played until the new one is ready; the street's whistle its own bed; loops
+   from their own places in their buffers; no cut of the leaves at 1 m/s. UPDATE-HUSH-7101.md. */
+/* 7.102, the crew (src/aew-crew.ts, src/radar.ts, src/aew-scope.ts): inside the radar
+   aircraft. Its IFF (our side's coded challenge, answered by our own aircraft), its mission computer's track file, its
+   thirteen men as soldiers and persons at their consoles, watching, tiring, reporting and naming tracks by the day's rules,
+   one intercom loop in their own voices, heard through HEADSET on the scope. UPDATE-CREW-7102.md. */
+/* 7.103, autoplay (operation-controls.js launchOperation, ui-shell.js, play-hub.js, random-start.js): every battle
+   starts in autoplay, running, both sides commanding themselves, and LOOP on, by one rule in launchOperation; AUTOPLAY
+   ALWAYS in the operation form turns it off (kept in this browser), and P still takes command. UPDATE-AUTOPLAY-7103.md. */
+/* 7.104, aboard the Stork (src/aew-cabin.ts, gl-world.js, places-fx.js, head-style-toynose.js, battle-air.js,
+   src/aew-crew.ts, src/aew-scope.ts): inside the radar aircraft on station, on your own feet. A moving body's inside drawn
+   in its own frame (GL.craft, craftPass), its crew the battle's own soldiers sat at their consoles, a rider who walks the
+   cabin and uses its screens, jacks, windows and steps; a Foundry aircraft unmanned. UPDATE-ABOARD-7104.md. */
+/* 7.105, the drone (soundscape.js, gunaudio.js, src/aew-cabin.ts): aboard the radar aircraft the ear is the eye, shut in
+   its hull (GL.craft's ear): the battle 150 km off and the storm outside fall away by the soundscape's own laws, the four
+   propellers drone at their blade pass from the engines' own numbers, a headset's cups muffle the cabin while plugged
+   in, and ESC gives the battle's sound back. UPDATE-DRONE-7105.md. */
+/* 7.106, at the consoles (src/aew-consoles.ts, src/headset.ts, src/aew-crew.ts, src/aew-cabin.ts, src/wings.ts,
+   src/aboard.ts, src/crewmen.ts, hands.js): each console in the radar aircraft as its man sets it for his work; the crew's
+   hands at their work by the battle's hands (the press-to-talk, the trackball by Fitts's law, keys, the panel, the headset
+   and its boom), a controller warning his friendly on the control net; and their bodies riding the aircraft's motion
+   (wings.ts feltAt: what an accelerometer at a seat reads; aboard.ts's ride). UPDATE-CONSOLES-7106.md. */
+/* 7.107, flown in (src/rotor-pilot.ts, src/flight.ts, src/rotors.ts, src/stick.ts, src/cabin.ts): every helicopter of
+   parts flown by its forces through the whole of its flight; ground effect under the disc; its wheels on the ground; its
+   pilot's collective a hand; his approach, landing, take-off and hover by his skill and the light; one touchdown rule for
+   every crew and the player; timing ahead on a copy flown by the same forces. UPDATE-FLOWN-7107.md. */
+/* 7.107.1, lean in at once (src/aew-cabin.ts): leaning in over a console in the radar aircraft shows that console's own
+   pictures from the first one; the card's first picture had been skipped and the console leaned over before stayed on it
+   until the card's timer came round. UPDATE-LEANIN-71071.md. */
+/* 7.108, one rotor (src/rotors.ts rotorSend and rotorSendTime; aftermath.js, landing-fires.js, seaborne.js, outbreak.js,
+   extraction.js, medical.js): the casualty helicopter, the beach's lifts, the outbreak's aircraft and the recovery
+   aircraft are aircraft of parts, flown in and down by their pilots and hit by the battle's own rounds; casualties carried
+   to their doors; the old readers skip their records. UPDATE-ONEROTOR-7108.md. */
+/* 7.109, every man aboard (src/rotors.ts rotorDoorFor, rotorBoardAtDoor, rotorDoorPoint; the missions' pickups): a man
+   gets into a helicopter at the nearer of its doors in his own time, one at a time, a casualty lifted in by the men with
+   him; a wreck's crew are men on the field in every battle. UPDATE-EVERYMAN-7109.md. */
+/* 7.110, downwash (src/downwash.ts; smoke-field.ts flows; rotor-pilot.ts groundSeen and sense): a rotor's wash as a wall
+   jet in the battle's one air and its smoke field, the dust it lifts from loose ground, the pilot blind in it and his
+   dust landing. UPDATE-DOWNWASH-7110.md. */
+/* 7.111, in the seat (src/inseat.ts; rotors.ts rotorStrike, rotorCrewCheck, rotorCrewOut; rotor-pilot.ts; flight.ts): a
+   helicopter's crew are soldiers seated in it, wounded where a round reaches them, the pilot flying by what his wounds
+   leave him, the other taking the controls, an aircraft nobody flies flown by nobody. UPDATE-SEAT-7111.md. */
+/* 7.112, head count (ai-company.js commanderStrength, crewSquad; mode-escort.js checkBreakOff): a company commander
+   reckons his strength over his rifles alone, every crew out of his establishment and his count alike.
+   UPDATE-HEADCOUNT-7112.md. */
+/* 7.113, riders (rotors.ts rotorFelt, riderSite, ridersStep, systems rotors.felt and rotors.ride; aboard.ts P.feltAt;
+   cabin.ts): the men in a helicopter's seats ride it on aboard.ts's one body, driven by what each seat feels of the
+   aircraft's own motion; the cabin's page spring retired. UPDATE-RIDERS-7113.md. */
+/* 7.114, rough air aloft (src/sky.ts shearUn, the free wave's growth and breaking, the cells' turbCol; air.ts readNode and
+   its levels every 500 m aloft; world-ui.ts the card's cause): the sky's turbulence above the boundary layer from its
+   causes, the shear the large-scale wind does not resolve (a named stand-in), a mountain wave breaking aloft and the
+   cumulus's own convection, so aircraft at height meet rough air when the weather makes it. UPDATE-ROUGH-7114.md. */
+/* 7.115, on the rope (src/rope.ts; rotors.ts rotorRope, onTheRope, slideStep; river-fx.js drawRopes, drawHung; sof-plan.js):
+   a rope out of a helicopter is a body in the battle's air, a man goes down it by his friction against his weight, and
+   where a fast rope does not reach the men rappel. UPDATE-ONROPE-7115.md. */
+/* 7.116, keyed (src/crew-intercom.ts; src/headset.ts THE MEN AT SETS, keyHold, pressedAt, the sites on a drawn man;
+   src/airbase.ts BY HAND; weapons.js; vehicle-drive.js; gl-world.js aboardMan; places-fx.js routinePose): the headset
+   acts of 7.106 everywhere a man wears a headset or works a set: a tank's intercom, the tower, the sets of a place. UPDATE-KEYED-7116.md. */
+/* 7.117, seen aboard (rotors.ts H60_CABIN, seatHalf, floorOf, crewPlace; src/cabin.ts seatOf's frame, frameOfSeat, the
+   second gun; river-fx.js loftCut, holesOf, skinPanel, nearEye; river-cabin.js drawCabin outside): the men in a helicopter
+   seen from outside, sat where the battle sits them; the H-60's own cabin. UPDATE-SEEN-7117.md. */
+/* 7.118, from every seat (src/cabin.ts seats, seatNear, crewEye 'gun2', engineerAt by kneel; river-cabin.js goSeat,
+   cycleSeat, the crew's four seats; pov.js cycle; free-cam.js intoEyes; river-fx.js the glazing's frames by panes): the
+   view from any seat of a helicopter with a cabin, in any battle. UPDATE-SEATS-7118.md. */
+/* 7.119, in and out (rotors.ts nextOut, climbOf, seatFor; src/cabin.ts exitPlan by the nearer door, sillOf, pathOf,
+   walked, walkInAt; river-cabin.js jumpOf, climbPose, drawClimbers; gl-world.js; river-fx.js; soldier-shape.js doorIn): the
+   H-60's men out by both its doors and every man climbing in, drawn as the battle has them. UPDATE-INOUT-7119.md. */
+/* 7.120, touchdown (rotors.ts rotorsStep hands a state on in the same step; rotor-pilot.ts flightTime, sit; flight.ts
+   onWheels, rotorSettle, each type's legs; wings.ts oleo): a helicopter flies on through the end of its route, its
+   take-off and a go-around, and comes down onto its legs, which take its sink over their stroke.
+   UPDATE-TOUCHDOWN-7120.md. */
+/* 7.121, wheels (flight.ts legReach; draw-tween.js the aircraft's tenth field, leg; src/cabin.ts pose; river-fx.js the
+   wheels' legs, legX): a helicopter's drawn wheels hang on its legs and ride up them by the battle's own stroke, so a
+   hard landing sinks its hull over its wheels and not its wheels into the ground. UPDATE-WHEELS-7121.md. */
+/* 7.122, jet legs (flight.ts legsStep, GEAR legs and sink, wingRoll on its legs, wingTouch, wingDown; the helicopters'
+   onWheels on the same legsStep): a jet comes down onto her legs, which take her sink over their stroke, on a runway and
+   on a carrier's heaving deck. UPDATE-JETLEGS-7122.md. */
+/* 7.123, go round (rotor-pilot.ts goRound ends in what the approach was for; rotors.ts rotorArrive back to the hover,
+   the HOVER step hands a go-around on in the same step, the ropes and the hoist wait round the circuit, S.goRoundModel):
+   a helicopter's hover approach that goes round comes back to its hover. UPDATE-GOROUND-7123.md. */
+/* 7.124, raise (raise.ts the weapon's raise as a damped spring, weapons.js raiseGate, the trunk's turn as a body with
+   its own acceleration, hands.js the neck kept, cqc.js a sliver of an enemy he cannot get a line to, S.raiseModel and
+   S.turnBodyModel): a weapon comes up before it fires, a man turns as a body. UPDATE-RAISE-7124.md. */
+/* 7.125, kick and port (src/kick.ts: a round's push from the gun's own round, weight and muzzle device, into the man as
+   he holds it, on his own springs, for the drawn man and first person alike; hands.js S.carryOf 'port' and ragdoll.js
+   handsHold: down behind cover with nothing to shoot (ai-soldier.js stamps coverDownAt), the weapon held in close and
+   upright; S.kickModel, S.portModel,
+   the drawing only): every long gun kicks by its own figures, and men waiting under cover hold their weapons as filmed.
+   UPDATE-KICKPORT-7125.md. */
+/* 7.126, weight and flinch (ragdoll.js gunWeight: the gun a body in his hands on his hold's springs, its muzzle dipping
+   with his hips at every step and lagging a quick turn; src/startle.ts: a burst or a round's crack startles a man by
+   its loudness at him, used to it or not, from when the noise reaches him: eyes shut, head turned and ducked, aim held,
+   stride faltering, an arm across his face against a close burst's dirt; ragdoll.js reflexPose draws it; S.reflexModel,
+   a living switch): men move under fire as filmed. UPDATE-FLINCH-7126.md. */
+/* 7.127, clearance (gl-core.js SEG_FS_DEPTH: the men, their weapons and their kit drawn at the depth of the round things
+   they are; ragdoll.js TRUNK_SHAPE, a trunk and a vest wider than deep; gunFrame, a weapon held steep framed by his own
+   facing; clearPose, the gun, the hands on it and the elbows out of his body; plantFeet, each foot on its own ground):
+   nothing drawn through anything, and his feet on the ground under them. UPDATE-CLEARANCE-7127.md. */
+/* 7.128, typed (src/ballistics.ts, hands.ts, ai-soldier.ts, pov-control.ts, ragdoll.ts, gl-core.ts, gl-world.ts: the
+   shot, the hands, the soldiers' fire and grenades, first person, the poses and the 3D drawing are TypeScript, checked
+   strict, each .js built from its .ts): the game runs the same JavaScript, spaces apart. UPDATE-TYPED-7128.md. */
+/* 7.129, round (river-fx.js wheelLeg, the wheels round on their struts, gearOf/gearP; flight.ts wheelRolled, F.rolled kept
+   in onWheels; draw-tween.js the eleventh field, rolled; src/cabin.ts pose.rolled): a helicopter's wheels are round,
+   each on a strut that slides by the battle's stroke, and turn by how far it has rolled on them. UPDATE-ROUND-7129.md. */
+/* 7.130, carry home (extraction.js extractionHomeward, extractionHomewardStep; extractionOwnDown sees an injury's care
+   through before the drag): a recovery task that ends with one of the team down on the field stays open until his own have
+   carried him out to their vehicle or their edge, then ends as it was going to. UPDATE-CARRYHOME-7130.md. */
+/* 7.131, gunners (ragdoll.js GUNS hold, gunnerHand, swingAt; reflexPose's launcher; gl-world.js the M240B's handle): a
+   machine-gunner's support hand where his gun's weight is borne, a launcher turned where it lies on his shoulder, and
+   nothing drawn through either. UPDATE-GUNNERS-7131.md. */
+/* 7.132, rush (locomotion.js: down onto a knee at 0.83 a second, up from the ground with a push of its own; raise.ts:
+   the weapon held at the carry while the body goes down or comes up below the kneel, at the high ready above it;
+   ai-soldier.ts: a rush's time down counted from the ground; ragdoll.ts handDown and gl-world.ts: the drawn body as far
+   down as the battle has it, a hand to the ground): rush, drop, fire and rise as long as the footage. UPDATE-RUSH-7132.md. */
+/* 7.133, suite trust (dispatch.js a held lesson call put on the clock; decks.ts no setup wrap after the seal; landing.js
+   menMoved; five files read postureWant; selection.js decorations kept; trades.js the Union's book; battlefield.js
+   streets kerbed, not ditched; battlefield-ui.js no traffic by default):
+   why 25 long-failing tests failed, each mended or traced; 43 more listed for 7.137. UPDATE-SUITETRUST-7133.md. */
+/* 7.134, crack and thump (src/ears.ts: a man places a shooter by what reaches his ears, the round's crack from beside
+   him on its line, then the gun's report from the gun, the gap between them for the range; which he goes by, his
+   training and the cracks he has heard; ai-picture.js crackHeard and hearShot hand over to it; S.earModel): men under
+   fire look where they think the fire came from, as a man would. UPDATE-CRACKTHUMP-7134.md. */
+/* 7.135, drawn (ragdoll.js MODELS, from gl-world.js; gripOf and gripHand: the firing hand on the gun's own drawn grip; the
+   gun's weight swung about the fist; capsOf, gunCaps and gunDeep: the clearance clears each drawn part; gl-world.js
+   clearLiving gives it the model and the pose's own aiming): each gun drawn, held and cleared as one model, and nothing of
+   it drawn through the man. UPDATE-DRAWN-7135.md. */
+/* 7.136, on time (src/ears.ts earReport and the ears.report system: a shot heard without its crack reaches a man d/c
+   after it was fired, from where the gun was, unless he has seen the shooter on the way or it is the report of a
+   round whose crack he heard; his ear's errors drawn at the shot; S.reportTimeModel): men hear a distant shot when its
+   sound gets to them. UPDATE-ONTIME-7136.md. */
+/* 7.137, ground floor (src/dmath.ts to src/bodies.ts: the battle's first 27 plain scripts in load order, the maths,
+   the ground, the grid, the men's index, wounds, bodies, weapons, vehicles, crews and medics, made TypeScript by
+   harness/tsify.mjs; the names they hand each other declared in types/cinderline.d.ts): nothing changes in play, the
+   JavaScript is 7.135's with spaces and a few brackets. UPDATE-GROUNDFLOOR-7137.md. */
+/* 7.138, first floor (src/environment.ts to src/marksmanship.ts: the next 26 plain scripts in load order, the district,
+   the gun sounds, the command net, a man's picture, the section, company and vehicle AI, orders, driving, routes,
+   digging, reinforcements, lorries, experience, talent, the radio, fire support, ammunition and marksmanship;
+   CinderBiomes and CinderGunAudio declared; ai-section.js runTask's fall through and vehicle-drive.js's empty if
+   written as the checker accepts, the same in play): nothing changes in play. UPDATE-FIRSTFLOOR-7138.md. */
+/* 7.139, second floor (src/ordnance.ts to src/mode-hq.ts: the next 20 plain scripts in load order, shells, blast,
+   explosions, paratroopers, melee, casings, fire, storms, reorganisation, grenades, flares, power, the compact maps
+   and the battle modes; CinderContact declared): nothing changes in play. UPDATE-SECONDFLOOR-7139.md. */
+/* 7.140, third floor (src/cqc.ts to src/academy-range.ts: the next 30 plain scripts in load order, room clearing, the
+   aftermath, mines, the fire map and the campaign above the battle, its academy, staff and personnel; the six names
+   the campaign hands round declared; Object.entries<any> and Object.values<any> where their values were unknown):
+   nothing changes in play. UPDATE-THIRDFLOOR-7140.md. */
+/* 7.141, fourth floor (src/highlights.ts to src/field-repair.ts: the next 25 plain scripts in load order, the course
+   and selection, prisoners, extraction and the hunters, boarding, breaking, a man's senses and his fighting body,
+   stealth, strongpoints, drills, corners, the trees and the country, the town's rise, field medicine and field repair;
+   the war's ground (CinderWar) declared; a class's left-out arguments named optional at its constructor): nothing
+   changes in play. More than half the game's code is now TypeScript. UPDATE-FOURTHFLOOR-7141.md. */
+/* 7.142, fifth floor (src/ai-nextgen.ts to src/neat.ts: the next 69 plain scripts in load order, a man's heart, devices,
+   injuries, mishaps, body clock and effort, the living town and what its people know, say and need, the sound field,
+   the war above the battles, landings, captives, drones and the rest; nine kits and node's names declared; one object
+   literal with a key given twice written once, the same object): nothing changes in play. UPDATE-FIFTHFLOOR-7142.md. */
+/* 7.143, sixth floor (src/brains.ts to src/harness.ts: the next 48 plain scripts in load order, the infected and
+   their crowd, the outbreak, places, a man's balance, hearing and mind, groups and their plans, the police, melee and the
+   harness; five kits declared; police-ai.js's commented fall through written as one clause with a guard, the same
+   switch): nothing changes in play. UPDATE-SIXTHFLOOR-7143.md. */
+/* 7.144, seventh floor (src/harness-body.ts to src/craft.ts: the next 44 plain scripts in load order, wrestling and
+   the duel yard, the coast and its seasons, the household, sight lines, landings from the sea, close quarters, the
+   modes from the stronghold to the trades, life, the cold and craft; rotors.js's kit declared): nothing changes in play.
+   UPDATE-SEVENTHFLOOR-7144.md. */
+/* 7.145, eighth floor (src/jtac.ts to src/box-geom.ts: the next 59 plain scripts in load order, the forward air
+   controller, Pristan, the horde, the machines, the mates, the coast, the page's drawing core and the sound of the
+   battle; game.ts, winter.ts and district.ts are modules to the checker (an erased export type {}), because the later
+   two declare game.js's drawing functions again and the page keeps the last; 56 names declared): nothing changes in
+   play. UPDATE-EIGHTHFLOOR-7145.md. */
+/* 7.146, ninth floor (src/gl-vehicles.ts to src/personnel-ui.ts: the next 77 plain scripts in load order, the
+   page's 3D drawing of vehicles, things and heads, its effects, the battle's interface and the campaign's; tactical-ui,
+   unit-info, operation-controls and casualty-fx are modules to the checker, being the functions others wrap; unproject
+   declared as a variable holding a function; 63 names declared): nothing changes in play. UPDATE-NINTHFLOOR-7146.md. */
+/* 7.147, the roof (src/personnel-db-ui.ts to src/edition.ts, the last 68 plain scripts in load order, and the 10
+   scripts outside the page: the workers, the lighting lab, the hybrid demo and the old autoplay.js): every top-level
+   script is now built from TypeScript, bar two generated atlas data files. This file and notes.js among them: an
+   edition's bump and its notes now go in src/edition.ts and src/notes.ts, then `node build-ts.cjs`. Nothing changes in
+   play. UPDATE-ROOF-7147.md. */
+/* 7.147.1, night eyes (src/war-combat.ts): a unit on the war map sees 220 m in full dark, as the file's header says,
+   not 0.65 m. Its sight table named `night` twice and an object keeps the later of two, so from ten at night to four
+   nobody saw anybody unless they stood on the same spot. Changes the war at night; the battles are untouched.
+   UPDATE-NIGHTEYES-71471.md. */
+/* 7.147.2, flags (src/gl-world.ts glFlags): a flag is a sheet of cloth with its army's emblem on both faces. Every part
+   of a flag had been a segment, which is drawn round, as a tube as thick as it is wide, so the field was a log a metre
+   thick with the whole emblem inside it and every flag showed its field colour alone. Drawing only; the battles are
+   untouched. UPDATE-FLAGS-71472.md. */
+/* 7.147.3, still (src/senses.ts bodyWant): a man standing still turns his trunk only as far as his neck needs to look
+   at what holds his attention, measured from the way he was asked to face. Measured from his trunk, the rule switched
+   itself off as he turned, and he turned back: two engineers filling sandbags wriggled on the spot, and every man standing
+   still reversed his turn about a hundred times a minute. Changes every battle. UPDATE-STILL-71473.md. */
+/* 7.147.4, still air (src/soundscape.ts updateWorld, placeFloor): the wind bed is the noise of the wind's eddies at an
+   ear, a man's head (looking through his eyes) or a hull's skin. The free camera is neither, and was given the wind at
+   its own height: at a map's opening, 1,246 m up, a 12.9 m/s wind and the loudest bed there is, a roar that stood for
+   nothing. It now hears what the wind moves (leaves, grass, the streets' whistle) and the wind adds nothing to its
+   floor. Sound only; the battles are untouched. UPDATE-STILLAIR-71474.md. */
+/* 7.147.5, your sound (src/sound-settings.ts, src/soundscape.ts PREFS): a SOUND panel by the header's level, the
+   player's own settings kept in the browser: master, a level for the battle and world, the wind and the rain (0 to 2,
+   multiplying the laws' own), and whether the free camera is a microphone standing in the wind (it hears the wind at
+   its height, as before 7.147.4) or sheltered (the default). Sound only. UPDATE-YOURSOUND-71475.md. */
+/* 7.147.6, tight shots (src/line-of-fire.ts shoot, src/sim.ts friendlyInLine, src/men-index.ts): a man's shot past his own
+   men is decided once, by line-of-fire.js ownInLine (heights, a body and his weapon's spread), which stamps the shot it
+   clears; sim.ts's flat cone (a body and a fixed 40 mrad for every weapon, no heights) stands back for that shot, where
+   it had cancelled 2,143 shots in six skirmishes, over men lying under the line and past men well off it. The player's
+   own man is never held. Changes every battle. UPDATE-TIGHT-71476.md. */
+/* 7.147.7, on the glass (src/gl-world.ts lens mode 5, src/pov-control.ts scopeEye): a telescope's magnified picture is
+   drawn on its own eyepiece, each point of the glass by the ray from the eye through it, the scope's body solid round it
+   and the world past it. It had been a disk laid over the screen where the bore points, apart from the drawn scope (with
+   both eyes open the body was not drawn at all), so it floated like a glass ball. The weld, the head lagging and his
+   breathing now move the eye against the drawn weapon, so the shadow is the drawn glass's. Both eyes open is retired.
+   Drawing only; the battles are untouched. UPDATE-ONGLASS-71477.md. */
+/* 7.147.8, verges (src/battlefield.ts RB.drain, drainShape; src/lie.ts): a made road's ditch is dug to the road's class,
+   as its verge is: a lane's (under 5 m) 1 in 1.5 each side and 0.3 m across, a road's 1 in 2 each side and 0.45 m, a
+   main road's 1 in 3 to the road, 1 in 2 up the field and 0.6 m. Every road's had been 1 in 1 to the road, steeper than
+   any wheeled vehicle climbs. Same depth, same water, same cover. Changes every battle's ground beside its roads.
+   UPDATE-VERGES-71478.md. */
+/* 7.147.9, standing maize (src/ground-life.ts drawPlants, src/gl-core.ts MESH_FS uCropRing, src/gl-world.ts): maize and
+   sunflowers are drawn as plants wherever they can be seen as plants, round the eye or over the map pulled close, every
+   plant of the battle's stand with its stalk, leaves arched as a cantilever bends, tassel and cob (or a sunflower's
+   head), lit through the crop by the battle's own leaf a metre; the field's sheet and walls step aside there, are never
+   a ceiling seen from below, and past the ring the wall is the plants' ragged outline. Drawing only; the battles are
+   untouched. UPDATE-MAIZE-71479.md. */
+/* 7.147.10, out of the ditch (src/vehicle-drive.ts ditchOut, escapeFrom; src/driver.ts route `run`, pedals' want.run):
+   a driver lying along a ditch, his way up its bank, backs out of it, wheel hard over toward the bank and his own foot
+   on the pedal (driverHands), until both ends of the hull stand on top; before, his three-point turn went to and fro in
+   it for as long as he had. Changes how vehicles in ditches drive. UPDATE-DITCHOUT-714710.md. */
+/* 7.148, the 172 (src/c172.ts, src/c172-model.ts, src/planes.ts, src/planes-pilot.ts, src/airstrip.ts,
+   src/planes-page.ts; src/battle-air.ts, src/battlefield.ts r.camber, src/wings.ts deflectionOf): a Cessna 172RG, a
+   civil aeroplane built from its handbook's figures and three-view and flown by its own physics, its handbook the
+   referee; drawn from the same figures, its surfaces, legs and blades moving as its body's; flown in the battle's world
+   from a country field laid in a window of it (I69's runway made the game's own) by its pilot, a man of the battle who
+   walks out, round it and in, and flies circuits by its controls alone; F takes the controls. FLY THE 172 (PLAY, IN THE
+   AIR). The proof battles are untouched. UPDATE-C172-7148.md. */
+/* 7.149, the panel (src/planes-instruments.ts, src/c172-cockpit.ts; src/c172.ts loft and sensors, src/c172-model.ts
+   cabin parts, src/planes.ts hands, src/planes-pilot.ts by the indicator, src/planes-page.ts, src/battle-air.ts sides,
+   glass last, posed parts): the 172's panel from its handbook's figure 7-2, every instrument reading through its own
+   machine (the static ports' air from the shape by a panel method, the wing's vortices and the slipstream; the pitot;
+   the vacuum gyros erecting; the VSI's leak; the engine's pumps and heat; the alternator and battery); its pilot flies
+   by his airspeed indicator. Changes the 172's flights only; the proof battles are untouched. UPDATE-PANEL-7149.md. */
+/* 7.150, Mount up (src/doors.ts, src/doorway.ts; src/gl-world.ts poseWay and glCarCabin, src/gl-vehicles.ts the leaves and
+   the Mule's cab, src/impact-audio.ts and src/impact-voice.ts the doors' voices, src/embark.ts, src/boarding.ts,
+   src/rotors.ts, src/cabin.ts, src/river-fx.ts, src/aboard.ts, src/vehicles.ts, src/traffic.ts, src/police-cars.ts,
+   src/traverse.ts, src/operations.ts): every door of a vehicle a body on its hinge, its ramp on its ram, its sliding door
+   on its rails, swung by its weight, the hull's motion and a man's arm, latched by the energy it shuts with, heard as its
+   own material struck; and every man through it by his own body, beat by beat (reach, latch, swing, step up under the
+   roof, sit, legs in, door shut; and out), timed by his arm, his legs, his load and his schooling and drawn from it; his
+   army's drill and his own training for what he does at the door and after it (the ring, the line, the rush, behind the
+   doors), the quiet kept at night; a slammed door heard by the enemy by the battle's own law of sound. Changes every
+   battle with men getting into or out of a Mule, a car, a carrier or a helicopter. UPDATE-MOUNTUP-7150.md. */
+/* 7.151, operation (src/planes-engine.ts; src/wings.ts b.starterQ and a governor on a channel, src/c172.ts the propeller
+   lever, src/planes.ts the hands and the engine's hook, src/planes-pilot.ts the checklists, src/planes-instruments.ts,
+   src/c172-cockpit.ts, src/planes-page.ts keys and the warning tones): the 172 worked as its handbook works it: the
+   throttle plate against the cylinders' draw (one manifold), the mixture and the fuel burnt from the tanks by the
+   selector, the key and the starter, one magneto's loss, carb heat and ice, the gear's power pack, squat switch, lights and
+   horn, the stall vane; its pilot starts it, runs it up and secures it. Changes the 172's flights only; the proof battles
+   are untouched. UPDATE-OPERATION-7151.md. */
+/* 7.153, To scale (src/vehicles.ts MULE_CAB and a cab on each class men sit in: the saloon's and the van's in src/traffic.ts,
+   the patrol car's in src/police-cars.ts, the carriers' troop bays in src/amphibians.ts; src/aboard.ts crownOf and
+   bowUnder, the seats and the benches by them; src/doors.ts each door from its cab, a ramp from its bay's floor;
+   src/gl-vehicles.ts the Mule drawn from its cab; src/gl-world.ts the cars' cabins from theirs; src/rotors.ts the riders
+   under their cabin's ceiling): every cab measured once, in the battle, and everything that uses it reading it. The Mule
+   up to its own box (its roof's top 1.88 m, its doorways 1.16 m high: a seated man's helmet had gone 6 cm through a roof
+   drawn at 1.5 m), the patrol car's men up on their seats, the carriers' men on benches over their bay's floor (their
+   hips had been under it), and a man too tall for his roof bowing as far as his own body needs. Changes battles with
+   those vehicles in them: their men's eyes are where their seats now are. UPDATE-TOSCALE-7153.md. */
+/* 7.157, No clipping (src/doorway.ts the ways in and out: a doorway's crouch no higher than its head lets a man's helmet
+   under at his bow, his feet over sills and round seats, the man for the far seat in first and the man by the door out
+   first, a door left open for the next man, his rifle upright at the door and muzzle down under a roof, a van's back
+   doors left to the older boarding; src/gl-world.ts the drawn men: his bow under a cab's roof between keyframes (wayBow),
+   his elbows and knees turned round the parts of the vehicle in their way (wayLimbs), a seated man's elbows in and his
+   turn at the waist kept small, boots with soles, heels, toe caps and shafts, and the cars' cabins: cushions 0.1 m under
+   the hips, front seats on pedestals over the feet behind, a footwell, the dash's face, the old underbody slab out of the
+   cabin; src/aboard.ts three across a back seat, the middle man forward; src/doors.ts handles in front of the trim, the
+   Mule's doors to 80 degrees; src/gl-vehicles.ts the Mule's cab rebuilt round its men; src/kit.ts a man's pack, and his
+   seat forward by it; src/police-cars.ts the patrol car's three cage seats, not five; src/vehicles.ts the Mule's seats
+   and deck): men go into and out of the Mule, the saloon and the patrol car without going through them or each other,
+   measured by the gallery's clip measure (tools/gallery/page/marks/clip7155.js): 3,625, 3,581 and 3,221 clips counted in
+   the same scenes before, 67, 396 and 357 after, the deepest 17 to 21 cm before and 8 to 10 after. The van and the ramp
+   carriers still seat their men inside solid bodies (their interiors are their remodel's). Changes battles with cars and
+   Mules in them: men take longer at shared doors and sit where their packs put them. UPDATE-NOCLIP-7157.md. */
+/* 7.159, Hands (src/planes-hands.ts, page only: a yoke, rudder pedals with toe brakes and a throttle quadrant through the
+   Gamepad API, bound and calibrated on the CONTROLS page, whatever moved last having each control; the mouse as the hand on
+   the yoke, holding the elevator where it puts it while the trim takes the load off the hand, let go back to the trim's
+   rest; the cockpit worked by hand in the seat, its places projected by the seat camera's own arithmetic: switches, the key
+   held to START, the push-pull knobs dragged, the flap lever, the trim wheel, the altimeter's and the gyro's knobs, the
+   radios' frequencies and the transponder's figures; the toe brakes each side and the parking brake's valve, which keeps
+   what the toes press in, its T-handle drawn; src/planes-page.ts the seat's look a drag, the strip the hand's load): no
+   battle changes; the page writes rec.hands as the keys did. UPDATE-HANDS-7159.md. */
+/* 7.160, The constellation (src/orbits.ts the motion of the world's satellites: GPS time, the J2000 frame the GPS
+   Performance Standard gives, the mean orbit as two vectors integrated a day a step under J2, J2 squared and J4 and the
+   Moon's and the Sun's averaged tide, the fast part in closed form (J2's short-period terms, the tide twice a turn by
+   Hill's equations), kept orbits on their ground tracks, look angles and light time; src/gps.ts the Standard's slots,
+   32 satellites and 6 spares by SVN, PRN, block and launch, each launched into its slot and flown since, their signals
+   and powers by block, the shaped beam, the C/A Gold codes; src/satellites.ts the world's one list of satellites, the sky
+   over any place, the engine system space.sky; src/radio.ts spaceLink, a satellite's signal through the battle's own
+   hills, walls, leaves and ground echo to a GNSS patch, the gnss set, airDelay from the sky's own column; src/ionosphere.ts
+   the electrons along a line, NeQuick's shape on this ionosphere's own peaks; src/atlas-time.ts the Sun and the Moon as
+   places in space; src/sky-card.ts F7, the sky over the battle; src/planes-radios.ts the radio model by S.radio, as the
+   page's comms panel holds the global name): the 24 slots cross the equator within 0.005 degrees of the Standard's, the
+   planes regress 0.0403 degrees a day (its 0.0402), 12 satellites up over the Vir. No battle changes: the sky is kept
+   beside it. UPDATE-CONSTELLATION-7160.md. */
+/* 7.161, Ears (src/sound-air.ts Gutin's law for a propeller's tones from its blades' thrust and torque, the 'gutin' spectrum with
+   a piston engine's exhaust under it; src/vehicle-voice.ts the aeroplanes of Wings as voices of the battle, the O-360 and
+   the Merlin 66 made from idle to full revs, their revs, firing, cranking and level the battle's own; src/planes-sound.ts
+   the left seat an ear inside a hull, its walls by the mass law (17 dB at 500 Hz, 1 dB at the blades' 80 Hz), the rush by
+   the airspeed to the fifth, the headset's cups, and the cabin's own voices: the dual warning unit's two tones, the gear
+   pump and the flap motor, the master's relay, the tyres and their chirp, the radio's squelch on the headset's speakers;
+   src/planes-page.ts the beeper gone, the seat's ear put where the aeroplane is before each sound update): no battle
+   changes; the page hears what the battle does. UPDATE-EARS-7161.md. */
+/* 7.162, The message (src/gps-control.ts: each GPS satellite's clock, a rubidium oscillator wandering by its own white and
+   random-walk frequency noise and ageing, reset every 180 days, with its relativity from its own state, -2 r.v / c^2; the
+   control segment's daily upload; IS-GPS-200's ephemeris fitted every two hours to the orbit, the user's algorithm to turn
+   it back; the broadcast clock forecast from the upload; Klobuchar's coefficients fitted each day to the day before's
+   ionosphere; the LNAV frame's timing): the broadcast clock's error grows from 0.02 m to 0.21 m over a day's age, the
+   ephemeris fits to centimetres, relativity swings as F e sqrt(a). No battle changes. UPDATE-MESSAGE-7162.md. */
+/* 7.163, The receiver (src/gnss-receiver.ts: one receiver for every one the world has, the 172's nav/com's first: a TCXO
+   clock, twelve channels searching and tracking by C/N0 through the battle's radio, the message read subframe by
+   subframe at its bit error rate, pseudoranges from the truth's geometry, clocks and the world's own ionosphere and air,
+   the fix from the message alone with Klobuchar once page 18 is read, DOPs, RAIM, the velocity from the Dopplers, the
+   antenna on the roof turned with the airframe; system planes.gps; src/c172-cockpit.ts the fix under NAV 1): a warm start
+   fixes in 29 s from 11 satellites, the height 10.6 m high until the ionosphere's coefficients come and 0.1 m after. Only
+   placed battles have a sky: the 172's own are not yet placed. UPDATE-RECEIVER-7163.md. */
+/* 7.164, The field (src/airstrip.ts I69's lights and furniture from its airport record: MIRL with split lenses, 04's displaced
+   threshold painted and lit, a two-light PAPI on each end's left (4.00 deg to 04, 3.00 to 22) where the path crosses the
+   threshold at 40 ft, REIL, the beacon, a wind cone, hold-short signs; pilot-controlled lighting on CTAF 122.975 from the
+   rising edges of the mic key, three, five, seven clicks low, medium, high for fifteen minutes; the field's own pilot's
+   clicks and lights by night; src/airstrip-fx.ts the lamps by the eye that sees them, the PAPI by the eye's angle, the
+   airbase's own sock and beacon; src/planes-lights.ts the 172's landing and taxi lights as the battle's beams, nav lights,
+   beacon and strobes, the panel's flood light on its dimmer; src/gl-world.ts GL.lightAdders; src/planes-hands.ts the mic key
+   and the PANEL LT knob): FLY THE 172 only; the proof battles
+   are untouched. UPDATE-FIELD-7164.md. */
+/* 7.165, Room aboard (aboard.ts room on a bench: seatFits, seatsFor, AB.room; seats that recline: AB.seatRecline; kit.ts
+   S.packOn: a seated man's pack off on his lap or before his boots; doorway.ts the 'pack' beat, planBay (a van's sliding and
+   back doors), planRamp on the ramp's own face; embark.ts as many as fit; traffic.ts the van round its men; amphibians.ts the
+   carriers' benches and bays; doors.ts the van's cab doors behind its front wheel, ramps flush; vehicles.ts the Mule's deck
+   and rack; stow.ts, things.ts the belts on its deck; gl-world.ts glVan, aboardMan's kit, glAboard; gl-vehicles.ts
+   bayWalls): the van 325 clips to 142, deepest 64 cm to 8.9; the carriers' bays measured, 7.5 cm at most; the Mule's belts
+   27.8 cm over its deck to on it. UPDATE-ROOM-7165.md. */
+/* 7.166, Toe brakes (src/wings.ts a body's toe, left and right, and a wheel's toe figure: its brake the harder of the lever's
+   rudder-shared share and its own toe's; src/c172.ts the mains take their toes and keep the lever; src/planes.ts the toes
+   from hands.brakeL and brakeR and the parking brake's valve, rec.parkHeld; src/planes-hands.ts the page's hands to them):
+   a body without the figure brakes as before, so the proof battles are untouched. UPDATE-TOE-7166.md. */
+/* 7.168, I69 placed (src/atlas-place.ts fixedPlace: a 172 battle stands at Clermont County's reference point (the FAA's
+   record, 39.0784 N 84.2102 W, 257 m), on Eastern time with the United States' daylight saving, on a day of the setup's
+   month in a year of the war's whose weather is the setup's, at an hour of its light; the County's climate (EST);
+   src/airstrip.ts c172Settings asks to be placed): the 172's battles have a date, the sky's own air and the satellites
+   over Ohio, so its GPS fixes in its own battle; the ground stays the window's own, the same to the metre. The proof
+   battles are untouched. UPDATE-I69-7168.md. */
+/* 7.170, Clear of it (doorway.ts: a man pulling a door open steps back with it, withDoor, and goes round its edge; off and
+   onto a bench by its door's end; in a roofed bay lower in the knees and short of its front; the near seat waits for the
+   deep one; gl-world.ts: rampFace from the leaf's own angle, each boot on its own heel and toe, wayFeet, wayHands,
+   wayRifle against this frame's parts and leaves, wayBoxes; a back opening's head part by part; a cupola turned with its
+   gun; doors.ts the van's sliding door's stand-off and cab grab handles; aboard.ts a seat's legroom, the van's 0.3 m; the
+   clip measure reads each man's own joints): the carriers from 213, 110 and 86 clips over 3 cm to none, the van 117 to
+   45, the Mule 60 to 3, the saloon 46 to 4, the patrol car 32 to 8. UPDATE-CLEAR-7170.md. */
+/* 7.171, Lessons (src/airstrip.ts the starts: settings.c172.start cold, hold, circuit, final, the aeroplane made where it
+   flies, headed into the wind's drift and trimmed on its own forces in its own wind tunnel while its engine and
+   instruments run warm, the battle's clock not moved; the field's book of landings from each aeroplane's trail, system
+   airstrip.book; src/planes-lesson.ts the LESSON tab, AGAIN on the same seed, the debrief card and the replay;
+   src/planes-page.ts the replay's pose, the camera beside the runway, open's seed): only the field's battles change, so
+   the proof battles are untouched. UPDATE-LESSONS-7171.md. */
+/* 7.172, The paint (src/airstrip-fx.ts the field's markings laid on the ground's decal pass, which lies on the ground by
+   a depth offset, where the dressing's strips 2 cm up were lost in the depth buffer's grain and never showed;
+   src/airstrip.ts paintPieces, each marking cut into pieces of no more than 2 m, and the runway numbers' strokes flagged
+   as the field's): drawing only, so the proof battles are untouched. UPDATE-PAINT-7172.md. */
+/* 7.173, Checklists and loading (src/planes-checklist.ts the 172RG handbook's normal checklists, each line ticked from
+   the aeroplane's own state and gauges, a check once done; src/airstrip.ts the loading: passengers as the battle's own
+   men at their own bodies' weights, bags, fuel, and the load sheet at the handbook's arms on its envelope; every man
+   weighed by his own body; src/planes-lesson.ts the Loading rows, the load sheet card, the CHECKLIST panel;
+   src/planes-page.ts every seat's man drawn): only the field's battles change, so the proof battles are untouched. UPDATE-CHECKLISTS-7173.md. */
+/* 7.174, Clear air (src/operations.ts the record of falls: which structures stopped standing, said where the battle
+   strikes one down (sim.ts, ballistics.ts, fire.ts, chassis-ground.ts, trees.ts, crew.ts, grenades.ts, breach.ts,
+   holdout.ts) and found by a sweep of a sixtieth of them a step for everything else; its readers gore-fx.ts, trees.ts,
+   the sixty-step check, district.ts's minimap and ways.ts's ground no longer walk every structure): the 172's field of
+   148,786-373,172 structures from 31 to 84 pictures a second in the chase camera, 55 to 137 in the seat. Battles where
+   structures fall change a little (a trunk lowered by nobody's blow is felled when the sweep reaches it, within sixty
+   steps). The opening: hedges against every bank of earth (gl-world.ts hedgeBank), ditches against every road (lie.ts),
+   the fields against every road and house (country.ts) asked of what is near, the relief index's cells and bake carried
+   over when only roads, bridges or pads changed (battlefield.ts), the grass's programs begun at idle (gl-core.ts
+   programBegin, ground-life.ts): the field laid to the bit as before; the GPU squares within 600 m of the eye built in the
+   first picture and the rest nearest first, 6 ms a picture (gl-world.ts sqWhole, Slots.place). UPDATE-CLEARAIR-7174.md. */
+/* 7.175, Dressed (physique.ts BS.limbs: a man's flesh by ANSUR II, by his girth; kit.ts KM.clothes and S.limbsOf: what he
+   wears over it; gl-core.ts: a tapered segment, its far width in its flags, cut in the battle's, the sun's and the flash's
+   shaders, and bodyShade, a man's cloth lit by the map's sun where the one light is not on; gl-world.ts drawSkeleton: thigh,
+   shin, arms and neck at his own widths tapered joint to joint, a seat bar, his hands and knee pads things of their own,
+   tape, armband and holster on the dressed surface, his dress's clothes and limbs; the clearance, the vehicle way, his
+   seated hands and lap, the ragdoll's contact, the close-combat figure, the far infected, the townsfolk and his own lap all
+   at the same widths): the standard man's thigh .13 even to .185 at the hip and .158 at the knee, his sleeve .10 to .135
+   and .114; an upright limb on the map lit .79 to 1.10 by the sun's side where it had been .72 and .88 at its edges by the
+   way it was drawn. The clip measure the same (Mule 4 getting in and out, none loaded; saloon 39). UPDATE-DRESSED-7175.md. */
+/* 7.176, Side on (physique.ts BS.trunk: a man's trunk by ANSUR II, by his box's depth and breadth; kit.ts KM.carrier and
+   S.trunkOf: his coat over it and his plate carrier, a plate before and behind and a cummerbund round him; S.carrierOn, who
+   has one on, read by his dress; the pouches on a placard on the plate, the pack against his back plate and what rides on it
+   with it; gl-world.ts trunk3 and drawKit draw them, a man down drawn on the same trunk; ragdoll.ts TRUNK_SHAPE the standard
+   man's, the clearance his own, a body lying on his plates; aboard.ts a man in plates sat farther forward, the cushions and
+   the Mule's deck seats lowered and raised to his round seat): the standard man's chest 0.22 to 0.26 m through and his
+   carrier 0.25 to 0.33, its front 13.9 to 16.5 cm before his trunk's line; his pouches on its face where they had stood 4 to
+   9 cm off it. The clip measure: Mule 7 to 6, loaded 0 and 0, saloon 55 to 36, the deepest the same. UPDATE-SIDEON-7176.md. */
+/* 7.177, One copy (sight-workers.ts packRecords and S.unpackRecords: the structures' boxes, their kept boxes in them, and
+   the relief written once into memory the threads share, each record's keys once in a table of shapes and its values as
+   numbers with a byte for what each is; packRelief and S.relinkRelief: the bake's list, the road bed's and the bed's graded
+   features pointed at the worker's own relief again; sight-worker.ts world builds its copy from them on its own core;
+   S.sightPackModel.on false sends every box as an object, as before): the copy of the 172's field to four sight workers
+   2,243 to 319 ms on the battle's thread, its picture 2,382 to 472 ms (median of 3, the machine loaded), the worker's copy
+   the same to the bit; sight-workers.ts answered:
+   a worker that never answers is stood down after POOL.waitMs (10 s) and the battle answers its lines itself, where it had
+   waited for ever. UPDATE-ONECOPY-7177.md. */
+/* 7.178, On the beam (navaids.ts: the beacons round I69 at their published places as the world's transmitters on radio.ts,
+   Falmouth and Midwest VOR/DME, Sporty's NDB, Lunken's localizer, glide slope and DME, each VOR counting its radials from
+   its own 4 deg W (1990); the 172's two nav receivers, its glide slope receiver and its ADF hearing them by radio.ts's link
+   over the planet's ground, with any other station on the frequency as interference; the VOR's radial by the station's
+   bearing and the course deviation from the OBS alone, TO and FROM, the NAV flag below 18 dB and in the cone over the
+   station; the localizer's DDM from its array's two-element equal, 0.155 at 350 ft either side at the threshold, its back
+   course reversed; the null-reference glide slope over its ground's own reflection, its false path at 9 deg; the ADF's
+   crossed loops in the airframe's own floor, dip error banked; Morse idents keyed on each station's clock; system
+   planes.navs; radio.ts sets vor, loc, gs, ndb, dme, airNav, airGs, airAdf, airDme; planes.ts the stack tuned to FLM and
+   MXQ and the ADF to PWF; c172-cockpit.ts the VOR head's card, needles and flags and the ADF's needle as parts;
+   planes-hands.ts the OBS and ADF knobs and the idents; planes-sound.ts the ident's 1020 Hz): I69 on FLM's 014.3 at 26.2 nm
+   and MXQ's 226.2 at 28.4 (AirNav r014/26.2, r226/28.4); both VORs below the horizon on the ground, heard from some
+   270-285 ft in the climb; PWF's ADF to 6 dB at some 17 nm by night (AirNav: unusable beyond 15 nm).
+   UPDATE-BEAM-7178.md. */
+/* 7.179, Carriers (body-armour.ts S.carrierOf: a man's carrier made from his armour record and his army's issue: its plates, by
+   his stature in size and by their rating ceramic, polyethylene or steel, side plates, soft inserts, how far it stands off him
+   and what it weighs; u.armour.carrier written at issue (factions.ts) and taken off by arming and the water; kit.ts S.trunkOf,
+   S.carrierOn and S.carrierWorn from it; locomotion.ts his own armour in the load table's place; carrier-mesh.ts the carrier
+   drawn near to as a solid (panels cut to the plate, rigid and standing off him with it in, lying on him as cloth without; the
+   cummerbund, side plate pockets, straps, handle, placard; a soft vest), his kit and his assault pack as rounded solids, the
+   webbing in gl-core.ts MESH_FS; body-armour.ts layerAt: a round meets the plate, the soft armour or nothing by where it came
+   into his chest box): chest hits meeting a plate 72 and 64 in a hundred to 12 and 32 (Compact, Zarechye), belly hits 29 to
+   none; a carrier's face 3.5, 1.3 or 0.5 cm off him by what is in it; a Compact rifleman's load 24 to 26.3 kg, a Whistle
+   fighter's without armour 15.1. UPDATE-CARRIERS-7177.md. */
+/* 7.182, Last man (extraction.ts extractionLoadFallen: a man already being lifted in is always finished; the team's wait for a
+   fallen teammate being carried runs from the last half metre the carry gained toward the door, ownDown[id].nearestDoor,
+   not from the first wait): on test-factions-43's grenade scene (seed 3132) operator 62, left half in at the door when the
+   aircraft lifted at 165.8 s, is aboard, the aircraft lifting at 174.0 s with five; seeds 3130 to 3137 otherwise unchanged.
+   UPDATE-LASTMAN-7182.md. */
+/* 7.183, Wait your turn (traverse.ts, the wait at a crossing): a man who finds a mate in the place ahead of him sees it from
+   as far as he looks ahead (2.4 m) and stops on his legs at a point 0.3 m short of it (one-point route, locomotion.ts's
+   braking envelope), keeping the place he waits for and using up his route as he closes up; before, his velocity was set to
+   nought, a stop from a run in one step. test-move-61's battle: stops from a run in one step 1 to 0 (man 74, 2.51 m/s, 75
+   m/s² to 5.3 on his legs); a running man at a taken window stops in 0.69 m from 2.88 m/s (v²/2a 0.73). UPDATE-WAITTURN-7183.md. */
+/* 7.184, Failures (planes-failures.ts CinderPlaneFailures: ten failures, each a state of its own part, set and cleared by
+   an instructor and booked; planes-instruments.ts the gyros' rotors by their rigidity H / c (an axis answering a push at
+   (T + r g x T) / (1 + r^2)), their stops, the vacuum pump's capacity; the pitot and static lines with their own air, the
+   drain hole, the alternate static source on the cabin's pressure (its openings balanced on the shape's own air), the door
+   by the balance of its face and the cabin; the battery's cells, the alternator's belt and control unit; planes-engine.ts
+   four cylinders and eight plugs on the handbook's wiring, the fuel's vent, screen and water; wings.ts the door effect;
+   planes-pilot.ts the run-up's check made with the throttle still, judged by the handbook's limits): a sheared pump leaves
+   the attitude gyro within 3.2 deg for five minutes and 28 deg off by twenty-five; the alternator's belt gone, the radios
+   drop out at 26 minutes and the bus at 37.5; a pitot blocked in the climb reads 139 kt at 74 true. UPDATE-FAILURES-7184.md. */
+/* 7.185, The compass (wmm.ts CinderMagnetic: NOAA's World Magnetic Model 2025 as a layer of the world, its WMM.COF kept as
+   published, synthesised to degree 12 with its secular variation and turned to the WGS 84 ellipsoid; at(lat, lon, h, year)
+   and fieldOf(sim, x, y, z, t) from a battle's atlas place and date, kept per kilometre and day; planes-instruments.ts the
+   172's wet compass, a pendulous magnet card in fluid hanging along the felt force (wings.ts feltAt), damped and swirled
+   by the case, stopped at 18 deg; setDG to it; c172-cockpit.ts the drawn card by it): NOAA's twelve test values to 0.049
+   nT and 0.005 deg; I69 in July 2026 6.30 W, dip 65.97, 51,096 nT; turning right from north at 15 deg of bank the card
+   swings 27 deg the wrong way and lags 36, from south leads 23; full throttle on east it swings 13 deg north.
+   UPDATE-COMPASS-7185.md. */
+/* 7.186, The instructor (src/planes-instructor.ts the instructor's plan of failures, each set by planes-failures.ts at a
+   moment read off the aeroplane; src/planes-checklist.ts the handbook's emergency lists, brought up by what the pilot can
+   see; src/planes-lesson.ts the INSTRUCTOR station; src/planes-page.ts the ALT side and the alternate static keys): only
+   the field's battles change, so the proof battles are untouched; and the checklist's gyro line set by the compass. UPDATE-INSTRUCTOR-7186.md. */
+/* 7.187, Underfoot (src/footing.ts the battle's footfall: P.footingAt what a boot lands on from the ground the battle has
+   there, P.stepOf his step, S.footfallLevel its level at a metre; src/step-voice.ts each footfall's voice rendered from the
+   step's own force and the ground's mechanism, in the sound worker; src/soundscape.ts the boots heard when the stride puts
+   the foot down, through the tap's clock): a step on any ground was a 20-70 ms blip with a swept-sine thud on a clock of
+   its own; now as long as what makes it (gravel 254 ms, snow 468, mud 661 with its suck), on the man's own stride (on the
+   road 0.551 s apart at 1.81 steps a second), cold snow squeaking. Only reads in the battle: the proof battles untouched.
+   UPDATE-UNDERFOOT-7187.md. */
+/* 7.188, Heard underfoot (senses.ts hearMovement: the men's ears hear a walker's footfall by the battle's own level of it,
+   footing.ts P.footfallLoud, 10^((L - 66) / 20) on the old 22 m of a walk on a road, kept for a man half a second; the
+   level's logarithms the battle's dmath): a sentry who listens, at night, first places a man walking up behind him at a
+   median 19.7 m on a road (13.8 before), 4.3 m on short green grass (13.7) and 4.6 on dry sand (14.0), much as before
+   through dry meadow and cold snow. UPDATE-HEARD-7188.md. */
+/* 7.189, The arena (src/arena.ts the floors, the problems, the sides at their grades, the orders, the end of a round and its
+   record; src/arena-ui.ts the arena's screen and its board; src/gl-core.ts the training hall's surfaces, material 7 kinds 4
+   to 9, and the terrain's sealed floor and pad; src/gl-world.ts their looks and a battle's drawing-only scenery as
+   sim.scenery; src/ground-kind.ts kinds 18 and 19; src/ground-life.ts and src/sward.ts no grass past the table's kinds;
+   src/chassis-ground.ts a laid floor hard underfoot; src/wounds.ts a wound remembers its owner; src/cqc.ts and
+   src/hold-depth.ts two sections holding one building take different posts; src/cqb-door.ts the man handed an entry's
+   control may leave his slot; src/aftermath.ts, src/reorganisation.ts and src/field-medicine.ts stand aside for a round;
+   src/operation-controls.ts the loop repeats a round; src/district.ts a round's result; src/play-hub.ts THE ARENA first):
+   a new mode, and the battle's room defence and entry fixed where the arena found them wrong. UPDATE-ARENA-7189.md. */
+/* 7.190, Towers (src/towers.ts the world's masts: placed by the world's own grid out to 20 km, kept and of their kind by
+   the world's ground, held under and lit for the world's runways by the place's rules, switched by photocells on the
+   battle's one reading of its sky, airmen.ts battleLight, fed by its mains, solid in the window and to every aircraft,
+   their guys sagging as one model for the battle and the drawing, seen and kept clear of by the helicopters' and the
+   low jets' pilots; src/light-seen.ts a light seen through the battle's own air, Allard's law against the eye's
+   threshold, the pilot's PAPI by it; src/towers-fx.ts the towers drawn, their lights in a pass of their own): 134 masts
+   round I69 in 11.2 ms, one struck in the air by a 172 no longer hangs there (down 19.7 s later), the ADLS off as a test
+   bed no player sees. UPDATE-TOWERS-7190.md. */
+/* 7.191, The G90 (src/radio.ts the Xiegu G90 and five kin worked by their modes, SSB, AM, FM, Morse by the man's ear, FT8
+   and JS8, and as impedances: Schelkunoff's wire, its transformer, 5 m of coax, the set's L-network tuner, the transmitter's
+   fold-back, the battery by mode, the operator's mode by his skill; src/spectrum.ts what is on the air in a battle and what
+   a receiver hears of it, by the link; src/waterfall-ui.ts the selected man's waterfall; radio-net.ts the company's HF set
+   by the setup's HF SET): noise grows as the band, so through 500 Hz Morse reads 7.3 dB more than voice and FT8 27.3 dB more
+   margin (20 W of it as 10.8 kW of voice); the random wire 84 + j204 ohm on 7.074 MHz, SWR 6.5, matched at 1 dB from set
+   to antenna; no net works on HF yet, so the proof battles are the same to the bit. UPDATE-G90-7191.md. */
+/* 7.192, The hall (src/stroke.ts the laser-guided discharge: the hall carbine and the custody stunner, the channel and its
+   striking distance, the pulse, its light in luxAt, its sferics on the radio's local noise list, smoke against the laser,
+   FLASH, strokeIntercept; src/current.ts the current through a man: his earth contacts by his stride, the training
+   harness's head-to-collar circuit and its divider, the seizure, the lock, fibrillation by his own beat, sweat;
+   src/rhythm.ts the beat's phase, fibrillation's clock, CPR and the defibrillator as care tiers; src/observatory.ts the
+   gallery's staff, the alarm and the cease fire, the physician, the intern's G90, the coffee, the arena's 'plasma' arms;
+   src/stroke-voice.ts the crack, the rip, the rasp and the charger's whine; src/gl-world.ts and src/gl-core.ts the stroke
+   drawn and lit, the harness dressed, metal's shine; src/heart.ts, src/injuries.ts, src/radio.ts, src/sound-worker.ts
+   their hooks) */
+/* 7.193, Through the blades (src/rotor-look.ts how a turning rotor looks, for every rotor in the game: each blade smeared
+   over the angle it turns in the time a picture stands for, dark by c / (r dth), its area kept, seen whole under a chord a
+   picture, a ring of N c / (2 pi r) once the fans meet; src/gl-world.ts the veil, drawn after the cloud and the leaves and
+   writing no depth, and the picture's exposure; src/rotors.ts each type's hand (the H-60 anticlockwise) for the drawing and
+   the strikes alike, the tail rotors' chord; src/river-fx.ts, src/battle-air.ts, src/landing-fx.ts, src/drones-fx.ts,
+   src/air-view.ts, src/hose-scene.ts, src/wings-range.ts, src/c172-cockpit.ts, src/aew-cabin.ts the drawers moved onto
+   it; src/air-models.ts and src/c172-model.ts their rotors' facts, the transports' baked disc and the 172's disc part
+   retired). UPDATE-BLADES-7193.md. */
+/* 7.194, One fleet (src/rotors.ts the tilt-rotor, v22: two proprotors at its wing tips, hubOf and sweepOf, the blade
+   strikes about each hub, its cabin of 24 crash seats with the crew door and the ramp, the cross-shaft and a proprotor's
+   gearbox lost; src/flight.ts its two discs' forces; src/downwash.ts a column under each hub; src/rotor-look.ts each hub
+   from its type; src/river-fx.ts its hull, wing, nacelles and H tail; src/landing-fires.ts and src/seaborne.ts the present
+   day's lifts as tilt-rotors. The missions' own aircraft of 7.107 and the switch that kept them, S.oneRotorModel, are
+   gone: src/extraction.ts, src/aftermath.ts, src/outbreak.ts and src/landing-fires.ts send only the battle's aircraft, and
+   src/battle-air.ts, src/landing-fx.ts, src/draw-tween.ts, src/snapshot.ts, src/radar.ts, src/soundscape.ts,
+   src/vehicle-voice.ts, src/extraction-fx.ts and src/aftermath-fx.ts no longer draw, track or hear a second one).
+   UPDATE-ONEFLEET-7194.md. */
+/* 7.195, Lighter air (src/smoke-field.ts each busy tile its own sweeps, a face between a faster tile and a slower one
+   the faster's and handed across; a tile's stirred air worked out once a step for both grids and kept by the field; the
+   faces' arrays kept by slot; injectSquare; src/downwash.ts each column's jet tabled once a step against the distance,
+   flowTile, a square of ground's dust put evenly over it; src/smoke.ts putKindSquare). UPDATE-LIGHTER-7195.md. */
+/* 7.196, The conversion (src/flight.ts the tilt-rotor's nacelles, its thrust along its discs' axis, its wing flown
+   through the air it meets and its discs' wash, the download out of the same sum, its drag by its nacelles, tiltTrim, its
+   corridor from that airframe with the blades' stall edgewise, its crew's way through it, stopSpeed, the profile power's
+   rise split edgewise and along the axis; src/rotors.ts hubOf and axisOf by the nacelles, the blade strikes on a tilted
+   disc, the nacelle's parts swinging with it, its cruise as an aeroplane, rotorRunIn and a start already slowing;
+   src/rotor-pilot.ts its crew slowing by their corridor and within it; src/river-fx.ts and src/battle-air.ts the nacelles
+   drawn as they stand and each disc on its tilted axis; src/downwash.ts its wash along its axis; src/seaborne.ts and
+   src/landing-fires.ts the present day's lifts set out from over the horizon). UPDATE-CONVERSION-7196.md. */
+/* 7.197, The proving air (src/air-events.ts gusts put into the battle's one air: the codes' 1 - cos front, a ball or a box
+   of moving air, carried with the air, read through windAt, air.ts wind and the smoke field's flows; src/wings.ts load and
+   unload, a force at a point of an airframe added as a part's own; src/planes-instructor.ts the instructor's plan takes a
+   gust put where the aeroplane will meet it and a push on a part; src/planes-lesson.ts the station's rows and what the
+   aeroplane feels now; src/soldier-shape.ts the battle's airEvents). UPDATE-PROVINGAIR-7197.md. */
+/* 7.198, Breaking point (src/strength.ts each lifting structure of a wings body, its stations from root to tip, the load
+   it carries and the strength the design rules give it, bent past limit and broken past ultimate; src/wings.ts each part's
+   force kept (pf), a part broken off making nothing of the air, breakOff moving the centre of gravity and the inertia,
+   isGone; src/c172-model.ts the tailplane's halves as parts of their own; src/planes-lesson.ts each structure's share of
+   its limit). UPDATE-BREAKING-7198.md. */
+/* 7.199, In the lee (src/downwash.ts each column's lee: what stands in its outwash's way cast along 360 rays in the diamond
+   angle, each layer's share behind it 1 - k exp(-d / 8 min(h, b)), read by windAt, the field's air and the dust it lifts;
+   src/smoke.ts solidsIn and solidity handed out; src/soldier-shape.ts the battle's _washLee). UPDATE-LEE-7199.md. */
+/* 7.200, Rigid rotors (src/flight.ts rigidTurn: a helicopter's attitude from the moments on it through its inertia, the
+   disc's tilt following the cyclic by the flapping's lag, M = (K_beta + T h) beta, the pilot's loop on the cyclic and the
+   pedals, the stabiliser and fin in their own air, a gust over part of the disc precessed a quarter turn by the rotor's
+   hand, pushes at points (h.loads); S.rigidRotorModel; src/strength.ts every wings body and type). UPDATE-RIGID-7200.md. */
+/* 7.201, The hall floor (src/arena.ts galleryOf: the gallery's deck, booth, stair and door, one plan for the walls, the staff and
+   the drawing; a round whose arms row asks for it (the Lab's) has its gallery staffed and its strip in the map; the
+   courts' floor laid over the Lab's bonded grid (sim.floors earth); the problem Steel; a structure of a material of its
+   own; src/observatory.ts the staff from the round's spare men, their legs, eyes and bodies at the height they stand on,
+   the physician down the stair by its steps and through the door on the battle's routes, nobody's contact, no armour;
+   src/stroke.ts earthAt (the grid, soil), the ground's current across a man lying by a root, rec.oid, the laser flash's
+   event; src/current.ts the harness and the boot on the floor they stand on, a suit against steel; src/gl-world.ts a man
+   drawn at his height, the staff in their own clothes, the hall's steel in its look; src/gl-core.ts the grid's copper,
+   steel's plate and shine, the harness's helmet and plates in metal, four decal shapes; src/carrier-mesh.ts a pattern;
+   src/gore-fx.ts what a stroke leaves (arc spots, Lichtenberg burns, floor burns, ablation spots, wisps, spatter) and a
+   burst's soot on the walls by it). UPDATE-HALLFLOOR-7201.md. */
+/* 7.202, Hall colours (src/arena.ts S.arenaKit: the hall's issue to each side, a training shirt in the side's colour over
+   dark trousers, the side's colour in bands, no field pack, on the man as u.teamKit; src/gl-world.ts the drawing dresses
+   him from it, the bands round both arms, both thighs and his helmet (drawTape takes both legs), and keeps them on the Lab's
+   suit; src/kit.ts S.packOf: no pack in the hall). UPDATE-HALLCOLOURS-7202.md. */
+/* 7.203, The range (src/guns.ts a gun as one thing: its magazine, its chamber, its bolt held open, its safety, each sight's
+   lie on its bore and its turrets' clicks; the shot fires the chamber and the action feeds or holds open; the acts of his
+   hands: a gun taken off a bench and laid down, a magazine out and in, the handle worked, made safe, a sight or kit fitted;
+   src/firing-range.ts the range: the shed and its benches of guns, the optics bench, the ammunition point and its NCO, a
+   range house of six bays, ten lanes outdoors, the Foundry's treaty frames walking courses; src/range-targets.ts paper,
+   steel on its chains, pop-ups, the mover, the house's carriers, met by the battle's rounds as objects; src/things.ts a
+   prop another file draws holds things up; src/gl-range.ts, src/range-ui.ts, src/gl-world.ts drawGunModel, armIK and the
+   gun's state drawn; src/pov-control.ts keys, hints and the weapon's frame lent to another piece). UPDATE-RANGE-7203.md. */
+/* 7.204, The rotor's own speed (src/flight.ts: the rotor a flywheel, I Omega dOmega/dt = eta (P_engines - P_rotor),
+   spinStep, its blades' inertia (BLADE.kg), bladeThrust and powerFor at the rotor's speed, the air's help in a descent
+   counted in full; a crew's route holds it at its rated speed, a drill and a man's own collective spend it; the pilot's
+   trim on the cyclic and his loop on the rate he wants, never more than his crew's rates; src/rotor-pilot.ts both engines
+   gone: the autorotation flown, knowing, entry, glide at the bottom of its power curve, flare, level, cushion, judged at
+   the touch; src/rotors.ts rotorFail hands it to the drill, the rotor's drawn and heard speed its own). UPDATE-ROTORSPEED-7204.md. */
+/* 7.205, The throw (src/throwing.ts: a throw is the man's body, a chain of his parts by de Leva's shares, his hips carried and
+   turned, his trunk turned, bent and leaned, his arm across, raised and turned in, his elbow and wrist, moved by Lagrange's
+   M q'' = tau - b, each joint by muscle on Hill's law at his strength; six ways of throwing (overarm, underarm, two hands swung,
+   pushed, overhead, round from the hip), called from the ground up; let go at the angle he means, by his own timing; his
+   belief of his own throw and his effort for a mark; the whole throw recorded once and read by the hold, the release and the
+   drawing; src/handle.ts the throw act on it, the hold on the hand's path, the release at the chain's velocity and turn, G
+   and S.throwSpeed on it; src/gl-world.ts his body drawn from it; src/gl-things.ts things drawn between the steps;
+   src/things.ts the substep's time; src/hands.ts his legs in the throw). UPDATE-THROW-7205.md. */
+/* 7.206, In both hands (src/throwing.ts the grips of every kind, a sack's ears, a crate's end handles, a can's handle, a
+   rifle's grip and handguard, S.thingGripAt; the overarm thrown flat only when a lob will not reach, a one-hand thing
+   meant to land at a place tossed underarm to 10 m, the underarm's wrist at its own time; src/gl-world.ts his hands drawn
+   on the grips; src/kit.ts kitLetGoLong; src/handle.ts weaponThrow, playerThrowWeapon; src/pov-control.ts Shift+G).
+   UPDATE-HANDS-7206.md. */
+/* 7.207, The torque (src/flight.ts: the engines' torque on the main rotor felt by the body the other way round,
+   -hand eta P / (S.tail Omega); the tail rotor's own authority from its blades, (C_T/sigma)max sigma rho A (Omega R)^2
+   at its arm, at the rotor's speed squared, behind the pedals' lag; gone (h.tailLost), nothing; the boom's broadside
+   drag; a fin shot away takes its push; a drill may close the throttles (h.throttle); src/rotor-pilot.ts the tail
+   rotor gone: the torque turns it until he knows, then the throttles off and the autorotation; the hovering
+   autorotation lets it settle before the cushion; src/rotors.ts rotorFail hands it to rotorTailGone). UPDATE-TORQUE-7207.md. */
+/* 7.208, Where it hangs (src/outfit.ts: the outfit's places, from his own body: a belt round his waist on the hull of his
+   trunk, his carrier's placard, face, back panel, cummerbund and straps, his pack's lid, face and sides; each thing he carries
+   set on what it hangs on, its back on the surface, facing out from it, lying on a plate's curve, a belt pouch tilted where
+   his hip pushes its foot out; with no pack his radio and charges in pouches on his back panel, with one inside it;
+   src/kit-draw.ts each thing drawn there in its own frame, a handset hung toward plumb from its clip, a radio's whip and its
+   handset's cord; src/gl-world.ts his belt drawn, his places kept on his dress; src/carrier-mesh.ts the belt, a
+   general-purpose pouch, a pistol magazine's pouch). UPDATE-HANGS-7208.md. */
+/* 7.209, The load (src/outfit.ts, the outfit's piece two: the record, every thing a man has with its mass and its place,
+   from the battle's own counts and tables (his gun by S.gunKg and its fit by attach.ts, each round and magazine by its
+   calibre, his grenades by kind, his armour by S.armourKg) and what nothing weighed before (his clothes and boots, his belt
+   and pouches, a monocular, his canteen's litre, his pack and what is always in it); S.outfitKg kept against what it is
+   made of; src/locomotion.ts loadOf: a man of an army's kit carries his outfit's mass, the role table and his army's
+   estimate no longer; tests move-61, heave-740, carriers-7179 and meridian-7101 read it). UPDATE-LOAD-7209.md. */
+/* 7.210, His outfit (src/outfit-ui.ts, the outfit's piece four: the man you are with on the screen, a panel of the PANELS
+   menu folded with a click or Tab in his eyes: him front and back with each thing where his outfit puts it, the list of
+   what he has by where it is with its mass and the rounds in his magazines, his load over his own mass and what it leaves
+   of his push off the ground; src/outfit.ts a magazine more than his pouches hold is in his pocket when he has no pack).
+   UPDATE-OUTFIT-7210.md. */
+/* 7.211, Loose (src/kit-draw.ts whipSwing, the outfit's piece five: a radio's tape whip is a springy rod, its tip's
+   angle a damped oscillator driven by its foot's acceleration, theta'' = -w^2 theta - 2 zeta w theta' - a/Lc, w 2 pi 1.8 /s,
+   zeta 0.12, Lc two thirds of its half metre; laid back as he speeds up, thrown forward as he stops, ringing down; drawing
+   only, kept by the man, on the frame's clock). UPDATE-LOOSE-7211.md. */
+/* 7.212, Lit inside (src/interior-light.ts: the page's picture of a building's inside light laid over a window round the
+   buildings on the map's half-metre lines, at most 2048 texels a side, not over the whole map (a map over about 510 m
+   square had none); each texel a room (A 255), a wall (128) or out (0), a wall's and the ring's carrying the nearest
+   room's light; the lamps kept as a square root over 2000 lux; inside under each building's own ceiling (b.ceiling) from
+   the ground it stands on, in the battle and the picture; a building's own lamps (b.lampCd, a room's r.lamps) hung 0.4 m
+   under a ceiling higher than a house's, their light through an open door to the next room as the day's comes;
+   src/gl-core.ts inside read from A unfiltered, a wall's face by a 0.3 m step along its normal, the light filtered;
+   src/gl-world.ts the eye's share of the open light in the film light's own measure, a lamp over the real day and not the
+   battle's 2000 lux; src/firing-range.ts the range house roofed and lit by its lamps, its hall to the firing line, its
+   last lane third to the end wall). UPDATE-LIT-7212.md. */
+/* 7.213, Lightning strikes (src/lightning.ts storm lightning as a discharge: the flash's peak current, strokes and continuing current
+   on the storm's stream, the leader under the whole cell, the electrogeometric model's striking distance r = 10 I^0.65 over
+   the ground, the battle's things, masts, the power line and men; its current by the five paths, direct, side flash,
+   contact, the ground's, upward streamers; trees split, wood lit by the coulombs; src/storm.ts where it comes down;
+   src/current.ts and src/rhythm.ts the heart held still and breathing stopped, rescue breaths, a long current's window;
+   src/stroke.ts the ground's current out to where it stops a heart, wet boots, each record's own rise; src/power.ts a line
+   struck and Rusck's induced voltage; src/gl-world.ts and src/gl-core.ts the channel at its own luminance, its glare, the
+   sky's flicker; src/gore-fx.ts its marks). UPDATE-LIGHTNING-7213.md. */
+/* 7.214, Crisp strikes (src/strike-marks.ts CinderStrikeMarks: a strike's own mark from the round and the face it meets, the
+   round's diameter from its weapon's calibre; a sheet punched at 0.95 of it with its wipe and tears, a pane, timber, fill
+   and board holed by their own rules, masonry cratered by the round's square-on energy over the face's crater resistance
+   (materials.ts faceMPa, V = E cos^2 / R_s, a cone twice as wide as deep), ball on steel flattened into a smear of its own
+   volume half a millimetre thick and sprayed by its energy, a round through a hole of its size; drawn out 1 / cos along
+   the round's line; its grain a hash of where and when; src/gl-core.ts DECAL_FS kind 9 drawing each with edges a pixel
+   wide; src/gore-fx.ts the walls' and the ground's marks from it, not one masonry pock spun at random, a sheet's and a
+   pane's own debris, every round that ends read off the battle's own step (one into the ground a few metres off was never
+   marked); src/gl-world.ts faceDecal and its batch drawn after what it lies on; src/range-targets.ts each struck target's
+   marks kept in its face's own terms and cut at its edge, a steel perforation one mark; src/gl-range.ts the marks laid on
+   the face where it is, and a face's boxes set from their middle (a swung plate was drawn 8 cm off the plate the rounds
+   strike, its turned pieces skewed); src/range-ui.ts the target camera's holes at their size). UPDATE-STRIKES-7214.md. */
+/* 7.215, Probes (src/probes.ts the TASER as a discharge: two probes flown on the officer's aim as a pair, met by the man's
+   body boxes, his clothes, his coat and his carrier; air gaps crossed under 5 cm, never a plate; 19 pulses a second of
+   100 uC between them through current.ts's man, the long muscles by the spread, one arm, the heart by its distance;
+   src/police-arms.ts taserFire flies them; src/bring-in.ts the recycle a real second cycle; src/current.ts an arm's lock;
+   src/gl-world.ts the wires and the arcs). UPDATE-PROBES-7215.md. */
+/* 7.216, Arc flash (src/lightning.ts arcFlash: a failing transformer's arc, its energy from the fault current, the arc's voltage and the fuse's clearing, its light by its own visible share, dazzle against the eye's adaptation, heat by IEEE 1584's spread, its bang; src/power.ts killTransformer calls it; src/stroke.ts strokeLux a record's own visible share; src/gl-world.ts the arc's light, a hot glow and its glare in copper's blue-green). UPDATE-ARCFLASH-7216.md. */
+/* 7.217, Full (src/stroke.ts FULL: a heavy pulse from its own bank and a follow current held for longer than a beat, its heat at the roots; the lance as the 9 kJ bank, a follow current and a 40 J laser of its own reaching 400 m; a frame struck as earthed steel; per-arm reach and laser; src/machines-arms.ts p9lance on it, the old bolt behind a switch). UPDATE-FULL-7217.md. */
+/* 7.218, The listener (src/listener.ts: a loop's bearing on each burst a set hears (stroke.ts strokeIntercept), its error by the signal and by steel near the loop sending the wave on, the range by strength, the section's memory given the place, a fix from two loops; each side's radio man in the arena's plasma rounds, the headquarters' men in any battle). UPDATE-LISTENER-7218.md. */
+/* 7.219, Under a roof (src/hall-roof.ts: the arena's cell and hall roofed as the floor's own, not a building; the hall a grid of its own in the battle's interior light (the roof lights' 2%, a grid of high-bay lamps when lit); indoors under it; a screen hook for stroke.ts's sferics and intercept, 30 dB across its skin; src/gl-world.ts the roof drawn while the eye is under it). UPDATE-ROOF-7219.md. */
+/* 7.220, How to carry anything (src/grasp.ts: a man looks a thing of any shape over and plans its carry: the places a hand takes it on its parts (wrap, pinch, edge, under, hug, each with a hand's strength), one hand, his arms or his shoulder, or a team of two to six at its ends or along its sides, each man's share by the lever and within his strength, the fewest men who can and a hand kept free where there is strength to spare; the team hold, each man's hands a spring at his own place bearing his own share, up on the call, the pace of the slowest, level across them and sloped with the ground, turned lengthwise to the way, round what stands in it, a snag felt; the sandbox's carry yard and a shape made at random; src/things.ts any shape as a thing (its parts' mass, middle and turn) and shapeRandom; src/handle.ts the one-man hold's turn spring on the thing's own axes (a thin pole no longer spun) and a thing let go not driven out through the hands that set it down; src/gl-things.ts a shape drawn part by part; Loading the line: drums by their weight and missiles as things two men carry to a place). UPDATE-GRASP-7220.md. */
+/* 7.221, The Lab's sheet (src/observatory.ts the Lab's sheet (hallSheets.lab rows from the carbines', harnesses' and monitors' telemetry: bursts, pulses, head charge against his own threshold, seizures, jolts, locks, the heart, CPR, shocks, a beat back), the incident log, the medical stop (a heart held still alarms too; nobody wins; the result after the man is settled); src/arena-ui.ts the sheet on the board). UPDATE-LABSHEET-7221.md. */
+/* 7.222, Weather and the laser (src/stroke.ts laserReach: the laser's path pays the battle's own air for light (light-seen.ts depth: clear air, rain or snow, fog, smoke and dust), so fog takes the channel as smoke does). UPDATE-WEATHERLASER-7222.md. */
+/* 7.223, On the screens (src/gl-world.ts glBoothECG: the booth's ECG monitors draw each harness's own heart from rhythm.ts (the beat's phase at his rate, QT by Fridericia, fibrillation, asystole)). UPDATE-SCREENS-7223.md. */
+/* 7.224, The remodel (src/river-fx.ts the H-60 lofted as a Black Hawk round its cabin (ringOf, secAt, skinAt, loftCut's posts, bar, hullOf; a distant level of detail beyond 250 m); src/rotors.ts its tail rotor up at 3.58 m and canted 20 degrees, struck on its leaning plane, its engines' and fin's parts where they are drawn, its cabin's panel, glazing and gunners' seats; src/cabin.ts gunSeatOf and a sat gunner's eye; src/river-cabin.ts troop seats of tube and webbing, four-point harnesses, the pilots' armoured seats, the gunners sat at their guns, men on their feet kept inside the skin, out over the sill before the drop, the pilots' feet on their pedals). UPDATE-REMODEL-7224.md. */
+/* 7.225, Clean edges (src/strike-marks.ts faceOf, clip: a strike's mark cut where its face ends, the struck thing's own box
+   (battlefield.ts worldBox) giving the face's two axes and the strike's distance to each of its edges, the battle's grid
+   (collisionCandidates) asked whether a thing stands flush past an edge (a seam between two boxes of one wall is no edge);
+   src/gl-core.ts DECAL_VS/FS iClip, the drawing keeping what lies within; src/gl-world.ts the walls' and the strikes'
+   batches five floats more; exitOf, exitMark: a round through a thing leaves by its far face on its own line, where it
+   leaves the thing's box, and that face shows it: a sheet its hole without the wipe, steel its lip and the paint flaked
+   off, board (a stud wall, a brick skin's frame) its paper torn out, timber and masonry the plug the round pushes off the
+   back, R = a sqrt(1 + R_s / f_t) (the nose's push R_s pi a^2 against a cone's hold f_t pi (R^2 - a^2)), f_t = 0.30 fc^(2/3)
+   (Eurocode 2), timber's a third of its face's crater pressure, the cone cut short by a thin wall; masonry a round goes
+   through craters going in as one that stops does; src/gore-fx.ts the cut and the way out laid, the spall's dust and chips
+   flying on with the round (faceDebris), a stud wall's board gypsum, a brick skin brick, each strike's line kept from the
+   strike). UPDATE-EDGES-7225.md. */
+/* 7.226, Marks on the suit (src/gore-fx.ts suitMark: a root on a man leaves the mark it leaves on anything (arc spots in the Lab's suit, the burn and its figure on cloth or from lightning), kept by the part and the side; src/gl-world.ts suitMarks: laid each frame as face decals on his drawn body, his trunk as kit.ts draws it). UPDATE-SUITMARKS-7226.md. */
+/* 7.227, Make way (src/grasp.ts: a load on the move sweeps a corridor four seconds ahead; a man in it who sees it coming (his eye's sweep, the battle's ray) steps out to the nearer side and waits till it has gone by, one who does not hears the carriers call COMING THROUGH (cqb-calls.ts) and does the same; the player's man at a load for more than one calls as many mates as its plan wants and leads it where he walks, E to set it down together, and the two men's carry of before is a team of two; two hands on one handle; a stretcher's three; src/handle.ts a load turns with a man no faster than his body turns). UPDATE-MAKEWAY-7227.md. */
+/* 7.228, Both sides (src/materials.ts tensileMPa: each row's strength in tension, the weak way, Eurocode 2's 0.30 fc^(2/3) for
+   the brittle family and timber's across its grain, 2.5 MPa, so the plug a round pushes off timber's back is held in tension
+   (2.65 a, not 7.225's 2 a); src/range-targets.ts, src/gl-range.ts: a sheet target's strike through it by the battle's own
+   rule, and its way out drawn on the target's back as it swings, folds and runs; src/sim.ts segmentParts: a thing of
+   parts (src/firing-range.ts furnitureParts: a bench's and a table's top, four legs and shelf) met by its parts in every
+   line the battle asks (segmentBox), so a round under a table's top passes between its legs, the struck part with the
+   hit; src/battlefield.ts and src/seat.ts carry the parts in a thing's box; src/gl-range.ts draws the battle's parts;
+   src/strike-marks.ts a mark on the part's own face, cut at its edges; src/district-gen.ts an outside wall knows its
+   outside (o.out), and strike-marks.ts faceMaterial: a stud wall's boards out and board in, a brick skin's brick out, a
+   partition board both sides, marked and thrown as what they are (src/gore-fx.ts); src/gore-fx.ts armourMark: a round's
+   mark on a hull, worked out as on any steel, kept in the hull's own frame (the turret's on the turret) and cut at the
+   edges of the solid it struck (hull-plan.ts), src/gl-world.ts drawArmourMarks laying it each frame where the hull is
+   drawn (bodyTilt, dTurret); src/sim-fastpath.ts and src/sight-workers.ts meeting a thing's parts as the ray does).
+   UPDATE-SIDES-7228.md. */
+/* 7.229, Solid on the ground (src/rotors.ts: an aircraft on the ground stands in a man's way, its parts below his head turned with its heading, a link in blockedByVehicle's chain with its boxes; a turning tail rotor's disc, a pace round it and the strip behind its tail no way for a man on foot; the H-60's stabilator a part). UPDATE-SOLID-7229.md. */
+/* 7.230, The review (src/arena.ts the review (each man every half second with the enemy in his eyes, each burst fired, each hit, each down with its place and the battle's words, the discharge bursts copied as they come), a stroke's down credited to its man; src/arena-ui.ts THE REVIEW, the round from above with a slider, play and the list; src/gl-world.ts suit marks laid on his drawn surface). UPDATE-REVIEW-7230.md. */
+/* 7.231, Glass (src/district-gen.ts: every raised window holds its pane, 6 mm of float glass sill to head across the opening,
+   clear; src/battlefield.ts and src/mounts.ts the ray, a line of sight, through a clear thing, and meeting it asked for
+   what stops a thing in flight (solid); src/sim-fastpath.ts and src/sight-workers.ts the same for the packed walk and the
+   workers' copy; src/materials.ts glass at 20,000 J a metre (EST: 120 J of a rifle round), a man's belief of a pane its
+   truth; src/ballistics.ts breakPanes: a burst's wave breaks a pane where Ps (1 + cos) passes its plate's
+   sigma t^2 / (beta a^2) (Timoshenko; 3.2 kPa for 6 mm, 1.1 by 1.3 m); src/grenades.ts a grenade into a pane breaks it and
+   goes on; src/operations.ts a falling pane heard; src/gore-fx.ts its pieces; src/interior-light.ts 0.85 of a glazed
+   window's sky; src/gl-world.ts the panes drawn as glass each frame, gone once fallen). UPDATE-GLASS-7231.md. */
+/* 7.232, Lying on it (src/ragdoll.ts Ragdoll.lieTrunk: the trunk held on the ground as it is drawn (trunk3 and the carrier's parts, each part's lowest point as the section lies), the least lift of its line shared between pelvis and chest; src/gl-world.ts a flung man's trunk record). UPDATE-LIE-7232.md. */
+/* 7.233, Using it (the outfit, piece three. src/outfit.ts S.outfitGeomOf, S.outfitSites: his own places put into the hands'
+   frame, s = 0.47 / tl; S.outfitReach: his back panel above half his trunk and his pack's inside and face not his own to
+   reach; S.dumpOf, the dump pouch on his support-side hip, his aid pouch behind that hip under a pack, the flares' pouch
+   at his firing side; the record's empties and its magazines by where they are. src/hands.ts motor and every way on his
+   own table, the drawn arm given it (S.handsPoseAt sites); a change's pouch and index phases by his own pouch over the
+   drill's chest pouch; keepEmpty: the empty into his dump pouch when the quiet so far is as long as the keeping takes,
+   let fall with an enemy in sight or rounds about him, frightened, untrained, or the pouch full. src/kit-use.ts (new):
+   a magazine more than his pouches hold in his pack (m.inPack), reached only by his hands; topping up in a lull, his pack
+   off and on, an act; "PACKS OFF!" in the last cover before an assault, his pack a thing on the ground (things.ts 'pack')
+   and fetched once that attack is over; his kept empties filled first at the boxes. src/ammunition.ts a change reaches
+   into his pouches only. src/kit.ts, carrier-mesh.ts, kit-draw.ts, gl-things.ts, gl-world.ts, ragdoll.ts, pov-control.ts
+   the dump pouch and the pack drawn, his hand on his own places, a pack on the ground not on his back).
+   UPDATE-USINGIT-7233.md. */
+/* 7.234, Right-handed (every man had been drawn, and had fought, as his own mirror image: the battle's ground is x east,
+   y south, z up, a left-handed frame, and src/ragdoll.ts livingPoseTrunk sent his own frame's left to (-sin f, cos f),
+   which is his right. Now his left is (sin f, -cos f) there, in its fast twin, stoopPose, zombiePose and traversePose; the
+   world's cross products of his axes turned over (his front is up x left: trunkFrame, the dead body's hinge, casualtyDrive,
+   settleDrive, Lying on it 7.232's lieTrunk (his carrier's front on his front); gl-world.ts drawKit, suitMarks (as The review 7.230 lays them on his surface: at forward cos + right sin, his trunk's section asked at the negative angle, the arm and leg by the angle, which grows to his right), the
+   falling eye; kit-draw.ts frameOf, placeFrame, handFrame, drawPov; machines-fx.ts; melee-figure.ts); gunFrame takes the frame's handedness (his own for the holds, the world's for the clearance and the
+   drawing: the belt boxes and the SVD's scope on their own sides); gunY, a turn in the world, the other way in his frame;
+   the swaps that had made men look right-handed in the mirror undone (gl-world.ts the doorways' ways, aboardMan's seats
+   and their rifles, gripsOf; places-fx.ts the desks; river-cabin.ts and cabin.ts the pilots, door gunners and benches;
+   river-fx.ts the rope; pristan-ui.ts the swimmers; craft-fx.ts the boats); zbody.ts hitPart's side; the hand-to-hand
+   family's maps between his frame and the world (body.ts, melee-contact.ts, melee-men.ts, melee-steel.ts the shield,
+   melee-figure.ts, grapple.ts, wrestle.ts, harness.ts; the shield's cover and the step aside, fitted to the mirrored hands);
+   outfit-ui.ts's figure the right way round. test-righthand-7234.cjs; test-clearance-7127.cjs's level gun frame,
+   test-drawn-7135.cjs's SVD swing, test-gunners-7131.cjs's and test-kick-7125.cjs's "left" and test-raise-7124.cjs's eye, written for the mirror, put the right way round (the
+   mirrored swing gives the old numbers to the hundredth); test-hands-644.cjs's swordsmen over twenty seeds, not five.
+   UPDATE-RIGHTHAND-7234.md. */
+/* 7.235, On the call (src/grasp.ts: a team lifts on UP and sets down on DOWN, called by the one who leads (sim.cqbCall), each man moving as he hears it after his own reaction, or when he feels it go; a man holding but not yet lifting lets his end go with the others; lifting or setting down he strains rather than losing his grip; men at work make way (an act of his hands stopped, the sandbag work waits for him: src/sandbags.ts)). UPDATE-ONCALL-7235.md. */
+/* 7.236, The struggle (src/grasp.ts: a load past what its men carry without straining is tried, not refused: the fewest men under seven tenths of their best where there are hands enough, else every hand to it, else they try what might just go; the lift's speed falls with the share of his best it asks (the load-velocity line), the pace with how hard it is now, a hold kept up spends itself by Rohmert's curve and gives way under its load when spent, and they set it down to rest their hands before it does and take it up again; spent men try a log they would lift fresh and cannot get it up. Their voices are cry.ts's: an effort past a man's own line is heard, a grunt as a lift goes, a groan held through a grind or a hold going, breath blown hard under it and let go when it is down, a cry as a hold is torn from him (gunaudio.ts grunt, strain, breath; soundscape.ts levels; the tap's effort budget); heart.ts works a man by the hold, body.ts's breath law is one for his drawing and his voice) */
+/* 7.237, The Mi-8, rebuilt (src/rotors.ts mi8: 18.42 m, the mast 5.5 m behind the nose and the tail rotor 12.75 m
+   behind the mast, clear of the main rotor's disc (it was inside it); its parts, cabin, doors, seats, gun, ropes and hoist
+   moved with it; a sliding door each side and the clamshell, its men out by the nearest (exits 'nearest'), out of a side
+   door away on its own side; src/river-fx.ts its hull lofted from 22 rings of 32 points, the glazed nose, the round
+   windows as panes on the skin (roundPane), the dust separators and exhaust ducts, the tanks, the gear on its struts, the
+   pylon; the clamshell's leaves its own skin, taken out of the hull by their place round the ring (loftCut's tag,
+   leafCut) and swung each frame as far as they stand open (leavesOpen); src/river-cabin.ts fold-down seats of tube and
+   webbing, the console and the posts from the cabin's record, each way out by its own name; src/cabin.ts the order out
+   read ahead over every way out; src/pilot-look.ts, face-cam.ts, heat.ts and flight.ts its eyes, glazing, dispensers,
+   stabiliser and fin where the hull has them; src/rotor-pilot.ts flightTime's plan and src/rotors.ts rotorFlightTime, a
+   plan's copy flight flown in on its approach and never round again: with the new tail one copy over the river went
+   round, a circuit the aircraft never flew, and the raid, timed by it, sent its last assault first). UPDATE-MI8-7237.md. */
+/* 7.238, Which side (the lateral questions Right-handed 7.234 left: src/wounds.ts sideOn, the side of a man a world point is
+   on, and applyProjectileHit naming a round's arm or leg wound its side through seam 1 (it had been a coin in
+   src/injuries.ts readWound); src/gore-fx.ts the flesh event's side, a heavy round's limb on it, a burst's hand or foot
+   the battle took off or the nearest; src/ragdoll.ts Reaction twists away from the hurt side about his up (its kicks were
+   along the shoulders' line, which their brace undoes) and takes the wound's side from src/gl-world.ts; src/arena-ui.ts
+   the review map north at the top (it had drawn y up the page); src/wrestle.ts startThrow's direction checked and left;
+   every vehicle's, boat's and aircraft's frame checked against the world (all +y to its right): src/battle-air.ts turns
+   every model of air-models.js over, not the jets alone (the helicopters, transports and the Stork had been mirrored, its
+   dome against its radar's beam), its hinges with it; src/air-models.ts each helicopter's tail rotor side and rotor sense;
+   src/aew-cabin.ts reads the model's z as starboard; src/boarding.ts the loader down his own side (and its doors' y to the
+   right); src/traffic.ts a van boarded on its left; src/gl-vehicles.ts the Merlin's louvres over its engine).
+   test-whichside-7238.cjs. UPDATE-WHICHSIDE-7238.md. */
+/* 7.239, Real sides (every driver on his real vehicle's side: src/boarding.ts driveSide, the one rule (a class's `drive`,
+   else its left, as the traffic keeps to the right) read by seatAt, the doors (src/doors.ts sided, the van's sliding door
+   away from its driver), the lorries' sheets (src/lorry.ts seats and steering box), src/places.ts placeDoor, src/aboard.ts,
+   src/gl-world.ts (the drawn seats, the van, the tug) and src/gl-vehicles.ts (the Mule's seat back); src/vehicles.ts the
+   Mule driven from the left, the Jackal (and src/places.ts the 3-tonner) from the right; src/traffic.ts the saloon and the
+   van, its bench, load seats and boarding points; src/police-cars.ts; src/lorry.ts and src/airbase.ts the copies of the
+   3-tonner's class each their own side; src/boarding.ts hatchOf and the driver's hatch at the left of the front (the
+   Basilisk's on its middle line), read by src/hull-plan.ts and src/vision.ts, the carriers' engines on the right and
+   src/gl-vehicles.ts their exhausts and louvres with them). test-realsides-7239.cjs. UPDATE-REALSIDES-7239.md. */
+/* 7.240, The blast: guns as an ear with nothing in it hears them, inside and out (src/gunaudio.ts EAR, earCut, expose:
+   the place's answer lifted by what the ear's knee takes off the bang, as the ear lets go; the stun, the raised threshold,
+   the reflex and the blow from the level that reaches the ear; a ring by the square of the blow; taps with their cutoff,
+   after the muzzle's pattern, late as their path and kept alive until they have arrived; renderReload by the gun's own
+   action and receiver; src/soundscape.ts: a man's ears in a house are in it, his head out of the wind there; the ground's
+   image (groundTaps) and the faces and woods round a shot (echoTaps, hidden by buildings and big objects); the old slap
+   and stun radii gone; src/gun-report.ts: each gun's reload facts on its preset, its own reload). Reference recordings
+   and their measure in showcase/sound-reference and tools/soundref. test-blast-7240.cjs. UPDATE-BLAST-7240.md. */
+/* 7.241, On camera: the player may hear the battle as a camera at his place records it (src/gunaudio.ts CAM, the
+   capsule's tanh over its overload point, CameraLevel: a recording chip's automatic level at fixed rates in decibels, after
+   the WM8960's defaults; the converter; Player.listenAs and every voice, loop and bed at its own decibels at the ear;
+   src/soundscape.ts PREFS.hearAs and the beds' decibels; src/crack-field.ts a crack's peak; src/sound-settings.ts the
+   switch; src/sound-tap.ts the worklet for offline takes). test-camera-7241.cjs. UPDATE-ONCAMERA-7241.md. */
+/* 7.242, Watched (test-engine-60-parity.cjs, the test that the page never changes the battle: on 7.233 to 7.241 it stopped
+   at its own inventory before any battle was compared. Its reviewed lists brought up to the page and the battle as they
+   are, each with its review: voices-out.js's cryCall and cryTell, soundscape.js's boots reader, the logbook's and the
+   trial's cards, a sight worker's address. The boots reader exercised at last: the page runs call the page's frame update
+   (updateVehicleAudio) once a frame, as game.js does, without which it was loaded and never heard a foot. The cry check
+   held to the cry as it is since The wheat 7.30.2, the battle's (cry.js), with the page's dice standing down while it
+   runs; the battle was right and the check was a version behind. No battle file changed. test-watched-7242.cjs.
+   UPDATE-WATCHED-7242.md. */
+/* 7.243, In the shoulder (src/ragdoll.ts: the gun's own weight as he moves (Weight and flinch 7.126's gunY and gunP, its
+   yaw and pitch against his trunk's) turned every gun about his hand on the grip, so a gun with its stock in his shoulder
+   had its butt go round the other way, the grip's distance times the turn: a rifle at the high ready off 0.12 rad toward
+   his gun's side and up 0.06 put its stock up to 1.9 cm into the top of his front plate, and the clearance turned it up
+   to 13.7 degrees off its line (15 of 40 poses; as the gun is drawn, 18.6), never seen because test-sideon-7176.cjs
+   sampled one diagonal of the aim's square. Turned about its butt instead, the stock's fore end went into the plate it
+   rests on the other way (11.9 degrees as drawn). Now a stock in his shoulder (on the sights, at the high ready, at the
+   low ready: inPocket, the butt where the hold put it in the pocket) goes with his shoulder: its yaw is his upper body's,
+   his shoulders, arms, hands and gun turned together about his spine, a turret (turnUpper, after either pose path), and
+   its pitch turns it about its butt (swingAt), as the shot's climb, the wander on his sights and the clearance turn it;
+   on his sights his head goes with it, his cheek on the stock (turnUpper; dipRound, then neckHold for the dip). The
+   test's stick: 0 of 200 high-ready poses turned at every corner; the drawn parts 4 of 160 (26 before), where the muzzle
+   dips onto a stock already resting on his plate. test-inshoulder-7243.cjs; test-sideon-7176.cjs samples every corner of
+   the square; test-drawn-7135.cjs's and test-gunners-7131.cjs's shouldered swings measured against his shoulders.
+   UPDATE-INSHOULDER-7243.md. */
+/* 7.244, First seat (a helicopter's first seat on one side everywhere, each type by its own practice: src/rotors.ts the
+   H-60's (the DAP's, the HH-60's) and the MV-22's aircraft commander in the right seat (their cabins' crewEye), the Ka-52's
+   pilots' eyes where its cockpit is drawn (COCKPIT_EYE), crewPlace the one place a type's two pilots sit (RT.crewPlace), and a
+   round through the cockpit meeting the man in the seat on its side, not the first of the crew for a round on the left;
+   src/pilot-look.ts seatEye, the look's eye and side from the battle's seat (its own table, ROTOR_EYE, is gone: it had the
+   H-60's pilot in command on the right while the battle had him on the left, and gave the HH-60 and the MV-22 the Mi-8's
+   eye); src/face-cam.ts, src/ejection.ts and src/cockpit.ts read it; src/heat.ts a pilot's field by his seat's side, not his
+   name; src/river-cabin.ts each pilot drawn at his own seat's eye, the seat labels' side by type; src/cabin.ts's comment).
+   test-firstseat-7244.cjs; test-seen-7117.cjs's Ka-52 seat. UPDATE-FIRSTSEAT-7244.md. */
+/* 7.245, Low pass: aircraft heard as a man with nothing in his ears hears them (src/gunaudio.ts earAmp, the one law the
+   shots are heard by, an aircraft's voice put on it by its own unweighted decibels at the ear, or at its true pressure for
+   a camera; Steepener, a loud sound's own nonlinearity on its way, the jet's crackle, a worklet in each aircraft's voice;
+   exposeSteady, the ear's dose of a loud sound that goes on; src/sound-air.ts LZ and LZ1, thickness, thicknessPower and
+   propTones, the propeller's thickness noise with Gutin's loading; src/vehicle-voice.ts the law, the steepening and the
+   dose in an aircraft's voice, a propeller's tones by its physics in its loop, the propellers' diameters, an aircraft flown
+   by hand in another battle forgotten in a new one). test-lowpass-7245.cjs. UPDATE-LOWPASS-7245.md. */
+/* 7.246, Clicks: a change of magazine heard move by move as the hands make it (src/soundscape.ts readHands, handsHeard,
+   movesActs: each change the battle makes in its hands' moves, hands.ts, listened for from the moment it is raised and its
+   moves' acts played at their own times, the tap's reader tying the page's copy of the sound to its man; src/gunaudio.ts
+   PHASE_ACTS, ACT_DEF, actOf, renderAct, Player.handAct, a pouch's flap and a palm on the base). test-clicks-7246.cjs.
+   UPDATE-CLICKS-7246.md. */
+/* 7.247, One way (src/outlet.ts, the battle's outlet: the page watches the battle there, before and after a call at the
+   points the battle lists, and puts nothing on it; the first watcher of a point puts the outlet's one wrap on it,
+   outermost, so a battle nobody watches carries none; a watcher is handed what the battle was handed and what it gave
+   back, cannot change either or keep the battle from running, and one that throws is warned of and the battle goes on.
+   The seven page files that had put thirty-five methods on the battle watch there instead: sound-tap.js, gore-fx.js,
+   impact-voice.js, voices-out.js, machines-fx.js, blast-fx.js, and casualty-fx.js, which now only draws. src/ground-marks.ts:
+   the blood a wounded man leaves and the scorch a burst leaves are the battle's, in every battle, headless too, by the
+   rules the page had (casualty-fx.js, blast-fx.js), the blood's deposit an engine system at the step's start and end.
+   The page's own dice for a man's cry are gone (cry.js's since The wheat 7.30.2: one cry, the battle's; P.voiceRate is
+   the battle's). test-engine-60-parity.cjs: no page file may put a method on the battle; its readers listed with the
+   points they watch, and its scan of the page follows every name for the battle (three page files it had never seen: the
+   atlas's place, the Director's stream, the run-on; listed and fought). src/camp.ts: the camp's hour from the battle's own
+   placing, not the page's ledger record (a coupling found that way). test-oneway-7247.cjs. UPDATE-ONEWAY-7247.md. */
+/* 7.248, Relief: a shot answered by the hills (src/soundscape.ts reliefTaps, reliefFrom: the slopes that face both the gun
+   and the ear and that both can see, scattered back by Lambert's law, summed into a few late echoes darkened by the air;
+   the ear's view of the ground built a slice at a time). test-relief-7248.cjs. UPDATE-RELIEF-7248.md. */
+/* 7.249, One ear: every continuous sound at its own decibels on the one law (src/gunaudio.ts lawGain, rmsAOf: a loop or a
+   bed brought to the battle's A-weighted level by its own buffer's A-weighted running level, the A curve IEC 61672's;
+   Player.loop and Player.weather; src/vehicle-voice.ts: each engine, its tracks, turret drive, starter and siren at its
+   own level; src/soundscape.ts: the fire, hum, lamp, generator, leaves, wind, whistle and rain given theirs), and the
+   ear's range (gunaudio.js RANGE, rangeK, Player.range, ranged, rangedGain: every voice the ear hears at A^k of the
+   bus, k = B / (EAR_FS - floor), the place's noise at the foot of a screen's range B, the SOUND panel's; the far
+   listener's lift retired into it; impact-voice.js grains and support-audio.js on it too). test-oneear-7249.cjs.
+   UPDATE-ONEEAR-7249.md. */
+/* 7.250, In the wind: the wind at a camera's microphone port (src/gunaudio.ts PORT, WindPort, portWind: the stagnation
+   pressure's swing c rho U u' of the surface layer's turbulence, its strength 1/ln(z/z0) of the wind and its size from
+   EN 1991-1-4, von Karman's -5/3 spectrum, the body round the port averaging the eddies smaller than itself; the AudioWorklet
+   'cinder-windport' into the camera's capsule, so a gale overloads it and the camera's level pumps with the gusts;
+   Player.camWind; src/soundscape.ts: the wind at the camera's place and height, the head's wind bed not a camera's;
+   src/sward.ts S.groundRoughness). test-micwind-7250.cjs. UPDATE-MICWIND-7250.md. */
+/* 7.251, A mate's hands (the outfit, piece four. src/mate-hands.ts, new: what a man cannot reach on himself, a mate gets
+   for him. A two-man act made as a pass is: the mate's ('mateGet': his rifle onto its sling, his hands to the place on the
+   other man, the lid or flap opened, a hand in, the thing out and into the man's hand at his side, shut, his rifle up)
+   and the man's ('mateTake': his support hand off his gun for each, into a pouch, or held for a door), both standing
+   still; the mate's reach timed to the place where it is on that man (placeIn: that man's outfit place, size and stance,
+   brought into the mate's own frame; hands.ts motorTo, a reach to a point off his body). Who: a mate of his section beside
+   him, free, nothing of the enemy in sight, a quiet as long as the act, not too frightened for fine work, trained; the
+   nearest; one a few steps off comes over first (an errand, the act on arrival). Three uses: a top-up with his pack on
+   (kit-use.ts: the mate's way when one is free and it is the quicker; no top-up or pack off or on mid-care or mid-drag);
+   a door's charge out of where it rides before it goes on (breach.ts 'out': a mate in the stack, or his own pack off and
+   on; on his back panel with no mate, after 8 s, the next way through; mode-stronghold.ts: a charge breacher's charges are
+   u.charges, his outfit's, and way-in.ts and cold.ts read them there); a medic's wound packing from his bag (kit.ts's
+   care: his pack off beside the casualty, lying there for the next, taken up when he is done or moves on; off his back
+   panel with no pack; medical.ts, bring-in.ts, crewmen.ts: the medic's tier only with his bag with him). operations.ts's
+   wall charge (unreachable under aiThink) takes its charge out first too. outfit.ts: the bag's place by a name of its
+   own (aidBag, the same record), S.outfitReach by kind. test-mateshands-7251.cjs; UPDATE-MATESHANDS-7251.md. */
+/* 7.252, Crickets: the insects (src/insects.ts: crickets, grasshoppers and cicadas in the battle, where the ground grows
+   what they live in (sward.js) and the trees, in their months, hours and air (footing.ts airTempC, now the battle's one
+   temperature at a man's height), Dolbear's law for the chirps; hushed by the battle's reports and bursts by its one
+   hearing law and round a man's feet; nothing drawn from the battle's stream); the page's voice (src/soundscape.ts
+   insectsHeard: the callers round the listener summed by sector, each a chorus loop at its level; src/gunaudio.ts
+   renderChorus). test-crickets-7252.cjs. UPDATE-CRICKETS-7252.md. */
+/* 7.253, Lined: the range house lined as indoor ranges are (src/firing-range.ts: its walls and ceiling with sound-absorbing
+   panels, its baffles faced with them); a building that says what it is lined with is heard as one room
+   (src/sound-level.ts SND.absorb, P.roomAcoustics: the surfaces' mean absorption, the room constant, Eyring's time, each
+   face's reflection; src/gunaudio.ts placeOfSound and linedEnv; src/soundscape.ts envAt, place, roomTaps).
+   test-lined-7253.cjs. UPDATE-LINED-7253.md. */
+/* 7.254, Under load: one man under a load struggles as a team does (src/handle.ts: the hold's endurance and the work's
+   voice, one law alone or in a team, moved from grasp.ts; his lift on the load-velocity line, src/hands.ts finish lineK;
+   a lift that never comes up given up; the haul's rest); men lean away from what they hold, by its moment about their
+   feet (handle.ts leanStep, braceBack/braceSide; grasp.ts teamHold; ragdoll.ts bracePose; gl-world.ts braceOf); the
+   soldiers hear effort voices by the ear cries are heard by, over the wind at it (src/cry.ts), and the sound field
+   answers by the level function past its reach (src/sound-field.ts); the airfield's armourers load by hand, three to a
+   Sidewinder, a parked jet met by things as her shape (src/airbase.ts, src/things.ts; grasp.ts clearAt, blocked time,
+   the walk to a place past something). test-underload-7254.cjs. UPDATE-UNDERLOAD-7254.md. */
+/* 7.255, Ridge: the ear's view of the hills built as it arrives, a slice a frame and nearest first (src/soundscape.ts
+   reliefRing, reliefFrom called from updateWorld; RELIEF.on), so the hills answer the first shot at a new place; Relief
+   7.248 measured on the battle's own hilly ground (the RIDGE country). test-ridge-7255.cjs. UPDATE-RIDGE-7255.md. */
+/* 7.256, On the plate: a stock in his shoulder rests on his carrier, not in it (src/ragdoll.ts restOnCarrier, REST: on his
+   sights or at the high ready, his shoulders, arms and gun, and his head when his cheek is on the stock, go together the
+   least way out of his trunk and carrier, by as far as the drawn stock lies in them, so the clearance no longer turns
+   the rifle off his aim to take it out; src/gl-world.ts poseLiving hands the pose his own trunk and carrier).
+   test-onplate-7256.cjs. UPDATE-ONPLATE-7256.md. */
+/* 7.257, The Ka-52, rebuilt: the Ka-52 to its own size and layout from Kamov's two lengths (the mast 4.78 m behind
+   the nose, the tail 8.75 m behind the mast, so its fin stands clear of its lower blades; src/rotors.ts ka52), its own hull
+   (src/river-fx.ts: the radar's nose, the cockpit for two under its glazing, the nacelles, the stub wings and pods, the swept
+   fin), its two pilots drawn in their cockpit behind the glazing cut near the eye (rotors.ts cockpits, src/river-cabin.ts),
+   each climbing in at his own door (src/airbase.ts); its tail in the air, flares, sight, guns and sound where its hull has
+   them; every aircraft's first pilot given his seat (river-cabin.ts drawPilotSeat). test-ka52-7257.cjs. UPDATE-KA52-7257.md. */
+/* 7.258, Strapped: a drop-leg holster drawn down his thigh's own line, out along his right made square to it (src/gl-world.ts
+   holsterOn: it had hung plumb from his hip joint, and stood off a striding thigh by up to 9.7 cm); a radio's whip and its
+   handset's cord drawn at least a pixel across (src/kit-draw.ts whipAndCord, gl-world.ts KIT_PUT.seg's fifth: under a
+   pixel they came out in dashes). test-strapped-7258.cjs. UPDATE-STRAPPED-7258.md. */
+/* 7.259, The stack: men waiting their turn at a window wait in a stack along the wall beside it, each in a place of his
+   own, the first nearest (src/traverse.ts stackPlace, wayToPlace, S.traverseModel.stack: they had all stopped a hand short
+   of it on their own routes, which share their last metres, and stood inside one another). test-stack-7259.cjs.
+   UPDATE-STACK-7259.md. */
+/* 7.260, Beeps: every beeper in the battle a thing of the battle (src/beeps.ts, an engine system): its transducer (a
+   piezo bender in its housing, a magnetic buzzer, a horn's driver, a speaker, an earpiece: f0, Q, the cavity, the
+   swing's harmonics, the plate's next mode), its device's level and pattern by its standard, and what sets it off read
+   from the world: a building's smoke alarms by the smoke a fire puts in its air (soot yield, obscuration, a photoelectric
+   detector's mark, the ceiling jet and the chamber's lags), a low battery's chirp, a reversing alarm on the lorry and an
+   airfield's vehicles, a watch on its own hour, a secure set's sync tone on each call of the net, an aid post's patient
+   monitor on the casualty's own heartbeat pitched by his saturation with IEC 60601-1-8's alarms, a light aeroplane's ELT
+   by its G-switch. Heard by the men by the tone's own law (over the din in the ear's filter at its pitch, ISO 389-7, the
+   ear's summing time), a pure tone placed worse; an alarm is din to a voice near it. Voiced by the page as the device
+   makes it (src/gunaudio.ts renderBeep, Player.beep; src/soundscape.ts beepsHeard: the one law, the air's absorption at
+   its pitch, a building's diffraction, the harmonics' loss); the 172's warning unit on the same model and its ELT on
+   121.5 (src/planes-sound.ts). Each unit its own pitch, pace and level; a house's detectors one to a room over the
+   interconnect; a self-driven horn's onset, a battery's sag; out of doors the ground's image and the air's eddies.
+   test-beeps-7260.cjs. UPDATE-BEEPS-7260.md. */
+/* 7.261, The V-22, rebuilt: the MV-22 to its own layout and shape from its three-view (the hull 1.55 m aft under its wing
+   and rotors, the radome 6.8 m ahead of the hubs; src/rotors.ts v22 and its cabin), lofted from the drawing's profile
+   (src/river-fx.ts: the radome, the cockpit glazed to its roof, the cabin, the sponsons, the fairing, the forward-swept
+   wing, the H tail, the round nacelles and their spinners), its ramp and upper door its tail's own underside turned on
+   their hinges (river-fx.ts meshOf ramp, drawRotor), its tail in the air where its hull has it (src/flight.ts); a forced
+   landing on its wheels stops where it is, and every forced landing stays (src/rotors.ts rotorForceDown, rotorLift).
+   test-v22-7261.cjs. UPDATE-V22-7261.md. */
+/* 7.262, Alarms: beepers not carried by a vehicle, on Beeps' model (src/beeps.ts): a shut building's intruder alarm
+   (a shop's, an office's, a school's, a works', a warehouse's or a station's, set from 19:00 to 07:00 by the battle's clock:
+   a man coming in after the battle began is seen by its movement detectors, its keypad beeps through the 30 s entry time,
+   then its sounder inside and its bell box outside sound for EN 50131's 15 minutes; a door forced into it, at once; news
+   of men to the enemy who hear it, din, and the infected's); a fire alarm system's sounders, all at once after its panel
+   answers and in step (NFPA 72), horns in public buildings and works, 520 Hz square-wave sounders in blocks of flats; an
+   engineer's mine detector in his headphones, its tone rising with a metal detector's sixth-power signal as its head
+   sweeps over a mine. Each unit's pitch snapped to half a per cent for the page's buffers. test-alarms-7262.cjs.
+   UPDATE-ALARMS-7262.md. */
+/* 7.263, Every voice: no sound cut for another unless a louder one masks it (src/sound-tap.ts Ledger: the count 44 to
+   128, gunaudio.ts VOICE_COUNT; the cries', effort's and grains' budgets three times, engines' loops 12 to 36; past the
+   count or a budget a sound comes in over it, up to one and a half times, before anything heard is cut, and a masked one
+   fades in 30 ms; words keep their budgets); every echo a source of its own, the same take started later, the late ones made
+   as they near, not a delay line held for seconds (gunaudio.ts play, dueNow); the speakers' limiter a look-ahead limiter at 1 dB under full scale (Limiter,
+   'cinder-limiter', useLimiter) in place of a compressor that ducked the battle under every close shot; every bend at four
+   times the rate (bendOS: saturate, a blast's front, a scream's clip, a near thunder); the stun glides (glide); a blast's
+   fall eight times as many pieces, sized by a Pareto law, in six takes, on the one law (soundscape.ts blast).
+   test-everyvoice-7263.cjs. UPDATE-EVERYVOICE-7263.md. */
+/* 7.264, Incoming: a round coming in drawn on its own path (src/support-ui.ts drawIncoming: the marker along its descent,
+   its dot the round; src/ordnance-fx.ts: the streak along its velocity, at its height over the ground), on its arc
+   (src/ordnance.ts shellPosition, shellArc), with a descent for every round (giveDescent: the landing's from their gun or
+   side) and the fallback bearing the way back to its guns; heard from that flight (src/rush.ts: a fast body's wake by
+   crack-field.js's v^6 d^2 law, laid at its retarded times, Doppler and the air and the crack where it folds) for every
+   round, falling bomb, rocket (its motor's roar too) and drone grenade, the old whistle refused at the tap; bullets' zips
+   to 40 m (src/crack-field.ts); a burst digs a crater in the relief (src/craters.ts: D = 0.85 K W^(1/3), H = 0.3 D, lip
+   heaped downrange, explosions.js dugIn), drawn at its own size over the ground (src/gl-world.ts CRATERS: patches, the
+   ground under them sunk, its earth painted) and its earth thrown and its dust the ground's colour (src/blast-fx.ts); a
+   jet's bomb its own 103 kg of TNT (src/passes.ts bombScale). test-incoming-7264.cjs. UPDATE-INCOMING-7264.md. */
+/* 7.265, Helmets: a man's helmet a thing of the battle (src/helmets.ts S.helmetOf): its type (seven shells, each a row of
+   numbers: the dome over its pads, the skirt's flare, the rim round his head), the size that fits his head's girth, his
+   army's issue on it and his own share of that, and its weight; drawn as it is (src/helmet-mesh.ts, on src/head-style-
+   toynose.ts's head, now a man's size with his ears: S.headShape); a round to his head meets it where it strikes over its
+   rim, not on a share (src/body-armour.ts helmetAt); his head room in a cab, a doorway or a cabin his own helmet's crown
+   (src/aboard.ts crownOf, src/doorway.ts, src/rotors.ts, src/gl-world.ts wayBow); his goggles on its mount, down in the
+   dark and up at dusk. test-helmets-7265.cjs. UPDATE-HELMETS-7265.md. */
+/* 7.266, At the ear: the wind's noise at an ear by the camera port's law with an ear's opening (src/senses.ts
+   S.windNoise.portSpec, spec, at: p' = c rho U u', EN 1991-1-4 turbulence, -5/3 then -8/3 past U/(pi D); the concha's
+   D 2 cm, the tragus's shelter c 0.25, EST), one law for the men, the player and the camera; hearing by pitch, one for
+   every ear (S.earPitch: ERB filters, shapes, drop): the men's footsteps (windMasking), their voices (cry.ts
+   cryThreshold) and the beeps (beeps.ts toneThreshold) by the wind's own shape; the player's floor band by band
+   (soundscape.ts floorBands, byBand, loopAt; gunaudio.ts bandsOf, profileOf, densProfile); a camera's windshield, foam
+   or a furred basket (gunaudio.ts SHIELD, the SOUND panel). test-attheear-7266.cjs. UPDATE-ATTHEEAR-7266.md. */
+/* 7.267, Muffs: what is in or over a man's ears a thing of the battle (src/ear-defence.ts S.earDefenceModel, S.earsOf): his
+   army's issue (foam and flanged plugs, level-dependent plugs, ear defenders, electronic muffs where his helmet is cut away
+   above his ears and an in-ear set where it is not, a crewman's and an aircrew's cups), each by what it takes off every
+   octave from 125 Hz to 8 kHz and plugs by how well he puts them in; in when the battle has him put them in (an electronic
+   set in the fight, plugs for a loud task from a set place, out on the move or on watch, every shooter's on the range); his
+   hearing's quiet end raised by them and by the shift his own and his mates' fire leaves (every report's peak at his ear,
+   src/weapons.ts P.sound to P.earDose; the player's ear's law) and every rule that hears reading it (P.hearFloor, P.hearQuiet:
+   src/ai-picture.ts, senses.ts, doorway.ts, cry.ts, beeps.ts, machines-mind.ts, air-guard.ts); a blast's stun from a blast's
+   peak; the player hearing through the man he looks through (src/gunaudio.ts Player.protect: seven filters fitted to the
+   octaves, the electronic set's band, lift, hold at 82 dB and hiss; src/soundscape.ts); drawn on his ears (src/head-style-
+   toynose.ts earpro). test-muffs-7267.cjs. UPDATE-MUFFS-7267.md. */
+/* 7.268, Sounders aboard: every vehicle's warning sounds on the battle's one model of a beeper (src/sounders.ts and its
+   families: src/sounders-road.ts horns by UN R28 sounded by drivers held up, the town's car alarms by UN R116, cab chimes,
+   flasher relays (the drawn hazard lamps in step, src/gl-world.ts), parking sensors, the air brakes' reservoir by Boyle's law
+   and its low-air buzzer (FMVSS 121), the crash tender's siren; src/sounders-sea.ts COLREGs whistles by Annex III and Rules
+   34 and 35, SOLAS's alarm, a warship's action-stations gong; src/sounders-rail.ts the Vir line's tyfon by its 1,520 mm rules
+   and a K5LA by 49 CFR 222.21; src/sounders-air.ts the crews' headset tones from the battle's own state, radar warning
+   receivers by the radar equation, the AEW consoles' alerts; src/sounders-drones.ts BLHeli tones through the motors, buzzers,
+   a remote, beacons, the battery in last, src/drone-crews.ts), the police car's siren off its engine voice and onto the model;
+   src/beeps.ts hosts that move, the families' readers, a cab's and a crew's outs, a horn's facing, a horn heard by the
+   better of its band and its note, each beep heard once as it starts, the ages read by name (a landing's 'present' was no
+   'modern'); src/soundscape.ts a vehicle's sounders where it is drawn, at their Doppler, through its cab or in the crew's
+   headsets (aboard, crewEar), held sounders as loops; src/gunaudio.ts the voices as the devices make them (renderSounder:
+   disc horns, valve strokes through a bell, a band-limited square through a driver and a waveguide horn, a jet and a bell
+   for steam, a gong, a struck bar, a relay, motors driven as speakers, an intercom's tone generator, a receiver's pulses).
+   test-sounders-7268.cjs and test-sounders-{road,sea,air,drones}-7268.cjs. UPDATE-SOUNDERS-7268.md. */
+/* 7.269, On her rails: a jet's Sidewinder rails one record (src/flight.ts GEAR rails: forward, left, up from her datum),
+   which her drawing hangs its rounds at (src/air-models.ts railRounds: a part of its own on each rail, no longer built into
+   her body) and the airfield's armourers carry them to (src/airbase.ts armStep: her empty rails, the round laid 4.4 m ahead
+   of its own; railOn, railsOff); her base record's `rails` says which have one, home from a sortie none, cold on her stand
+   all, and her drawing shows those (src/battle-air.ts). Until now the round put up was taken away at a point under her wing
+   a metre inboard of her tip rails, where she was already drawn with both. A rail over the shortest hand's grip reach
+   (1.24 of his stature) is the lift truck's (the Su-27's tips, 2.25 m). And each jet stands on her wheels: GEAR h the height
+   her drawing stands her datum (the F-16 and F/A-18 had been drawn 0.40 m off the ground, the Su-25 0.32, the Su-27 0.10).
+   test-onrails-7269.cjs. UPDATE-ONRAILS-7269.md. */
+/* 7.270, Bursts: what a burst puts into the air and the ground, the battle's own. src/burst.ts: each burst's fireball (1.3
+   W^(1/3) m), soot (0.12 g a gramme of charge), skirt (lifted to Rg, where Kinney and Graham's overpressure passes 10 kPa:
+   17.6 m for a 122 mm shell), thrown earth (the crater's volume, its fines) and thermal (B = g E / rho cp T); laid into the
+   smoke field when each part gets there (the skirt by r = Rg (1 - e^(-t/tau0)), the fines as the earth falls back; the
+   engine's 'burst.feed') and aloft as a thermal (src/aloft.ts: z = (B / pi alpha^3)^(1/4) t^(1/2), radius alpha z).
+   src/fuzes.ts: QUICK, DELAY (Young's penetration, the delay's run, ricochet under 18 degrees on firm ground) and VT (7 m by
+   the ground's echo); the FDC fuzes its fire for effect by what its observer sees (fire-support.js scheduleShell), a bomb
+   by its mission; a buried burst keeps exp(-lambda/0.25) of its blast and exp(-dob/0.25) of its fragments. src/craters.ts:
+   crater by depth of burst (2.6 times a surface burst's radius at a metre a kg^(1/3), none at two), a torn lip of 14
+   heaps, rays and fallback; the sward bared where it tore the ground (footing reads it), poles whose foot is dug out
+   brought down. Drawn: src/blast-fx.ts spawnBurst (flash, fireball, soot billows, skirt, streamers laying dust, a buried
+   burst's column, an airburst's fragment kicks), the shake by the overpressure at the listener arriving at d / 343 s;
+   src/gl-world.ts the cloud as a vortex ring and dome of lumps, depth-sorted, kind 5.5 (src/gl-core.ts: a thick puff's edge
+   its lumps); the crater's walls in bands, streaks of thrown earth, its kind earth on ground-kind.js; src/ground-life.ts
+   the grass struck by the blast wind (Ps / rho c). test-bursts-7270.cjs. UPDATE-BURSTS-7270.md. */
+/* 7.271, Real mountains: a battle on the atlas stands on its country made again over its window every 10 m (src/landform.ts
+   W.landformFine: the same fall, receivers and slope law S = q k / sqrt(A), capped at the angle its rock rests at, 31 to 40
+   degrees, and what stands steeper comes down; its edges and river fixed at the coarse country's, q matched to it over
+   200 m in six rounds, then eight passes of creep; kept off the grid by the water shared down its own way (D-infinity),
+   the outside's water brought in where it crosses, the first round's water run on the atlas blurred over 150 m and the
+   rock's small unevenness in the water's way; fast marching tried and left off, a layer), laid as itself (src/battlefield.ts P.reliefBake with a
+   height function, a raster with no bumps' ripple; src/war-battle.ts ground and worldGround); trees root where soil lies
+   (src/trees.ts P.treeTooSteep: none over 40 degrees, thinned by place between 30 and 40). test-mountains-7271.cjs;
+   test-setdown-7771 and test-trail-782 measure what they meant on steeper ground. UPDATE-MOUNTAINS-7271.md. */
+/* 7.272, The timer: a shot timer on every bench of the range (shot-timer.ts). Pressed, it stands by a random 1 to 4 s
+   (NROI) and beeps, a device of the beep model (beeps.ts: a piezo at 2.5 kHz, 100 dB at a metre, 0.4 s), and times what
+   its microphone hears from then: of each of the battle's reports (P.sound, P.blast, its peak by the gun) the direct sound,
+   each surface's echo as from the report mirrored in it (in a lined room its box, sound-level.ts roomAcoustics; outside
+   the faces of the battle's things, both legs clear of everything else), and in a room its tail, SEL + 10 log(16 pi / A')
+   + 10 log(13.82 / T) - 60 t / T. A shot is the first sound over its threshold (eight settings, 136 to 108 dB, the fourth
+   the factory's); it is then deaf for its echo time (0.02 to 0.13 s, 0.10). So it is fooled as a real one is: a
+   neighbour's round counts, and in the range house a high setting or a short echo time counts the tail and the end wall.
+   First person: E on it, the arrows set it, its string on the range's panel. test-timer-7272.cjs. UPDATE-TIMER-7272.md. */
+/* 7.273, On battery: what beeps in a building when its supply goes (mains-beeps.ts), on power.ts's network (each
+   building's own service, live as the tree is: its fuse, its transformer, the feeder tripping, reclosing and locking out)
+   and Beeps' model. The UPS units in a building (an office's three, a school's two, a works' two, a shop's till's one, one
+   house in six's; EST) go onto their batteries and beep four times every 30 s (APC's alarm), 10 to 40 minutes each (EST),
+   the last 2 minutes without a pause (the maker's low-battery signal), then die; back on the mains they recharge (8 h, EST).
+   A fire alarm panel (beeps.ts fireSystemOf, now the one rule for the smoke reader too) signals its lost mains by its fault
+   buzzer 60 s after (EST; EN 54-4 within 30 min), on its standby battery until the mains returns. A blink of the feeder
+   gives every UPS on it its four. Only buildings on the mains at the battle's start; gone with a building ruined or long
+   alight. Each unit its own by a well-mixed hash of its key. test-onbattery-7273.cjs. UPDATE-ONBATTERY-7273.md. */
+/* 7.274, Switchbacks: roads that climb as roads do. The world prices a road's step by what it takes to build (war-world.ts
+   routeCost, W.roadGradeModel: dh / the class's grade where the hill is steeper, a share more for the bends, a face over
+   1 in 1 four times; as before on gentler ground); each road laid again over the battle's country at 10 m (war-battle.ts
+   W.roadFineNet, W.roadFineModel: the stretches through towns, over bridges and at junctions kept, any free stretch steeper
+   than its grade laid again, least cost within 300 m, 16 ways, cost 1 + (grade / class grade)^4, heading in the state and
+   45 degrees a step at most, so a hairpin is a loop of 13 m), carrying its own levels (fineLevels: smoothed along its own
+   length, held to its grade by the mean of the two envelopes, within 6 m of the country) laid by the designed beds with
+   its own cuttings and embankments (battlefield.ts designOf, designAt: r.cut, r.fill; a track with levels laid too).
+   test-switchbacks-7274.cjs. UPDATE-SWITCHBACKS-7274.md. */
+/* 7.275, Answering hills: the hills' echoes found past the map's edge on its world's ground (src/soundscape.ts reliefGround:
+   sim.worldGround past the edge, RELIEF.beyond; the view out to 3 km), kept as a valley's rolling answer (a patch kept for
+   the sum at -130 dB alone, a bin heard at -110 together; the first 6 answers, then the strongest 2 in each doubling of
+   the delay), crags in the country (src/landform.ts FINE.crag: beds of strong rock standing at 60 to 70 degrees in bands
+   tilted across the slopes, where they come out; rock does not creep), and rock answering as rock (a patch's crag face,
+   its steepest 20 m past 54 degrees, giving back 90 % to soil's 35). test-answering-7275.cjs. UPDATE-ANSWERING-7275.md. */
+/* 7.276, Bare rock: rock a kind of ground (src/ground-kind.ts KIND.rock 20; src/sward.ts K.rock), laid by the sward's
+   painter (groundPaint, S.rockModel) where the country as baked stands past 50 degrees over 4 m, over the snow too; a boot
+   meets stone on it (src/footing.ts), a wheel hard ground (src/chassis-ground.ts), no grass stands on it; drawn as rock,
+   its beds' grey, joints and lichen (src/gl-core.ts groundKind). test-rock-7276.cjs. UPDATE-ROCK-7276.md. */
+/* 7.277, Head out: a tracked hull's driver up in his hatch sits there on his own floor, his lid swung clear (src/boarding.ts
+   crewOutside 'head', BOARD.lidOf); the gun is held over his head by a deck clearance from his hatch's geometry, 29.6
+   degrees on the Kestrel (src/gunlay.ts clearElevation), and the Basilisk's bustle rack, which nothing lifts, is not
+   brought round over his hatch while he is up: he is ordered in and the turret waits (turretBarred, slewTurret); the
+   turrets' sights stand where a ring gun's swing leaves room (src/hull-plan.ts turretSights), the commander's hands on his
+   rim. test-headout-7277.cjs. UPDATE-HEADOUT-7277.md. */
+/* 7.278, Zoom true: the ground under a point on the screen (src/battlefield-ui.ts unproject, which the wheel zooms about,
+   a click sends men or a fire mission to) is where that point's line of sight first meets the battle's ground: the line
+   walked from over the highest ground to under the lowest by the battle's own groundHit (groundSpan, sightHit), where it
+   had been guessed and corrected eight times, which settles only on ground under 30 degrees and on the mountains swung
+   the view off what was pointed at; the battle says where its ground ends (src/battlefield.ts P.groundExtent: the
+   relief's 8 m cells). test-zoomtrue-7278.cjs. UPDATE-ZOOMTRUE-7278.md. */
+/* 7.280, Plume: smoke drawn as billows of the field's own smoke (src/smoke-look.ts): the field's mean times a lognormal
+   fluctuation of mean one, measured on its own noise, strong in young smoke and at a cloud's edge and weak in a veil, so
+   the puffs' 4.5 m lattice and its rows of white popcorn are gone and the men's Beer-Lambert mean is kept; the walk read
+   at each step's middle with the whole run shifted by the pixel's jitter (no dither over a cloud's edge), each step held
+   to 0.35 of an optical depth of the smoke it meets, more as the light left falls; a footprint of smoke laid by its
+   weights in one pass (src/smoke-field.ts injectWeights, src/smoke.ts footOf), the ground's kinds sent to the card by the
+   rows painted (src/ground-kind.ts, src/gl-world.ts), a crater's patch reading the ground once a vertex.
+   test-plume-7280.cjs. UPDATE-PLUME-7280.md. */
+/* 7.281, Over the snow: skis and snowshoes (src/oversnow.ts), issued to an army's squads by its own shares where the
+   ground carries snow, put on where they save a man more than putting them on takes and nobody is shooting, each an act
+   of his hands (src/hands.ts); each a plate in the one snow law (src/trail.ts, src/chassis-ground.ts), a kilogram on the
+   feet as five on the back, skis priced by the ski law (src/effort.ts), skiing a craft drawn from his army's people
+   (src/experience.ts, src/factions.ts); up a slope steeper than his skins hold he lays a skin track at nine tenths of
+   what they hold, toward the furthest point of his way that still climbs, turning by a kick turn 8 m off his line, and
+   side-steps only where no way across goes toward it; his route and his section's way priced by his gait
+   (src/battlefield.ts, src/ai-section.ts); a man wading slower than a stride is counted still treads, a footfall each
+   0.35 m, so his pace reads the snow under him again (src/trail.ts); the kit drawn lying on the snow and whole, his boot
+   on its binding, slung on the back of a man with no pack (src/gl-world.ts), a skier's stride slid (src/ragdoll.ts).
+   test-oversnow-7281.cjs. UPDATE-OVERSNOW-7281.md. */
+/* 7.282, Footing: how a man keeps his feet on steep ground (src/steep.ts): his sole's grip on what is under it (Coulomb's
+   shear in what gives, rubber on what does not), the step his foot makes, what his gait needs by his speed, his hands down
+   on the holds, each step's grip drawn about its mean by his reading of the ground and his mountain craft
+   (src/experience.ts); his pace the one that keeps three sigmas of margin, scrambling on hands and feet where his feet
+   alone would not, held where even his hands would not; a slip a body on the slope (src/blast-throw.ts: the slope's push,
+   its hold, the rut ploughed, a lip that throws him again, an arrest by his hands or his axe torn out past its speed);
+   crampons and an ice axe issued by squad, put on and taken out by his own reckoning, each an act of his hands
+   (src/hands.ts, src/outfit.ts, src/effort.ts, src/trail.ts), on his feet weighing as five on his back; his way priced by
+   his footing and his section's by its least able climber, drill places off crags (src/country-scale.ts); the scramble,
+   the crampons and the axe drawn (src/ragdoll.ts, src/gl-world.ts). test-footing-7282.cjs. UPDATE-FOOTING-7282.md. */
+/* 7.283, Spoken: the battle's men speak on the radio in voices of their own, made live (Kokoro-82M as three ONNX graphs in
+   a worker, src/voice-model.ts, src/voice-live.ts, src/voice-g2p.ts and its letter network; vendor/onnxruntime-web), each
+   man's voice drawn from his name and body (pitch, pace, pauses, range, breath, rasp, and his vocal tract's length from his
+   stature, the base voices' own tracts measured against Peterson and Barney's men), through the set he is on
+   (src/radio-chain.ts: microphone, place noise, transmitter, link, receiver, earphone); each net in its army's language and
+   each man in his own accent (src/voice-tongue.ts: Russian on kokoro-ru's throat, Ukrainian mixed in by the man, English
+   American, British, Scots or north-east, Danish, Dutch and others by rule); his fear in his voice (pitch, pace, effort,
+   breath), oaths by his tongue as his drive passes his rung (src/oaths.ts), shouted at a stoppage under fire, peppered
+   through a frightened man's net calls; a mate called by name before a call (src/voices-out.ts); the startle used to it
+   (src/startle.ts: how used to it he is moves the threshold, from the short memory, this fight's and his training; his own
+   sensitivity from his name); one graph at a time in the worker (WebGPU's one session at once). test-spoken-7283.cjs.
+   UPDATE-SPOKEN-7283.md. */
+/* 7.284, Ear kit: ear protection as a thing in a man's hands (src/ear-kit.ts): where each pair is (on his ears, kept round
+   his neck or in his pouch, in his hand, in his pack, lying on the ground or a bench as one of the battle's ground items),
+   and every move between those places as a hands act timed by his hands (hands.ts's motor law: each reach's time and the
+   corrections its tolerance asks for; a grasp, seat, roll and hold for each kind): off to the neck, on, put down, taken up, into and out of his pack (the
+   pack off first). The player has 3, SHIFT+3 and E, and a row in the outfit panel (src/ears-ui.ts); an AI man's wants come
+   from Muffs 7.267's worn rule, carried out by his hands. The range lays a pair at each firing point for a man who brought
+   none, the rule his army's own (muffs or plugs by his helmet's cups), and he takes it up off the ground. Drawn: muffs,
+   electronic cups, foam, flanged, level-dependent and in-ear pairs (src/carrier-mesh.ts, src/kit-draw.ts) in hand and lying,
+   cups round his neck (src/head-style-toynose.ts). A man in a routine (the range's shooter) is drawn at any act of his
+   hands, with what is in them (src/places-fx.ts, src/gl-world.ts). test-earkit-7284.cjs. UPDATE-EARKIT-7284.md. */
+/* 7.285, In the hold: a line on a set is made as one thing, apart from its playing (src/voice-live.ts lineOf: the man
+   behind it, his voice and tongue, his moment, his set, mic and place, his effort), and the man is found as his voice in
+   the world finds him (VL.who: the name his dice were dealt under), so a man his army renamed is one voice on the net and
+   in the world. The airborne radar's headset (src/aew-scope.ts) asks the live voice with the man and the line's priority:
+   each crewman in his own voice and tongue, at the boom at his lips in the hold, his voice raised over the propellers'
+   drone by what reaches his ear under his headset. test-hold-7285.cjs. UPDATE-HOLD-7285.md. */
+/* 7.286, In the hull: a fighting vehicle's crew heard on their intercom in the seat the view is in (src/seat-intercom.ts:
+   the commander's hatch, the gunner's sight, the driver's seat; nothing from behind it), each line in the voice of the man
+   who said it; each crewman on his own microphone (src/radio-chain.ts: a padded tank helmet's throat microphone, a
+   crewman's helmet's boom; src/voice-live.ts radioOf), in his own hull's noise (src/vehicle-voice.ts inside: its engine's
+   firing rate at the revs it runs at and three harmonics, its track links striking at its speed and ringing the hull, the
+   rush), his voice raised over what reaches his ear under his helmet; the fire command's calls go as priority traffic
+   (src/crew-intercom.ts). test-hull-7286.cjs. UPDATE-HULL-7286.md. */
+/* 7.287, The way: men find their way over a mountain (src/way.ts, src/steep.ts, src/operations.ts, src/ways.ts,
+   src/ai-section.ts, src/ground-sense.ts). A step on steep ground is priced by the way it goes: the time a metre of way
+   takes him in that direction by his footing's paces at sixteen headings, straight on or by legs either side of it, over
+   the walk (operations.ts THE CONTRACT: a layer's `.edge`). The long route's coarse plan prices each step by the man's own
+   route layers read along it, and guesses the rest at the going rate of the country between; a section whose legs cannot
+   be walked follows the plan's turning points, not a straight line over everything. A man held by his footing marks the
+   place and the ways his feet refuse there (the engine's 'way.held'), and he and his section ask their way again.
+   test-way-7287.cjs. UPDATE-WAY-7287.md. */
+/* 7.288, Carried: the smoke's walk carried from frame to frame (src/smoke-look.ts). The march walks half the rays a frame,
+   a checkerboard drawn compact into a picture half as wide that changes places every frame, its jitter turned on by the
+   golden ratio each frame; every walk pixel's length is worked from the depth (ZLEN_FS); CARRY_FS shares this frame's
+   samples on their own surface and mixes a fifth of that with four fifths of last frame's answer, looked for through last
+   frame's camera at the smoke's middle along the ray (not put back by the wind: measured worse), weighed by how near last
+   frame's walk length there is, and held within this frame's samples' spread. The saving pays for steps of 1.5 m in
+   place of 2. test-carried-7288.cjs. UPDATE-CARRIED-7288.md. */
+/* 7.289, His set: in a vehicle's seat the net is heard as the vehicle's own set hears it (src/comms-ui.ts): the crew's
+   headsets are wired to its Harrier as well as to the intercom, and the man in the seat has his own personal radio where
+   the battle gives him one, while he is in the vehicle with it. What a set hears of a transmission is the battle's own emission (the net and the end it went
+   out from) received at the listener's end over the battle's ground, worked fresh and written nowhere, so a listener
+   changes nothing (src/radio-net.ts radioNetHears); its carrier over the noise there goes to the radio chain
+   (src/voice-live.ts lineOf: cn), whose squelch, fades and clicks follow from it. test-hisset-7289.cjs.
+   UPDATE-HISSET-7289.md. */
+/* 7.290, Through the gaps: the men see through the billows the smoke is drawn with. The billows are the battle's own
+   (src/smoke-billows.ts): the column's shape over its ground, the noise (the same bytes for the battle and the card), the
+   tables that make F = exp(s z)/M(s) average one, measured now between the noise's texels where it is read (F's mean had
+   been 0.97 to 0.90), their strength, and a phase the field steps with itself (src/smoke-field.ts), its travel kept whole
+   and wrapped in the texture's own coordinates (the page's wrap at 36 m and 18 m made them jump). The sight's walk
+   (CinderSmokeField.depth) steps a line through the billows at most a metre at a time, a thin column through its plain
+   mean; a pair's line is kept for the field's step and walked only as deep as a man's question can turn on (src/smoke.ts
+   lineDepth, DEEPEST); the drawing reads the same module (src/smoke-look.ts). Ray for ray, drawn and seen now differ
+   by 0.025 of the light through, from 0.291 at a man's eye. test-gaps-7290.cjs. UPDATE-GAPS-7290.md. */
+/* 7.291, Off his ears: a crewman's helmet off his head and on again, by his hands (src/headset.ts doff and don: both hands
+   to it, lifted, down into his lap; taken up and seated; S.headsetOff: off from the end of the lift, on from the end of
+   the seating). Off, he is off his crew's intercom both ways (src/crew-intercom.ts man: the gunner fires and the driver
+   drives on their own, as with no commander), and its cups leave his ears (cupsOf: the battle's wear rule passes a man
+   held in his seat by; src/ear-defence.ts earProtectorSpec reads the helmet itself, exact at the lift, and wants for a
+   man who is out). His own call is to wear it; the player's word
+   (playerHelmet, 3 in the seat) keeps it off until the view leaves him. In a seat the world is heard under the cups of
+   the man there (src/soundscape.ts seatMan: before, the seat's ears were the vehicle's, which has none), and his
+   earphones from his lap (src/seat-intercom.ts SI.earIn, leakNodes: k^2 V / 4 pi r as an IIR filter, the pair, the
+   hull's diffuse field; src/headset.ts HS.leakOf). His head drawn bare (src/gl-world.ts dressParts, in his crew dress
+   too: it had put his headgear back on him). test-offear-7291.cjs.
+   UPDATE-OFFEAR-7291.md. */
+/* 7.292, Off the page's back: the page goes on while the 3D view's shaders compile. Every program is begun at once
+   and handed back before it is built (src/gl-core.ts program, by KHR_parallel_shader_compile; its uniforms looked up
+   the first time they are read, the answer kept on the begun program, so two asking share one program). The renderer
+   comes up preparing and puts the view on when the browser says none is left, asked without waiting every tenth of a
+   second (src/gl-world.ts whenReady, programsFinish); meanwhile a card and the minimap are drawn, not the 2D map,
+   whose raster queued behind the compiler in the browser's GPU process. setActive marks the view wanted instead of
+   waiting (the director's cut to a man's eye had made the page wait), GL.on3D says whether it is on or coming, an eye
+   keeps the panels until there is a view (src/pov.ts) and the free camera says so (src/free-cam.ts). Direct3D 11,
+   first loads, seed 101: the battle on screen at 16.2 s from 36.1 s, the page answering from 15.6 s from 55.5 s,
+   frozen 12.6 s from 50.3 s (what is left is the map's build), waiting on the compiler 0.8 s from 36.2 s. The
+   motorway's easing asks only the points that moved (src/motorway.ts relax): the same line to the bit, 3.4 s of the
+   opening battle's build to 0.84 s. test-offback-7292.cjs. UPDATE-OFFBACK-7292.md. */
+/* 7.293, The short way: the range's layer of collisionCandidates (src/range-targets.ts) says what it wraps and when it
+   adds nothing (.inner, .quiet), as Clear sight 7.37.21 asks of every layer loaded after sim-fastpath.ts. Since The range
+   7.203 it said nothing, and the fast line of sight stood aside in every battle: every man's every line went the long
+   way. The base battle (14 squads against 60, seed 2, woodland 1 km, headless): 8,753 ms of work a battle second over
+   the first 30 s to 877, the same battle to the bit (one digest at 9, 20, 30 and 59 s). test-clearsight-73721.cjs, which
+   had failed since 7.203, passes again (its helicopter stand-in given the hubs rotors.ts has read since 7.194).
+   test-shortway-7293.cjs. UPDATE-SHORTWAY-7293.md. */
+/* 7.294, The flat map: the page opens in the 3D view wherever the browser can draw one (src/gl-world.ts). The view had
+   been kept in the browser (cinderline.renderer), written by the 2D/GL button and by a lost WebGL context alike, and a
+   kept '2d' put every later load on the 2D map with nothing on the screen to say so. His browser held one, and his 1.5
+   km skirmish (seed 89122471) crawled at 0.13-0.33 of real time, frozen for seconds at a time, its ground looking
+   unmade: the 2D map takes 300-600 ms a picture, and a picture moves the battle on at most 80 ms (game.ts frame). Now
+   nothing is kept: a switch is the page's alone, an earlier '2d' is let go, a lost context says at the top of the screen
+   that a reload brings the view back (src/director.ts lends its toast), a browser with no WebGL2 is told so too, and
+   ?renderer= in the address still asks for a view. test-flatmap-7294.cjs. UPDATE-FLATMAP-7294.md. */
+const EDITION='7.294';
+window.CINDERLINE_EDITION=EDITION;
+function show(folder     ){
+ /* The interface shell (ui-shell.js) draws its own brand in the header; the page's original one is
+    hidden under it. The tag goes beside whichever is on show. */
+ const brand=document.querySelector('.ui-brand')||document.querySelector('header .brand');
+ if(!brand)return;
+ let tag     =document.querySelector('#editionTag');
+ if(!tag){tag=document.createElement('span');tag.id='editionTag';tag.className='edition-tag';brand.after(tag);}
+ tag.textContent='v'+EDITION+(folder?' · '+folder:'');
+ tag.title='Edition '+EDITION+(folder?', served from the folder "'+folder+'"':'')+'. Click for what is new (notes.js).';
+}
+/* Its own class: the theme hides the header's other tags. */
+const css=document.createElement('style');
+css.textContent='#editionTag{display:inline-block;margin-left:10px;padding:1px 6px;border:1px solid #9aa7ad66;border-radius:3px;font-size:9px;font-weight:normal;letter-spacing:1px;color:#7d8b92;white-space:nowrap;text-transform:none}';
+document.head.append(css);
+const local=location.protocol==='file:'?decodeURIComponent(location.pathname).split('/').slice(-2,-1)[0]:null;
+show(local);
+/* The last script: the interface is built and the opening battle chosen, so the page can be shown
+   (index.html hides it while it loads, so nobody sees the default battle and the old layout flash up
+   before the random skirmish and the current interface replace them). */
+document.documentElement.classList.remove('booting');
+if(location.protocol.startsWith('http'))fetch('/__cinderline',{cache:'no-store'}).then(r=>r.ok?r.json():null)
+ .then(j=>{if(j&&j.folder)show(j.folder.split(/[\\/]/).pop());}).catch(()=>{});
+})();

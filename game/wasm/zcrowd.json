@@ -1,0 +1,68 @@
+{
+ "core": "zcrowd",
+ "prefix": "zc_",
+ "sourceHash": "92088d2f5a535d2d6a3c761b0ed0988fa5250c97f07496c6523425cce8518b0c",
+ "twinHash": "418f101b773205c27921b1319b219a376758db96df0ec352a64ce81ae3e9ea0f",
+ "twinFiles": [
+  "z-core.js",
+  "z-schema.js"
+ ],
+ "version": 1,
+ "schemaHash": 4010660456,
+ "wasmSha256": "84283e58e5e47ef4a7f7acf96a378b976009fae1e0e0ff152e10ef9b489affeb",
+ "bytes": 98315,
+ "target": "wasm32-unknown-unknown",
+ "targetFeatures": [
+  "bulk-memory",
+  "multivalue",
+  "mutable-globals",
+  "nontrapping-fptoint",
+  "reference-types",
+  "sign-ext"
+ ],
+ "targetFeaturesBuilt": [
+  "+bulk-memory",
+  "+bulk-memory-opt",
+  "+call-indirect-overlong",
+  "+multivalue",
+  "+mutable-globals",
+  "+nontrapping-fptoint",
+  "+reference-types",
+  "+sign-ext"
+ ],
+ "simdOps": 0,
+ "atomicOps": 0,
+ "rustc": "rustc 1.94.0 (4a4ef493e 2026-03-02)",
+ "cargo": "cargo 1.94.0 (85eff7c80 2026-01-15)",
+ "profile": "release (opt-level 3, lto fat, codegen-units 1, panic abort, debug false, debug-assertions false, overflow-checks false), rustflags none",
+ "imports": [],
+ "exports": [
+  "__data_end",
+  "__heap_base",
+  "dm_batch",
+  "memory",
+  "zc_alloc",
+  "zc_begin",
+  "zc_bind",
+  "zc_digest",
+  "zc_free",
+  "zc_groans",
+  "zc_index16",
+  "zc_movers",
+  "zc_schema_hash",
+  "zc_scratch",
+  "zc_step",
+  "zc_version"
+ ],
+ "files": [
+  "rust/Cargo.lock",
+  "rust/Cargo.toml",
+  "rust/dmath/Cargo.toml",
+  "rust/dmath/src/lib.rs",
+  "rust/zcrowd/Cargo.toml",
+  "rust/zcrowd/src/lib.rs",
+  "rust/zcrowd/src/phases.rs",
+  "rust/zrow/Cargo.toml",
+  "rust/zrow/src/lib.rs"
+ ]
+}

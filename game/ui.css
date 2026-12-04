@@ -1,0 +1,606 @@
+/* Cinderline interface — one design system for an interface that had fifteen.
+
+   Every panel in this project was added by its own module and brought its own colours, its own
+   spacing, its own font sizes and its own idea of where a title goes. That is how you end up
+   with eleven buttons wrapped across the top-left corner, four panels overlapping the map, and
+   no two of them agreeing on what a heading looks like.
+
+   This file does not delete any of that. It sets the vocabulary — a token palette, a type
+   scale, one panel chrome, one control style — and then normalises the existing panels onto it
+   by selector. Nothing here changes what a panel contains or what it does, which is the point:
+   granularity is not the same thing as clutter, and the answer to "too many controls on screen"
+   is to organise them, not to remove them.
+
+   Loaded after style.css and winter.css, and deliberately last, so it wins. */
+
+:root{
+ /* Ground. The interface sits on a bright winter scene, so it is a light interface: dark
+    chrome over a white map is a hole in the screen. */
+ --ui-bg:         #f3f6f4;
+ --ui-bg-solid:   #eef2ef;
+ --ui-panel:      #f7f9f6f2;
+ --ui-panel-solid:#f7f9f6;
+ --ui-sunk:       #e7ece7;
+ --ui-line:       #c3cfc8;
+ --ui-line-soft:  #d8e0da;
+
+ /* Ink. Four weights, and no more: heading, body, quiet, and faint. */
+ --ui-ink:        #2f3f45;
+ --ui-ink-2:      #4d626b;
+ --ui-ink-3:      #71858d;
+ --ui-ink-4:      #9aa9ae;
+
+ /* Sides and state. Blue is friendly, ochre is the enemy, and the accent is neither so that
+    "selected" never reads as "hostile". */
+ --ui-blue:       #3c7fa0;
+ --ui-blue-soft:  #d6e7ee;
+ --ui-red:        #a85f45;
+ --ui-red-soft:   #f0ded4;
+ --ui-accent:     #5c7d52;
+ --ui-accent-soft:#dbe6d4;
+ --ui-warn:       #a8803a;
+ --ui-bad:        #9d4b3c;
+
+ /* Type. One family, five sizes, and the small sizes carry the letter-spacing. */
+ --ui-font: "Inter", "Segoe UI", system-ui, Arial, sans-serif;
+ --ui-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+ --ui-xs: 9px;
+ --ui-sm: 10px;
+ --ui-md: 11px;
+ --ui-lg: 13px;
+ --ui-xl: 17px;
+
+ --ui-gap: 8px;
+ --ui-pad: 10px;
+ --ui-radius: 4px;
+ --ui-shadow: 0 6px 22px #2c3a3d1f;
+ --ui-dock: 168px;
+}
+
+/* ---------------------------------------------------------------- shell */
+
+body{font-family:var(--ui-font);font-size:var(--ui-md);color:var(--ui-ink)}
+
+/* The top bar. One row, fixed height, and nothing wraps out of it. */
+#uiTop{
+ position:fixed;left:0;right:0;top:0;height:34px;z-index:320;
+ display:flex;align-items:center;gap:14px;padding:0 12px;
+ background:linear-gradient(#f9fbf8f2,#eef2eee8);
+ border-bottom:1px solid var(--ui-line);
+ font-size:var(--ui-sm);color:var(--ui-ink-2);
+ backdrop-filter:blur(8px);
+}
+#uiTop .ui-brand{font-weight:700;letter-spacing:.15em;font-size:var(--ui-sm);color:var(--ui-ink);white-space:nowrap}
+#uiTop .ui-brand i{color:var(--ui-accent);font-style:normal;margin-right:5px}
+#uiTop .ui-sep{width:1px;height:16px;background:var(--ui-line);flex:0 0 auto}
+#uiTop .ui-clock{font:600 var(--ui-lg)/1 var(--ui-mono);color:var(--ui-ink);min-width:48px}
+#uiTop .ui-state{letter-spacing:.11em;font-size:var(--ui-xs);color:var(--ui-ink-3);white-space:nowrap}
+#uiTop .ui-spacer{flex:1 1 auto}
+#uiTop .ui-globals{display:flex;align-items:center;gap:5px}
+
+/* The dock. Every panel toggle in the game lives here, in groups, instead of in a row of
+   buttons across the title. */
+#uiDock{
+ position:fixed;left:0;top:34px;bottom:0;width:var(--ui-dock);z-index:310;
+ display:flex;flex-direction:column;gap:2px;
+ padding:9px 8px 12px;overflow-y:auto;overscroll-behavior:contain;
+ background:linear-gradient(#f7f9f6f0,#eff3efe8);
+ border-right:1px solid var(--ui-line);
+ backdrop-filter:blur(8px);
+}
+#uiDock::-webkit-scrollbar{width:7px}
+#uiDock::-webkit-scrollbar-thumb{background:#c8d2cb;border-radius:4px}
+/* Groups. A heading that is also the control for opening and shutting the group under it, so
+   the rail can be arranged down to only the two or three things somebody is actually using. */
+#uiDock .ui-group-wrap{display:flex;flex-direction:column;margin:0 0 3px}
+#uiDock .ui-group{
+ display:flex;align-items:center;gap:7px;width:100%;
+ margin:6px 0 2px;padding:3px 4px;border:0;border-radius:var(--ui-radius);
+ background:none;cursor:pointer;text-align:left;
+ font:600 var(--ui-xs)/1.2 var(--ui-font);letter-spacing:.16em;color:var(--ui-ink-4);
+}
+#uiDock .ui-group-wrap:first-child .ui-group{margin-top:0}
+#uiDock .ui-group:hover{color:var(--ui-ink-2);background:var(--ui-sunk)}
+#uiDock .ui-group .ui-glyph{width:13px;text-align:center;font-size:11px;letter-spacing:0;flex:0 0 auto}
+#uiDock .ui-group .ui-group-label{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+#uiDock .ui-group .ui-caret{font-size:9px;transition:transform .14s;flex:0 0 auto}
+#uiDock .ui-group-wrap.shut .ui-caret{transform:rotate(-90deg)}
+#uiDock .ui-group-body{display:flex;flex-direction:column;gap:1px;padding-left:4px}
+#uiDock .ui-group-wrap.shut .ui-group-body{display:none}
+#uiDock button{
+ display:flex;align-items:center;gap:7px;width:100%;
+ padding:6px 8px;border:1px solid transparent;border-radius:var(--ui-radius);
+ background:none;color:var(--ui-ink-2);font:var(--ui-md)/1.2 var(--ui-font);
+ text-align:left;cursor:pointer;letter-spacing:.02em;
+ transition:background .12s,border-color .12s,color .12s;
+}
+#uiDock button:hover{background:var(--ui-sunk);color:var(--ui-ink)}
+#uiDock button.on{background:var(--ui-accent-soft);border-color:#b6c7ad;color:#3b5334;font-weight:600}
+#uiDock button:disabled{opacity:.38;cursor:not-allowed}
+#uiDock button .ui-key{margin-left:auto;font:var(--ui-xs) var(--ui-mono);color:var(--ui-ink-4)}
+#uiDock button .ui-dot{
+ width:13px;height:13px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;
+ font-size:9px;line-height:1;color:var(--ui-ink-4);
+}
+#uiDock button .ui-dot:empty{
+ width:6px;height:6px;margin:0 3px;border-radius:50%;background:#c2cdc4;
+}
+#uiDock button.on .ui-dot{color:var(--ui-accent)}
+#uiDock button.on .ui-dot:empty{background:var(--ui-accent)}
+
+/* Collapsed. The rail keeps its groups and loses its words, so the map gets the width back
+   without anybody losing their place in the order of things. */
+#uiTop #uiRailToggle{
+ flex:0 0 auto;padding:3px 7px;font-size:12px;line-height:1;
+ border:1px solid var(--ui-line);border-radius:var(--ui-radius);
+ background:var(--ui-panel-solid);color:var(--ui-ink-2);cursor:pointer;
+}
+#uiTop #uiRailToggle:hover{background:var(--ui-sunk)}
+body.ui-rail-collapsed{--ui-dock:46px}
+body.ui-rail-collapsed #uiDock{padding:9px 5px 12px;align-items:stretch}
+body.ui-rail-collapsed #uiDock .ui-group-label,
+body.ui-rail-collapsed #uiDock .ui-group .ui-caret,
+body.ui-rail-collapsed #uiDock .ui-text,
+body.ui-rail-collapsed #uiDock .ui-key{display:none}
+body.ui-rail-collapsed #uiDock .ui-group{justify-content:center;padding:4px 0}
+body.ui-rail-collapsed #uiDock .ui-group-wrap.shut .ui-group-body{display:flex}
+body.ui-rail-collapsed #uiDock button{justify-content:center;padding:6px 0}
+/* A native button's text is written by the module that owns it and cannot be replaced from
+   here. Collapsed, the text node is hidden by zeroing the button's font and the glyph is drawn
+   by a pseudo element with a size of its own — which the owning module cannot reach. */
+body.ui-rail-collapsed #uiDock button.ui-native{
+ font-size:0;letter-spacing:0;overflow:hidden;white-space:nowrap;padding:7px 0;
+ justify-content:center;
+}
+body.ui-rail-collapsed #uiDock button.ui-native::before{
+ content:attr(data-glyph);font-size:12px;line-height:1;color:var(--ui-ink-3);
+}
+body.ui-rail-collapsed #uiDock button.ui-native.on::before{color:var(--ui-accent)}
+body.ui-rail-collapsed #uiDock .ui-group-body{padding-left:0}
+
+/* The map gets the space that is left. */
+/* Pointer coordinates and projection use viewport pixels. Keep this origin at zero. */
+body.ui-shell canvas#battlefield{left:0!important}
+
+/* ---------------------------------------------------------------- controls */
+
+body.ui-shell button{font-family:var(--ui-font)}
+.ui-btn,#uiTop button,.ui-panel button:not(.ui-close){
+ background:var(--ui-panel-solid);color:var(--ui-ink-2);
+ border:1px solid var(--ui-line);border-radius:var(--ui-radius);
+ padding:4px 9px;font:var(--ui-sm)/1.5 var(--ui-font);letter-spacing:.06em;
+ cursor:pointer;transition:background .12s,border-color .12s,color .12s;
+}
+.ui-btn:hover,#uiTop button:hover,.ui-panel button:not(.ui-close):hover{
+ background:#fff;border-color:#a9b8ae;color:var(--ui-ink)}
+.ui-btn.on,#uiTop button.on{background:var(--ui-accent-soft);border-color:#a9bd9f;color:#3b5334}
+.ui-btn.primary{background:var(--ui-blue);border-color:#336d8a;color:#fff;font-weight:600}
+.ui-btn.primary:hover{background:#4790b3;color:#fff}
+.ui-btn.danger{border-color:#c2a096;color:var(--ui-bad)}
+
+body.ui-shell select,body.ui-shell input[type=number],body.ui-shell input[type=text]{
+ font:var(--ui-md)/1.5 var(--ui-font);color:var(--ui-ink);
+ background:#fff;border:1px solid var(--ui-line);border-radius:var(--ui-radius);
+ padding:4px 6px;width:100%;
+}
+body.ui-shell select:focus,body.ui-shell input:focus{outline:2px solid var(--ui-blue-soft);outline-offset:0;border-color:var(--ui-blue)}
+body.ui-shell input[type=range]{accent-color:var(--ui-blue)}
+
+/* ---------------------------------------------------------------- panels */
+
+/* One chrome for every floating panel, whichever module made it. */
+body.ui-shell .tactical-panel,
+body.ui-shell #economyPanel,body.ui-shell #casualtyPanel,body.ui-shell #sandboxLab,
+body.ui-shell #unitInfoPanel,body.ui-shell #commandView,body.ui-shell #fieldInspector,
+body.ui-shell #armorPanel,body.ui-shell #fieldTools,body.ui-shell #aiSummary,
+body.ui-shell #panelsMenu,body.ui-shell #commsPanel{
+ background:var(--ui-panel)!important;
+ border:1px solid var(--ui-line)!important;
+ border-radius:6px!important;
+ box-shadow:var(--ui-shadow)!important;
+ color:var(--ui-ink)!important;
+ font:var(--ui-md)/1.5 var(--ui-font)!important;
+ padding:var(--ui-pad)!important;
+ backdrop-filter:blur(9px);
+}
+body.ui-shell .tactical-panel>b:first-child,
+body.ui-shell #economyPanel>b:first-child,
+body.ui-shell #casualtyPanel>b:first-child,
+body.ui-shell #unitInfoPanel>b:first-child,
+body.ui-shell #armorPanel>b:first-child,
+body.ui-shell #fieldTools>b:first-child,
+body.ui-shell #commsPanel>b:first-child{
+ display:block;margin:-2px 0 8px;padding-bottom:6px;
+ border-bottom:1px solid var(--ui-line-soft);
+ font-size:var(--ui-xs);font-weight:600;letter-spacing:.15em;color:var(--ui-ink-3);
+}
+body.ui-shell .tactical-panel label,body.ui-shell #fieldTools label{
+ display:block;margin:7px 0;font-size:var(--ui-sm);color:var(--ui-ink-3);letter-spacing:.04em}
+body.ui-shell .tactical-panel small,body.ui-shell #fieldTools small{
+ display:block;margin-top:7px;color:var(--ui-ink-4);font-size:var(--ui-xs);line-height:1.55}
+body.ui-shell .ui-close{
+ background:#ffffffcc;border:1px solid var(--ui-line);color:var(--ui-ink-3);border-radius:3px}
+
+/* ---------------------------------------------------------------- right rail */
+
+body.ui-shell .right-stack{top:44px!important;right:10px!important;width:214px!important}
+body.ui-shell .map-panel{
+ background:var(--ui-panel)!important;border:1px solid var(--ui-line)!important;
+ border-radius:6px!important;padding:8px!important;opacity:1!important;box-shadow:var(--ui-shadow)!important}
+body.ui-shell .map-panel .eyebrow{font-size:var(--ui-xs);letter-spacing:.15em;color:var(--ui-ink-4)}
+body.ui-shell #minimap{height:150px!important;border-radius:3px;margin:6px 0 4px!important}
+body.ui-shell .map-key{font-size:var(--ui-xs);color:var(--ui-ink-4)}
+
+/* The mission brief becomes an objective card rather than a wall of prose. */
+body.ui-shell .mission{
+ left:auto!important;right:10px!important;top:214px!important;width:214px!important;
+ background:var(--ui-panel)!important;border:1px solid var(--ui-line)!important;
+ border-radius:6px!important;padding:10px!important;box-shadow:var(--ui-shadow)!important;
+ pointer-events:auto!important;backdrop-filter:blur(9px)}
+body.ui-shell .mission .eyebrow{font-size:var(--ui-xs);letter-spacing:.14em;color:var(--ui-ink-4);display:block}
+body.ui-shell .mission .objective-title{margin-top:6px;font-size:var(--ui-md);color:var(--ui-ink);display:block}
+body.ui-shell .mission .objective-title small{display:block;margin-top:3px;font-size:var(--ui-sm);color:var(--ui-ink-3)}
+body.ui-shell .mission .progress{height:3px;width:100%;margin:9px 0 6px;background:var(--ui-sunk);border-radius:2px;overflow:hidden}
+body.ui-shell .mission .progress i{background:var(--ui-blue)}
+body.ui-shell #scoreLine{font-size:var(--ui-sm);color:var(--ui-ink-2);line-height:1.7}
+body.ui-shell #scoreLine .blue-score{color:var(--ui-blue)}
+body.ui-shell #scoreLine .red-score{color:var(--ui-red)}
+body.ui-shell #operationInfo{font:var(--ui-xs) var(--ui-mono);color:var(--ui-ink-4);margin-top:5px;letter-spacing:.04em}
+
+/* Field reports, which is the one panel that is genuinely a feed. */
+body.ui-shell .comms{
+ display:block!important;margin-top:8px!important;
+ background:var(--ui-panel)!important;border:1px solid var(--ui-line)!important;
+ border-radius:6px!important;padding:9px!important;box-shadow:var(--ui-shadow)!important}
+body.ui-shell #reports{max-height:168px;overflow:hidden}
+body.ui-shell .report{margin-top:9px;border-left:2px solid var(--ui-accent);padding-left:8px}
+body.ui-shell .report b{font-size:var(--ui-xs);letter-spacing:.1em;color:var(--ui-accent);font-weight:600}
+body.ui-shell .report time{float:right;font:var(--ui-xs) var(--ui-mono);color:var(--ui-ink-4)}
+body.ui-shell .report p{margin:3px 0 0;font-size:var(--ui-sm);color:var(--ui-ink-2);line-height:1.5}
+
+/* ---------------------------------------------------------------- bottom bar */
+
+body.ui-shell footer{
+ left:calc(var(--ui-dock) + 10px)!important;right:234px!important;bottom:10px!important;
+ height:auto!important;gap:10px!important;padding:8px!important;
+ background:var(--ui-panel)!important;border:1px solid var(--ui-line)!important;
+ border-radius:6px!important;box-shadow:var(--ui-shadow)!important;align-items:stretch}
+body.ui-shell .units{gap:5px!important;flex:1 1 auto;min-width:0;flex-wrap:wrap}
+body.ui-shell .unit-card{
+ min-width:76px!important;padding:6px 9px!important;border-radius:var(--ui-radius)!important;
+ border:1px solid var(--ui-line)!important;background:var(--ui-panel-solid)!important;
+ display:flex;flex-direction:column;justify-content:center;gap:2px}
+body.ui-shell .unit-card strong{font:600 var(--ui-md)/1.2 var(--ui-font)!important;color:var(--ui-ink-2)!important;margin:0!important}
+body.ui-shell .unit-card strong small{display:block;font-size:var(--ui-xs);color:var(--ui-ink-4);letter-spacing:.08em;font-weight:400}
+body.ui-shell .unit-card .roster-count{font:600 var(--ui-sm) var(--ui-mono);color:var(--ui-blue)}
+body.ui-shell .unit-card.selected{background:var(--ui-blue-soft)!important;border-color:#8fb6c6!important}
+body.ui-shell .unit-card.spent{opacity:.45}
+body.ui-shell .strength i{background:var(--ui-blue)!important}
+
+body.ui-shell .commands{flex:0 0 auto;border:0!important;padding:0 0 0 10px!important;
+ border-left:1px solid var(--ui-line-soft)!important;min-width:0!important}
+body.ui-shell .command-buttons{gap:4px!important;height:100%}
+body.ui-shell .command-buttons button{
+ height:auto!important;min-width:54px!important;padding:6px 4px!important;
+ border-radius:var(--ui-radius)!important;border:1px solid var(--ui-line)!important;
+ background:var(--ui-panel-solid)!important;color:var(--ui-ink-2)!important;
+ font-size:var(--ui-xs)!important;letter-spacing:.06em}
+body.ui-shell .command-buttons button b{font-size:15px!important;margin:0 0 3px!important;color:var(--ui-ink-3)}
+body.ui-shell .command-buttons button.active{background:var(--ui-accent-soft)!important;border-color:#a9bd9f!important;color:#3b5334!important}
+body.ui-shell .command-buttons button.active b{color:var(--ui-accent)}
+body.ui-shell .command-buttons kbd{font:var(--ui-xs) var(--ui-mono)!important;color:var(--ui-ink-4)!important}
+
+body.ui-shell .time-controls{width:auto!important;flex:0 0 auto;gap:4px!important;
+ border-left:1px solid var(--ui-line-soft);padding-left:10px;align-items:center}
+body.ui-shell .time-controls .play{
+ width:auto!important;min-width:82px;height:auto!important;padding:9px 12px!important;
+ background:var(--ui-blue)!important;color:#fff!important;border:0!important;
+ border-radius:var(--ui-radius)!important;font:600 var(--ui-md) var(--ui-font)!important;letter-spacing:.06em}
+body.ui-shell .time-controls #speed,body.ui-shell .time-controls #restart{
+ height:auto!important;width:34px!important;padding:9px 0!important}
+
+body.ui-shell .view-tools{
+ right:234px!important;bottom:76px!important;background:var(--ui-panel)!important;
+ border:1px solid var(--ui-line)!important;border-radius:6px!important;padding:3px!important;
+ box-shadow:var(--ui-shadow)!important}
+body.ui-shell .view-tools button{color:var(--ui-ink-3)!important;border-radius:3px!important}
+body.ui-shell .view-tools button:hover{background:var(--ui-sunk)!important}
+body.ui-shell .order-hint{
+ left:calc(var(--ui-dock) + 14px)!important;bottom:84px!important;transform:none!important;
+ font-size:var(--ui-xs)!important;letter-spacing:.11em!important;color:var(--ui-ink-3)!important;
+ background:#ffffffb8!important;border:1px solid var(--ui-line-soft)!important;
+ border-radius:3px!important;padding:4px 8px!important}
+body.ui-shell .bottom-strip{display:none!important}
+
+/* ---------------------------------------------------------------- the status rail
+
+   One line that says what kind of operation this is and where it has got to. It is mode-aware:
+   a siege counts waves, a campaign counts operations, an aftermath says which phase it is in. */
+#uiStatus{
+ position:fixed;left:calc(var(--ui-dock) + 10px);top:44px;z-index:300;
+ display:flex;align-items:stretch;gap:0;
+ background:var(--ui-panel);border:1px solid var(--ui-line);border-radius:6px;
+ box-shadow:var(--ui-shadow);overflow:hidden;backdrop-filter:blur(9px);
+ font-size:var(--ui-sm);max-width:min(760px,calc(100vw - var(--ui-dock) - 260px));
+}
+#uiStatus .ui-cell{padding:6px 11px;border-right:1px solid var(--ui-line-soft);min-width:0}
+#uiStatus .ui-cell:last-child{border-right:0}
+#uiStatus .ui-cell b{display:block;font-size:var(--ui-xs);letter-spacing:.14em;
+ color:var(--ui-ink-4);font-weight:600;margin-bottom:2px}
+#uiStatus .ui-cell span{color:var(--ui-ink);white-space:nowrap}
+#uiStatus .ui-cell.wide span{white-space:normal;line-height:1.4;display:block;max-width:300px}
+#uiStatus .ui-cell.alarm{background:#f6e9e2}
+#uiStatus .ui-cell.alarm span{color:var(--ui-bad);font-weight:600}
+#uiStatus .ui-cell.good span{color:var(--ui-accent);font-weight:600}
+#uiStatus.ui-dismissed{display:none!important}
+
+/* ---------------------------------------------------------------- setup screen */
+
+body.ui-shell .overlay{background:#22303352;backdrop-filter:blur(7px)}
+#operationSetup .brief{
+ width:min(920px,94vw)!important;max-height:90vh!important;padding:0!important;
+ background:var(--ui-panel-solid)!important;border:1px solid var(--ui-line)!important;
+ border-radius:8px!important;box-shadow:0 24px 60px #1c26281f!important;
+ display:flex;flex-direction:column;overflow:hidden}
+#operationSetup .setup-head{
+ padding:16px 20px 13px;border-bottom:1px solid var(--ui-line);background:var(--ui-bg-solid)}
+#operationSetup .setup-head .eyebrow{
+ font-size:var(--ui-xs)!important;letter-spacing:.17em;color:var(--ui-ink-4);display:block}
+#operationSetup .setup-head h2{
+ font:400 22px/1.2 Georgia,serif!important;color:var(--ui-ink)!important;margin:7px 0 0!important}
+#operationSetup .setup-head p{margin:6px 0 0;font-size:var(--ui-md);color:var(--ui-ink-3);max-width:62ch}
+#operationSetup .setup-body{
+ padding:14px 20px 18px;overflow-y:auto;display:grid;
+ grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:12px 18px;align-content:start}
+#operationSetup .setup-section{
+ border:1px solid var(--ui-line-soft);border-radius:6px;padding:10px 11px 12px;background:#fff}
+#operationSetup .setup-section>h3{
+ margin:0 0 4px;font:600 var(--ui-xs)/1 var(--ui-font);letter-spacing:.16em;color:var(--ui-ink-4)}
+#operationSetup .setup-section>p.hint{
+ margin:0 0 8px;font-size:var(--ui-xs);color:var(--ui-ink-4);line-height:1.5}
+#operationSetup .setup-label{
+ display:block;margin:8px 0 0;font-size:var(--ui-xs)!important;letter-spacing:.11em;
+ color:var(--ui-ink-3)!important;text-transform:uppercase}
+#operationSetup .setup-label span{text-transform:none;letter-spacing:0;color:var(--ui-ink-4)}
+#operationSetup .setup-label select,#operationSetup .setup-label input{margin-top:4px}
+#operationSetup .setup-label:first-of-type{margin-top:0}
+#operationSetup #modeDescription,#operationSetup .setup-note{
+ margin:8px 0 0;font-size:var(--ui-sm);color:var(--ui-ink-3);line-height:1.55}
+#operationSetup .setup-foot{
+ padding:12px 20px;border-top:1px solid var(--ui-line);background:var(--ui-bg-solid);
+ display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#operationSetup .setup-foot .grow{flex:1 1 auto}
+#operationSetup button.primary{
+ background:var(--ui-blue)!important;color:#fff!important;border:0!important;
+ border-radius:var(--ui-radius)!important;padding:10px 16px!important;
+ font:600 var(--ui-md) var(--ui-font)!important;letter-spacing:.07em!important;margin:0!important}
+#operationSetup button.primary.ghost{background:var(--ui-panel-solid)!important;color:var(--ui-ink-2)!important;border:1px solid var(--ui-line)!important}
+#operationSetup #cancelSetup{padding:10px 14px!important}
+
+/* The result screen gets the same treatment. */
+body.ui-shell #result .brief{
+ width:min(620px,92vw)!important;padding:24px!important;background:var(--ui-panel-solid)!important;
+ border:1px solid var(--ui-line)!important;border-radius:8px!important}
+body.ui-shell #result h2{font:400 26px/1.2 Georgia,serif!important;color:var(--ui-ink)!important}
+body.ui-shell #result p{color:var(--ui-ink-2)!important;font-size:var(--ui-md)!important;line-height:1.7!important}
+
+/* ---------------------------------------------------------------- narrow screens */
+
+@media(max-width:1180px){
+ :root{--ui-dock:140px}
+ body.ui-shell .right-stack{width:186px!important}
+ body.ui-shell footer{right:200px!important}
+ body.ui-shell .view-tools{right:200px!important}
+ body.ui-shell .mission{width:186px!important}
+}
+@media(max-width:900px){
+ :root{--ui-dock:52px}
+ #uiDock button span.ui-text{display:none}
+ #uiDock .ui-group{display:none}
+ #uiDock button{justify-content:center;padding:8px 0}
+ #uiDock button .ui-key{display:none}
+ body.ui-shell .right-stack{display:none!important}
+ body.ui-shell footer{right:10px!important}
+ body.ui-shell .view-tools{right:10px!important}
+}
+
+/* Integration with legacy panels and their persisted drag positions. */
+body.ui-shell .right-stack{display:flex;flex-direction:column;gap:8px;max-height:calc(100vh - 54px);overflow:auto;pointer-events:none}
+body.ui-shell .right-stack>*{pointer-events:auto}
+body.ui-shell .right-stack .mission{position:relative;left:auto!important;right:auto!important;top:auto!important;width:100%!important;order:1}
+body.ui-shell .right-stack .map-panel{order:0}
+body.ui-shell .right-stack .comms{order:2;margin-top:0!important}
+body.ui-shell .tactical-panel:not(.ui-moved),body.ui-shell #fieldTools:not(.ui-moved),body.ui-shell #economyPanel:not(.ui-moved),body.ui-shell #casualtyPanel:not(.ui-moved),body.ui-shell #sandboxLab:not(.ui-moved),body.ui-shell #unitInfoPanel:not(.ui-moved),body.ui-shell #armorPanel:not(.ui-moved),body.ui-shell #commsPanel:not(.ui-moved){
+ position:fixed!important;left:calc(var(--ui-dock) + 12px)!important;right:auto!important;top:108px!important;bottom:auto!important;width:min(340px,calc(100vw - var(--ui-dock) - 24px))!important;max-height:calc(100vh - 230px)!important;overflow:auto;z-index:330!important}
+body.ui-shell .ui-moved{max-width:calc(100vw - 20px)}
+#battleStatsBody{white-space:pre-line;line-height:1.9}
+body.ui-shell #aiSummary{display:none!important}
+body.ui-shell .view-tools{bottom:164px!important}
+body.ui-shell .order-hint{bottom:200px!important}
+body.ui-shell .command-buttons kbd{position:static!important;display:block;margin-top:4px}
+body.ui-shell .view-tools{width:auto!important;display:flex;gap:2px;align-items:center}
+body.ui-shell .view-tools button:not(.ui-close){width:auto!important;min-width:26px;padding:4px 6px!important;flex:0 0 auto}
+#operationSetup #supportNote{font:10px/1.5 var(--ui-font);color:var(--ui-ink-3)}
+body.ui-shell footer{max-width:calc(100vw - var(--ui-dock) - 254px);flex-wrap:wrap}
+body.ui-shell .units{flex:1 1 210px;flex-wrap:nowrap;overflow:auto;max-width:none}
+body.ui-shell .unit-card{flex-shrink:0}
+body.ui-shell .commands{flex:1 1 320px}
+body.ui-shell .command-buttons{justify-content:space-between}
+body.ui-shell .time-controls{flex-direction:row;display:flex}
+body.ui-shell .command-header{display:flex;font-size:9px;gap:8px;margin-bottom:4px}
+body.ui-shell .command-header button{font-size:9px;padding:2px 5px}
+body.ui-shell .time-controls small{display:none}
+#uiTop #clock{color:var(--ui-ink);padding:0}
+#uiTop #volume{width:65px}
+#uiTop #radioButton{font-size:9px}
+#uiStatus{pointer-events:none}
+#uiStatus .ui-cell span{white-space:normal}
+body.ui-shell .overlay{z-index:500!important}
+body.ui-shell [hidden]{display:none!important}
+body.ui-shell button:disabled{opacity:.45;cursor:not-allowed}
+/* The single-dialogue campaign panel these rules styled has been replaced by the console in
+   campaign.css. Nothing renders #campaignPanel any more. */
+#operationSetup .setup-body{min-height:0}
+#operationSetup .setup-label{line-height:1.5}
+#operationSetup #groundNote,#operationSetup #scenarioNote{font:10px/1.5 var(--ui-font);color:var(--ui-ink-3)}
+@media(max-width:1180px){body.ui-shell footer{max-width:calc(100vw - var(--ui-dock) - 220px)}}
+@media(max-width:900px){
+ :root{--ui-dock:120px}
+ #uiDock button span.ui-text{display:inline}
+ #uiDock button{justify-content:flex-start;font-size:10px}
+ #uiDock .ui-native{font-size:9px}
+ body.ui-shell footer{max-width:calc(100vw - var(--ui-dock) - 20px)}
+ #uiStatus{max-width:calc(100vw - var(--ui-dock) - 20px)}
+ #uiTop .ui-brand{font-size:9px}
+ #uiTop #volume,#uiTop #radioButton{display:none}
+}
+@media(max-width:600px){
+ #uiTop{gap:7px;padding:0 7px}
+ #uiTop .ui-state{display:none}
+ body.ui-shell .command-buttons button{min-width:30px!important;font-size:8px!important}
+ body.ui-shell .commands{padding-left:0!important;border:0!important;flex-basis:100%}
+ body.ui-shell .time-controls{padding-left:0;border:0}
+ #uiStatus .ui-cell{padding:5px}
+ body.ui-shell .order-hint{display:none}
+}
+
+/* ---------------------------------------------------------------- the soldier card
+
+   One man, shown the same way wherever his name was clicked: in the campaign's order of
+   battle, in the roll of honour, in the battle statistics panel, or on the field itself. It
+   floats over everything because it is a thing you open, read and dismiss rather than a panel
+   you arrange. */
+
+.sc-card{
+ /* Above the consoles, not behind them. `body.ui-shell .overlay` pins every full-screen
+    console — the campaign, the headquarters, the operation setup — at 500, and the card was
+    at 400: clicking a name in the order of battle opened the record perfectly and put it
+    underneath the screen you were reading it from, which looked exactly like nothing having
+    happened. */
+ position:fixed;right:18px;top:64px;z-index:620;
+ width:min(360px,calc(100vw - 36px));max-height:calc(100vh - 120px);
+ display:flex;flex-direction:column;overflow:hidden;
+ background:var(--ui-panel-solid);border:1px solid var(--ui-line);border-radius:8px;
+ box-shadow:0 14px 40px #1d2a2433;
+ color:var(--ui-ink);font:11px/1.6 var(--ui-font);
+}
+.sc-card.hidden{display:none!important}
+
+.sc-head{
+ display:flex;gap:11px;align-items:flex-start;padding:12px 12px 10px;
+ border-bottom:1px solid var(--ui-line);background:linear-gradient(180deg,#f9fbf8,#eff3ef);
+}
+.sc-portrait{flex:0 0 auto;border:1px solid var(--ui-line);border-radius:4px;overflow:hidden;
+ background:var(--ui-sunk);line-height:0}
+.sc-title{flex:1 1 auto;min-width:0}
+.sc-eyebrow{font:600 9px/1.3 var(--ui-mono);letter-spacing:.13em;text-transform:uppercase;
+ color:var(--ui-ink-4)}
+.sc-title h3{margin:3px 0 2px;font:600 15px/1.25 var(--ui-font)}
+.sc-state{margin:0;font-size:10.5px;color:var(--ui-ink-3)}
+.sc-tag{margin:4px 0 0;font:600 9px/1.4 var(--ui-mono);letter-spacing:.1em;
+ text-transform:uppercase;color:var(--ui-accent)}
+.sc-colours{display:inline-flex;align-items:center;gap:4px;margin-right:6px;vertical-align:-3px}
+.sc-colours svg{box-shadow:0 0 0 1px #0000001a;border-radius:2px}
+.sc-people{margin:2px 0 0;font:italic 11px/1.4 Georgia,serif;color:var(--ui-ink-3)}
+.sc-close{flex:0 0 auto;border:0;background:none;cursor:pointer;font-size:17px;line-height:1;
+ color:var(--ui-ink-4);padding:0 2px}
+.sc-close:hover{color:var(--ui-ink)}
+
+.sc-body{overflow:auto;padding:10px 12px 16px}
+.sc-section{margin:0 0 13px}
+.sc-section h4{margin:0 0 5px;font:600 9px/1 var(--ui-mono);letter-spacing:.15em;
+ text-transform:uppercase;color:var(--ui-ink-3)}
+.sc-lead{margin:0 0 3px;font:600 12.5px/1.35 var(--ui-font)}
+.sc-note{margin:0 0 4px;font-size:10px;line-height:1.5;color:var(--ui-ink-3)}
+.sc-quote{margin:3px 0 0;padding-left:8px;border-left:2px solid var(--ui-line);
+ font-style:italic;font-size:10.5px;color:var(--ui-ink-2)}
+.sc-warn{margin:0;padding:6px 8px;border-left:3px solid var(--ui-red);
+ background:var(--ui-red-soft);color:#7d4530;font-size:10.5px;border-radius:0 3px 3px 0}
+
+.sc-facts{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:0}
+.sc-heart-top{display:flex;align-items:baseline;gap:6px;margin-bottom:2px}
+.sc-bpm{font:600 20px/1 var(--ui-mono,monospace);color:var(--ui-ink,#2f3f45)}
+.sc-bpm.lvl3,.sc-bpm.lvl4{color:#b5613e}.sc-bpm.lvl5{color:#9c2f22}
+.sc-bpm-unit{font:600 9px/1 var(--ui-mono,monospace);color:var(--ui-ink-4);letter-spacing:.1em}
+.sc-bpm-zone{font-size:10.5px;color:var(--ui-ink-3)}
+.sc-ecg{display:block;width:100%;height:34px;margin:2px 0}
+.sc-ecg polyline{fill:none;stroke:#3f8a6e;stroke-width:1.4;stroke-linejoin:round}
+.sc-ecg.lvl3 polyline,.sc-ecg.lvl4 polyline{stroke:#c0714c}.sc-ecg.lvl5 polyline{stroke:#a83a2c}
+.sc-heart .sc-bar{height:4px;background:var(--ui-line,#d5ddd8);border-radius:2px;overflow:hidden;margin:2px 0 6px}
+.sc-heart .sc-bar i{display:block;height:100%;background:#6fae8e}
+.sc-heart .sc-bar i.lvl3,.sc-heart .sc-bar i.lvl4{background:#d08a5e}.sc-heart .sc-bar i.lvl5{background:#b3473a}
+.sc-facts dt{font-size:10px;color:var(--ui-ink-4);white-space:nowrap}
+.sc-facts dd{margin:0;font-size:10.5px;color:var(--ui-ink-2)}
+
+.sc-skills{display:flex;flex-direction:column;gap:3px}
+.sc-skill{display:grid;grid-template-columns:96px 1fr 68px;gap:7px;align-items:center}
+.sc-skill b{font:500 10px/1.3 var(--ui-font);color:var(--ui-ink-2)}
+.sc-skill span{font:10px/1 var(--ui-mono);color:var(--ui-ink-4);text-align:right}
+.sc-skill.gained span{color:var(--ui-accent);font-weight:600}
+.sc-bar{position:relative;height:5px;background:var(--ui-sunk);border-radius:3px;overflow:hidden}
+.sc-bar i{position:absolute;left:0;top:0;bottom:0;background:var(--ui-blue);border-radius:3px}
+/* What this afternoon added, on the end of what he already had. */
+.sc-bar u{position:absolute;top:0;bottom:0;background:var(--ui-accent);text-decoration:none}
+
+.sc-quirk,.sc-wound,.sc-bond,.sc-citation{
+ display:flex;flex-direction:column;gap:1px;padding:4px 0;
+ border-bottom:1px solid var(--ui-line-soft);
+}
+.sc-quirk b,.sc-wound b,.sc-citation b{font:600 10.5px/1.3 var(--ui-font);color:var(--ui-ink)}
+.sc-quirk.good b{color:var(--ui-accent)}
+.sc-quirk span,.sc-wound span,.sc-citation span{font-size:9.5px;color:var(--ui-ink-3)}
+.sc-quirk em{font-size:9.5px;color:var(--ui-red)}
+.sc-bond{flex-direction:row;justify-content:space-between;align-items:baseline}
+.sc-bond span{font:9.5px/1 var(--ui-mono);color:var(--ui-ink-4)}
+
+/* A name that opens the card. Used by every panel that lists people. */
+.sc-link{
+ border:0;background:none;padding:0;cursor:pointer;text-align:left;
+ font:inherit;color:var(--ui-blue);border-bottom:1px dotted #9dbccb;
+}
+.sc-link:hover{color:var(--ui-ink);border-bottom-color:var(--ui-ink)}
+
+/* The credited list in the battle statistics panel: people, not a paragraph. */
+#battleStatsBody .stat-people{margin-top:9px;display:flex;flex-direction:column;gap:1px}
+#battleStatsBody .stat-people b{font-size:var(--ui-xs);letter-spacing:.12em;
+ text-transform:uppercase;color:var(--ui-ink-4);margin-bottom:3px}
+#battleStatsBody .stat-people .sc-link{font:var(--ui-sm)/1.6 var(--ui-font)}
+
+/* A vehicle on the roster that is out of action. It stays on the list — it is still a thing on
+   the field and still in everybody's way — but it stops looking like something you can order. */
+body.ui-shell .unit-card.lost{opacity:.45;filter:grayscale(.6);transition:opacity .18s,filter .18s}
+/* ...and it comes back when you look at it. Same rule as the portraits: the grade tells you
+   the section is gone, and hovering tells you who was in it. */
+body.ui-shell .unit-card.lost:hover,body.ui-shell .unit-card.lost:focus-within{opacity:1;filter:none}
+body.ui-shell .unit-card.lost strong{text-decoration:line-through}
+
+/* ---- ribbons (Honours 2.8) ---------------------------------------------------------------------
+   What a man wears, drawn by soldier-card.js from campaign-honours.js: a bar of small ribbons in the
+   order they are worn, each striped in its own colours, a leaf for each mention, a count on the wound
+   stripe, clasps on the star; the depot's, smaller, after everything. */
+.rb-bar{display:inline-flex;flex-wrap:wrap;gap:2px;align-items:center;margin:3px 0 2px;vertical-align:middle}
+.rb{
+ position:relative;display:inline-flex;align-items:center;justify-content:center;
+ width:30px;height:10px;border-radius:1px;box-shadow:inset 0 0 0 1px #0000002e,0 1px 0 #00000014;
+ flex:0 0 auto;
+}
+.rb-bar.small .rb{width:24px;height:8px}
+.rb-depot{width:18px;height:8px;opacity:.9}
+.rb-bar.small .rb-depot{width:15px;height:7px}
+.rb i{font-style:normal;font-size:7px;line-height:1;color:#f3e2a6;text-shadow:0 0 2px #000a;letter-spacing:-.5px;pointer-events:none}
+.rb-bar.small .rb i{font-size:6px}
+.rb-clasp{color:#e8c36a!important}
+.rb-n{color:#fff!important;font-weight:700}
+.cc-citation b .rb,.cc-citation b .rb-bar{margin-right:6px;vertical-align:1px}
+.sc-citation.depot b{color:var(--ui-ink-3)}
+
+/* The rail says where something has happened that nobody has looked at yet. */
+#uiDock button.ui-new .ui-text::after{
+ content:'';display:inline-block;width:6px;height:6px;margin-left:6px;border-radius:50%;
+ background:#c77b2c;vertical-align:1px;
+}
+#uiDock button.ui-new[data-count]:not([data-count=""]) .ui-text::after{
+ content:attr(data-count);width:auto;height:auto;padding:0 4px;border-radius:7px;
+ font:600 8.5px/12px var(--ui-mono);color:#fff;
+}
+body.ui-rail-collapsed #uiDock button.ui-new .ui-dot{box-shadow:0 0 0 2px #c77b2c;border-radius:50%}

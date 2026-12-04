@@ -1,0 +1,179 @@
+/* Clear view 7.7: the screen's levels, the folds, the missions' frames, and the night's tokens.
+
+   Loaded by clear-view.js after ui.css, so it wins on equal terms. ui.css is still the design system: this sheet only
+   says where things go at each level, and what the tokens are at night. The night pass (night.js) gives every other
+   file's written-out colours their night twins, and leaves this sheet alone. */
+
+/* ---------------------------------------------------------------- the right-hand column
+
+   Its width is a token now, so the deck and the view tools can stand clear of it, and it widens for a mission's tally:
+   at 214 px the tallies' tables wrapped into columns a word wide. */
+body.ui-shell{--cv-side:214px;--cv-deck-h:0px}
+@media(max-width:1180px){body.ui-shell{--cv-side:186px}}
+body.ui-shell.cv-mission{--cv-side:min(340px,30vw)}
+body.ui-shell .right-stack{width:var(--cv-side)!important}
+body.ui-shell footer{right:calc(var(--cv-side) + 20px)!important}
+body.ui-shell.cv-mission .right-stack>.mission{display:none!important}
+/* ui.css put the column away under 900 px; a mission's tally lives in it now, so it stays, narrower, and folds. */
+@media(max-width:900px){
+ body.ui-shell .right-stack{display:flex!important}
+ body.ui-shell{--cv-side:min(220px,34vw)}
+ body.ui-shell.cv-mission{--cv-side:min(290px,42vw)}
+}
+
+/* The view tools stood behind the command deck (they come before it in the page and neither has a z-index); they sit
+   above it now, by its measured height, and the buttons seven files gave them at four sizes have one type. */
+body.ui-shell .view-tools{bottom:calc(var(--cv-deck-h) + 18px)!important;right:calc(var(--cv-side) + 20px)!important}
+body.ui-shell .view-tools button:not(.ui-close){font:600 9px/1.5 var(--ui-mono)!important;letter-spacing:.08em!important;
+ padding:4px 6px!important;min-width:24px;height:auto!important}
+body.ui-shell .view-tools :is(#rotateL,#rotateR,#zoomOut,#zoomIn,#home){font:13px/1.15 var(--ui-font)!important;padding:3px 6px!important}
+body.ui-shell .view-tools>.ui-close{position:static!important;order:99;margin-left:2px}
+#cvTools{display:none}
+body.ui-shell.cv-clear #cvTools{display:block;order:98}
+body.ui-shell.cv-clear:not(.cv-tools-open) .view-tools>:not(#rotateL):not(#rotateR):not(#zoomOut):not(#zoomIn):not(#home):not(#cvTools):not(.cv-fold){display:none!important}
+
+/* ---------------------------------------------------------------- the top bar's own controls */
+
+#cvSwitch{display:flex;flex:0 0 auto;border:1px solid var(--ui-line);border-radius:var(--ui-radius);overflow:hidden}
+#uiTop #cvSwitch button{border:0;border-radius:0;padding:4px 7px;font:600 9px/1.5 var(--ui-mono);letter-spacing:.1em;
+ color:var(--ui-ink-3);background:var(--ui-panel-solid)}
+#uiTop #cvSwitch button+button{border-left:1px solid var(--ui-line)}
+#uiTop #cvSwitch button.on{background:var(--ui-accent-soft);color:var(--ui-ink)}
+#uiTop #cvTheme{font:600 9px/1.5 var(--ui-mono);letter-spacing:.1em;padding:4px 8px;white-space:nowrap}
+#cvSwitch .cv-short{display:none}
+/* A narrow top bar keeps PLAY: the switch and the theme go to their letters, the edition and the sides go. */
+@media(max-width:1100px){
+ #cvSwitch .cv-long,#cvTheme .cv-word{display:none}
+ #cvSwitch .cv-short{display:inline}
+ #uiTop #cvSwitch button{padding:4px 6px}
+ body.ui-shell.cv-clear #editionTag{display:none}
+}
+@media(max-width:900px){body.ui-shell #uiTop .vir-top{display:none}}
+#cvTray{display:flex;gap:4px;min-width:0;overflow:hidden}
+#cvTray:empty{display:none}
+#uiTop #cvTray .cv-chip{padding:3px 8px;font:600 9px/1.4 var(--ui-mono);letter-spacing:.08em;white-space:nowrap;
+ max-width:260px;overflow:hidden;text-overflow:ellipsis;border-radius:11px;color:var(--ui-ink-2)}
+
+/* ---------------------------------------------------------------- folds
+
+   A folded panel keeps its heading (its first child) and whatever clear-view.js marked to keep; everything else goes. */
+.cv-fold{position:absolute;top:3px;right:23px;width:17px;height:17px;padding:0;margin:0;line-height:15px;text-align:center;
+ font:12px/15px Arial,sans-serif;cursor:pointer;background:var(--ui-panel-solid);color:var(--ui-ink-3);
+ border:1px solid var(--ui-line);border-radius:3px;opacity:.5;z-index:60;pointer-events:auto}
+.cv-fold:hover,.cv-fold:focus{opacity:1;color:var(--ui-ink);outline:none}
+.cv-panel.cv-folded:not(.cv-frame)>:not(:first-child):not(.cv-keep):not(.ui-close):not(.cv-fold){display:none!important}
+.cv-panel.cv-folded:not(.cv-frame){padding-bottom:6px!important;min-height:0!important;height:auto!important;overflow:hidden!important}
+.cv-panel.cv-folded #reports>.report:not(:first-child),.cv-panel.cv-folded #reports .report p{display:none}
+.cv-panel.cv-folded #reports .report{margin-top:5px}
+.cv-panel.cv-folded .cv-keep{margin-top:4px!important}
+
+/* ---------------------------------------------------------------- the missions' frames */
+
+.cv-frame{position:relative;order:1;display:flex;flex-direction:column;min-height:0;max-height:min(64vh,620px);
+ background:var(--ui-panel);border:1px solid var(--ui-line);border-radius:6px;box-shadow:var(--ui-shadow);
+ backdrop-filter:blur(9px);pointer-events:auto}
+.cv-frame[hidden],.cv-frame.ui-dismissed{display:none!important}
+.cv-frame>.ui-close{display:none!important}
+.cv-frame .cv-head{display:flex;align-items:center;gap:5px;padding:5px 5px 4px 9px;min-height:26px}
+.cv-frame .cv-title{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+ font:700 var(--ui-xs)/1.3 var(--ui-font);letter-spacing:.12em;color:var(--ui-ink-2)}
+.cv-frame .cv-head button{position:static;flex:0 0 auto;width:18px;height:18px;padding:0;line-height:16px;text-align:center;
+ font:12px/16px Arial,sans-serif;cursor:pointer;opacity:.7;background:var(--ui-panel-solid);color:var(--ui-ink-3);
+ border:1px solid var(--ui-line);border-radius:3px}
+.cv-frame .cv-head button:hover{opacity:1;color:var(--ui-ink)}
+.cv-frame .cv-line{display:none;padding:0 9px 7px;font:600 var(--ui-xs)/1.4 var(--ui-mono);color:var(--ui-ink-3)}
+.cv-frame.cv-folded .cv-line{display:block}
+.cv-frame.cv-folded .cv-line:empty{display:none}
+.cv-frame.cv-folded .cv-body{display:none}
+.cv-frame .cv-body{overflow:auto;min-height:0;padding:0 9px 8px;overscroll-behavior:contain}
+/* The tally, with the place and the box it gave itself taken off: the frame is its box now. */
+.cv-docked{position:static!important;inset:auto!important;transform:none!important;width:auto!important;max-width:none!important;
+ max-height:none!important;overflow:visible!important;z-index:auto!important;margin:0!important;padding:0!important;
+ border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;backdrop-filter:none!important;
+ display:block!important}
+.cv-docked h3:first-of-type{display:none}
+/* The horde's own fold and chip (horde-ui.js) are the frame's now. */
+.cv-docked .hz-ctl,#hzChip{display:none!important}
+
+/* ---------------------------------------------------------------- CLEAR */
+
+body.ui-shell.cv-clear,body.ui-shell.cv-bare{--ui-dock:0px}
+body.ui-shell.cv-clear #uiDock,body.ui-shell.cv-bare #uiDock{width:184px;transform:translateX(-102%);
+ transition:transform .16s ease,box-shadow .16s;box-shadow:none}
+body.ui-shell.cv-rail-open #uiDock{transform:none;box-shadow:14px 0 36px #0000002e}
+
+body.ui-shell.cv-clear #volume{display:none}
+body.ui-shell.cv-clear #editionTag{max-width:70px;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+
+body.ui-shell.cv-clear #uiStatus{top:40px;left:10px;border-radius:4px;box-shadow:none}
+body.ui-shell.cv-clear #uiStatus .ui-cell{padding:3px 8px}
+body.ui-shell.cv-clear #uiStatus .ui-cell b{display:none}
+body.ui-shell.cv-clear .right-stack{top:40px!important;max-height:calc(100vh - 50px - var(--cv-deck-h))!important}
+body.ui-shell.cv-clear .order-hint{display:none!important}
+
+/* The deck as one row: the sections as chips (name, reins, strength and flags), the ORDER strip, the clock's buttons. */
+#cvDeck{display:none}
+body.ui-shell.cv-clear #cvDeck{display:block;position:absolute;top:3px;right:23px;width:17px;height:17px;padding:0;
+ line-height:15px;font:10px/15px Arial,sans-serif;text-align:center;cursor:pointer;background:var(--ui-panel-solid);
+ color:var(--ui-ink-3);border:1px solid var(--ui-line);border-radius:3px;opacity:.7;z-index:61}
+body.ui-shell.cv-clear #cvDeck:hover{opacity:1;color:var(--ui-ink)}
+body.ui-shell.cv-clear footer{left:10px!important;bottom:8px!important}
+body.ui-shell.cv-clear:not(.cv-deck-open) footer{right:10px!important;max-width:none!important;flex-wrap:nowrap!important;
+ align-items:center!important;padding:5px 46px 5px 6px!important;gap:8px!important}
+body.ui-shell.cv-clear:not(.cv-deck-open) footer .units{flex:0 1 auto!important;max-width:36vw;overflow-x:auto;overflow-y:hidden;
+ flex-wrap:nowrap!important;gap:4px!important;scrollbar-width:none}
+body.ui-shell.cv-clear:not(.cv-deck-open) footer .unit-card{min-width:0!important;max-width:118px;padding:3px 7px!important;gap:2px!important}
+body.ui-shell.cv-clear:not(.cv-deck-open) footer .unit-card[data-squad]{min-width:84px!important}
+body.ui-shell.cv-clear:not(.cv-deck-open) footer .unit-card strong small{display:none!important}
+body.ui-shell.cv-clear:not(.cv-deck-open) footer .unit-card strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1 1 auto}
+body.ui-shell.cv-clear:not(.cv-deck-open) footer .unit-card .sx-reins{display:none!important}
+body.ui-shell.cv-clear:not(.cv-deck-open) footer .unit-card .roster-count{flex:0 0 auto}
+body.ui-shell.cv-clear:not(.cv-deck-open) footer .unit-card[data-squad] .sx-doing,
+body.ui-shell.cv-clear:not(.cv-deck-open) footer .unit-card[data-squad] .sx-why,
+body.ui-shell.cv-clear:not(.cv-deck-open) footer .unit-card[data-squad] .sx-crowds{display:none!important}
+body.ui-shell.cv-clear:not(.cv-deck-open) footer .commands{flex:1 1 auto!important;min-width:0!important;padding-left:8px!important}
+body.ui-shell.cv-clear:not(.cv-deck-open) footer .command-header,
+body.ui-shell.cv-clear:not(.cv-deck-open) footer .cmd-says,
+body.ui-shell.cv-clear:not(.cv-deck-open) footer .cmd-strip[data-cv]:not([data-cv="order"]),
+body.ui-shell.cv-clear:not(.cv-deck-open) footer .cmd-strip .cmd-tag{display:none!important}
+body.ui-shell.cv-clear:not(.cv-deck-open) footer .cmd-panel{gap:0!important}
+body.ui-shell.cv-clear:not(.cv-deck-open) footer .cmd-strip[data-cv="order"]{flex-wrap:nowrap!important;overflow-x:auto;
+ scrollbar-width:none;margin:0!important}
+body.ui-shell.cv-clear:not(.cv-deck-open) footer .cmd-strip[data-cv="order"] .cmd-btn{flex:0 0 auto}
+body.ui-shell.cv-clear:not(.cv-deck-open) footer .time-controls{padding-left:8px!important}
+body.ui-shell.cv-clear:not(.cv-deck-open) footer .time-controls .play{min-width:0!important;padding:6px 10px!important}
+body.ui-shell.cv-clear:not(.cv-deck-open) footer .time-controls #speed,
+body.ui-shell.cv-clear:not(.cv-deck-open) footer .time-controls #restart{padding:6px 0!important;width:30px!important}
+
+/* ---------------------------------------------------------------- BARE */
+
+body.cv-bare #uiTop,body.cv-bare #uiDock,body.cv-bare footer,body.cv-bare .right-stack,body.cv-bare #uiStatus,
+body.cv-bare .view-tools,body.cv-bare #orderHint,body.cv-bare #dirBar,body.cv-bare #dirToast,body.cv-bare .cv-panel,
+body.cv-bare .cv-frame{display:none!important}
+#cvPill{display:none;position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:330;padding:4px 12px;
+ font:600 10px/1.4 var(--ui-mono);letter-spacing:.1em;white-space:pre;color:var(--ui-ink-2);cursor:pointer;
+ background:var(--ui-panel);border:1px solid var(--ui-line);border-radius:12px;box-shadow:var(--ui-shadow);
+ backdrop-filter:blur(8px);opacity:.55;transition:opacity .15s}
+#cvPill:hover{opacity:1}
+body.cv-bare #cvPill{display:block}
+
+/* ---------------------------------------------------------------- night
+
+   The design system's tokens, at night: a cool dark slate, no ink brighter than it needs to be, the sides' colours
+   lifted a little so they read on it. style.css's own tokens (the page's first, dark design) and winter.css's come
+   with them, for the parts that still use those. */
+html.cv-night{color-scheme:dark;
+ --ui-bg:#11181b;--ui-bg-solid:#0f1619;--ui-panel:#121a1dea;--ui-panel-solid:#151d20;--ui-sunk:#1c262a;
+ --ui-line:#2a373c;--ui-line-soft:#212c30;
+ --ui-ink:#cdd6d9;--ui-ink-2:#a3b1b6;--ui-ink-3:#7b8c93;--ui-ink-4:#5a6b72;
+ --ui-blue:#4c8cab;--ui-blue-soft:#17303c;--ui-red:#c27a5f;--ui-red-soft:#38231b;
+ --ui-accent:#7d9f70;--ui-accent-soft:#1f2e1b;--ui-warn:#c49a52;--ui-bad:#cf6d59;
+ --ui-shadow:0 6px 22px #00000080;
+ --bg:#11181b;--panel:#121a1de6;--line:#9fb4bd1f;--text:#cdd6d9;--muted:#7b8c93;--accent:#6f9db3;--blue:#4f9cc0;--red:#c27a5f}
+html.cv-night body{background:#0d1315}
+/* The tactical map is drawn on its canvas in day colours: at night it is turned over in lightness, its hues kept. */
+html.cv-night #minimap{filter:invert(.9) hue-rotate(180deg) saturate(.85) brightness(.9)}
+html.cv-night body.ui-shell .unit-card.selected{border-color:#3d6577!important}
+html.cv-night body.ui-shell .command-buttons button.active{border-color:#3e5636!important;color:#b9d2ad!important}
+html.cv-night body.ui-shell #uiDock button.on{border-color:#3e5636;color:#b9d2ad}
+html.cv-night #uiTop #cvSwitch button.on{color:#b9d2ad}

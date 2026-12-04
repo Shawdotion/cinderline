@@ -1,0 +1,66 @@
+{
+ "core": "hdemo",
+ "prefix": "hd_",
+ "sourceHash": "5c9ea787f0281305efbd3df7ecff475e3c7f32a8a35c1347dbe5a184f8ae5db3",
+ "twinHash": "94e2e025e40983832fd96b17319b78346b98a462c6378f39d52c238cceef3884",
+ "twinFiles": [
+  "hdemo-schema.js",
+  "hdemo-twin.js"
+ ],
+ "version": 1,
+ "schemaHash": 973171312,
+ "wasmSha256": "42e8c1fb34d38310f187b0eecb865359a6d232cc910b5344ec68f39c2b5dc905",
+ "bytes": 65574,
+ "target": "wasm32-unknown-unknown",
+ "targetFeatures": [
+  "bulk-memory",
+  "multivalue",
+  "mutable-globals",
+  "nontrapping-fptoint",
+  "reference-types",
+  "sign-ext"
+ ],
+ "targetFeaturesBuilt": [
+  "+bulk-memory",
+  "+bulk-memory-opt",
+  "+call-indirect-overlong",
+  "+multivalue",
+  "+mutable-globals",
+  "+nontrapping-fptoint",
+  "+reference-types",
+  "+sign-ext"
+ ],
+ "simdOps": 0,
+ "atomicOps": 0,
+ "rustc": "rustc 1.94.0 (4a4ef493e 2026-03-02)",
+ "cargo": "cargo 1.94.0 (85eff7c80 2026-01-15)",
+ "profile": "release (opt-level 3, lto fat, codegen-units 1, panic abort, debug false, debug-assertions false, overflow-checks false), rustflags none",
+ "imports": [],
+ "exports": [
+  "__data_end",
+  "__heap_base",
+  "dm_batch",
+  "hd_alloc",
+  "hd_begin",
+  "hd_bind",
+  "hd_digest",
+  "hd_free",
+  "hd_groans",
+  "hd_schema_hash",
+  "hd_scratch",
+  "hd_step",
+  "hd_version",
+  "memory"
+ ],
+ "files": [
+  "rust/Cargo.lock",
+  "rust/Cargo.toml",
+  "rust/dmath/Cargo.toml",
+  "rust/dmath/src/lib.rs",
+  "rust/hdemo/Cargo.toml",
+  "rust/hdemo/src/lib.rs",
+  "rust/hdemo/src/phases.rs",
+  "rust/zrow/Cargo.toml",
+  "rust/zrow/src/lib.rs"
+ ]
+}

@@ -1,0 +1,18 @@
+[package]
+name = "zcrowd"
+version = "0.1.0"
+edition = "2021"
+description = "Stage 2's first core (HYBRID H1): the infected's bodies in a crowd over zrow/1. Its twin is z-core.js, its layout z-schema.js."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+dmath = { path = "../dmath" }
+zrow = { path = "../zrow" }
+
+# What build-wasm.cjs needs to know of a core beyond its sources: the JavaScript files it translates (their hash is the
+# manifest's twinHash, HYBRID §3.2) and the prefix of its exports.
+[package.metadata.cinder]
+twin = ["z-core.js", "z-schema.js"]
+prefix = "zc_"

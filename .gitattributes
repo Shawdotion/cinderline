@@ -1,0 +1,6 @@
+# Hybrid H0 (HYBRID.md §3.1). The compiled cores are binary; what scripts/build-wasm.cjs writes beside them is LF in every
+# checkout, so core.autocrlf can never rewrite a committed manifest or embed (the repository mixes CRLF and LF file by
+# file; test-hybrid-stale.cjs compares the manifest parsed and the embed decoded, never as raw text).
+*.wasm binary
+game/wasm/*.embed.js text eol=lf
+game/wasm/*.json text eol=lf
