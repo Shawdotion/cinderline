@@ -4,3 +4,10 @@
 *.wasm binary
 game/wasm/*.embed.js text eol=lf
 game/wasm/*.json text eol=lf
+# GitHub's language count. Every script in game/ is built: from src/*.ts by scripts/build-ts.cjs, and the two atlas
+# data files by their own generators. Marked generated, they are left out of the count (and folded in diffs), so the
+# TypeScript they come from is what is counted. The embeds beside the cores are built too, and the vendored runtime is
+# not this project's code.
+game/*.js linguist-generated
+game/wasm/*.embed.js linguist-generated
+game/vendor/** linguist-vendored
