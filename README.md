@@ -8,6 +8,8 @@ training, from untrained to elite. Rounds, wounds, sound, light, smoke, weather 
 than dice rolls. A battle can be a room-clearing drill or a fight across several kilometres of country, with vehicles,
 artillery and aircraft.
 
+Emergent behavior is the goal ya here.
+
 ![A battle in Cinderline](docs/screenshot.jpg)
 
 ## Running it
