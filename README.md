@@ -1,6 +1,8 @@
 # Cinderline
 
-Cinderline is a tactical battle simulation that runs in the browser. Every soldier is simulated on his own: he moves,
+Very rough and in early stages. 
+
+Cinderline is a current rts slop tactical battle simulation that runs in the browser. Every soldier is simulated on his own: he moves,
 looks, listens and decides from what he can actually see, hear and remember, and how well he does it depends on his
 training, from untrained to elite. Rounds, wounds, sound, light, smoke, weather and ground are physical models rather
 than dice rolls. A battle can be a room-clearing drill or a fight across several kilometres of country, with vehicles,
