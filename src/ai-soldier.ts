@@ -43,7 +43,11 @@ const SOLDIER={
     the code drew 1.5 + 2.5*random — so the band the fire model was tuned against is 1.5 to 4. */
  peekDown:[1.5,4],
  /* An enemy he can see closing on him this close stops him on his way to his position (below). */
- closeHalt:25
+ closeHalt:25,
+ /* (7.310) In a rush, a bound or an assault, an armed enemy he can see this close stops him too (below) (EST). */
+ closeRush:20,
+ /* (7.310) An aim this near done is finished before he gets up and moves, in seconds (executeSlot) (EST). */
+ finishAim:.4
 };
 S.soldierModel=SOLDIER;
 
@@ -53,19 +57,25 @@ S.soldierModel=SOLDIER;
    it, and goes on to his position when it is dealt with. Not in an assault or a bound (the rush is the
    fight) or a withdrawal (getting away is), and not under an order to hold his fire. */
 const HALT_DRILLS=new Set(['DEFEND','HOLD','RESERVE','CONSOLIDATE','ASSEMBLE','TRAVEL']);
+/* (7.310) ...and in a rush, a bound or an assault, not past a rifle. "The rush is the fight" held a man to his rush with
+   an armed enemy in plain sight eleven metres ahead: a man up and sprinting does not fire (combat-options.js), so he ran
+   at him, or past him, without a round for as long as his rush lasted. In those drills an armed man he can see within
+   closeRush stops him, whichever way that man is going, and the rush goes on when he is dealt with. Not in a
+   withdrawal (getting away is the fight), a room clearance (cqc.js has its own) or a push (forcedMan). */
+const RUSH_DRILLS=new Set(['BOUND','HASTY','ASSAULT','SUPPORT']);
 P.closeThreat=function(u: any,s: any){
  if(s&&s.fire&&s.fire.mode==='hold')return null;
- const drill=this.sectionAI?.[u.squad]?.drill;
- if(drill&&!HALT_DRILLS.has(drill))return null;
- let best=null,bd=SOLDIER.closeHalt;
+ const drill=this.sectionAI?.[u.squad]?.drill,rush=!!drill&&RUSH_DRILLS.has(drill);
+ if(drill&&!HALT_DRILLS.has(drill)&&!rush)return null;
+ let best=null,bd=rush?SOLDIER.closeRush:SOLDIER.closeHalt;
  for(const id of u.seen||[]){
   const e=this.entity(id);
   if(!e||e.vehicle||(this.threatens?!this.threatens(e):!e.alive))continue;
   const d=dist(u,e);
   if(d>=bd)continue;
-  /* Coming at him, or one of the dead (who only ever come at him), or simply very close. */
+  /* Coming at him, or one of the dead (who only ever come at him), or simply very close; in a rush, any armed man. */
   const next=e.path&&e.path[0];
-  if(!(e.zombie||d<12||next&&dist(next,u)<d-.1))continue;
+  if(!(rush||e.zombie||d<12||next&&dist(next,u)<d-.1))continue;
   best=e;bd=d;
  }
  return best;
@@ -536,6 +546,11 @@ P.executeSlot=function(u: any){
   u.intent='Contact close: stopped to deal with it';
   return;
  }
+ /* (7.310) A shot all but aimed is fired before he moves. A man down and covering whose team was called up went at once,
+    his aim tenths of a second from done; moving, with his mark past 25 m, he does not fire (weapons.js), so the aim was
+    thrown away and begun again from nothing at his next halt. Within finishAim of the round he stays for it. */
+ if(far&&!forced&&!u.path.length&&typeof u.aimTarget==='number'&&this.time<(u.aimReady||0)&&u.aimReady-this.time<=SOLDIER.finishAim&&
+  (u.seen||[]).includes(u.aimTarget)){u.intent='Finishing his shot before he moves';return this.firePlan(u,s,false);}
  if(far){
   /* Rushes. Across ground a known enemy can see, a man does not walk: he gets up, runs for
      three or four seconds — about as long as it takes somebody to see him and get a sight on him

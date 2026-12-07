@@ -58,7 +58,7 @@ function enter(t     ){
  if(!t)return;
  if(!GL.active){if(GL.available)GL.setActive(true);else return;}
  GL.setPOV(t,crewMan(t)?'drone':undefined);document.body.classList.add('pov-on');
- say(t.vehicle?'The '+nameOf(t)+(POV.mode==='commander'?': from the commander\'s hatch':''):POV.mode==='drone'?'The picture '+nameOf(t)+'\'s crew is flying':'Through the eyes of '+nameOf(t));
+ say(t.vehicle?'The '+nameOf(t)+(POV.mode==='commander'?': from '+word(t,'commander'):''):POV.mode==='drone'?'The picture '+nameOf(t)+'\'s crew is flying':'Through the eyes of '+nameOf(t));
 }
 function exit(){if(POV.control&&window.CinderPOVControl)CinderPOVControl.letGo(true);GL.setPOV(null);document.body.classList.remove('pov-on');look=null;}
 function toggle(){if(POV.target)exit();else enter(pick());}
@@ -76,10 +76,12 @@ const crewMan=(t     )=>!!(t&&!t.vehicle&&sim.crewOf&&sim.crewOf(t));
 /* a man: his eyes, over his shoulder, and the film's still camera on the fight he is in (Hands 6.4.4) */
 /* ...and a man aboard an aircraft: his eyes, or the cabin camera in its aft corner (Aboard 7.4.3) */
 const aboard=(t     )=>!!(t&&!t.vehicle&&t.aboardHost&&GL.cabin&&GL.cabin.wants(t));
-function modes(t     ){return t.vehicle?(sim.vehicleClass(t).bike?['driver','chase']:(sim.vehicleClass(t).guns||[]).length?['commander','gunner','driver','chase']:['commander','driver','chase']):aboard(t)?['eyes','cabin']:crewMan(t)?['drone','eyes','shoulder','cinema']:['eyes','shoulder','cinema'];}
+/* (Same keys 7.295) a ship: her bridge wing (gl-world.ts stands the commander's and the driver's eye both there) and
+   astern of her, named as hers; the line under the view had offered a car's hatch, seat and chase camera */
+function modes(t     ){return t.vehicle?(t.ship?['commander','chase']:sim.vehicleClass(t).bike?['driver','chase']:(sim.vehicleClass(t).guns||[]).length?['commander','gunner','driver','chase']:['commander','driver','chase']):aboard(t)?['eyes','cabin']:crewMan(t)?['drone','eyes','shoulder','cinema']:['eyes','shoulder','cinema'];}
 const MODE_WORD     ={eyes:'his eyes',shoulder:'over his shoulder',commander:'the commander\'s hatch',gunner:'the gunner\'s sight',chase:'behind the vehicle',driver:"the driver's seat",drone:'the drone\'s camera',cabin:'the cabin camera'};
 /* (the bike) a motorcycle has a rider, not a driver, and no hatch */
-function word(t     ,m     ){const c=t&&t.vehicle&&sim.vehicleClass?sim.vehicleClass(t):null;if(c&&c.bike){if(m==='driver')return"the rider's eye";if(m==='chase')return'behind the bike';}return MODE_WORD[m];}
+function word(t     ,m     ){if(t&&t.ship){if(m==='commander'||m==='driver')return'her bridge wing';if(m==='chase')return'astern of her';}const c=t&&t.vehicle&&sim.vehicleClass?sim.vehicleClass(t):null;if(c&&c.bike){if(m==='driver')return"the rider's eye";if(m==='chase')return'behind the bike';}return MODE_WORD[m];}
 function nextMode(){
  const t=POV.target;if(!t||POV.control)return;
  const m=modes(t);POV.mode=m[(m.indexOf(POV.mode)+1)%m.length];POV.sm=null;POV.zoom=1;
@@ -96,6 +98,8 @@ function nameOf(e     ){
 /* ---- keys and the mouse, while looking through somebody ------------------------------------------- */
 addEventListener('keydown',(e     )=>{
  if(e.target&&e.target.matches&&e.target.matches('input,select,textarea'))return;
+ /* (Same keys 7.295) the air viewer full screen over the battle: the keys are its own (keys.ts) */
+ if((window       ).CinderKeys&&(window       ).CinderKeys.covered())return;
  /* The produced character as well as the physical key: not every input source sets `code` (panels.js). */
  if((e.code==='KeyI'||(e.key&&e.key.toLowerCase()==='i'))&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();e.stopImmediatePropagation();toggle();return;}
  if(!POV.target)return;
@@ -110,6 +114,11 @@ addEventListener('keydown',(e     )=>{
  if(e.code==='KeyB'&&!e.repeat&&!POV.control){eat();nextMode();return;}
 },true);
 let look     =null;
+/* (On the boom 7.311) the view from behind a vehicle is a camera on a boom (gl-world.ts povChaseBoom): the drag swings it
+   round the vehicle, all the way round, and the wheel draws it in and out; dragged, it stays where it was put while the
+   vehicle stands, and goes back behind it once the vehicle is on the move and the hand has been off for 1.5 s */
+const onBoom=()=>!!(POV.look&&POV.look.orbit&&POV.target&&POV.target.vehicle&&POV.mode==='chase');
+let draggedAt=0;
 const surface=()=>typeof canvas!=='undefined'?canvas:$('#battlefield');
 function wire(){
  const c=surface();if(!c||c._povWired)return;c._povWired=true;
@@ -121,16 +130,22 @@ function wire(){
  c.addEventListener('pointermove',(e     )=>{
   if(!POV.on||!look||POV.control)return;
   e.stopImmediatePropagation();
-  const k=POV.fovY/Math.max(240,H);
+  /* (On the boom 7.311) a swing round a vehicle: a drag across the picture's height swings the boom 2 rad (a screen's width
+     at 16:9, 200 deg), the head's turn a picture's height (the world held under the hand) */
+  const boom=onBoom(),k=boom?2/Math.max(240,H):POV.fovY/Math.max(240,H);
   POV.yawOff+=(e.clientX-look.x)*k;POV.pitchOff-=(e.clientY-look.y)*k;
-  POV.yawOff=Math.max(-Math.PI,Math.min(Math.PI,POV.yawOff));POV.pitchOff=Math.max(-1,Math.min(1,POV.pitchOff));
+  if(boom){POV.yawOff=Math.atan2(Math.sin(POV.yawOff),Math.cos(POV.yawOff));draggedAt=performance.now();}
+  else POV.yawOff=Math.max(-Math.PI,Math.min(Math.PI,POV.yawOff));
+  {const pl=boom?1.6:1;POV.pitchOff=Math.max(-pl,Math.min(pl,POV.pitchOff));}
   look={x:e.clientX,y:e.clientY};
  },true);
  c.addEventListener('pointerup',(e     )=>{if(!POV.on||POV.control)return;e.stopImmediatePropagation();look=null;},true);
  c.addEventListener('wheel',(e     )=>{
   if(!POV.on||POV.control)return;
   e.preventDefault();e.stopImmediatePropagation();
-  POV.zoom=Math.max(1,Math.min(7,POV.zoom*Math.exp(-e.deltaY*.0016)));
+  /* (On the boom 7.311) on the boom, the wheel is its length: from twice its length at rest to a third of it */
+  const CB=onBoom()&&window.CinderSim&&CinderSim.Simulation.chaseBoomModel;
+  POV.zoom=CB?Math.max(CB.zoomLo,Math.min(CB.zoomHi,POV.zoom*Math.exp(-e.deltaY*.0016))):Math.max(1,Math.min(7,POV.zoom*Math.exp(-e.deltaY*.0016)));
  },{capture:true,passive:false});
 }
 addEventListener('DOMContentLoaded',wire);
@@ -260,11 +275,18 @@ function reticle(ctx     ,W     ,H     ){
  g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(.25,'rgba(0,0,0,.92)');g.addColorStop(1,'rgba(0,0,0,.96)');
  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
 }
+/* (Same keys 7.295) the keys along the bottom, as caps (keys.ts), wrapped in the part of the view no panel covers */
+function keyLine(ctx     ,W     ,H     ,row        ){
+ const CK=(window       ).CinderKeys;
+ if(CK){CK.strip(ctx,W,H,[row],{bottom:H-14,colour:'rgba(230,236,238,.9)'});return;}
+ ctx.font='10px Arial';ctx.textAlign='center';ctx.fillStyle='rgba(230,236,238,.85)';ctx.fillText(row.replace(/[{}~]/g,''),W/2,H-14);
+}
 POV.hud=function(ctx     ,W     ,H     ){
  const now=performance.now(),dt=Math.min(.1,(now-last)/1000);last=now;
  /* Let go of the mouse and the eye drifts back to where he is looking. */
- if(!look&&(POV.yawOff||POV.pitchOff)){
-  const k=Math.exp(-dt/1.1);POV.yawOff*=k;POV.pitchOff*=k;
+ const boom=onBoom();
+ if(!look&&(POV.yawOff||POV.pitchOff)&&(!boom||(POV.look.moving&&now-draggedAt>1500))){
+  const k=Math.exp(-dt/(boom?1.2:1.1));POV.yawOff*=k;POV.pitchOff*=k;
   if(Math.abs(POV.yawOff)<.002)POV.yawOff=0;if(Math.abs(POV.pitchOff)<.002)POV.pitchOff=0;
  }
  const t=POV.target;if(!t)return;
@@ -272,8 +294,7 @@ POV.hud=function(ctx     ,W     ,H     ){
  /* The drone's own screen (drone-view.js): its symbology, its picture, its interference. */
  if(!t.vehicle&&POV.mode==='drone'&&window.CinderDroneView){
   window.CinderDroneView.hud(ctx,W,H,t,lookInfo.drone||null);
-  ctx.font='10px Arial';ctx.textAlign='center';ctx.fillStyle='rgba(230,236,238,.85)';
-  ctx.fillText('I or Esc: back to the map   ·   [ ]: next   ·   M: marks   ·   B: '+modes(t).map(m=>word(t,m)).join(' / ')+(lookInfo.drone&&!lookInfo.control?'   ·   drag: pan the camera   ·   wheel: zoom'+(POV.zoom>1.05?' ×'+POV.zoom.toFixed(1):''):''),W/2,H-14);
+  keyLine(ctx,W,H,'{I} {ESC} back to the map · {[ ]} next · {M} marks · {B} '+modes(t).map(m=>word(t,m)).join(' / ')+(lookInfo.drone&&!lookInfo.control?' · {DRAG} pan the camera · {WHEEL} zoom'+(POV.zoom>1.05?' ×'+POV.zoom.toFixed(1):''):''));
   return;
  }
  if(t.vehicle){
@@ -282,7 +303,7 @@ POV.hud=function(ctx     ,W     ,H     ){
   const cls=sim.vehicleClass?sim.vehicleClass(t):{};
   const cmd=sim.stationCrew?sim.stationCrew(t,'Commander'):null;
   const lines=[{t:(cls.name||'Vehicle')+' · '+(cls.role||'')+(t.civilian?' · CIVILIAN':t.team?' · RED':' · BLUE')},
-   {t:'From '+word(t,POV.mode)+(lookInfo.buttoned?' — buttoned up, on the periscopes':'')},
+   {t:'From '+word(t,POV.mode)+(lookInfo.buttoned?' — buttoned up, on the periscopes':'')+(boom&&(Math.abs(POV.yawOff)>.05||Math.abs(POV.pitchOff)>.05)?' — swung round, '+Math.round(Math.abs(POV.yawOff)*180/Math.PI)+' deg off'+(lookInfo.stopped?', drawn in by what is in the way':''):boom&&lookInfo.stopped?' — drawn in by what is in the way':'')},
    {t:(t.task&&t.task.type?t.task.type+': ':'')+(t.intent||''),c:'#f2d59a'},
    {t:'Sees '+(t.seen||[]).length+(t.watch&&t.watch.cue?' · the commander is putting the gunner onto '+(CUE[t.watch.why]||'a reported contact'):'')},
    {t:'Hull '+Math.round(t.hp)+'/'+(t.maxHp||500)+(cmd&&sim.crewAble&&!sim.crewAble(cmd)?' · commander down':'')}];
@@ -320,9 +341,13 @@ POV.hud=function(ctx     ,W     ,H     ){
   panel(ctx,12,40,Math.min(470,W*.42),lines);
  }
  compass(ctx,W,POV.yaw);
- ctx.font='10px Arial';ctx.textAlign='center';ctx.fillStyle='rgba(230,236,238,.85)';
  const armed=aboard(t)&&window.CinderPOVControl&&CinderPOVControl.armed&&CinderPOVControl.armed()===t;
- ctx.fillText((t.vehicle?'':aboard(t)?(armed?'F: he is yours the moment he is out (F again: not)   ·   ':'F: yours the moment he is out   ·   '):'F: take him — move, aim and fire as him   ·   ')+'I or Esc: back to the map   ·   [ ]: next   ·   M: marks   ·   B: '+modes(t).map(m=>word(t,m)).join(' / ')+'   ·   drag: look about   ·   wheel: zoom'+(POV.zoom>1.05?' ×'+POV.zoom.toFixed(1):''),W/2,H-14);
+ /* (Same keys 7.295) F takes whatever the eye is in, and says so: a man, or a vehicle's wheel where drive-control.ts would
+    give it (CinderDrive.can: one of ours, at a place, or in autoplay). Nothing had said F takes a wheel. */
+ const DR=(window       ).CinderDrive;
+ const SEA=(window       ).CinderAtSeaUI;
+ const takes=t.vehicle?(SEA&&SEA.canHelm&&SEA.canHelm(t)?(SEA.helmOn()?'{F} let go of the helm · {A D} the wheel · {X} amidships · {W S} the telegraph':'{F} take the helm'):DR&&DR.can&&DR.can(t)?'{F} take the wheel':''):aboard(t)?(armed?'Yours the moment he is out · {F} not after all':'{F} yours the moment he is out'):'{F} take him: move, aim and fire as him';
+ keyLine(ctx,W,H,(takes?takes+' · ':'')+'{I} {ESC} back to the map · {[ ]} next · {M} marks · {B} '+modes(t).map(m=>word(t,m)).join(' / ')+(boom?' · {DRAG} swing round · {WHEEL} nearer, further'+(lookInfo.boom?' '+lookInfo.boom.toFixed(1)+' m':''):' · {DRAG} look about · {WHEEL} zoom'+(POV.zoom>1.05?' ×'+POV.zoom.toFixed(1):'')));
  if(notice&&now<notice.until){
   ctx.font='bold 13px Arial';ctx.textAlign='center';ctx.globalAlpha=Math.min(1,(notice.until-now)/600);
   ctx.fillStyle='rgba(18,26,30,.6)';const w=ctx.measureText(notice.text).width+24;ctx.fillRect(W/2-w/2,H*.18-16,w,24);

@@ -291,7 +291,8 @@ function blackout(sim     ,L     ){
   if(l.lifeWork||l.lifeSearch)continue;
   if(l.kind==='street'||l.kind==='flood'||l.kind==='genset')l.on=false;
   if(l.kind==='room'){
-   if(!l.lifeDim){if(l.applied&&sim.applyPatch){sim.applyPatch(l,-1);l.applied=false;}l.lit=false;l.I=(l.I||150)*.35;l.lifeDim=true;l.patch=null;}
+   if(!l.lifeDim){if(l.applied&&sim.applyPatch){sim.applyPatch(l,-1);l.applied=false;}l.lit=false;l.I=(l.I||150)*.35;l.lifeDim=true;l.patch=null;
+    if(sim.interiorLampChanged)sim.interiorLampChanged(l);}
    if(l.building==null||!L.bIndex.has(l.building))l.on=false;}
  }
  Pw.dirty=true;

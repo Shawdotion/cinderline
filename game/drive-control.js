@@ -14,7 +14,7 @@
 'use strict';
 if(typeof document==='undefined'||!window.CinderGL||!window.CinderGL.pov||!window.CinderPOV)return;
 const GL=window.CinderGL,POV=GL.pov;
-let v     =null,lastMode     =null;
+let v     =null,lastMode     =null,hudSaid='';
 const keys=new Set();
 const DRIVE_KEYS=new Set(['KeyW','KeyA','KeyS','KeyD','Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight']);
 const hud=document.createElement('div');
@@ -23,7 +23,10 @@ hud.style.cssText='position:fixed;left:50%;bottom:118px;transform:translateX(-50
  'background:#1e2629d9;border:1px solid #4b5b60;color:#e3e9ea;font:600 11px/1.3 ui-monospace,monospace;letter-spacing:.04em;text-align:center;pointer-events:none';
 document.body.append(hud);
 
-function mine(t     ){return t&&t.vehicle&&t.hp>0&&!t.destroyed&&(sim.autoplay||t.team===0||sim.place);}
+const helmed=(t     )=>!!(t&&t.ship&&t.helm&&t.hull);
+function mine(t     ){return t&&t.vehicle&&!helmed(t)&&t.hp>0&&!t.destroyed&&(sim.autoplay||t.team===0||sim.place);}
+/* (Same keys 7.295) whether F would give the player this wheel: what pov.ts says on the line along the bottom */
+function can(t     ){return!!(mine(t)&&sim.takeWheel);}
 function take(t     ){
  if(!mine(t)||!sim.takeWheel||!sim.takeWheel(t))return false;
  v=t;lastMode=POV.mode;POV.mode='driver';POV.yawOff=0;POV.pitchOff=0;POV.zoom=1;
@@ -37,11 +40,16 @@ function letGo(){
 }
 addEventListener('keydown',(e     )=>{
  if(e.target&&e.target.matches&&e.target.matches('input,select,textarea'))return;
+ /* (Same keys 7.295) the air viewer full screen over the battle: the keys are its own (keys.ts) */
+ if((window       ).CinderKeys&&(window       ).CinderKeys.covered())return;
  if(!window.CinderPOV.active()||!POV.target||!POV.target.vehicle){if(v)letGo();return;}
  const eat=()=>{e.preventDefault();e.stopImmediatePropagation();};
- if(e.code==='KeyF'&&!e.repeat){eat();if(v)letGo();else if(!take(POV.target)){}return;}
+ /* (Same keys 7.295) a vessel with a helm is taken at her helm (atsea-ui.ts): F is left to it. This had given a ship to the
+    land's wheel, and the helm's own F (let go) never came. */
+ if(e.code==='KeyF'&&!e.repeat){if(!v&&helmed(POV.target))return;eat();if(v)letGo();else if(!take(POV.target)){}return;}
  if(!v)return;
- if(e.code==='KeyB'&&!e.repeat){eat();POV.mode=POV.mode==='driver'?'chase':'driver';return;}
+ /* (On the boom 7.311) the wheel's zoom is the seat's picture or the boom's length: neither carries to the other */
+ if(e.code==='KeyB'&&!e.repeat){eat();POV.mode=POV.mode==='driver'?'chase':'driver';POV.zoom=1;return;}
  if(DRIVE_KEYS.has(e.code)){eat();keys.add(e.code);}
 },true);
 addEventListener('keyup',e=>{if(DRIVE_KEYS.has(e.code))keys.delete(e.code);},true);
@@ -66,9 +74,11 @@ function frame(){
  h.handbrake=keys.has('Space')?1:0;
  const s=v.speedSigned??v.speedNow??0,cls=sim.vehicleClass?sim.vehicleClass(v):{};
  const road=sim.onRoad&&sim.onRoad(v.x,v.y);
- hud.textContent=(cls.name||'Vehicle').toUpperCase()+' · '+Math.round(Math.abs(s)*3.6)+' km/h'+(s<-.1?' · REVERSE':'')+(road?' · ROAD':' · OFF THE ROAD')+
-  (sim.vehicleDriven&&!sim.vehicleDriven(v)?' · NOBODY ABLE TO DRIVE':'')+'   W/S A/D · SPACE handbrake · B view · F let go';
+ /* (Same keys 7.295) its keys as caps (keys.ts), the line rebuilt only when its words change */
+ const line=(cls.name||'Vehicle').toUpperCase()+' · '+Math.round(Math.abs(s)*3.6)+' km/h'+(s<-.1?' · REVERSE':'')+(road?' · ROAD':' · OFF THE ROAD')+
+  (sim.vehicleDriven&&!sim.vehicleDriven(v)?' · NOBODY ABLE TO DRIVE':'')+' · {W S} throttle, brake · {A D} steer · {SPACE} handbrake · {B} view · {F} let go';
+ if(line!==hudSaid){hudSaid=line;const CK=(window       ).CinderKeys;if(CK)hud.innerHTML=CK.html(line);else hud.textContent=line.replace(/[{}~]/g,'');}
 }
 requestAnimationFrame(frame);
-window.CinderDrive={take,letGo,active:()=>!!v,vehicle:()=>v};
+window.CinderDrive={take,letGo,can,active:()=>!!v,vehicle:()=>v};
 })();

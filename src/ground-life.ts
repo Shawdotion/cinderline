@@ -450,9 +450,17 @@ void main(){
  }else root=(cell+vec2(gh(cell),gh(cell+17.31)))*cs;
  float d=distance(root,uRingB.xy);
  if(d>uRingB.z||uKindM.x<.5){kill();return;}
- /* out to either side of the picture or behind the eye, before anything is read for it */
- {vec4 c0=uMVP*vec4(root,uGz,1.),c1=uMVP*vec4(root,uGz+1.2,1.);
-  if(c0.w<.05&&c1.w<.05||c0.x>c0.w*1.15&&c1.x>c1.w*1.15||c0.x<-c0.w*1.15&&c1.x<-c1.w*1.15){kill();return;}}
+ /* out to either side of the picture or behind the eye, before anything else is read for it. (Edge to edge 7.299) The
+    root on its own ground and 1.5 m over it: it was tried at one height for the whole ring (the eye's less 1.6 m), so
+    on a slope or over a valley a root lower than his feet was tried too high, and looking down that put it further
+    out in the picture than it is, and let it go inside the edge. And outside a side by more than a tuft's lean
+    (1.2 m), measured square to that side (the picture's x - w over the length of its row's gradient: in metres), where
+    it was 15% of the depth, under a blade's lean near the eye. */
+ {float g0=uHgtM.z>.5?hgtAt(root):uGz;
+  vec4 c0=uMVP*vec4(root,g0,1.),c1=uMVP*vec4(root,g0+1.5,1.);
+  vec3 r0=vec3(uMVP[0][0],uMVP[1][0],uMVP[2][0]),r3=vec3(uMVP[0][3],uMVP[1][3],uMVP[2][3]);
+  float sR=1.2*length(r0-r3),sL=1.2*length(r0+r3);
+  if(c0.w<.05&&c1.w<.05||c0.x-c0.w>sR&&c1.x-c1.w>sR||-c0.x-c0.w>sL&&-c1.x-c1.w>sL){kill();return;}}
  vec2 uv=root*uMap.xy;
  if(uv.x<0.||uv.y<0.||uv.x>=1.||uv.y>=1.){kill();return;}
  /* (7.33) in the standing corn a tuft is stems of it, as high as the battle's corn stands there, each an ear at its top:
@@ -468,7 +476,7 @@ void main(){
    if(sh>.25&&ki<5){corn(cell,root,sh,uCornC[ki]);return;}
   }
  }
- int k=int(texelFetch(uKindT,ivec2(uv*uKindM.yz),0).r*255.+.5);
+ int k=int(texelFetch(uKindT,ivec2(uv*uKindM.yz),0).r*255.+.5)&127;   // less the cliff's bit (gl-world.js cliffFlags)
  /* (Green) on open ground, the kind its own field gives at the root (gl-core.js OPEN_GLSL), as the ground under it shows */
  if(uFar<.5&&uOpenB.z>.5&&openTexel(root,k))k=openKind(openField(root,.05));
  /* (The arena 7.189) no grass past the table's eighteen kinds (a hall's floors; clamped they were reeds) */
@@ -654,28 +662,40 @@ function grassProgram(){
    eye still worked out its root before letting it go, and from a man's eyes three quarters of the ring is behind or
    beside him. So from a man's eyes the cells are listed here, nearest first as the spiral had them (a square ring of
    cells at a time, outward), and only those the eye can see: the cells of one square ring lie along its four sides,
-   and along a straight side the picture's left and right edges (the planes through the eye at the picture's half-width
-   and a margin, looked at from above: a tuft's whole height and lean stays within the margin, so the ground's rise and
-   fall do not matter) and the ring's circle each keep one stretch of cells, so a side costs a few sums, not a test a
-   cell. Within `near` of the eye every cell is kept (the ground at his feet is in the picture's bottom). Looking down
-   more than ~20 degrees the picture's foot widens round him, and the edges open with it; past a half-width of 85
-   degrees nothing is cut. CinderLiving.view.on false: every cell, as before. */
-const VIEWC: any={on:true,margin:1.2,extra:.14,near:2.5,steep:.35,open:1.5,buf:null,cells:new Int16Array(0),start:[],count:[],all:0,shown:0};
+   and along a straight side each side of the picture and the ring's circle keep one stretch of cells, so a side costs
+   a few sums, not a test a cell. CinderLiving.view.on false: every cell, as before.
+
+   (Edge to edge 7.299) The picture's sides were taken as upright planes through the eye at its half-width and 8 degrees
+   over, so that the ground's rise and fall should not matter. But a side of the picture stands upright only while the
+   eye looks level and does not lean. Looking down, each side leans out at its foot; looking up, in; and leaning round a
+   corner the eye rolls with him, so one side leans out and the other in. Then whether a tuft beside him is in the
+   picture depends on how high its ground stands, and grass on ground below his feet (or above them) was left out in a
+   band down that edge of the picture, wider over a field far below him. So the cut is now the picture's own four sides,
+   taken from the matrix the grass is drawn with (I.MVP), each a plane n . X + d >= 0 through the eye. A cell is kept
+   unless its tuft would lie wholly outside one of them at every height its ground can have in that ring: the lowest
+   and highest the ground is drawn under the ring (groundSpan: the ground's nodes, or its 64 m squares' boxes), less
+   `dig` for a crater dug since, and `top` over it for the tallest grass, `margin` aside for a tuft's lean. The bottom
+   and top of the picture cut too: the ground at his feet when he looks up, the far rings when he looks down. */
+const VIEWC: any={on:true,margin:1.2,top:2.6,dig:2,rise:.5,buf:null,cells:new Int16Array(0),start:[],count:[],all:0,shown:0,planes:null};
 function viewCells(rings: any,cam: any){
  /* the cells a ring could list at most: its square, to size the list */
  let cap=0;for(const r of rings){const n=2*Math.ceil(r.R/r.cs)+1;cap+=n*n;}
  if(VIEWC.cells.length<cap*2)VIEWC.cells=new Int16Array(Math.ceil(cap*2.2));
- const C2=VIEWC.cells;let o=0;VIEWC.all=0;
+ const C2=VIEWC.cells,PL=cam&&cam.cut?cam.P:null,Ln=new Float64Array(12);let o=0;VIEWC.all=0;
  for(let ri=0;ri<rings.length;ri++){
   const r=rings[ri],cs=r.cs,Rc=Math.ceil(r.R/cs),ix0=Math.floor(r.cx/cs),iy0=Math.floor(r.cy/cs),start=o;
   const m=.71*cs+VIEWC.margin,RR=(r.R+m)*(r.R+m),ex=r.cx,ey=r.cy;
   VIEWC.all+=(2*Rc+1)*(2*Rc+1);
+  /* (Edge to edge 7.299) each side of the picture as a line on the ground for this ring, (a, b) . P + c >= 0 for a cell's
+     middle P from the ring's middle: the plane at the height its ground can have here that lies furthest inside it */
+  let np=0;
+  if(PL){const z=cam.span?cam.span(ex,ey,r.R+m):null;
+   if(z)for(let j=0;j<4;j++){const nx=PL[j*4],ny=PL[j*4+1],nz=PL[j*4+2],zw=nz>0?z[1]+VIEWC.top:z[0]-VIEWC.dig;
+    Ln[np*3]=nx;Ln[np*3+1]=ny;Ln[np*3+2]=nx*ex+ny*ey+nz*zw+PL[j*4+3]+m;np++;}}
   for(let rr=0;rr<=Rc;rr++){
    if(rr===0){if(!(r.rin>0)){C2[o++]=0;C2[o++]=0;}continue;}
    /* (the meadow) a square ring wholly within a ring's inner edge is not listed */
    if(r.rin>0&&(rr+1)*cs*1.415+m<r.rin)continue;
-   /* (the eye is anywhere in its own cell, so a square ring's nearest cell is (rr - 1) cells off at the least) */
-   const wedge=cam.cut&&(rr-1)*cs>VIEWC.near;
    for(let side=0;side<4;side++){
     /* the side's first cell (k = 0) and its step, as the spiral walks them */
     let dx0,dy0,sx,sy;
@@ -686,11 +706,9 @@ function viewCells(rings: any,cam: any){
     const A=cs*cs,B=2*(px*Dx+py*Dy),Cq=px*px+py*py-RR,disc=B*B-4*A*Cq;
     if(disc<0)continue;
     const sq=Math.sqrt(disc);let k0=(-B-sq)/(2*A),k1=(-B+sq)/(2*A);
-    if(wedge){
-     /* each edge: (P + k D) . n + m >= 0 */
-     for(let e=0;e<2;e++){const nx=e?cam.rx:cam.lx,ny=e?cam.ry:cam.ly,a=Dx*nx+Dy*ny,b=px*nx+py*ny+m;
-      if(a>1e-9){const t=-b/a;if(t>k0)k0=t;}else if(a<-1e-9){const t=-b/a;if(t<k1)k1=t;}else if(b<0){k0=1;k1=0;}}
-    }
+    /* each side of the picture: (P + k D) . (a, b) + c >= 0 */
+    for(let e=0;e<np;e++){const nx=Ln[e*3],ny=Ln[e*3+1],a=Dx*nx+Dy*ny,b=px*nx+py*ny+Ln[e*3+2];
+     if(a>1e-9){const t=-b/a;if(t>k0)k0=t;}else if(a<-1e-9){const t=-b/a;if(t<k1)k1=t;}else if(b<0){k0=1;k1=0;}}
     const a0=Math.max(0,Math.ceil(k0)),a1=Math.min(n-1,Math.floor(k1));
     for(let k=a0;k<=a1;k++){C2[o++]=dx0+sx*k;C2[o++]=dy0+sy*k;}
    }
@@ -700,20 +718,40 @@ function viewCells(rings: any,cam: any){
  VIEWC.shown=o/2;
  return o;
 }
-/* the picture's left and right edges seen from above, as inward normals, from the eye's look (gl-world.js POV) */
-function viewEdges(POV: any){
- const F=POV.F||[1,0,0],cam=POV.cam||{fovY:POV.fovY||1,aspect:1.6};
- let fx=F[0],fy=F[1];const fl=Math.hypot(fx,fy);
- if(!VIEWC.on||fl<1e-6)return{cut:false};
- fx/=fl;fy/=fl;
- const pitch=Math.atan2(F[2],fl);
- let a=Math.atan(Math.tan((cam.fovY||1)/2)*(cam.aspect||1.6))+VIEWC.extra;
- if(pitch<-VIEWC.steep)a+=(-pitch-VIEWC.steep)*VIEWC.open;
- if(a>1.48)return{cut:false};
- const c=Math.cos(a),s=Math.sin(a);
- /* the left edge's direction is F turned by +a; its inward normal is that turned back by a right angle; the right's the mirror */
- const blx=fx*c-fy*s,bly=fx*s+fy*c,brx=fx*c+fy*s,bry=-fx*s+fy*c;
- return{cut:true,lx:bly,ly:-blx,rx:-bry,ry:brx};
+/* (Edge to edge 7.299) the picture's four sides (left, right, bottom, top) as planes n . X + d >= 0 with n of unit length,
+   from the matrix it is drawn with: in the picture, -w <= x <= w and -w <= y <= w, so each side is the matrix's last row
+   plus or minus its first or second (a row r of column c is M[c*4 + r], as WebGL keeps it); and the ground's span under
+   a ring. No matrix, or one that will not do: no cut. */
+function viewEdges(POV: any,M?: any,span?: any){
+ if(!VIEWC.on||!M||!POV)return{cut:false};
+ const P=VIEWC.planes||(VIEWC.planes=new Float64Array(16));
+ for(let j=0;j<4;j++){
+  const r=j>>1,s=j&1?-1:1;
+  const a=M[3]+s*M[r],b=M[7]+s*M[4+r],c=M[11]+s*M[8+r],d=M[15]+s*M[12+r],l=Math.hypot(a,b,c);
+  if(!(l>1e-9))return{cut:false};
+  P[j*4]=a/l;P[j*4+1]=b/l;P[j*4+2]=c/l;P[j*4+3]=d/l;
+ }
+ return{cut:true,P,span:span||groundSpan};
+}
+/* (Edge to edge 7.299) the lowest and highest the ground is drawn within r of (x, y). Under a ring no wider than a square,
+   the ground's own nodes (3 m apart on a big map): between them it is drawn as flat triangles, so its lowest and
+   highest are at nodes, and the small ground of a fine square (a furrow's crown, a drain) lies within `rise` over them
+   and `dig` under. A 64 m square's box on a 25 degree slope spans 30 m of height, and a ring cut by that kept half as
+   many cells again as it needed. Under a wider ring, the boxes round the ground of the 64 m squares there: a square's
+   box runs from its first node, which can lie a step inside it, to the node on or past its far edge, so one more square
+   is taken on the low side. Without them, no cut by the sides. */
+function groundSpan(x: any,y: any,r: any){
+ const B=I&&I.groundBoxes;if(!B)return null;
+ if(B.v&&r<=B.T&&B.step>0){
+  const s=B.step,V=B.v,i0=Math.max(0,Math.floor((x-r)/s)),i1=Math.min(B.vnx-1,Math.ceil((x+r)/s)),j0=Math.max(0,Math.floor((y-r)/s)),j1=Math.min(B.vny-1,Math.ceil((y+r)/s));
+  let lo=Infinity,hi=-Infinity;
+  for(let j=j0;j<=j1;j++){const w=j*B.vnx;for(let i=i0;i<=i1;i++){const z=V[(w+i)*8+2];if(z<lo)lo=z;if(z>hi)hi=z;}}
+  if(lo<=hi)return[lo,hi+VIEWC.rise];
+ }
+ const T=B.T,i0=Math.max(0,Math.floor((x-r)/T)-1),i1=Math.min(B.nx-1,Math.floor((x+r)/T)),j0=Math.max(0,Math.floor((y-r)/T)-1),j1=Math.min(B.ny-1,Math.floor((y+r)/T));
+ let lo=Infinity,hi=-Infinity;const X=B.box;
+ for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const o=(j*B.nx+i)*6;if(X[o+2]<lo)lo=X[o+2];if(X[o+5]>hi)hi=X[o+5];}
+ return lo<=hi?[lo,hi]:null;
 }
 /* a kind's grass by the date (sward.js S.groundGrass): blade length, share, stiffness, patchiness */
 const GRASSK=new Float32Array(72);let grassKey='';
@@ -853,7 +891,7 @@ function drawGrass(){
  gl.bindVertexArray(grassVAO);
  /* (the meadow) from a man's eyes, the cells in view, laid now; on the map every cell of the one ring, by the spiral */
  const listed=POV.on&&VIEWC.on;
- if(listed){const n=viewCells(rings,viewEdges(POV));gl.bindBuffer(gl.ARRAY_BUFFER,VIEWC.buf);gl.bufferData(gl.ARRAY_BUFFER,VIEWC.cells.subarray(0,n),gl.DYNAMIC_DRAW);gl.enableVertexAttribArray(1);}
+ if(listed){const n=viewCells(rings,viewEdges(POV,I.MVP));gl.bindBuffer(gl.ARRAY_BUFFER,VIEWC.buf);gl.bufferData(gl.ARRAY_BUFFER,VIEWC.cells.subarray(0,n),gl.DYNAMIC_DRAW);gl.enableVertexAttribArray(1);}
  /* a switched-off attribute reads the context's generic value, and WebGL 2 drops the whole draw (INVALID_OPERATION) when
     that value's type is not the shader's: aCell is whole numbers, so its generic value is set as whole numbers */
  else{gl.disableVertexAttribArray(1);gl.vertexAttribI4i(1,0,0,0,0);}

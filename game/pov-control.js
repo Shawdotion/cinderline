@@ -65,12 +65,15 @@
 'use strict';
 if(typeof document==='undefined'||!window.CinderGL||!window.CinderGL.pov||!window.CinderPOV)return;
 const GL=window.CinderGL,POV=GL.pov,VMW=window.CinderViewmodels;
-const PREF={cross:'cinderline.pov.crosshair',marks:'cinderline.pov.marks',sens:'cinderline.pov.sens',compass:'cinderline.pov.compass',fit:'cinderline.pov.fit',eyes:'cinderline.pov.eyes'};
+const PREF={cross:'cinderline.pov.crosshair',marks:'cinderline.pov.marks',sens:'cinderline.pov.sens',compass:'cinderline.pov.compass',fit:'cinderline.pov.fit',eyes:'cinderline.pov.eyes',help:'cinderline.pov.help'};
 {const st=document.createElement('style');st.textContent='body.pov-control .view-tools,body.pov-control #warReturn,body.pov-control .tactical-panel,body.pov-control #unitInfoPanel,body.pov-control #soldierCard{display:none!important}body.pov-control #battlefield{cursor:none}';document.head.append(st);}
 const getB=(k     ,d     )=>{try{const v=localStorage.getItem(k);return v==null?d:v==='1';}catch(e){return d;}};
 const putB=(k     ,v     )=>{try{localStorage.setItem(k,v?'1':'0');}catch(e){}};
 const getN=(k     ,d     )=>{try{const v=parseFloat(localStorage.getItem(k)       );return Number.isFinite(v)?v:d;}catch(e){return d;}};
 let crosshair=getB(PREF.cross,false),marks=getB(PREF.marks,false),compassOn=getB(PREF.compass,false),sens=getN(PREF.sens,1);
+/* (Edge to edge 7.299) the help kept up: / puts it up to stay and takes it down again, and it is remembered (before, / put
+   it up for 60 s, and otherwise it went once the mouse was taken and 9 s had passed since he was) */
+let helpPin=getB(PREF.help,false);
 POV.marks=marks;
 /* The optic on a flat-top carbine (Living 2 Scope: '' is the issued one), and how he looks through each optic (L, kept
    by the optic: wayOf). */
@@ -102,6 +105,9 @@ const SWAY     ={stand:.0062,crouch:.0042,prone:.0018};
    where the eye's own field is wider than the monitor's. Through a telescope with the world round it (`pip`), a little
    more, as his attention narrows to the glass (EST): the picture then fills 32-59% of the screen's height by the
    optic, its own apparent field against the view's (pov-optics.js apparent), and the world round it stays. */
+/* (Same keys 7.295) the page's own font (ui.css --ui-font) spelt out: a canvas cannot read a CSS variable, and a font
+   given as var(--ui-font,Arial) was dropped, so the HUD's lines came out in whatever font was set before them. */
+const UIF='Inter,"Segoe UI",system-ui,Arial,sans-serif';
 const ADS_ZOOM     ={iron:1.12,reflex:1.22,scope:1.12,pip:1.3,pistol:1.08};
 const BASE_FOV=1.02;
 
@@ -110,6 +116,8 @@ const BASE_FOV=1.02;
 const keys=new Set();
 const mouse={l:false,r:false,lEdge:false,dx:0,dy:0};
 let C     =null,man     =null,lastNow=performance.now(),helpUntil=0,why     =null,whyUntil=0,follow     =null;
+/* (Edge to edge 7.299) the build menu: open ({type: what E builds, acc: the wheel's turn}) or null, and the work chosen last */
+let build     =null,lastBuild     =null;
 const canvas=()=>document.querySelector('#battlefield');
 function note(text     ,ms      ){why=text;whyUntil=performance.now()+(ms||1800);}
 /* The command room 7.9.6: what he can use, and what his hands can be lent to. At a place a man with nothing in his hands
@@ -148,22 +156,51 @@ function takeable(u     ){
  const c=sim.playerCanTake(u,t);
  return c&&c.words?{L,t,c}:null;
 }
+/* (Same keys 7.295) The words are keys.ts's: what E does now first, the state of things after it, the other keys in braces. */
 function holdHint(u     ){
  const his=u.you?'your':'his',cap=(s     )=>s.charAt(0).toUpperCase()+s.slice(1);
  /* (Fill and lay 7.43.6) filling: how far on */
- if(u.bagFill){const F=u.bagFill;return'Filling a sandbag: '+Math.floor(F.t)+' of '+Math.round(F.need)+' s · E or a step to stop';}
+ if(u.bagFill){const F=u.bagFill;return'{E} stop filling · Filling a sandbag: '+Math.floor(F.t)+' of '+Math.round(F.need)+' s · a step stops it too';}
  if(u.carry&&u.carry.t){const t=u.carry.t;
   /* a sandbag with a place for it in reach: the wall's course and bag */
   const sl=t.kind==='sandbag'&&sim.playerSlot?sim.playerSlot(u,lookAt()):null;
-  if(sl)return'Sandbag, '+Math.round(t.m)+' kg · E lay it in the wall: course '+(sl.q.c+1)+', bag '+(sl.q.k+1)+' of '+sl.W.slots.length+' · G throw it · CLICK let it fall';
-  return t.label+', '+Math.round(t.m)+' kg in '+his+' hands · E put it down where you look · G throw it there · CLICK let it fall';}
- const k=takeable(u);if(k)return k.c.ok?'E take '+k.c.words:cap(k.c.words);
+  if(sl)return'{E} lay it in the wall: course '+(sl.q.c+1)+', bag '+(sl.q.k+1)+' of '+sl.W.slots.length+' · Sandbag, '+Math.round(t.m)+' kg · {G} throw it · {CLICK} let it fall';
+  return'{E} put it down where you look · '+t.label+', '+Math.round(t.m)+' kg in '+his+' hands · {G} throw it there · {CLICK} let it fall';}
+ const k=takeable(u);if(k)return takeWords(k.c);
  /* (Fill and lay 7.43.6) the ground he looks at: a bag to fill for the wall near, or a wall to mark */
  const G=groundAct(u);if(G&&G.words)return G.ok?G.words:cap(G.words);
  return null;
 }
-/* (Fill and lay 7.43.6) E on the ground with his hands empty, standing or kneeling (lying, E is the lean) */
-function groundAct(u     ){return sim.playerGroundAct&&u.posture!=='prone'?sim.playerGroundAct(u,lookAt()):null;}
+/* (Same keys 7.295) a thing he could take: what E does to it first (takes it up, or calls a mate to its other end), the thing
+   after; a thing just out of his reach keeps its E, greyed, with the step it wants. The battle's words (handle.ts
+   playerCanTake) are as they were: "…: too heavy for one man; E to call a mate to its other end" is read here as the call
+   and the reason. */
+function takeWords(c     ){
+ const cap=(s     )=>s.charAt(0).toUpperCase()+s.slice(1);
+ if(c.ok){const m=/^(.*?)[;:]\s*E to (.+)$/.exec(c.words);return m?'{E} '+m[2]+' · '+cap(m[1]):'{E} take '+c.words;}
+ const far=/^(.*): out of his reach$/.exec(c.words||'');
+ return far?'{E~} take '+far[1]+' · a step closer':cap(c.words);
+}
+/* (Fill and lay 7.43.6) E on the ground with his hands empty. (Edge to edge 7.299) Only with the build menu open, and
+   what he chose in it: lying too, since E is no longer the lean there while he builds (the battle says what he cannot
+   do lying: fill a bag). */
+function groundAct(u     ){return build&&sim.playerGroundAct?sim.playerGroundAct(u,lookAt(),build.type):null;}
+/* (Edge to edge 7.299) what his hands can build (sandbags.ts SB.playerKinds), or nothing with the models off */
+function buildKinds(){const SB=CinderSim.Simulation.sandbagModel;return SB&&SB.on&&SB.playerKinds&&SB.playerKinds.length?SB.playerKinds:null;}
+function openBuild(u     ){
+ if(build){build=null;return;}
+ if(!buildKinds()){note('Nothing to build with here.');return;}
+ build={type:sim.playerBuildFirst?sim.playerBuildFirst(u,lastBuild):'sandbags',acc:0};
+}
+function chooseBuild(i     ){
+ const K=buildKinds();if(!build||!K||!K[i])return;
+ build.type=K[i].type;if(build.type!=='fill')lastBuild=build.type;
+}
+/* a row of the menu: the work, its length and what it costs the stores (the battle's own fixture); a bag, from where */
+function buildRow(k     ,i     ){
+ const F=CinderSim.Simulation.fixtures&&CinderSim.Simulation.fixtures[k.type];
+ return'{'+(i+1)+'} '+k.name+(F?' · '+F.w+' m, '+F.cost+' of the stores':k.type==='fill'?' · from the soil where he kneels':'');
+}
 /* The works of his side near him drawn over his view from the battle's own plan: each one's ground plan (amber), the
    wall E would mark (dashed), and the place his sandbag would go (green), so he sees where the wall stands and where the
    next bag fits. Drawing only. */
@@ -336,7 +373,7 @@ function take(u     ){
  if(u&&u.mech&&u.form==='hound'){note('A hound is watched, not driven: its eyes are its turret\'s (I).',3000);return false;}
  if(!mine(u)||!sim.possess||!sim.possess(u))return false;
  man=u;document.body.classList.add('pov-control');
- C=fresh(u);mouse.l=mouse.r=mouse.lEdge=false;magIn=false;
+ C=fresh(u);mouse.l=mouse.r=mouse.lEdge=false;magIn=false;build=null;
  const w=sim.ensureWeapon?sim.ensureWeapon(u):null;C.fireMode=w&&w.cyclic?(u.weapon==='MG'?'auto':'semi'):'semi';
  POV.control=true;POV.ctrl=C;POV.mode='eyes';POV.yawOff=0;POV.pitchOff=0;POV.zoom=1;
  T.tick=-1;
@@ -348,7 +385,7 @@ function letGo(quiet      ){
  if(lent)lend(null);
  document.body.classList.remove('pov-control');
  if(man&&sim.release)sim.release(man);
- POV.control=false;POV.ctrl=null;man=null;C=null;follow=null;
+ POV.control=false;POV.ctrl=null;man=null;C=null;follow=null;build=null;
  keys.clear();mouse.l=mouse.r=false;mouse.dx=mouse.dy=0;
  if(document.pointerLockElement)try{document.exitPointerLock();}catch(e){}
  if(!quiet)note('Back with his section.');
@@ -359,6 +396,8 @@ function letGo(quiet      ){
 const USED=new Set(['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','KeyC','KeyZ','KeyQ','KeyE','KeyR','KeyG','KeyH','KeyM','KeyF','KeyT','KeyY','KeyU','KeyJ','KeyK','KeyN','Digit1','Digit2','KeyL','Slash','KeyX','KeyB','KeyO','PageUp','PageDown','Minus','Equal','Space']);
 addEventListener('keydown',(e     )=>{
  if(e.target&&e.target.matches&&e.target.matches('input,select,textarea'))return;
+ /* (Same keys 7.295) the air viewer full screen over the battle: the keys are its own (keys.ts) */
+ if((window       ).CinderKeys&&(window       ).CinderKeys.covered())return;
  if(!POV.control){
   if(e.code==='KeyF'&&!e.repeat&&POV.target&&!POV.target.vehicle&&window.CinderPOV.active()){e.preventDefault();e.stopImmediatePropagation();
    /* Aboard 7.4.3: a man sat in a cabin cannot be moved, but he can be had the moment he is out of it (and F again lets him be) */
@@ -376,6 +415,13 @@ addEventListener('keydown',(e     )=>{
  }
  if(e.code==='Escape'){letGo(true);return;}         // pov.js takes the eye back to the map
  if(e.code==='BracketLeft'||e.code==='BracketRight'){letGo(true);return;}
+ /* (Edge to edge 7.299) the build menu: TAB opens it and puts it away (in his eyes TAB did nothing but move the page's
+    focus); while it is open its number keys choose, before any other piece hears them (1 the pistol, 2 the optic and
+    3 the ears wait until it is put away) */
+ if(man&&C&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+  if(e.code==='Tab'){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)openBuild(man);return;}
+  if(build&&/^Digit[1-9]$/.test(e.code)){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)chooseBuild(+e.code.slice(5)-1);return;}
+ }
  /* Close Quarters 2 (cqb-calls.js; design/CQB2.md §5.4): V says the call the moment needs when he is in a clearing team
     ("GO!", "CLEAR!", "MOVE!", "MAN DOWN!"), a sound like anybody's: his mates answer it if they hear it, and so may the
     room. In the dark with a night sight V stays the tube's (nvg.js). */
@@ -408,14 +454,15 @@ addEventListener('keydown',(e     )=>{
    /* (Take hold 7.43.2) with a thing in his hands E puts it down where he looks; looking at one within his reach, E takes
       it up; at a place with nothing in his hands E uses what is there; otherwise E is still the lean, held */
    /* (Fill and lay 7.43.6) filling a bag, E stops it; a sandbag in his hands with a place for it in reach, E lays it there;
-      his hands empty and the ground in front of him, E fills a bag for the wall near, or marks a wall where he looks */
+      his hands empty and the build menu open, E does what he chose in it (Edge to edge 7.299) */
    if(u.bagFill&&sim.playerStopFill){eUsed=true;sim.playerStopFill(u);note('He stops filling.');break;}
    if(u.carry&&u.carry.t&&u.carry.t.kind==='sandbag'&&sim.playerLayBag){const L=lookAt(),r=sim.playerLayBag(u,L);if(r.ok){eUsed=true;note(r.words+'.');break;}}
    if(u.carry&&sim.playerPut){eUsed=true;const r=sim.playerPut(u,lookAt());if(r.words)note(r.words+'.');break;}
    const k=takeable(u);
    if(k){eUsed=true;const r=sim.playerTake(u,k.t);if(r.words)note(r.words.charAt(0).toUpperCase()+r.words.slice(1)+'.');break;}
    const G=groundAct(u);
-   if(G&&G.words){eUsed=true;if(!G.ok){note(G.words.charAt(0).toUpperCase()+G.words.slice(1)+'.');break;}const r=G.act==='fill'?sim.playerFill(u):sim.playerMarkWall(u,lookAt());if(r.words)note(r.words+'.');break;}
+   /* (Edge to edge 7.299) what he chose in the build menu; a work marked, the menu goes on to filling its bags */
+   if(G&&G.words){eUsed=true;if(!G.ok){note(G.words.charAt(0).toUpperCase()+G.words.slice(1)+'.');break;}const r=G.act==='fill'?sim.playerFill(u):sim.playerMarkWall(u,lookAt(),build.type);if(r.words)note(r.words+'.');if(r.ok&&G.act!=='fill')build.type='fill';break;}
    if(bare(u)&&sim.place)note(useHere(u)||'Nothing here to use.');
    break;}
   case'KeyC':sim.playerStance(u,u.posture==='crouch'?'stand':'crouch');C.bipod=false;break;
@@ -454,7 +501,8 @@ addEventListener('keydown',(e     )=>{
   case'KeyH':crosshair=!crosshair;putB(PREF.cross,crosshair);note('Crosshair '+(crosshair?'on':'off')+'.');break;
   case'KeyM':marks=!marks;POV.marks=marks;putB(PREF.marks,marks);note('Marks on men he has seen: '+(marks?'on':'off')+'.');break;
   case'KeyO':compassOn=!compassOn;putB(PREF.compass,compassOn);break;
-  case'Slash':helpUntil=helpUntil>performance.now()?0:performance.now()+60000;break;
+  /* (Edge to edge 7.299) the help up to stay, or down: remembered */
+  case'Slash':helpPin=!helpPin;helpUntil=0;putB(PREF.help,helpPin);note(helpPin?'The keys stay up (/ again: away).':'The keys put away (/ again: up).');break;
   case'KeyX':{const w=sim.ensureWeapon?sim.ensureWeapon(u):null;if(!w||!w.cyclic){note('Semi-automatic only.');break;}C.fireMode=C.fireMode==='auto'?'semi':'auto';note(C.fireMode==='auto'?'Automatic.':'Semi-automatic.');break;}
   case'KeyB':{const ok=u.posture==='prone'||restAhead(u);if(!C.bipod&&!ok){note('Nothing to rest it on.');break;}C.bipod=!C.bipod;note(C.bipod?(spec(u).bipod?'Bipod down.':'Weapon rested.'):'Weapon up.');break;}
   case'PageUp':case'PageDown':{const z=C.spec.zeros||[C.spec.zero];C.zeroIdx=clamp(C.zeroIdx+(e.code==='PageUp'?1:-1),0,z.length-1);note('Zeroed for '+z[C.zeroIdx]+' m.');break;}
@@ -524,6 +572,10 @@ function wire(){
  c.addEventListener('wheel',(e     )=>{
   if(!POV.control)return;e.preventDefault();e.stopImmediatePropagation();
   if(lent){if(lent.wheel)lent.wheel(e.deltaY);return;}
+  /* (Edge to edge 7.299) the build menu open: the wheel goes down and up its rows, a row a notch (a trackpad's small
+     turns added up to one) */
+  if(build){const K=buildKinds();if(!K)return;build.acc+=e.deltaY;if(Math.abs(build.acc)<50)return;
+   const i=K.findIndex((k     )=>k.type===build.type),n=K.length;chooseBuild(((i<0?0:i)+(build.acc>0?1:-1)+n)%n);build.acc=0;return;}
   if(!C||C.optic.kind!=='scope'||C.optic.min===C.optic.max)return;
   /* A SpecterDR flips between its two powers; a zoom turns through its range. */
   const st=C.optic.steps;
@@ -1372,36 +1424,49 @@ POV.hud=function(ctx     ,W     ,H     ){
   (u.posture==='prone'?'Lying':u.posture==='crouch'?'Kneeling':'Standing')+(Math.abs(C.lean)>.3?(C.lean>0?' · leaning right':' · leaning left'):'')+(C.holding?' · holding his breath':C.breathDebt>.2?' · out of breath':'')+((C.armFat||0)>.6?' · arms tiring':'')+' · '+Math.round(sim.arousalBpm?sim.arousalBpm(u):(u.bpm||70))+' bpm'
  ];
  ctx.globalAlpha=recent||C.ads<.5?1:.55;
- ctx.font='bold 11px var(--ui-font,Arial)';ctx.textAlign='right';
+ ctx.font='bold 11px '+UIF;ctx.textAlign='right';
+ /* (Same keys 7.295) how wide these lines are, so the help below keeps clear of them */
+ let ammoW=0;for(const l of lines)ammoW=Math.max(ammoW,ctx.measureText(l).width);
  lines.forEach((l,i)=>{const y=H-58+i*15;ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillText(l,W-15,y+1);ctx.fillStyle=i===1&&(u.rounds<=0||u.stoppage)?'#ff8a70':'#e9eef0';ctx.fillText(l,W-16,y);});
  ctx.globalAlpha=1;
  /* Breath: a thin bar under the middle while he holds it. */
  if(C.breath>.05||C.breathDebt>.05){const bw=120,left=Math.max(0,1-C.breath/4),g=POV.glass,x=g?16:W/2-bw/2,y=g?H-48:H*.62;ctx.fillStyle='rgba(0,0,0,.35)';ctx.fillRect(x,y,bw,3);ctx.fillStyle=C.breathDebt>.2?'#e88':'#dfe8ea';ctx.fillRect(x,y,bw*(C.breath>0?left:1-C.breathDebt),3);}
- ctx.textAlign='left';ctx.font='11px var(--ui-font,Arial)';
+ ctx.textAlign='left';ctx.font='11px '+UIF;
  const name     =u.you?'You · '+nameOf(u):nameOf(u)+' · '+(u.squad||'')+(follow?' · section following':'');
+ const nameW=ctx.measureText(name).width;
  ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillText(name,17,H-26);ctx.fillStyle='#e9eef0';ctx.fillText(name,16,H-27);
  /* A word from the game: over the view, or above the glass when a telescope is up. */
- if(why&&now<whyUntil){const ny=POV.glass?28:H*.2;ctx.font='bold 13px var(--ui-font,Arial)';ctx.textAlign='center';const tw=ctx.measureText(why).width+24;ctx.fillStyle='rgba(18,26,30,.62)';ctx.fillRect(W/2-tw/2,ny-16,tw,24);ctx.fillStyle='#fff';ctx.fillText(why,W/2,ny);}
+ if(why&&now<whyUntil){const ny=POV.glass?28:H*.2,sp=(window       ).CinderKeys?(window       ).CinderKeys.clear(ctx.canvas,ny,W,H):{x0:0,x1:W},wx=(sp.x0+sp.x1)/2;ctx.font='bold 13px '+UIF;ctx.textAlign='center';const tw=ctx.measureText(why).width+24;ctx.fillStyle='rgba(18,26,30,.62)';ctx.fillRect(wx-tw/2,ny-16,tw,24);ctx.fillStyle='#fff';ctx.fillText(why,wx,ny);}
  const locked=document.pointerLockElement===canvas();
  /* What is in front of him to use, or the thing he is working and its own keys (the command room 7.9.6). */
  /* (Fill and lay 7.43.6) the walls near him and where his bag would go, under the words */
  if(!lent)drawWorks(ctx,u);
  const hint     =lent?(lent.hint?lent.hint():null):hintOf(u)||holdHint(u)||(bare(u)&&sim.place?hintHere(u):null);
- if(hint){ctx.font='bold 12px var(--ui-font,Arial)';ctx.textAlign='center';const tw=ctx.measureText(hint).width+22;
-  ctx.fillStyle='rgba(18,26,30,.62)';ctx.fillRect(W/2-tw/2,H*.62-15,tw,22);ctx.fillStyle='#f2c46b';ctx.fillText(hint,W/2,H*.62);}
- if(lent&&lent.help){
-  ctx.font='10px var(--ui-font,Arial)';ctx.textAlign='center';ctx.fillStyle='rgba(230,236,238,.92)';
-  lent.help().forEach((r     ,i     )=>ctx.fillText((i||locked?'':'CLICK to take the mouse · ')+r,W/2,H-42+i*14));
- }else if(bare(u)&&(now<helpUntil||!locked)){
-  ctx.font='10px var(--ui-font,Arial)';ctx.textAlign='center';ctx.fillStyle='rgba(230,236,238,.92)';
-  [(locked?'':'CLICK to take the mouse · ')+'W A S D walk · SHIFT run · C crouch · Z lie down · L climb over'+(sim.place?' · V over the shoulder · E use':'')+' · E take, put down · G throw',
-   '3 ear protection on/off (SHIFT 3 down / pack) · F let go · ESC map · - = sensitivity · / help'].forEach((r,i)=>ctx.fillText(r,W/2,H-42+i*14));
- }else if(now<helpUntil||!locked){
-  ctx.font='10px var(--ui-font,Arial)';ctx.textAlign='center';ctx.fillStyle='rgba(230,236,238,.92)';
-  const rows=[(locked?'':'CLICK to take the mouse · ')+'WASD move · SHIFT run / sprint / hold breath · LEFT fire · RIGHT sights · WHEEL scope power · PGUP/PGDN zero · X semi/auto · B rest/bipod',
-   'R reload · C kneel · Z lie down · Q E lean · E take, put down (what you look at); on the ground, a wall or a bag to fill · G grenade, or throw what you hold · 1 pistol · 2 optic · L climb over (in a scope: on the glass / eye to it) · H crosshair · M marks · O compass · - = sensitivity',
-   'T follow me · Y hold · U suppress there · J assault there · K take cover · N break contact · 3 ears on/off (SHIFT 3 down / pack) · F let go · ESC map · / help'];
-  rows.forEach((r,i)=>{ctx.fillText(r,W/2,H-42+i*14);});
+ /* (Same keys 7.295) said the one way (keys.ts): what E does now as a cap and words, the state under it, the other keys
+    under that, in the part of the view no panel covers. Without keys.ts (a test's partial page), the line as before. */
+ const CK=(window       ).CinderKeys;
+ if(hint){
+  if(CK)CK.prompt(ctx,W,H,hint,{y:H*.62});
+  else{ctx.font='bold 12px '+UIF;ctx.textAlign='center';const tw=ctx.measureText(hint).width+22;
+   ctx.fillStyle='rgba(18,26,30,.62)';ctx.fillRect(W/2-tw/2,H*.62-15,tw,22);ctx.fillStyle='#f2c46b';ctx.fillText(hint,W/2,H*.62);}
+ }
+ /* (Edge to edge 7.299) the build menu while it is open: its rows down the left of the clear view, what E builds lit */
+ if(build&&!lent&&CK&&CK.menu){const K=buildKinds();if(K)CK.menu(ctx,W,H,K.map(buildRow),K.findIndex((k     )=>k.type===build.type),{title:'BUILD · {TAB} put it away · {1 2 3 4 5} or {WHEEL} choose'});}
+ /* The help: keys as caps, each row between his name and his rounds where it fits, else wrapped above them. (Edge to
+    edge 7.299) Up to stay while / has pinned it, as well as for 9 s after he is taken and while the mouse is not his. */
+ let rows     =null;
+ const helpUp=helpPin||now<helpUntil||!locked,slash='{/} '+(helpPin?'put the keys away':'keep the keys up');
+ if(lent&&lent.help)rows=lent.help().map((r     ,i     )=>(i||locked?'':'{CLICK} take the mouse · ')+r);
+ else if(bare(u)&&helpUp)rows=[
+  (locked?'':'{CLICK} take the mouse · ')+'{W A S D} walk · {SHIFT} run · {C} crouch · {Z} lie down · {L} climb over'+(sim.place?' · {V} over the shoulder':'')+' · {E} take, put down, use what you look at · {G} throw',
+  '{TAB} build · {3} ear protection on/off · {SHIFT 3} down or in the pack · {F} let go · {ESC} the map · {- =} sensitivity · '+slash];
+ else if(helpUp)rows=[
+  (locked?'':'{CLICK} take the mouse · ')+'{W A S D} move · {SHIFT} run, sprint, hold breath · {LEFT} fire · {RIGHT} sights · {WHEEL} scope power · {PGUP PGDN} zero · {X} semi/auto · {B} rest/bipod',
+  '{R} reload · {C} kneel · {Z} lie down · {Q E} lean · {E} take, put down, use what you look at · {TAB} build · {G} grenade, or throw what you hold · {1} pistol · {2} optic · {L} climb over (in a scope: the glass) · {H} crosshair · {M} marks · {O} compass · {- =} sensitivity',
+  '{T} follow me · {Y} hold · {U} suppress there · {J} assault there · {K} take cover · {N} break contact · {3} ears on/off · {SHIFT 3} down or in the pack · {F} let go · {ESC} the map · '+slash];
+ if(rows){
+  if(CK)CK.strip(ctx,W,H,rows,{bottom:H-14,left:16+nameW+10,right:W-16-ammoW-10,above:H-80});
+  else{ctx.font='10px '+UIF;ctx.textAlign='center';ctx.fillStyle='rgba(230,236,238,.92)';rows.forEach((r     ,i     )=>ctx.fillText(String(r).replace(/[{}~]/g,''),W/2,H-42+i*14));}
  }
 };
 /* Inside the glass (POV.glass, gl-world.js), with a margin in pixels. */

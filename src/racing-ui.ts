@@ -186,7 +186,7 @@ function launch(race: any,laps: any,day: any,sky: any){
 const B=board.el,head=el('div','rb-top'),sub=el('div','rb-sub'),lights=el('div','rb-lights'),table=el('table'),carLine=el('div','rb-car'),tools=el('div','rb-tools'),log=el('div','rb-log');
 for(let i=0;i<5;i++)lights.append(el('i'));
 const mk=(text: any,title: any,fn: any)=>{const b=el('button',null,text);b.title=title;b.onclick=fn;tools.append(b);return b;};
-const bWheel=mk('TAKE THE WHEEL','Drive the car the camera is on (W S A D, SPACE the handbrake, F to let go).',()=>{if(board.watch!=null)takeWheel(board.watch);});
+const bWheel=mk('TAKE THE WHEEL (F)','Drive the car the camera is on: F, or this (W S A D, SPACE the handbrake, F again to let go).',()=>{if(board.watch!=null)takeWheel(board.watch);});
 const bAgain=mk('AGAIN','The same race again.',()=>{if(pick.last)launch(pick.last.race,pick.last.laps,pick.last.day,pick.last.sky);});
 mk('RACES','Choose another race.',open);
 mk('FOLD','Fold the board to a tab.',()=>{board.open=false;paint();});
@@ -240,7 +240,7 @@ function paint(){
  if(key!==followKey){followKey=key;follow.textContent='';for(const c of R.cars){const b=el('button');b.append(swatch(c),document.createTextNode('FOLLOW #'+c.no));b.dataset.no=String(c.no);b.title='The camera behind '+c.name+'.';b.onclick=()=>watch(c.no);follow.append(b);}}
  for(const b of follow.children)b.classList.toggle('on',+b.dataset.no===board.watch);
  const driving=!!(window.CinderDrive&&CinderDrive.active());
- bWheel.textContent=driving?'LET GO':'TAKE THE WHEEL';bWheel.classList.toggle('on',driving);
+ bWheel.textContent=driving?'LET GO (F)':'TAKE THE WHEEL (F)';bWheel.classList.toggle('on',driving);
  bAgain.disabled=!pick.last;
  /* the log */
  log.textContent='';

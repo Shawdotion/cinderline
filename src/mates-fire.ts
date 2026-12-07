@@ -131,7 +131,7 @@ P.openLine=function(u: any,target: any,mate: any){
  const A=availOf(this,u,'muzzle');
  if(pick(A,[{id:'clear',d:1,n:.2},{id:'hold',d:.2,n:.6}])==='hold'){CLEAR.stats.hold++;return;}
  const d=dist(u,target)||1,ux=(target.x-u.x)/d,uy=(target.y-u.y)/d,px=-uy,py=ux;
- const side=((mate.x-u.x)*px+(mate.y-u.y)*py)>0?-1:1,BS=S.backstopModel;
+ const side=((mate.x-u.x)*px+(mate.y-u.y)*py)>0?-1:1,BS=S.backstopModel,g=this.heightAt?(x: any,y: any)=>this.heightAt(x,y):()=>0;
  /* what the spot keeps of the cover he has here, against what he is firing at: hidden crouching, hidden lying, or none */
  const cover=(p: any)=>!this.protectedAt?0:this.protectedAt(p,target,'crouch')?2:this.protectedAt(p,target,'prone')?1:0;
  const here=cover(u);
@@ -140,6 +140,8 @@ P.openLine=function(u: any,target: any,mate: any){
   for(const sg of [side,-side]){
    const p={x:clamp(u.x+px*sg*by,2,this.map.w-2),y:clamp(u.y+py*sg*by,2,this.map.h-2)};
    if(this.blocked&&this.blocked(p.x,p.y,.35))continue;
+   /* the way to it open as well (line-of-fire.ts): a pace through a wall is the next room, not a pace (2026-12-07) */
+   if(this.ray&&this.ray({x:u.x,y:u.y,z:g(u.x,u.y)+.9},{x:p.x,y:p.y,z:g(p.x,p.y)+.9}))continue;
    if(this.ownInLine(u,target,p)||BS&&BS.on===true&&target.zombie&&this.ownBeyond&&this.ownBeyond(u,target,p))continue;
    const kept=cover(p)>=here,line=lineFrom(this,u,p,target);
    if(kept&&line){spot=p;break;}

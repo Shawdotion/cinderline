@@ -155,7 +155,7 @@ CinderSim.Simulation.battleShape=`
   _grewLog _grewFor
   _firePace
   fieldPlots lie lieFields
-  grounds
+  grounds rockBeds
   arena scenery floors
   airEvents _airEventN _washLee
   firingRange rangeTargets rangeStrikes _gunN _magN

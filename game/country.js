@@ -349,6 +349,11 @@ P.warFieldsWorld=function(L     ,a     ){
  const nearHouse=(x     ,y     ,pad     )=>niOk(x,y,pad)?niAny(x,y,pad,2,4):nearHouseAll(x,y,pad);
  const inWin=(x     ,y     ,m     )=>x>m&&y>m&&x<S0-m&&y<S0-m;
  const clearAt=(x     ,y     ,pad     )=>inWin(x,y,3)&&!nearRoad(x,y,pad)&&!inRiver(x,y,pad)&&!nearHouse(x,y,pad);
+ /* (Bare slopes 7.301) ground too steep for anyone to farm: no hedge, bank or belt on it */
+ const steep=(x     ,y     )=>!!(S.tooSteepToFarm&&S.tooSteepToFarm(this,x,y));
+ /* (Rock bands) and a hedge's 6 m piece asked at both its ends as well as its middle: where a crag's ledge (10 degrees)
+    meets its face (79) a piece's middle can stand on the ledge and an end hang over the brow */
+ const steepRun=(x     ,y     ,horiz     )=>steep(x,y)||steep(x+(horiz?3:0),y+(horiz?0:3))||steep(x-(horiz?3:0),y-(horiz?0:3));
  const cell=new Map();for(const c of L.cells)cell.set(c.cx+':'+c.cy,c);
  const farm=(c     )=>c&&c.cover===COV.FARM,open=(c     )=>c&&c.cover===COV.FIELD;
  const seedOf=(rnd     )=>Math.floor(rnd()*4294967296)>>>0;
@@ -359,14 +364,14 @@ P.warFieldsWorld=function(L     ,a     ){
    const width=10+rnd()*4,seed=seedOf(rnd);
    /* (a belt nowhere near the window is not the window's) */
    if(Math.max(ax,bx)<-12||Math.max(ay,by)<-12||Math.min(ax,bx)>S0+12||Math.min(ay,by)>S0+12)return;
-   const gaps=[];for(let t=0;t<len;t+=4){const x=ax+ux*t,y=ay+uy*t;if(!inWin(x,y,-8))continue;if(Math.abs(t-gate)<5||inWin(x,y,3)&&!clearAt(x,y,4))gaps.push(horiz?x:y);}
+   const gaps=[];for(let t=0;t<len;t+=4){const x=ax+ux*t,y=ay+uy*t;if(!inWin(x,y,-8))continue;if(Math.abs(t-gate)<5||inWin(x,y,3)&&(!clearAt(x,y,4)||steep(x,y)))gaps.push(horiz?x:y);}
    lines.push({a:[ax,ay],b:[bx,by],width,rows:3,spacing:4.3,kinds:['broadleaf','broadleaf','birch'],gaps,gapW:4.4,seed});
    return;
   }
   for(let t=3;t<len-3;t+=6){
    if(Math.abs(t+3-gate)<5)continue;
    const x=ax+ux*(t+3),y=ay+uy*(t+3);
-   if(!clearAt(x,y,2.5))continue;
+   if(!clearAt(x,y,2.5)||steepRun(x,y,horiz))continue;
    const w=horiz?6:1.6,d=horiz?1.6:6;
    const bank=a.prop(x,y,w,d,1.05,'sand',600);if(bank)bank.fixture='bank';
    const hg=a.prop(x,y,horiz?6:1.1,horiz?1.1:6,2.7,'hedge',45);if(hg)hg.fixture='hedge';
@@ -389,7 +394,10 @@ P.warFieldsWorld=function(L     ,a     ){
   if(farm(c)&&!lattice){const grown=rnd()<.4,seed=seedOf(rnd);
    if(grown&&summer&&c.x+8<S0&&c.y+8<S0&&x1-8>0&&y1-8>0)crops.push({x0:c.x+8,y0:c.y+8,x1:x1-8,y1:y1-8,seed});}
   if(c.cover===COV.ROUGH){
-   for(let k=0;k<6;k++){const x=c.x+rnd()*c.s,y=c.y+rnd()*c.s,w=1.4+rnd()*1.6,d=1.2+rnd()*1.4,h=.9+rnd()*1.1;if(!clearAt(x,y,2))continue;const o=a.prop(x,y,w,d,h,'concrete',900);if(o)o.fixture='boulder';}
+   /* (Bare slopes 7.301) rough ground that is hill or mountain is not strewn: what lies on it fell from its crags
+      (mountain-stones.ts, below); its draws are made all the same */
+   const hill=!!(S.roughIsHill&&S.roughIsHill(this,c,inWin));
+   for(let k=0;k<6;k++){const x=c.x+rnd()*c.s,y=c.y+rnd()*c.s,w=1.4+rnd()*1.6,d=1.2+rnd()*1.4,h=.9+rnd()*1.1;if(!clearAt(x,y,2)||hill)continue;const o=a.prop(x,y,w,d,h,'concrete',900);if(o)o.fixture='boulder';}
    for(let k=0;k<3;k++){const x=c.x+rnd()*c.s,y=c.y+rnd()*c.s,r=4+rnd()*4,seed=seedOf(rnd);if(inWin(x,y,-10)&&!nearRoad(x,y,2)&&!inRiver(x,y,2)&&!nearHouse(x,y,2))this.zones.push({type:'grove',x,y,r,seed});}
    for(let k=0;k<4;k++)this.relief.push({x:c.x+rnd()*c.s,y:c.y+rnd()*c.s,r:6+rnd()*8,h:(rnd()<.5?-1:1)*(.6+rnd()*1.2)});
   }
@@ -424,7 +432,7 @@ P.warFieldsWorld=function(L     ,a     ){
     const x=ax+ux*(t+3),y=ay+uy*(t+3);
     const tr=t+3>=nextTree;if(tr)nextTree+=HT.every[0]+hr()*(HT.every[1]-HT.every[0]);
     const kind=hr(),jt=(hr()-.5)*4,tseed=Math.floor(hr()*4294967296)>>>0,bk=hr();
-    if(!hedgedAt(x,y)||!land(x,y)||!clearAt(x,y,2.5))continue;
+    if(!hedgedAt(x,y)||!land(x,y)||!clearAt(x,y,2.5)||steepRun(x,y,horiz))continue;
     const bank=a.prop(x,y,horiz?6:1.6,horiz?1.6:6,1.05,'sand',600);if(bank)bank.fixture='bank';
     const hg=a.prop(x,y,horiz?6:1.1,horiz?1.1:6,2.7,'hedge',45);if(hg)hg.fixture='hedge';
     /* beside the hedge, its crown over it (the hedge and its bank are the battle's own boxes, where nothing else stands) */
@@ -435,7 +443,7 @@ P.warFieldsWorld=function(L     ,a     ){
    if(!belt)return;
    const gaps=[];let any=false;
    for(let t=0;t<len;t+=4){const x=ax+ux*t,y=ay+uy*t;if(!inWin(x,y,-8))continue;
-    if(Math.abs(t-gate)<F.gate||hedgedAt(x,y)||!land(x,y)||inWin(x,y,3)&&!clearAt(x,y,4))gaps.push(horiz?x:y);else any=true;}
+    if(Math.abs(t-gate)<F.gate||hedgedAt(x,y)||!land(x,y)||inWin(x,y,3)&&(!clearAt(x,y,4)||steep(x,y)))gaps.push(horiz?x:y);else any=true;}
    if(any)lines.push({a:[ax,ay],b:[bx,by],width,rows:3,spacing:4.3,kinds:['broadleaf','broadleaf','birch'],gaps,gapW:4.4,seed:bseed});
   };
   const i0=Math.floor(X0/F.fx)-2,i1=Math.floor((X0+S0)/F.fx)+2,j0=Math.floor(Y0/F.fy)-2,j1=Math.floor((Y0+S0)/F.fy)+2;
@@ -485,6 +493,10 @@ P.warFieldsWorld=function(L     ,a     ){
    }
   }
  }
+ /* (Bare slopes 7.301) the blocks the window's crags have shed, each where it came to rest */
+ if(S.layFallenRock)S.layFallenRock(this,L.cells,a,clearAt,inWin);
+ /* (Bare slopes 7.301) the sangars of the War of the Passes, where men holding the pass built them */
+ if(S.layOldSangars)S.layOldSangars(this,L.cells,a,clearAt,inWin);
  this.countryPlan={style:'THE WAR',lines,crops,bushAt:[],world:true,standards:lattice?standards:[],meadowBushes:lattice?meadowBushes:[]};
 };
 P.warFields=function(L     ,a     ){
@@ -499,6 +511,10 @@ P.warFields=function(L     ,a     ){
  const nearHouse=(x     ,y     ,pad     )=>(L.houses||[]).some((h     )=>Math.abs(x-h.x)<h.w/2+pad&&Math.abs(y-h.y)<h.d/2+pad)||(L.structures||[]).some((s     )=>Math.hypot(x-s.x,y-s.y)<8+pad);
  const nearMen=(x     ,y     )=>[0,1].some(t=>(L.sides[t]||[]).some((u     )=>Math.hypot(x-u.x,y-u.y)<16));
  const clearAt=(x     ,y     ,pad     )=>x>3&&y>3&&x<S0-3&&y<S0-3&&!nearRoad(x,y,pad)&&!inRiver(x,y,pad)&&!nearHouse(x,y,pad)&&!nearMen(x,y);
+ /* (Bare slopes 7.301) as the world's layer: no hedge, bank or belt where nobody farms; the hill's rough ground not strewn */
+ const steep=(x     ,y     )=>!!(S.tooSteepToFarm&&S.tooSteepToFarm(this,x,y));
+ const steepRun=(x     ,y     ,horiz     )=>steep(x,y)||steep(x+(horiz?3:0),y+(horiz?0:3))||steep(x-(horiz?3:0),y-(horiz?0:3));
+ const inWin=(x     ,y     ,m     )=>x>m&&y>m&&x<S0-m&&y<S0-m;
  const cell=new Map();for(const c of L.cells)cell.set(c.cx+':'+c.cy,c);
  const farm=(c     )=>c&&c.cover===COV.FARM,open=(c     )=>c&&c.cover===COV.FIELD;
  /* A boundary between two squares, from a to b: a belt of trees, or a hedge on a bank, with a gate. */
@@ -506,14 +522,14 @@ P.warFields=function(L     ,a     ){
   const len=Math.hypot(bx-ax,by-ay),ux=(bx-ax)/len,uy=(by-ay)/len,horiz=Math.abs(ux)>Math.abs(uy);
   const gate=len*(.25+rnd()*.5);
   if(kind==='belt'){
-   const gaps=[];for(let t=0;t<len;t+=4){const x=ax+ux*t,y=ay+uy*t;if(!clearAt(x,y,4)||Math.abs(t-gate)<5)gaps.push(horiz?x:y);}
+   const gaps=[];for(let t=0;t<len;t+=4){const x=ax+ux*t,y=ay+uy*t;if(!clearAt(x,y,4)||Math.abs(t-gate)<5||steep(x,y))gaps.push(horiz?x:y);}
    lines.push({a:[ax,ay],b:[bx,by],width:10+rnd()*4,rows:3,spacing:4.3,kinds:summer?['broadleaf','broadleaf','birch']:['birch','broadleaf','conifer'],gaps,gapW:4.4});
    return;
   }
   for(let t=3;t<len-3;t+=6){
    if(Math.abs(t+3-gate)<5)continue;
    const x=ax+ux*(t+3),y=ay+uy*(t+3);
-   if(!clearAt(x,y,2.5))continue;
+   if(!clearAt(x,y,2.5)||steepRun(x,y,horiz))continue;
    const w=horiz?6:1.6,d=horiz?1.6:6;
    const bank=a.prop(x,y,w,d,1.05,'sand',600);if(bank)bank.fixture='bank';
    const hg=a.prop(x,y,horiz?6:1.1,horiz?1.1:6,2.7,'hedge',45);if(hg)hg.fixture='hedge';
@@ -539,11 +555,15 @@ P.warFields=function(L     ,a     ){
    if(xx-x0>20&&yy-y0>20&&!nearMen((x0+xx)/2,(y0+yy)/2))crops.push({x0,y0,x1:xx,y1:yy});
   }
   if(c.cover===COV.ROUGH){
-   for(let k=0;k<6;k++){const x=c.x+rnd()*c.s,y=c.y+rnd()*c.s;if(!clearAt(x,y,2))continue;const o=a.prop(x,y,1.4+rnd()*1.6,1.2+rnd()*1.4,.9+rnd()*1.1,'concrete',900);if(o)o.fixture='boulder';}
+   const hill=!!(S.roughIsHill&&S.roughIsHill(this,c,inWin));
+   for(let k=0;k<6;k++){const x=c.x+rnd()*c.s,y=c.y+rnd()*c.s;if(!clearAt(x,y,2))continue;const w=1.4+rnd()*1.6,d=1.2+rnd()*1.4,h=.9+rnd()*1.1;if(hill)continue;const o=a.prop(x,y,w,d,h,'concrete',900);if(o)o.fixture='boulder';}
    for(let k=0;k<3;k++){const x=c.x+rnd()*c.s,y=c.y+rnd()*c.s;if(clearAt(x,y,2))this.zones.push({type:'grove',x,y,r:4+rnd()*4});}
    for(let k=0;k<4;k++)this.relief.push({x:c.x+rnd()*c.s,y:c.y+rnd()*c.s,r:6+rnd()*8,h:(rnd()<.5?-1:1)*(.6+rnd()*1.2)});
   }
  }
+ if(S.layFallenRock)S.layFallenRock(this,L.cells,a,clearAt,inWin);
+ /* (Bare slopes 7.301) the sangars of the War of the Passes, where men holding the pass built them */
+ if(S.layOldSangars)S.layOldSangars(this,L.cells,a,clearAt,inWin);
  this.countryPlan={style:'THE WAR',lines,crops,bushAt:[]};
 };
 /* Maize or sunflowers (7.33): the battle's crop, a stand of stems (stands.js) as the wheat is, where it was a field of

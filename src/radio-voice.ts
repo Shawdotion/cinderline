@@ -586,7 +586,7 @@ function renderTransmission(text: any,opt: any){
 
 /* Renders lazily, caches per (text, voice, quality) and plays one transmission at a time —
    a net where two people talk over each other is a net nobody can read. */
-class Speaker{declare ctx: any; declare sr: any; declare gain: any; declare cache: any; declare queue: any; declare playingUntil: any; declare maxCache: any; declare current: any; declare sources: any; 
+class Speaker{declare ctx: any; declare sr: any; declare gain: any; declare cache: any; declare queue: any; declare playingUntil: any; declare maxCache: any; declare current: any; declare sources: any; declare route: any; declare ear: any;
  constructor(ctx: any,destination: any,opt: any){
   opt=opt||{};
   /* Rendering runs at 16 kHz, not at the context rate. The channel is band-limited to
@@ -629,9 +629,11 @@ class Speaker{declare ctx: any; declare sr: any; declare gain: any; declare cach
   src.buffer=b;
   const g=this.ctx.createGain();
   g.gain.value=opt.gain===undefined?1:opt.gain;
-  src.connect(g);g.connect(this.gain);
+  /* (Both ears 7.300) a speaker given a route (radio-ears.js) puts a line said with a place in its place */
+  const off=this.route?this.route(this,g,opt):null;if(!off)g.connect(this.gain);
+  src.connect(g);
   this.sources.add(src);
-  src.onended=()=>{this.sources.delete(src);src.disconnect();g.disconnect();};
+  src.onended=()=>{this.sources.delete(src);src.disconnect();g.disconnect();if(off)off();};
   src.start(at);
   this.playingUntil=at+b.duration;
   return{at,duration:b.duration};

@@ -136,7 +136,7 @@ function renderMenu(){
  menu.appendChild(actions);
  const hint=document.createElement('div');
  hint.className='pm-hint';
- hint.textContent='Press U to open this menu at any time.';
+ hint.textContent='Press Shift-U to open this menu at any time.';
  menu.appendChild(hint);
 }
 
@@ -148,14 +148,14 @@ function toggleMenu(force      ){
  if(open)renderMenu();
 }
 
-// Header button, when the header is present. The U key covers the case where it is not.
+// Header button, when the header is present. Shift-U covers the case where it is not.
 const topRight=document.querySelector('header .top-right');
 if(topRight){
  const btn=document.createElement('button');
  btn.id='panelsBtn';
  btn.type='button';
  btn.textContent='PANELS';
- btn.title='Show or hide interface panels (U)';
+ btn.title='Show or hide interface panels (Shift-U)';
  btn.onclick=e=>{e.stopPropagation();toggleMenu();};
  const help=topRight.querySelector('#help');
  if(help)topRight.insertBefore(btn,help);else topRight.appendChild(btn);
@@ -165,8 +165,9 @@ addEventListener('keydown',(e     )=>{
  // e.target is not always an element (synthetic events, document-level dispatch).
  if(e.target&&e.target.matches&&e.target.matches('input,select,textarea'))return;
  // Match the physical key and the produced character: not every input source sets `code`
- // (virtual keyboards, some IMEs, remote sessions), and U is not bound to anything else.
- if((e.code==='KeyU'||(e.key&&e.key.toLowerCase()==='u'))&&!e.repeat){e.preventDefault();toggleMenu();}
+ // (virtual keyboards, some IMEs, remote sessions). U alone is the order MOUNT (command-ui.js, which hears it first and
+ // keeps it), so the menu is on Shift-U.
+ if((e.code==='KeyU'||(e.key&&e.key.toLowerCase()==='u'))&&e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.repeat){e.preventDefault();toggleMenu();}
  if(e.code==='Escape'&&!menu.classList.contains('ui-dismissed'))toggleMenu(false);
 });
 // Clicking away closes the menu, but not clicks inside it or on its own button.

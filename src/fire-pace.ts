@@ -1,6 +1,6 @@
 /* The quick plan (S.firePaceModel): how long a man takes to put a round on what he means to hit, from how big it is to
-   him and how far his muzzle has to go to it. An option beside the battle's classic fire plan (the setup's FIRE PLAN,
-   settings.firePlan 'quick'); with it off nothing here changes anything, to the last bit.
+   him and how far his muzzle has to go to it. The battle's fire plan since 7.310 (the setup's FIRE PLAN, Quick); the
+   classic plan is kept beside it to compare (settings.firePlan 'classic'), and on it nothing here changes anything.
 
    Measured on 7.45 (The Stronghold, 24 seeds of each match): from the first sight of an enemy within 10 m indoors to a
    man's first act, a median of 1.83 s for infantry against soldiers, 1.08 s for special forces against a cell and 0.95 s
@@ -61,14 +61,21 @@
    THE PLAN AT HIS PACE. fire-modes.js made a man's plan against the infected (hold for the head shot, pairs, bursts, the
    magazine) every step he was ready to fire: about 21 plans a step, 5.8% of the step late in a 120-man evacuation. On
    the quick plan it is made at his think and held to the next, unless what it rests on moves first: another target,
-   this one a metre closer or further, one more of them within his reach, or a wound. */
+   this one a metre closer or further, one more of them within his reach, or a wound.
+
+   THE BATTLE'S OWN (7.310, decided 2026-12-06). Built in 7.47 as a choice, the quick plan was what a battle was
+   fought on only when someone chose it, and the classic plan's flat aim and opening ripple are most of why men at close
+   quarters seemed slow. In the arena (rifles, regulars, four seeds a problem), from a man making out an enemy to his
+   first round, the median on the classic plan and on this: in a house (9 m) 1.50 s and 0.63 s, in the maze (9 m)
+   1.96 s and 0.80 s, in the open (44 m) 4.73 s and 2.17 s. The classic plan stays, to compare; the choice is no longer
+   kept from one visit to the next, so a page left on it does not stay on it unseen. */
 (function (root: any) {
   'use strict';
   const SIM = root.CinderSim;
   if (!SIM || !SIM.Simulation) return;
   const S = SIM.Simulation, P = S.prototype, DM = root.CinderDMath;
   const FP: any = S.firePaceModel = S.firePaceModel || {};
-  if (FP.on === undefined) FP.on = false;
+  if (FP.on === undefined) FP.on = true;
   Object.assign(FP, {
     a: 0.1,            // s: the least an aim takes, the press itself (EST)
     eye: 0.1,          // rad: bringing the rifle to the eye, on every swing (EST)
@@ -94,7 +101,7 @@
   if (S.soldierShape) S.soldierShape.fields.push('_paceTurn');
 
   /* Whether this battle is fought on the quick plan: as its settings say (settings.firePlan, the setup's FIRE PLAN), or
-     as the page last chose (S.firePlanDefault), or, with neither, the switch; settled the first time it is asked (the
+     as the page chose (S.firePlanDefault), or, with neither, the switch (on); settled the first time it is asked (the
      battle's setup, as its first men are made), and after that changed only by the officer's panel. */
   P.firePaceOn = function (this: any): boolean {
     let f = this._firePace;

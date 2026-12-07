@@ -32,7 +32,9 @@ function doing(key: any,sec: any,men: any,node: any){
   return (t?TASK[t.type]||cap(t.type):'Moving')+' — bounding, '+moving+' team moving';
  }
  if(!t)return status||'Awaiting orders';
- return (TASK[t.type]||cap(t.type))+(status?' — '+status.toLowerCase():'');
+ /* a status that only repeats the task ("Moving — moving") says nothing more, so it is left off */
+ const task=TASK[t.type]||cap(t.type);
+ return task+(status&&status.toLowerCase()!==task.toLowerCase()?' — '+status.toLowerCase():'');
 }
 function why(sec: any,node: any){
  const t=taskOf(sec,node);

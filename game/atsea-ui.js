@@ -219,8 +219,21 @@ function letGo(){
  if(v&&v.helm){v.helm.hand=null;v.helm.course=v.angle||0;v.helm.why='steadied on her course';}
  helm.on=false;helm.ship=null;paintHelm();
 }
+/* (Same keys 7.295) whether F takes this ship's helm: one the board offers, with the eye on her */
+const canHelm=(t     )=>!!(t&&t.ship&&t.helm&&shipsOn().includes(t));
 addEventListener('keydown',(e     )=>{
- if(!helm.on||!helm.ship||e.target&&/input|textarea|select/i.test(e.target.tagName))return;
+ if(e.target&&/input|textarea|select/i.test(e.target.tagName))return;
+ /* (Same keys 7.295) the air viewer full screen over the battle: the keys are its own (keys.ts) */
+ if((window       ).CinderKeys&&(window       ).CinderKeys.covered())return;
+ /* (Same keys 7.295) F takes her helm with the eye on her, as F takes a man or a wheel; F again lets it go. Until now F
+    only let go, and taking was the board's button. On the map F stays the map's. */
+ if(!helm.on||!helm.ship){
+  if(e.code==='KeyF'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+   const t=window.CinderGL&&CinderGL.pov?CinderGL.pov.target:null;
+   if(canHelm(t)){e.preventDefault();e.stopImmediatePropagation();takeHelm(t);}
+  }
+  return;
+ }
  const H=helm.ship.helm,k=e.code;let used=true;
  if(k==='KeyA')helm.a=true;else if(k==='KeyD')helm.d=true;
  else if(k==='KeyX')H.hand=0;
@@ -270,7 +283,7 @@ function paintHelm(){
  if(s0Deck(v))mk('RECOVER',false,()=>{const s=live();if(s&&s.recoverJets)s.recoverJets(v);},'Her jets in the air are called down one by one, round her pattern, past her landing signal officer and onto her wires.');
  mk('A CHARGE ON HER SIDE',false,()=>{const s=live();if(s&&s.chargeOnHull)s.chargeOnHull(v,300,0.05,1,Math.min(4,(v.hull&&v.hull.T||6)*0.55));},'300 kg against her starboard side under her waterline: see her flood, list and her men fight it.');
  if(helm.on)mk('LET GO (F)',true,letGo,'Her helmsman steadies her on the course she is on.');
- else mk('TAKE THE HELM',false,()=>takeHelm(v),'A D the wheel, X amidships, W S the telegraph, F to let go.');
+ else mk('TAKE THE HELM (F)',false,()=>takeHelm(v),'F, or this: A D the wheel, X amidships, W S the telegraph, F again to let go.');
  hb.append(r2,hbLine,gunLine,floodLine,deckLine);
  paintLine(v,b,R,H,d);
 }
@@ -334,5 +347,5 @@ function paintGuns(v     ){
 }
 setInterval(paintHelm,250);
 
-window.CinderAtSeaUI={open,close,look,go,takeHelm,letGo,view};
+window.CinderAtSeaUI={open,close,look,go,takeHelm,letGo,view,canHelm,helmOn:()=>!!helm.on};
 })();

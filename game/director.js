@@ -5,6 +5,17 @@
                     round fired in it and out again in about a tenth of a second, so the flicker is the rate of fire; a red
                     ring round it when one of them is hit. Hover names them; a click goes into the eyes of the man in it who
                     fired last; shift-click pins him to the roster. Beside it, the moment at the top of the list.
+     THE KIT        (On air 7.296) at each side's end of the strip, a lamp for each kind of kit it has in the battle, drawn
+                    as a small picture rather than a bar: aircraft, fixed-wing drones, reconnaissance quads, bombers, FPVs,
+                    mortars, guns, vehicles. Dim while none is up; lit while one is (in the air, on a fire mission, running);
+                    white at what it does (a launch, a grenade let go, a strike, a round fired, a pass); a red ring at a
+                    loss; grey and struck through when it is all gone. Hover says what is up and what it has done; a click on
+                    a drone's lamp goes into the crew flying one, onto its picture.
+     ON AIR         (On air 7.296) at each side's outer end its radio's lamp, lit while one of its stations has the net (the
+                    battle's own air time, comms.js: from a transmission's start for 0.38 s a word and 0.55 s more); a green
+                    cap on the light of the man, the squad or the battery that is talking. Hover the lamp for who is on the
+                    air now, by name, the one in your ears marked; a click goes into his eyes. No names hang over the
+                    battle.
      NOW            Tab: into the eyes of the top moment; Tab again within four seconds, the next one down.
      AUTO           D (through a man's eyes) or Shift+Tab (anywhere), or the AUTO light: the auto-director cuts between the
                     moments as a broadcast director does, holding a shot 8 to 15 s and cutting early only for a moment more
@@ -52,6 +63,9 @@ css.textContent=`
 #dirTip{position:fixed;z-index:340;pointer-events:none;background:#121a1df2;color:#e6ecee;border:1px solid #3a484d;border-radius:4px;padding:5px 7px;
  font:500 11px/1.35 var(--ui-font,system-ui);display:none;max-width:300px}
 #dirTip b{font-weight:700}
+#dirTip .air{display:inline-block;max-width:100%;vertical-align:bottom;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#dirTip .air i{font-style:normal;color:#8fa1a6}
+#dirTip .air.heard{color:#9ff0b4}
 #dirToast{position:fixed;z-index:331;left:50%;transform:translateX(-50%);top:32px;display:flex;flex-direction:column;gap:3px;align-items:center;pointer-events:none}
 #dirToast div{pointer-events:auto;cursor:pointer;background:#1b2427ea;color:#f1d7a0;border:1px solid #6b5a3a;border-radius:10px;padding:3px 9px;
  font:600 10px/1.25 var(--ui-font,system-ui);animation:dirIn .18s ease-out;max-width:80vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -149,9 +163,14 @@ if(document.body)mount();else addEventListener('DOMContentLoaded',mount);
 const UI     ={sim:null,cursor:0,lights:[],lightOf:new Int16Array(0),veh:new Map(),builtAt:-1e9,builtN:-1,perMan:false,
  pins:[],cards:new Map(),alerts:new Map(),follow:null,honest:!!store.get('honest',false),tab:store.get('tab','now'),dash:false,
  auto:{on:false,cutAt:-1e9,mine:null,min:8,max:15},tabAt:-1e9,tabIdx:0,lastTick:-1,uiAt:0,wall:performance.now(),cost:0,camMs:0,
- camList:[],q:'',cuts:[],placedAt:-1e9,bring:null,bringRow:null,bringTeam:''};
+ camList:[],q:'',cuts:[],placedAt:-1e9,bring:null,bringRow:null,bringTeam:'',
+ /* (On air 7.296) the kit's lamps, the strip's order, and what each lamp was last seen doing */
+ kit:[],row:[],kitAt:-1e9,airAt:-1e9,drones:new Map(),vehs:new Map(),shells:new WeakSet(),planes:new WeakMap(),dstat:[null,null],
+ airSeen:new Set()};
 function reset(s     ){
  UI.sim=s;UI.cursor=DS.stateOf(s).n;UI.lights=[];UI.lightOf=new Int16Array(0);UI.veh.clear();UI.builtAt=-1e9;UI.builtN=-1;
+ UI.kit=[];UI.row=[];UI.kitAt=-1e9;UI.drones.clear();UI.vehs.clear();UI.shells=new WeakSet();UI.planes=new WeakMap();UI.dstat=[null,null];
+ UI.airSeen.clear();
  UI.bring=null;UI.bringRow=null;UI.bringTeam='';
  UI.pins=[];UI.cards.clear();UI.alerts.clear();UI.follow=null;UI.auto.on=false;UI.auto.mine=null;UI.lastTick=-1;
  for(const c of UI.camList)c.wrap.remove();UI.camList=[];
@@ -169,20 +188,15 @@ function build(s     ){
  for(const u of men){
   const k=key(u);let g=groups.get(k);
   if(!g){g={key:k,side:k==='heard'?1:DS.sideOf(u),label:k==='heard'?'Enemy fire, heard':UI.perMan?DS.nameOf(u):(u.squad||(u.police?'Police':u.civilian?'Townspeople':'—')),
-   ids:[],flash:0,hit:0,rate:0,last:-1,lastT:-1e9,x:0,w:0,anon:k==='heard'};groups.set(k,g);}
+   ids:[],flash:0,hit:0,rate:0,last:-1,lastT:-1e9,x:0,w:0,cap:0,capTo:-1e9,anon:k==='heard'};groups.set(k,g);}
   g.ids.push(u.id);
  }
- /* Vehicles fire too: a light for each side's vehicles. */
- UI.veh.clear();
- for(const v of s.vehicles||[]){
-  if(!v||v.editorRemoved)continue;const sd=v.team===1?1:0,k=UI.honest&&sd===1?'heard':'v'+sd;
-  let g=groups.get(k);if(!g){g={key:k,side:sd,label:k==='heard'?'Enemy fire, heard':'Vehicles',ids:[],flash:0,hit:0,rate:0,last:-1,lastT:-1e9,x:0,w:0,anon:k==='heard',veh:true};groups.set(k,g);}
-  UI.veh.set(String(v.id),g);
- }
+ /* (On air 7.296) Vehicles fire too: their lamp is in the kit now (buildKit), lit by their fire as a squad's light is. */
  const old=new Map(UI.lights.map((g     )=>[g.key,g]));
- const list=[...groups.values()].sort((a,b)=>a.side-b.side||(a.veh?1:0)-(b.veh?1:0)||String(a.label).localeCompare(String(b.label)));
- list.forEach((g,i)=>{const o     =old.get(g.key);if(o){g.flash=o.flash;g.hit=o.hit;g.rate=o.rate;g.last=o.last;g.lastT=o.lastT;}for(const id of g.ids)if(id>=0&&id<of.length)of[id]=i;});
+ const list=[...groups.values()].sort((a,b)=>a.side-b.side||String(a.label).localeCompare(String(b.label)));
+ list.forEach((g,i)=>{const o     =old.get(g.key);if(o){g.flash=o.flash;g.hit=o.hit;g.rate=o.rate;g.last=o.last;g.lastT=o.lastT;g.cap=o.cap;g.capTo=o.capTo;}for(const id of g.ids)if(id>=0&&id<of.length)of[id]=i;});
  UI.lights=list;UI.lightOf=of;UI.builtN=s.units.length;UI.builtAt=performance.now();
+ buildKit(s,list);
  layout();
 }
 function lightFor(id     ,veh     ){
@@ -190,25 +204,138 @@ function lightFor(id     ,veh     ){
  if(id>=0&&id<UI.lightOf.length){const i=UI.lightOf[id];return i>=0?UI.lights[i]:null;}
  return null;
 }
+
+/* ---- (On air 7.296) the kit's lamps ------------------------------------------------------------------------------------
+   Each side's kit as the battle holds it, a lamp for each kind: its drone crews and the drones it has flown (drones.js
+   sim.drones, drone-crews.js sim.droneCrews), its supporting arms (fire-support.js sim.support: mortars, guns, a ground-
+   attack pass), its aircraft over the field (sim.aircraft), its vehicles. In the order they stand at a side's end of the
+   strip, from the outside in: the radio, the aircraft, the drones from the highest to the lowest, the guns, the vehicles
+   next to the men. Their names are the battle's own (the drone and support tables). */
+const KIT_ORDER=['mic','air','wing','isr','drop','fpv','mortar','gun','veh'];
+const DRONE_KINDS     ={isr:1,drop:1,fpv:1,wing:1};
+const KW=11,KG=2,GAP={gap:true};
+const SimC=()=>(window       ).CinderSim&&(window       ).CinderSim.Simulation;
+function kitLabel(k     ){
+ const D=SimC()&&SimC().droneModel,A=SimC()&&SimC().supportAssets;
+ if(D&&D.kinds&&D.kinds[k])return String(D.kinds[k].label).replace(/^./,(c     )=>c.toUpperCase())+'s';
+ if(A&&A[k]&&k!=='air')return A[k].label;
+ return({mic:'Radio',air:'Aircraft',veh:'Vehicles'}       )[k]||k;
+}
+function lamp(side     ,kind     ){
+ return{key:'k'+side+':'+kind,side,kind,kit:true,label:kitLabel(kind),ids:[],have:0,up:0,inAir:0,live:0,left:null,states:{},
+  flash:0,hit:0,rate:0,last:-1,lastT:-1e9,lastV:null,cap:0,capTo:-1e9,gone:false,x:0,w:KW,n:{}};
+}
+/* What kinds of kit a side has in this battle, read as fields. */
+function kitKinds(s     ,side     ){
+ const k=new Set();
+ for(const c of s.droneCrews||[])if(c&&c.team===side&&c.kind)k.add(c.kind);
+ const D=s.drones;if(D&&D.list)for(const d of D.list)if(d&&d.team===side&&d.kind)k.add(d.kind);
+ const sup=s.support&&s.support[side];if(sup&&sup.available)for(const a in sup.available)k.add(a);
+ for(const p of s.aircraft||[])if(p&&p.team===side&&!p.gone)k.add('air');
+ for(const v of s.vehicles||[])if(v&&!v.editorRemoved&&(v.team===1?1:0)===side)k.add('veh');
+ return k;
+}
+const kitSig=(s     )=>[0,1].map(sd=>[...kitKinds(s,sd)].sort().join(',')).join('|');
+function buildKit(s     ,list     ){
+ const old=new Map(UI.kit.map((g     )=>[g.key,g])),kit       =[];
+ for(const side of [0,1]){
+  const kinds     =kitKinds(s,side);
+  /* the radio, where the side has men to talk on it */
+  if(list.some((g     )=>g.side===side))kinds.add('mic');
+  for(const k of KIT_ORDER)if(kinds.has(k))kit.push(old.get('k'+side+':'+k)||lamp(side,k));
+ }
+ UI.kit=kit;UI.kinds=kitSig(s);
+ UI.veh.clear();
+ for(const v of s.vehicles||[]){
+  if(!v||v.editorRemoved)continue;
+  const g=kit.find((x     )=>x.side===(v.team===1?1:0)&&x.kind==='veh');if(g)UI.veh.set(String(v.id),g);
+ }
+}
+/* Honest: their kit is shown only as our side hears it, while it acts. */
+const lampHidden=(g     )=>UI.honest&&g.side===1&&g.kind!=='mic'&&g.flash<.04&&g.hit<.05;
+
+/* The strip's order: our kit (the radio outermost), our lights, theirs, their kit (the radio at the far end), then the
+   town's and the infected's lights; each group a little apart. */
+function rowOf(){
+ const L=UI.lights,K=UI.kit,row       =[];
+ const gap=()=>{if(row.length&&row[row.length-1]!==GAP)row.push(GAP);};
+ const sides=[...new Set(L.map((g     )=>g.side).concat(K.map((g     )=>g.side)))].sort((a     ,b     )=>a-b);
+ for(const sd of sides){
+  if(sd===0)row.push(...K.filter((g     )=>g.side===0));
+  gap();row.push(...L.filter((g     )=>g.side===sd));
+  if(sd===1){gap();row.push(...K.filter((g     )=>g.side===1).reverse());}
+ }
+ while(row.length&&row[row.length-1]===GAP)row.pop();
+ return row;
+}
 let cvW=0;
 function layout(){
- const n=UI.lights.length,room=Math.max(60,Math.min(barW*.62,n*10+40));
- let gaps=0;for(let i=1;i<n;i++)if(UI.lights[i].side!==UI.lights[i-1].side)gaps++;
+ const n=UI.lights.length,kitW=UI.kit.length*(KW+KG),row=UI.row=rowOf();
+ let gaps=0;for(const g of row)if(g===GAP)gaps++;
+ /* the lamps take the NOW line's room before the lights': the strip may grow to four fifths of the bar */
+ const room=Math.max(60,Math.min(barW*.62,barW*.8-kitW,n*10+40));
  const lw=Math.max(2,Math.min(8,Math.floor((room-gaps*6)/Math.max(1,n))-2));
- let x=1;UI.lights.forEach((g     ,i     )=>{if(i&&g.side!==UI.lights[i-1].side)x+=6;g.x=x;g.w=lw;x+=lw+2;});
+ let x=1;for(const g of row){if(g===GAP){x+=6;continue;}g.x=x;if(g.kit){g.w=KW;x+=KW+KG;}else{g.w=lw;x+=lw+2;}}
  cvW=Math.max(20,x);
  const d=Math.min(2,devicePixelRatio||1);
  cv.width=Math.round(cvW*d);cv.height=Math.round(14*d);cv.style.width=cvW+'px';
 }
+
+/* The lamps' pictures, each in an 11 by 14 box: drawn in outline while none is up, filled while one is. */
+function ln(c     ,x0     ,y0     ,x1     ,y1     ){c.beginPath();c.moveTo(x0,y0);c.lineTo(x1,y1);c.stroke();}
+function dot(c     ,x     ,y     ,r     ,on     ){c.beginPath();c.arc(x,y,r,0,6.2832);if(on)c.fill();else c.stroke();}
+function quad(c     ,on     ,cy     ){
+ ln(c,2.2,cy-4.3,8.8,cy+4.3);ln(c,8.8,cy-4.3,2.2,cy+4.3);
+ for(const p of [[2.2,cy-4.3],[8.8,cy-4.3],[2.2,cy+4.3],[8.8,cy+4.3]])dot(c,p[0],p[1],1.55,on);
+ dot(c,5.5,cy,1,true);
+}
+function shape(c     ,pts     ,on     ){c.beginPath();c.moveTo(pts[0],pts[1]);for(let i=2;i<pts.length;i+=2)c.lineTo(pts[i],pts[i+1]);c.closePath();if(on)c.fill();else c.stroke();}
+const GLYPH     ={
+ /* a quad from above: two arms crossed, a rotor at each end, the camera in the middle */
+ isr(c     ,on     ){quad(c,on,7);},
+ /* the same with its grenade slung under it */
+ drop(c     ,on     ){quad(c,on,6);dot(c,5.5,12.6,1.2,true);},
+ /* an arrowhead going in: the strike */
+ fpv(c     ,on     ){shape(c,[1.2,2.4,10.4,7,1.2,11.6,3.9,7],on);},
+ /* a straight wing, its body and its tail: the small aircraft a kilometre up */
+ wing(c     ,on     ){c.lineWidth=on?1.7:1.15;ln(c,.6,6,10.4,6);ln(c,5.5,2.4,5.5,12.2);ln(c,3.4,11.6,7.6,11.6);},
+ /* a swept jet from above */
+ air(c     ,on     ){shape(c,[5.5,1.2,6.5,5.6,10.6,8.8,10.6,10,6.4,8.7,6.2,11.1,7.6,12.3,7.6,13.1,5.5,12.5,3.4,13.1,3.4,12.3,4.8,11.1,4.6,8.7,.4,10,.4,8.8,4.5,5.6],on);},
+ /* a mortar: its base plate, its tube up steep, its bipod */
+ mortar(c     ,on     ){ln(c,.8,12.6,7.4,12.6);c.lineWidth=on?2.4:1.8;ln(c,3,11.8,8.6,2.6);c.lineWidth=1.1;ln(c,6.9,7,9.6,12.6);},
+ /* a gun: a long barrel, a wheel, a trail */
+ gun(c     ,on     ){c.lineWidth=on?1.9:1.4;ln(c,2.4,9.2,10.6,4.2);c.lineWidth=1.1;ln(c,4.4,10.4,.4,12.8);dot(c,4.6,10.4,2,on);},
+ /* a vehicle from the side: its hull, its turret, its gun */
+ veh(c     ,on     ){shape(c,[.6,8.4,10.4,8.4,9.4,11.8,1.6,11.8],on);shape(c,[3.2,5.6,7.4,5.6,7.4,8.4,3.2,8.4],on);ln(c,7.4,6.6,10.8,6.6);},
+ /* a microphone on its stand */
+ mic(c     ,on     ){c.beginPath();c.moveTo(4,3);c.arcTo(4,1.4,5.5,1.4,1.5);c.arcTo(7,1.4,7,3,1.5);c.lineTo(7,6.3);c.arcTo(7,7.8,5.5,7.8,1.5);c.arcTo(4,7.8,4,6.3,1.5);c.closePath();if(on)c.fill();else c.stroke();
+  c.beginPath();c.arc(5.5,6.2,3.2,.15,Math.PI-.15);c.stroke();ln(c,5.5,9.4,5.5,11.8);ln(c,3.4,12.4,7.6,12.4);}
+};
+function drawLamp(c     ,g     ){
+ if(lampHidden(g))return;
+ const f=g.flash,them=UI.honest&&g.side===1&&g.kind!=='mic',lit=!them&&g.up>0,dead=!them&&g.gone;
+ const a=them?.3+.7*f:lit?.66+.34*f:.3+.6*f;
+ c.save();c.translate(g.x,0);c.lineCap='round';c.lineJoin='round';c.lineWidth=1.15;
+ if(f>.3&&!dead){c.fillStyle=rgba(g.side,.3*f);c.beginPath();c.arc(KW/2,7,6.6,0,6.2832);c.fill();}
+ const col=dead?'rgba(108,116,118,.6)':rgba(g.side,Math.min(1,a));
+ c.strokeStyle=col;c.fillStyle=col;GLYPH[g.kind](c,lit||f>.5);
+ if(f>.6&&!dead){const w='rgba(255,255,240,'+(.7*(f-.6)/.4).toFixed(3)+')';c.strokeStyle=w;c.fillStyle=w;c.lineWidth=1.15;GLYPH[g.kind](c,true);}
+ if(g.hit>.05){c.strokeStyle='rgba(255,70,52,'+Math.min(1,g.hit).toFixed(3)+')';c.lineWidth=1.2;c.beginPath();c.arc(KW/2,7,6.3,0,6.2832);c.stroke();}
+ if(dead){c.strokeStyle='rgba(20,24,26,.9)';c.lineWidth=1;ln(c,.5,12.5,KW-.5,1.5);}
+ if(g.cap>.05){c.fillStyle='rgba(159,240,180,'+Math.min(1,g.cap).toFixed(3)+')';c.fillRect(1,0,KW-2,1.6);}
+ c.restore();
+}
 function drawPulse(dt     ){
  const c=cv.getContext('2d'),d=Math.min(2,devicePixelRatio||1);
  c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,cvW,14);
- const kf=Math.exp(-dt/.11),kh=Math.exp(-dt/1.6),kr=Math.exp(-dt/10);
- const s     =UI.sim;
+ const kf=Math.exp(-dt/.11),kh=Math.exp(-dt/1.6),kr=Math.exp(-dt/10),kc=Math.exp(-dt/.2);
+ const s     =UI.sim,T=s?s.time:0;
  for(const g of UI.lights){
   g.flash*=kf;g.hit*=kh;g.rate*=kr;
-  let up=0;if(!g.veh&&s)for(const id of g.ids){const u=s.units[id];if(u&&u.alive)up++;}
-  const gone=!g.veh&&g.ids.length&&!up;
+  /* (On air 7.296) his switch is down: the cap stays while the battle says he is talking, then goes in a fifth of a second */
+  g.cap=g.capTo>T?1:(g.cap||0)*kc;
+  let up=0;if(s)for(const id of g.ids){const u=s.units[id];if(u&&u.alive)up++;}
+  const gone=g.ids.length&&!up;
   const f=g.flash;
   c.fillStyle=gone?'rgba(90,96,98,.45)':rgba(g.side,.3+.7*f);
   c.fillRect(g.x,2,g.w,10);
@@ -216,19 +343,206 @@ function drawPulse(dt     ){
   if(f>.6){c.fillStyle='rgba(255,255,240,'+(.55*(f-.6)/.4).toFixed(3)+')';c.fillRect(g.x,4,g.w,6);}
   if(g.hit>.05){c.strokeStyle='rgba(255,70,52,'+Math.min(1,g.hit).toFixed(3)+')';c.lineWidth=1.2;c.strokeRect(g.x-.5,1.5,g.w+1,11);}
   if(gone){c.strokeStyle='rgba(20,24,26,.9)';c.lineWidth=1;c.beginPath();c.moveTo(g.x,11);c.lineTo(g.x+g.w,3);c.stroke();}
+  if(g.cap>.05){c.fillStyle='rgba(159,240,180,'+Math.min(1,g.cap).toFixed(3)+')';c.fillRect(g.x-.5,0,g.w+1,1.6);}
   if(UI.pins.length&&!UI.perMan&&!g.anon){for(const id of UI.pins)if(UI.lightOf[id]===UI.lights.indexOf(g)){c.fillStyle='#f2d59a';c.fillRect(g.x,13,g.w,1);break;}}
   else if(UI.perMan&&UI.pins.includes(g.ids[0])){c.fillStyle='#f2d59a';c.fillRect(g.x,13,g.w,1);}
  }
+ for(const g of UI.kit){g.flash*=kf;g.hit*=kh;g.rate*=kr;g.cap=g.capTo>T?1:(g.cap||0)*kc;drawLamp(c,g);}
 }
+
+/* What the kit is doing, from the battle's records, ten times a second: how many are up, and what each has done since the
+   last look (a drone new in the list is a launch; the side's own counts say a grenade let go, a strike, something found;
+   a drone gone down that was not a strike is a loss; a round new in sim.incoming is a round fired; an aircraft's rounds and
+   its release are its pass). */
+const DSTATE     ={TRANSIT:'going out',STATION:'on station',HUNT:'hunting',APPROACH:'closing in',HOVER:'over a target',STRIKE:'going in',
+ TERMINAL:'diving',RTB:'coming home',LOST:'its link lost'};
+const dcount=(st     )=>({bombs:st.bombs||0,strikes:st.strikes||0,spotted:st.spotted||0,missions:st.missions||0});
+function kitTick(s     ){
+ const now=performance.now();if(now-UI.kitAt<100)return;UI.kitAt=now;
+ /* a kind new to the battle (a fixed-wing up, a pass called, a vehicle brought in) is a new lamp */
+ if(kitSig(s)!==UI.kinds)build(s);
+ const T=s.time,by     ={};
+ for(const g of UI.kit){by[g.key]=g;if(g.kind!=='mic'){g.have=0;g.up=0;g.inAir=0;g.states={};}}
+ const L=(side     ,k     )=>by['k'+(side===1?1:0)+':'+k]||null;
+ const act=(g     ,f     ,what     ,n      )=>{if(!g)return;g.flash=Math.max(g.flash,f);g.n[what]=(g.n[what]||0)+(n||1);g.lastT=T;};
+ for(const c of s.droneCrews||[]){const g=c&&L(c.team,c.kind);if(g)g.have++;}
+ const D=s.drones;
+ if(D&&D.list){
+  const downs       =[];
+  for(const d of D.list){
+   const g=L(d.team,d.kind);if(!g)continue;
+   const was=UI.drones.get(d.id);
+   if(was===undefined&&d.state!=='GONE'&&d.state!=='DOWN')act(g,.9,'launched');
+   else if(was!==undefined&&was!=='DOWN'&&d.state==='DOWN')downs.push(d);
+   UI.drones.set(d.id,d.state);
+   if(d.state!=='GONE'&&d.state!=='DOWN'&&d.state!=='RELOAD'){g.up++;g.states[d.state]=(g.states[d.state]||0)+1;}
+  }
+  for(const side of [0,1]){
+   const st=D.stats&&D.stats[side];if(!st)continue;
+   const p=UI.dstat[side]||dcount(st),q=dcount(st);
+   if(q.bombs>p.bombs)act(L(side,'drop'),1,'drops',q.bombs-p.bombs);
+   let struck=q.strikes-p.strikes;if(struck>0)act(L(side,'fpv'),1,'strikes',struck);
+   if(q.spotted>p.spotted||q.missions>p.missions){
+    const eye=[L(side,'isr'),L(side,'wing')].find((g     )=>g&&g.up)||L(side,'isr')||L(side,'wing');
+    if(eye){eye.flash=Math.max(eye.flash,.62);eye.n.found=(eye.n.found||0)+Math.max(0,q.spotted-p.spotted);if(q.missions>p.missions)eye.n.missions=(eye.n.missions||0)+q.missions-p.missions;}
+   }
+   for(const d of downs){if(d.team!==side)continue;if(d.kind==='fpv'&&struck>0){struck--;continue;}const g=L(side,d.kind);if(g){g.hit=1.3;g.n.lost=(g.n.lost||0)+1;}}
+   UI.dstat[side]=q;
+  }
+ }
+ for(const v of s.vehicles||[]){
+  if(!v||v.editorRemoved)continue;const g=L(v.team,'veh');if(!g)continue;
+  const dead=!!v.destroyed||v.alive===false;g.have++;if(!dead)g.up++;
+  if(UI.vehs.get(v.id)===false&&dead){g.hit=1.4;g.n.lost=(g.n.lost||0)+1;}
+  UI.vehs.set(v.id,dead);
+ }
+ for(const p of s.aircraft||[]){
+  if(!p||p.team==null||p.gone)continue;const g=L(p.team,'air');if(!g)continue;
+  g.have++;
+  const gz=s.heightAt&&s.map?s.heightAt(Math.max(0,Math.min(s.map.w,p.x||0)),Math.max(0,Math.min(s.map.h,p.y||0))):0;
+  if(p.kind==='attack'||(p.z||0)-(gz||0)>3)g.up++;
+  const was=UI.planes.get(p),rounds=p.rounds||0,rel=!!p.released;
+  if(was&&(rounds>was.rounds||rel&&!was.rel))act(g,1,'passes');
+  UI.planes.set(p,{rounds,rel});
+ }
+ for(const sh of s.incoming||[]){
+  const g=sh&&L(sh.team,sh.kind);if(!g)continue;
+  if(sh.at>T)g.inAir++;
+  if(!UI.shells.has(sh)){UI.shells.add(sh);if(sh.at>T)act(g,1,'rounds');}
+ }
+ for(const side of [0,1]){
+  const sup=s.support&&s.support[side];if(!sup)continue;
+  for(const k of ['mortar','gun','air']){
+   const g=L(side,k);if(!g)continue;
+   g.live=(sup.missions||[]).filter((m     )=>m&&m.kind===k&&m.state!=='COMPLETE'&&m.state!=='ABORTED').length;
+   g.left=sup.available?sup.available[k]||0:0;
+   if(k!=='air'){g.have=Math.max(g.have,1);g.up+=g.live;g.gone=!(g.left>0)&&!g.live&&!g.inAir;}
+  }
+ }
+ const veh=UI.kit.filter((g     )=>g.kind==='veh');for(const g of veh)g.gone=g.have>0&&!g.up;
+}
+
+/* The tip over a lamp: what is up, and what it has done this battle. */
+function lampTip(g     ){
+ const s     =UI.sim,side=esc(DS.sideWord(s,g.side)),n=g.n||{},out       =[];
+ const hint=(t     )=>out.push('<span style="color:#8fa1a6">'+t+'</span>');
+ if(UI.honest&&g.side===1&&g.kind!=='mic')return'<b>'+esc(g.label)+'</b> · '+side+'<br>what our side hears of theirs, as it acts';
+ if(DRONE_KINDS[g.kind]){
+  const crews=(s.droneCrews||[]).filter((c     )=>c.team===g.side&&c.kind===g.kind).length;
+  const st=Object.keys(g.states||{}).map((k     )=>g.states[k]+' '+(DSTATE[k]||k.toLowerCase())).join(', ');
+  out.push(g.up?g.up+' up'+(st?': '+st:''):'none up');
+  out.push(crews?crews+' crew'+(crews>1?'s':'')+' on the field':g.kind==='wing'?'launched from far behind the lines':'flown from off the map');
+  const did=[['launched','launched'],['drops','grenades let go'],['strikes','strikes'],['found','things found'],['missions','fire missions called'],['lost','lost']]
+   .filter((x     )=>n[x[0]]).map((x     )=>x[1]+' '+n[x[0]]);
+  if(did.length)out.push(did.join(' · '));
+  if(crews)hint('click: the picture its crew is flying');
+ }else if(g.kind==='veh'){
+  out.push(g.up+' of '+g.have+' running');out.push(Math.round(g.rate/10*60)+' rounds a minute'+(n.lost?' · lost '+n.lost:''));
+  if(g.up)hint('click: into the one that fired last');
+ }else if(g.kind==='mortar'||g.kind==='gun'){
+  out.push(g.live?'on a fire mission':'no mission now');
+  if(g.inAir)out.push(g.inAir+' round'+(g.inAir>1?'s':'')+' in the air');
+  out.push((n.rounds?n.rounds+' fired · ':'')+(g.left||0)+' mission'+(g.left===1?'':'s')+' left');
+ }else if(g.kind==='air'){
+  out.push(g.up?g.up+' over the battle':'none up');if(g.have>g.up)out.push((g.have-g.up)+' on the ground');
+  if(g.live)out.push('a ground-attack pass under way');
+  if(g.left!=null)out.push(g.left+' pass'+(g.left===1?'':'es')+' left'+(n.passes?' · '+n.passes+' delivered':''));
+ }else if(g.kind==='mic'){
+  out.push(g.up?g.up+' on the air now':'the net is quiet');
+  /* (decided 2026-12-06) who is talking lives here, under the pointer, and nowhere over the battle */
+  for(const r of (g.onAir||[]).slice(0,5))out.push('<span class="air'+(r.heard?' heard':'')+'">'+esc(airName(r))+' <i>· '+esc(netWord(r))+(r.heard?' · in your ears':'')+'</i></span>');
+  if((g.onAir||[]).length>5)out.push('and '+(g.onAir.length-5)+' more');
+  if(n.calls)out.push(n.calls+' calls this battle');
+  if(g.up)hint('click: into the eyes of the one talking');
+ }
+ return'<b>'+esc(g.label)+'</b> · '+side+'<br>'+out.join('<br>');
+}
+function lampClick(g     ){
+ const s     =UI.sim;if(!s||lampHidden(g))return;
+ if(UI.honest&&g.side===1&&g.kind!=='mic'){toast('Honest: heard, not seen: nothing to look through.','note');return;}
+ if(DRONE_KINDS[g.kind]){
+  const D=s.drones,crews=(s.droneCrews||[]).filter((c     )=>c.team===g.side&&c.kind===g.kind);
+  const up=(c     )=>c.drone&&D&&D.list&&D.list.some((d     )=>d.id===c.drone&&d.state!=='GONE'&&d.state!=='DOWN');
+  const c=crews.find(up)||crews[0],u=c&&s.crewPilot?s.crewPilot(c):null;
+  if(u){eyes(u,true);return;}
+  toast(g.kind==='wing'?'Flown from far behind the lines: no crew on the field to look through.':'None of its crews is up to look through.','note');return;
+ }
+ if(g.kind==='veh'){
+  const vs=(s.vehicles||[]).filter((v     )=>v&&!v.editorRemoved&&(v.team===1?1:0)===g.side&&!v.destroyed&&v.alive!==false);
+  const v=vs.find((v     )=>String(v.id)===g.lastV)||vs[0];
+  if(v){eyes(v,true);return;}
+  toast('Its vehicles are all gone.','note');return;
+ }
+ if(g.kind==='mic'){
+  const r=(g.onAir||[])[0];
+  if(r){airClick(r);return;}
+  toast('Nobody is on the air.','note');return;
+ }
+ toast(g.label+': '+lampTip(g).split('<br>').slice(1).join(' · ').replace(/<[^>]+>/g,''),'note');
+}
+
+/* ---- (On air 7.296) who is on the air ----------------------------------------------------------------------------------
+   The battle's net (comms.js transmit): a station holds its net from the record's time for its air time, 0.38 s a word and
+   0.55 s more, 0.8 to 9 s; a station that found the net busy goes after the one before it, so a record can lie a little
+   ahead of the clock. Every record is made no more than 9.3 s before it is sent and lasts at most 9 s, so none made 20 s
+   before now can still be on. And what the radio is saying in the player's ears (comms-ui.js CinderRadio.saying: one line
+   a side at most, each side's net in its own ear), which can lag the net by its queue, is on as long as it is heard.
+   The names are not drawn over the battle (decided 2026-12-06: a tag a side under the strip stood over the view's own
+   buttons); they are in the radio lamp's tip, and a click on the lamp goes into the eyes of the one talking. */
+const NET     ={SQUAD:'SECTION',COMMAND:'COMMAND',SUPPORT:'FIRES',AIR:'AIR'};
+function onAir(s     ){
+ const log=s.radioLog||[],T=s.time,on       =[];
+ for(let i=log.length-1;i>=0;i--){const r=log[i];if(!r)continue;if(r.time<T-20)break;if(r.time<=T&&T<r.time+(r.seconds||1))on.push(r);}
+ return on;
+}
+const netWord=(r     )=>{const n=String(r.net||'').split(':')[0];return(NET[n]||n||'net').toLowerCase()+' net'+(r.priority&&r.priority!=='routine'?' · '+String(r.priority).toUpperCase():'');};
+/* a station's callsign, and the man's name when our side may know it (Honest: not theirs) */
+function airName(r     ){
+ const side=r.team===1?1:0,hide=UI.honest&&side===1||typeof r.from!=='number'||!r.fromName;
+ return String(r.fromCall||'')+(hide?'':' ('+r.fromName+')');
+}
+function airTick(s     ){
+ const now=performance.now();if(now-UI.airAt<100)return;UI.airAt=now;
+ const T=s.time,on=onAir(s),R=(window       ).CinderRadio,said=R&&typeof R.saying==='function'?R.saying():null;
+ const heard       =Array.isArray(said)?said:said?[said]:[],isH=(r     )=>heard.some((h     )=>h.id===r.id);
+ for(const h of heard)if(!on.some((r     )=>r.id===h.id))on.push(h);
+ const mic=[0,1].map(i=>UI.kit.find((g     )=>g.side===i&&g.kind==='mic')||null);
+ for(const m of mic)if(m){m.up=0;m.onAir=[];}
+ /* in the tip and for a click: the ones in the player's ears first, then the most pressing (a flash breaks in over all,
+    then priority, then routine), then the one that began first */
+ const rank     ={flash:0,priority:1,routine:2};
+ on.sort((a     ,b     )=>(isH(b)?1:0)-(isH(a)?1:0)||(rank[a.priority]??2)-(rank[b.priority]??2)||a.time-b.time);
+ for(const r of on){
+  const side=r.team===1?1:0,m=mic[side],until=isH(r)?Math.max(r.time+(r.seconds||1),T+.15):r.time+(r.seconds||1);
+  if(m){m.up++;m.onAir.push({...r,heard:isH(r)});if(!UI.airSeen.has(r.id)){m.flash=Math.max(m.flash,.85);m.n.calls=(m.n.calls||0)+1;}}
+  /* the cap on whoever's switch is down: his light (his squad's, or the enemy heard), his crew's drone lamp, a battery's lamp */
+  if(typeof r.from==='number'){
+   const g=lightFor(r.from,null);if(g)g.capTo=Math.max(g.capTo,until);
+   const u=s.units[r.from],c=u&&u.droneCrew&&s.crewOf?s.crewOf(u):null;
+   const k=c&&UI.kit.find((x     )=>x.side===side&&x.kind===c.kind);if(k)k.capTo=Math.max(k.capTo,until);
+  }else if(typeof r.from==='string'&&r.from.indexOf('battery:')===0){
+   const k=UI.kit.find((x     )=>x.side===side&&x.kind===r.from.split(':')[2]);if(k)k.capTo=Math.max(k.capTo,until);
+  }
+  UI.airSeen.add(r.id);
+ }
+ if(UI.airSeen.size>600)UI.airSeen=new Set([...UI.airSeen].slice(-300));
+}
+function airClick(r     ){
+ const s     =UI.sim;if(!s||!r)return;
+ if(typeof r.from!=='number'){toast(String(r.fromCall||'The station')+' is off the map: nobody on the field to look through.','note');return;}
+ const u=s.units[r.from];if(u)eyes(u,true);
+}
+
 function lightAt(clientX     ){
  const r=cv.getBoundingClientRect(),x=clientX-r.left;
- let best     =null,bd=1e9;for(const g of UI.lights){const d=Math.abs(g.x+g.w/2-x);if(d<bd){bd=d;best=g;}}
- return bd<=Math.max(5,best?best.w:5)?best:null;
+ let best     =null,bd=1e9;
+ for(const g of UI.row){if(g===GAP||g.kit&&lampHidden(g))continue;const d=Math.abs(g.x+g.w/2-x);if(d<bd){bd=d;best=g;}}
+ return best&&bd<=Math.max(5,best.kit?best.w/2+2:best.w)?best:null;
 }
 /* The man a light stands for: the one who fired last, if he is still up; else the most interesting of them up. */
 function manOf(g     ){
  const s     =UI.sim;if(!s||!g||g.anon)return null;
- if(g.veh)return null;
+ if(g.veh||g.kit)return null;
  const last=g.last>=0?s.units[g.last]:null;if(last&&last.alive)return last;
  const St=DS.stateOf(s),M=St.m;let best=null,bi=-1;
  for(const id of g.ids){const u=s.units[id];if(!u||!u.alive)continue;const v=M&&id<M.cap?M.I[id]:0;if(v>bi){bi=v;best=u;}}
@@ -236,17 +550,23 @@ function manOf(g     ){
 }
 cv.addEventListener('mousemove',(e     )=>{
  const g     =lightAt(e.clientX);if(!g){tip.style.display='none';return;}
- const s     =UI.sim;let up=0;for(const id of g.ids){const u     =s&&s.units[id];if(u&&u.alive)up++;}
- const rpm=Math.round(g.rate/10*60),last=g.last>=0&&s?s.units[g.last]:null;
- tip.innerHTML='<b>'+esc(g.label)+'</b>'+(g.anon?'':' · '+esc(DS.sideWord(s,g.side)))+'<br>'+
-  (g.veh?'':g.anon?'what our side hears of theirs<br>':up+' of '+g.ids.length+' up<br>')+rpm+' rounds a minute'+(last&&!g.anon?'<br>last: '+esc(DS.nameOf(last)):'')+
-  (g.anon||g.veh?'':'<br><span style="color:#8fa1a6">click: his eyes · shift-click: pin him</span>');
+ const s     =UI.sim;
+ if(g.kit)tip.innerHTML=lampTip(g);
+ else{
+  let up=0;for(const id of g.ids){const u     =s&&s.units[id];if(u&&u.alive)up++;}
+  const rpm=Math.round(g.rate/10*60),last=g.last>=0&&s?s.units[g.last]:null;
+  tip.innerHTML='<b>'+esc(g.label)+'</b>'+(g.anon?'':' · '+esc(DS.sideWord(s,g.side)))+'<br>'+
+   (g.anon?'what our side hears of theirs<br>':up+' of '+g.ids.length+' up<br>')+rpm+' rounds a minute'+(last&&!g.anon?'<br>last: '+esc(DS.nameOf(last)):'')+
+   (g.capTo>(s?s.time:0)?'<br><span style="color:#9ff0b4">on the air now</span>':'')+
+   (g.anon?'':'<br><span style="color:#8fa1a6">click: his eyes · shift-click: pin him</span>');
+ }
  tip.style.display='block';
  const r=cv.getBoundingClientRect();tip.style.left=Math.min(innerWidth-310,Math.max(4,e.clientX-60))+'px';tip.style.top=(r.bottom+8)+'px';
 });
 cv.addEventListener('mouseleave',()=>{tip.style.display='none';});
 cv.addEventListener('click',(e     )=>{
  const g     =lightAt(e.clientX);if(!g)return;
+ if(g.kit){lampClick(g);return;}
  const u=manOf(g);if(!u){toast(g.anon?'Heard, not seen: nobody to look through.':'Nobody in it is up.','note');return;}
  if(e.shiftKey)pin(u);else eyes(u,true);
 });
@@ -471,12 +791,14 @@ function frame(s     ){
  const St=DS.update(s,{honest:UI.honest});
  /* The lights: every round fired since the last frame, every man hit. */
  UI.cursor=DS.each(s,UI.cursor,(k     ,i     ,R     )=>{
-  if(k===K.shot){const g=lightFor(R.a[i],R.text[i]);if(g){g.flash=1;g.rate+=R.v[i];if(R.a[i]>=0){g.last=R.a[i];}g.lastT=s.time;}}
+  if(k===K.shot){const g=lightFor(R.a[i],R.text[i]);if(g){g.flash=1;g.rate+=R.v[i];if(R.a[i]>=0){g.last=R.a[i];}else if(g.kit&&R.text[i])g.lastV=R.text[i];g.lastT=s.time;}}
   else if(k===K.wound||k===K.down){const g=lightFor(R.a[i],null);if(g&&!g.anon)g.hit=k===K.down?1.4:1;}
   /* (6.3.4) Bring him in: a toast when an order is taken and when it ends; the rest is in HUNT and NOW. */
   else if(k===K.task&&R.v[i]>0){let r=null;for(const x of R.tasks.values())if(x.n===R.b[i]){r=x;break;}
    if(r)toast((R.v[i]===1?'ORDER · ':'ORDER '+(r.result||'ENDED')+' · ')+(R.text[i]||r.target),R.v[i]===2&&r.result!=='CANCELLED'&&!GOOD.test(r.result||'')?'bad':'note',r.targetId>=0&&r.targetId<16777216?r.targetId:null);}
  });
+ /* (On air 7.296) the kit's lamps and who is on the air, from the battle's records, a tenth of a second apart */
+ kitTick(s);airTick(s);
  drawPulse(dt);
  if(St.tick!==UI.lastTick){
   UI.lastTick=St.tick;

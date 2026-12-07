@@ -220,16 +220,18 @@ P.shoot=function(u: any,target: any,...rest: any[]){
  if(this.time-u._maskedSince>LOF.shiftAfter)this.openLine(u,target,mate);
 };
 
-/* A pace or two to the side that opens the line: away from the man in the way, onto ground that is open,
-   and not if he is pinned, moving already, or on a post he was put on. */
+/* A pace or two to the side that opens the line: away from the man in the way, onto ground that is open with the way to
+   it open, and not if he is pinned, moving already, or on a post he was put on. The pace is walked in a straight line,
+   and in a house the place two metres to the side is as often the next room, through the wall (2026-12-07). */
 P.openLine=function(u: any,target: any,mate: any){
  if(u.manual||u.static||(u.suppression||0)>.7||u.path&&u.path.length||u.dragging!=null||u.treating!=null||u.buildSite)return;
  const d=dist(u,target)||1,ux=(target.x-u.x)/d,uy=(target.y-u.y)/d,px=-uy,py=ux;
  const side=((mate.x-u.x)*px+(mate.y-u.y)*py)>0?-1:1;
- const by=LOF.shiftBy[0]+(this.random?this.random():.5)*(LOF.shiftBy[1]-LOF.shiftBy[0]);
+ const by=LOF.shiftBy[0]+(this.random?this.random():.5)*(LOF.shiftBy[1]-LOF.shiftBy[0]),g=this.heightAt?(x: any,y: any)=>this.heightAt(x,y):()=>0;
  for(const s of [side,-side]){
   const p={x:clamp(u.x+px*s*by,2,this.map.w-2),y:clamp(u.y+py*s*by,2,this.map.h-2)};
   if(this.blocked&&this.blocked(p.x,p.y,.35))continue;
+  if(this.ray&&this.ray({x:u.x,y:u.y,z:g(u.x,u.y)+.9},{x:p.x,y:p.y,z:g(p.x,p.y)+.9}))continue;   // heights are the world's, not the ground's
   if(this.ownInLine(u,target,p)||BACKSTOP.on===true&&target.zombie&&this.ownBeyond(u,target,p))continue;
   u.path=[p];u.commitUntil=this.time+1.6;u._maskedSince=this.time;
   u.intent='Shifting to open his line past '+(this.ensurePerson?.(mate)?.name||'one of ours');

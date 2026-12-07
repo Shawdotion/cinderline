@@ -404,6 +404,9 @@ vec4 walk(vec2 px,ivec2 fp){
   t0+=min(rd.z<-1e-4?over/-rd.z:1e4,14./max(length(rd.xy),1e-4));
  }
  vec3 pw=vec3(0.);float ws=0.;vec3 Slast=uSkyCol;
+ /* (In the smoke) the smoke's own colour, weighed as its light is, for the lamps to light it by (below); and whether this
+    is the one light, where the flashes light each step of it */
+ vec3 tw=vec3(0.),tLast=vec3(1.);bool oneL=uLookFx.x>.5&&uLook.w>0.;
  /* (One light) the sun's own part of what the walk gathers, kept apart: the one light's beam is whole, and each thing
     it lights takes the cloud's shadow where it stands (below) */
  vec3 Ls=vec3(0.),SlastS=vec3(0.);
@@ -512,11 +515,15 @@ vec4 walk(vec2 px,ivec2 fp){
      float up=f.x*max(0.,.8-max(h,0.))+f.y*max(0.,2.2-max(h,.8))+f.z*5.8*clamp((Z-max(h,2.2))/(Z-2.2),0.,1.);
      float sky=mix(.55+.45*exp(-.25*up),exp(-.7*up),soot);
      vec3 Lin=uSunCol*uSun.w*ms+uSkyCol*sky+uBounce*(1.-clamp(h*.12,0.,.7));
-     vec3 S=tint.rgb*Lin;Slast=S;
+     /* (In the smoke) a flash's light falls as the square of the distance, so the smoke a metre from an arc or a muzzle
+        takes a hundred times what the smoke ten metres off does: each step takes its own (pointLux as a body takes it,
+        bodyLux, 1.2 as the battle's light lights smoke), in the one light, where light adds as light */
+     if(oneL&&uLightCount>0)Lin+=pointLux(p,vec3(0.,0.,1.),0.,false)*1.2*uLookLux;
+     vec3 S=tint.rgb*Lin;Slast=S;tLast=tint.rgb;
      vec3 Ss=tint.rgb*(uSunCol*uSun.w*ms);SlastS=Ss;
      float Ts=exp(-sig*dl);
      float wgt=T*(1.-Ts);
-     L+=wgt*S;Ls+=wgt*Ss;pw+=p*wgt;ws+=wgt;
+     L+=wgt*S;Ls+=wgt*Ss;pw+=p*wgt;ws+=wgt;tw+=wgt*tint.rgb;
      T*=Ts;
     }
     t+=dt;
@@ -529,7 +536,7 @@ vec4 walk(vec2 px,ivec2 fp){
     float tau=0.,sg=(t1-t)/4.;
     for(int k=0;k<4;k++){vec3 p=ro+rd*(t+sg*(float(k)+.5));float h;vec4 f=field(p,1.5,h);tau+=profile(f.xyz,h)*sg;}
     float Tr=exp(-tau);vec3 p=ro+rd*((t+t1)*.5);
-    float wgt=T*(1.-Tr);L+=wgt*Slast;Ls+=wgt*SlastS;pw+=p*wgt;ws+=wgt;T*=Tr;
+    float wgt=T*(1.-Tr);L+=wgt*Slast;Ls+=wgt*SlastS;pw+=p*wgt;ws+=wgt;tw+=wgt*tLast;T*=Tr;
    }
   }
  }
@@ -540,8 +547,13 @@ vec4 walk(vec2 px,ivec2 fp){
      are then light itself): its value is taken here, and the battle's own finish is not asked to light it again. The
      beam it was lit by is the whole beam, so the cloud's shadow where the smoke stands is taken from the sun's part
      here: finish did that in the battle's own light, and without it a smoke screen under an overcast stood in full sun,
-     white in a picture exposed for the shade */
-  if(uLookFx.x>.5&&uLook.w>0.){c-=Ls/max(1.-T,1e-4)*(1.-cloudSunT(P));c=lookEnc(max(c,vec3(0.)));}else c=finish(c,bodyLux(P)*1.2);
+     white in a picture exposed for the shade.
+     (In the smoke) And the lamps light it as they light everything else (the flashes have lit it step by step, above):
+     their lux where the smoke's light comes from (staticLux, as the battle's own light below takes it in bodyLux, 1.2
+     with it), on the smoke's own colour, as finish lights a face of that colour in this light (E uLookLux). It had only
+     the sun, the sky and the ground's light, so at night a burst's dust in a lit street was a black veil over the lamps'
+     light and a live line's arc behind it. */
+  if(oneL){c-=Ls/max(1.-T,1e-4)*(1.-cloudSunT(P));c+=tw/ws*(staticLux(P,vec3(0.))+fillLux(P))*1.2*uLookLux;c=lookEnc(max(c,vec3(0.)));}else c=finish(c,bodyLux(P)*1.2);
   c=haze(c,P);
   L=c*(1.-T);
  }

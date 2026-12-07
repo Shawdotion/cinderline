@@ -504,36 +504,54 @@
     t.layInto = W;
     return { ok: true, words: 'Laying it in the wall: course ' + (q.c + 1) + ', bag ' + (q.k + 1) + ' of ' + W.slots.length, W, q };
   };
-  /* The wall E on the ground would mark: the engineers' sandbag wall, across his look (along the map's axis nearest
-     across it: the battle's boxes stand square to the map), its near face where he looks; or why not */
-  P.playerCanWall = function (           u     , L     )      {
-    const F = S.fixtures && S.fixtures.sandbags;
-    if (!SB.on || !TH.on || !F || !u || !L || !L.ground) return { ok: false, words: '' };
+  /* (Edge to edge 7.299) What his own hands can build, in the build menu's order (pov-control.ts): the works of the battle
+     that are laid in bags, each at the size and the cost to the stores the engineers' own has (battlefield.js and
+     engineering.js S.fixtures), by the name the engineers give it; and a bag to fill. A work's name is said with "a". */
+  SB.playerKinds = [
+    { type: 'sandbags', name: 'sandbag wall' },
+    { type: 'scrape', name: 'hasty wall' },
+    { type: 'position', name: 'fighting position' },
+    { type: 'emplacement', name: 'gun position' },
+    { type: 'fill', name: 'sandbag to fill' },
+  ];
+  const kindName = (type        ) => { const k = SB.playerKinds.find((q     ) => q.type === type); return k ? k.name : type; };
+  /* what the build menu opens on: a bag to fill where a work of his side with places left is near him, else what he chose
+     last, else the sandbag wall */
+  P.playerBuildFirst = function (           u     , last         )         {
+    if (u && worksNear(this, u, PW.near).length) return 'fill';
+    return last && SB.playerKinds.some((q     ) => q.type === last && q.type !== 'fill') ? last : 'sandbags';
+  };
+  /* The work E on the ground would mark (the engineers' sandbag wall, or another of SB.playerKinds), across his look
+     (along the map's axis nearest across it: the battle's boxes stand square to the map), its near face where he
+     looks; or why not */
+  P.playerCanWall = function (           u     , L     , type         )      {
+    const kind = type || 'sandbags', F = S.fixtures && S.fixtures[kind], A = 'A ' + kindName(kind);
+    if (!SB.on || !TH.on || !F || !SB.works[kind] || !u || !L || !L.ground) return { ok: false, words: '' };
     const d = Math.hypot(L.x - u.x, L.y - u.y);
-    if (d < PW.far) return { ok: false, words: 'A wall: look a little further off' };
+    if (d < PW.far) return { ok: false, words: A + ': look a little further off' };
     const a = DM.atan2(L.y - u.y, L.x - u.x), alongX = abs(DM.sin(a)) >= abs(DM.cos(a));
     const w = alongX ? F.w : F.d, dd = alongX ? F.d : F.w;
     const x = L.x + (alongX ? 0 : Math.sign(DM.cos(a)) * F.d / 2), y = L.y + (alongX ? Math.sign(DM.sin(a)) * F.d / 2 : 0);
     const box = { x, y, w, d: dd, h: F.h };
     const n = planBags(this, x, y, w, dd, F.h).length;
-    if (x < 4 || y < 4 || x > this.map.w - 4 || y > this.map.h - 4) return { ok: false, words: 'A wall: not this near the edge' };
-    if ((this.solids ? this.solids() : []).some((o     ) => abs(x - o.x) < (o.w + w) / 2 + 0.2 && abs(y - o.y) < (o.d + dd) / 2 + 0.2)) return { ok: false, words: 'A wall: something is in the way there' };
-    if (this.units.some((v     ) => v.alive && abs(v.x - x) < w / 2 + 0.4 && abs(v.y - y) < dd / 2 + 0.4)) return { ok: false, words: 'A wall: a man is standing there' };
+    if (x < 4 || y < 4 || x > this.map.w - 4 || y > this.map.h - 4) return { ok: false, words: A + ': not this near the edge' };
+    if ((this.solids ? this.solids() : []).some((o     ) => abs(x - o.x) < (o.w + w) / 2 + 0.2 && abs(y - o.y) < (o.d + dd) / 2 + 0.2)) return { ok: false, words: A + ': something is in the way there' };
+    if (this.units.some((v     ) => v.alive && abs(v.x - x) < w / 2 + 0.4 && abs(v.y - y) < dd / 2 + 0.4)) return { ok: false, words: A + ': a man is standing there' };
     const have = this.supplies ? this.supplies[u.team] : Infinity;
-    if (have < F.cost) return { ok: false, words: 'A wall: the stores have ' + Math.floor(have) + ' of the ' + F.cost + ' it takes' };
-    return { ok: true, words: 'E mark a sandbag wall here, across your look: ' + F.w + ' m, ' + n + ' bags, ' + F.cost + ' of the stores' + (have < Infinity ? ' (' + Math.floor(have) + ')' : ''), box, n };
+    if (have < F.cost) return { ok: false, words: A + ': the stores have ' + Math.floor(have) + ' of the ' + F.cost + ' it takes' };
+    return { ok: true, words: 'E mark a ' + kindName(kind) + ' here, across your look: ' + F.w + ' m, ' + n + ' bags, ' + F.cost + ' of the stores' + (have < Infinity ? ' (' + Math.floor(have) + ')' : ''), box, n, type: kind };
   };
-  P.playerMarkWall = function (           u     , L     )      {
-    const c = this.playerCanWall(u, L);
+  P.playerMarkWall = function (           u     , L     , type         )      {
+    const c = this.playerCanWall(u, L, type);
     if (!c.ok || !u.possessed) return c;
-    const F = S.fixtures.sandbags;
+    const F = S.fixtures[c.type];
     if (this.supplies) this.supplies[u.team] -= F.cost;
-    const W = workOf(this, c.box, 'sandbags', u.team, 'his own wall');
+    const W = workOf(this, c.box, c.type, u.team, c.type === 'sandbags' ? 'his own wall' : 'his own ' + kindName(c.type));
     W.player = u.id;
     /* (Dig in 7.56) his section works it with him while it is quiet: behind it is the side he marked it from */
     W.section = u.squad; W.rear = rearOf(W, u); W.open = PARTY.on;
     SB.stats.playerWalls = (SB.stats.playerWalls || 0) + 1;
-    return { ok: true, words: 'A wall marked: ' + W.slots.length + ' bags. Now fill them from the ground behind it', W };
+    return { ok: true, words: 'A ' + kindName(c.type) + ' marked: ' + W.slots.length + ' bags. Now fill them from the ground behind it', W };
   };
   /* Fill where he kneels: the soil there and how long a bag takes from it; or why not */
   P.playerCanFill = function (           u     )      {
@@ -559,11 +577,15 @@
     return { ok: true, words: 'Filling a sandbag: about ' + Math.round(c.need) + ' s in ' + c.kind };
   };
   P.playerStopFill = function (           u     )       { if (u && u.bagFill) { u.bagFill = null; u.intent = 'Filling stopped'; } };
-  /* E on the ground with his hands empty: a bag to fill if a wall of his side is near, else a wall to mark */
-  P.playerGroundAct = function (           u     , L     )      {
-    if (!SB.on || !TH.on || !u || !L || !L.ground || u.carry || Math.hypot(L.x - u.x, L.y - u.y) > PW.ground) return null;
-    if (worksNear(this, u, PW.near).length) return { act: 'fill', ...this.playerCanFill(u) };
-    return { act: 'wall', ...this.playerCanWall(u, L) };
+  /* E on the ground with his hands empty: (Edge to edge 7.299) only what he chose to build in the build menu (`want`: a
+     type of SB.playerKinds), never offered unasked. It was a bag to fill if a wall of his side was near, else a wall to
+     mark, whenever he looked at the ground within 2.2 m: so the offer stood over most of what he looked at while he
+     walked, and an E pressed to lean round a corner marked a wall and spent the stores. */
+  P.playerGroundAct = function (           u     , L     , want         )      {
+    if (!SB.on || !TH.on || !u || u.carry || !want) return null;
+    if (want === 'fill') return { act: 'fill', ...this.playerCanFill(u) };
+    if (!L || !L.ground || Math.hypot(L.x - u.x, L.y - u.y) > PW.ground) return { act: 'wall', ok: false, words: 'A ' + kindName(want) + ': look at the ground a step or two ahead' };
+    return { act: 'wall', ...this.playerCanWall(u, L, want) };
   };
   /* Each step: his fill goes on while he kneels where he began, hands free; done, a sandbag of the battle's lies at his
      knees, to take up (Take hold) and carry to its place */

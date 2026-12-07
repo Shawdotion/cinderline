@@ -1077,7 +1077,12 @@ if(SIM){
     /* (Real mountains) a placed world's fine country baked as itself, node by node (battlefield.ts reliefBake's fn) */
     let fineFn: any=null;
     if(L.datum!=null&&L.world&&L.fine){const m=W.mapOf(L.world),FW=m.landform&&W.landformFine?W.landformFine(m.landform,L.x0,L.y0,L.size):null,b=m.base||0,d=L.datum,x0=L.x0,y0=L.y0;
-     if(FW)fineFn=(x: number,y: number)=>Math.max(0,FW.hAt(x0+x,y0+y)-b-d);}
+     if(FW)fineFn=(x: number,y: number)=>Math.max(0,FW.hAt(x0+x,y0+y)-b-d);
+     /* (Rock bands) the beds its crags stand in, in the battle's own metres, for the rock's look (gl-world.js rockBind): a
+        battle point's place up through its beds is z + dipX x + dipY y + c, a strong bed where that over `period` is
+        within `thick` of a whole number (landform.ts W.landformFine's beds) */
+     const BD=FW&&FW.beds;
+     if(BD)sim.rockBeds={dipX:BD.dipX,dipY:BD.dipY,c:b+d+BD.dipX*(x0-BD.x0)+BD.dipY*(y0-BD.y0),period:BD.period,thick:BD.thick,band:BD.band||0,brow:BD.brow||0};}
     if(L.datum!=null&&sim.reliefBake){sim._groundBake=sim.reliefBake((r: any)=>r.world===true,1,fineFn);sim._reliefIdx=null;}
     /* (High ground) the ground past the window's edges is its world's, at the world's height over the window's datum
        (read by the drawing's skirt, gl-world.js buildSkirt; nothing in the battle reads it) */

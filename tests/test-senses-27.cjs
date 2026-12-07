@@ -180,20 +180,33 @@ test('A lamp lights the street under it and the wall stops it; a lit room lights
  assert(lamp,'no lit street lamp');
  const under=s.staticLux({x:lamp.x,y:lamp.y});
  assert(under>20&&under<200,'under a street lamp: '+under.toFixed(1)+' lux');
- const far=s.staticLux({x:lamp.x+60,y:lamp.y+60});
- assert(far<under/10,'sixty metres off is as bright as under the lamp');
+ /* sixty metres off a lamp, at the point there furthest from every other lamp (a lit town is lit street after street:
+    seed 4242's 41 lamps on 180 m by 132 leave none 25 m clear since Live wires 7.305 laid its network from the same
+    draw the page makes; the clearest is 20.7 m off) */
+ const litL=s.power.lights.filter(l=>l.kind==='street'&&l.lit);let farAt=null,clear=0;
+ for(const L of litL)for(let a=0;a<Math.PI*2;a+=Math.PI/8){const p={x:L.x+Math.cos(a)*60,y:L.y+Math.sin(a)*60};
+  if(!(p.x>2&&p.y>2&&p.x<s.map.w-2&&p.y<s.map.h-2))continue;
+  const c=Math.min(...litL.map(o=>Math.hypot(o.x-p.x,o.y-p.y)));if(c>clear){clear=c;farAt={L,p};}}
+ assert(farAt&&clear>15,'nowhere sixty metres off a lamp is 15 m clear of the others: '+clear.toFixed(1)+' m');
+ const far=s.staticLux(farAt.p),underL=s.staticLux({x:farAt.L.x,y:farAt.L.y});
+ assert(far<underL/10,'sixty metres off is as bright as under the lamp');
  assert(s.lightLevelAt({x:lamp.x,y:lamp.y})>s.ambientLight()+.25,'the level under the lamp is hardly above the night');
- /* Behind a building from a lamp: dark. */
+ /* Behind a building from a lamp: dark. A point inside a building is not behind it: a lit room lights its own floor
+    (seed 4242 put two of the twelve lamps' points in lit rooms, 36 and 39 lux from the room's bulb a metre off, none
+    from the lamp, and the check read them as light through the wall). */
  let shadowed=0,open=0;
  for(const l of s.power.lights.filter(x=>x.lit&&x.kind==='street').slice(0,12)){
   for(let a=0;a<Math.PI*2;a+=Math.PI/8){const p={x:l.x+Math.cos(a)*12,y:l.y+Math.sin(a)*12};
+   if(s.buildingAt&&s.buildingAt(p.x,p.y))continue;
    const clear=s.lightClear({x:l.x,y:l.y,z:l.z},{x:p.x,y:p.y,z:(s.heightAt?.(p.x,p.y)||0)+1});
    if(clear)open++;else{shadowed++;assert(s.staticLux(p)<s.staticLux({x:l.x,y:l.y})*.5,'a point in a wall\'s shadow is lit');}}
  }
  assert(shadowed>0&&open>0,'no shadows anywhere round twelve lamps');
- const room=s.power.lights.find(l=>l.kind==='room'&&l.lit);
+ const room=s.power.lights.find(l=>l.kind==='room'&&l.lit&&!l.storey);
  if(room){
-  assert(s.staticLux({x:room.x,y:room.y})>10,'a lit room is dark inside');
+  /* the light a man in it stands in: the room's own bulb, baked inside storey by storey (interior-light.js, since Glass
+     and windows); the street's map keeps what a bulb throws outside its walls */
+  assert(s.luxAt({x:room.x,y:room.y,z:1})>10,'a lit room is dark inside');
   const b=s.buildings[room.building],w=(b.windows||[]).find(x=>x.room===room.room);
   if(w){const out={x:w.x+(w.x-room.x)/Math.max(1,Math.hypot(w.x-room.x,w.y-room.y))*2,y:w.y+(w.y-room.y)/Math.max(1,Math.hypot(w.x-room.x,w.y-room.y))*2};
    assert(s.staticLux(out)>.2,'no light out of a lit room\'s window');}

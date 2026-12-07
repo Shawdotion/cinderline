@@ -285,7 +285,7 @@ uniform vec4 uLuxMap;           // 1/mapW, 1/mapH, enabled, unused
    of doors, or with the map off, gDF is one and every line below gives what it gave. */
 uniform sampler2D uInt;
 uniform vec4 uIntMap;           // (Lit inside) 1/(the window's width), 1/(its height), its x0, its y0; x 0: none
-uniform vec2 uIntZ;             // (Lit inside) the height the ceilings (B) are counted from, and over how many metres
+uniform vec3 uIntZ;             // (Lit inside) the height the ceilings (B) are counted from, and over how many metres; (Glass and windows) its storeys' layers
 uniform vec3 uNightMul;
 uniform vec3 uNightAdd;
 float gDF=1.;
@@ -469,6 +469,7 @@ float level(float E){return .28+.72*clamp(log(max(E,1e-6)*20.)/10.5966,0.,1.);}
 float gSunT=1.;
 vec3 staticLux(vec3 p,vec3 n){
  vec3 lamp=vec3(0.);
+ float up=0.;
  gDF=1.;
  gSunT=cloudSunT(p)*leafT(p);
  if(uIntMap.x>0.){
@@ -477,17 +478,32 @@ vec3 staticLux(vec3 p,vec3 n){
    /* inside or not, from the texel it stands in (A: a room 1, a wall .5, out 0), unfiltered: a wall's texel holds its
       faces both sides, so a face standing in one is inside when a step of 0.3 m off it along its normal is (its inner
       face steps into the room, its outer into the street); a floor in one is inside */
-   vec2 sz=vec2(textureSize(uInt,0));
-   vec4 c=texelFetch(uInt,ivec2(iu*sz),0);
+   /* (Glass and windows) a layer a storey, one over the other (uIntZ.z of them): the storey the point is in is the first
+      whose top (B) it is under, going up while the building does */
+   float NL=max(uIntZ.z,1.);
+   vec2 sz=vec2(textureSize(uInt,0));sz.y=floor(sz.y/NL+.5);
+   ivec2 ti=ivec2(iu*sz);
+   vec4 c=texelFetch(uInt,ti,0);
+   float ks=0.;
+   for(int s=1;s<8;s++){
+    if(float(s)>=NL||c.a<.25||p.z<uIntZ.x+c.b*uIntZ.y)break;
+    vec4 c2=texelFetch(uInt,ti+ivec2(0,s*int(sz.y)),0);
+    if(c2.a<.25)break;
+    c=c2;ks=float(s);
+   }
    float a=c.a;
-   if(a>.25&&a<.75&&dot(n.xy,n.xy)>.25)a=texelFetch(uInt,ivec2(clamp(iu+n.xy*.3*uIntMap.xy,0.,.9999)*sz),0).a;
+   if(a>.25&&a<.75&&dot(n.xy,n.xy)>.25)a=texelFetch(uInt,ivec2(clamp(iu+n.xy*.3*uIntMap.xy,0.,.9999)*sz)+ivec2(0,int(ks*sz.y)),0).a;
    if(a>.25&&p.z<uIntZ.x+c.b*uIntZ.y){
-    /* the light there, filtered: the factor (R squared) and the lamps (G squared, 2000 lux) */
-    vec4 t=texture(uInt,iu+n.xy*.12*uIntMap.xy);
-    if(t.r<.999){gDF=t.r*t.r;lamp=vec3(1.,.86,.62)*t.g*t.g*2000.;}
+    /* the light there, filtered: the factor (R squared) and the lamps (G squared, 2000 lux), within its storey's layer */
+    vec2 fu=clamp(iu+n.xy*.12*uIntMap.xy,vec2(0.,.5/sz.y),vec2(1.,1.-.5/sz.y));
+    vec4 t=texture(uInt,vec2(fu.x,(fu.y+ks)/NL));
+    if(t.r<.999){gDF=t.r*t.r;lamp=vec3(1.,.86,.62)*t.g*t.g*2000.;up=ks;}
    }
   }
  }
+ /* (Glass and windows) upstairs, the map of the lamps (uLux: their light at a man's chest over the ground) is the ground
+    floor's; the storey's own bulbs are in its layer */
+ if(up>.5)return lamp;
  if(uLuxMap.z<.5)return lamp;
  vec2 q=p.xy+n.xy*.35;
  return texture(uLux,vec2(q.x*uLuxMap.x,q.y*uLuxMap.y)).rgb+lamp;
@@ -1461,6 +1477,13 @@ uniform float uGlint;                    // 1 in a film place: snow sparkles (Du
    depth (m), the deepest (the texture's 1), on; uSnowW: the way the wind drove it (a unit vector on the map) and how far
    it worked it (0 to 1) */
 uniform sampler2D uSnowD;uniform vec4 uSnowM;uniform vec4 uSnowP;uniform vec4 uSnowW;
+/* (Rock bands) the rock as it stands (gl-world.js rockBind). uRockB: the beds' dip (rise over run, east and south) and the
+   height their count starts from, so that z + x dipX + y dipY + c is a point's height up through its beds (war-battle.ts
+   sim.rockBeds, from the landform's own beds; level beds elsewhere), and their period; uRockS: on, the slope (rise over
+   run) past which ground near rock stands bare, how far its edge wanders (a share of it); uRockF: a band's metres from
+   foot to top, its brow's height over its foot (nought where the beds stand as no cliffs), and the metres of height
+   under its foot where what has fallen from the face lies and where the slope's rock comes back */
+uniform vec4 uRockB;uniform vec4 uRockS;uniform vec4 uRockF;
 ${TRAIL_GLSL}
 /* Pristan 7.10: what the ground is made of (ground-kind.js, the kind in the red channel, nearest, over the map with the
    district texture's UVs; gl-world.js kindTexture), and on (x), its texels across (y) and down (z), and (7.38) the kind
@@ -1639,9 +1662,20 @@ float joint(vec2 p,vec2 g){vec2 f=fract(p/g)*g;return min(min(f.x,g.x-f.x),min(f
 /* The ground at real scale by what it is (EST, as such ground is in the Line's towns): the painted colour times a
    pattern, faded by how many metres a pixel holds, so the map sees a tone and the eye the joints and the grain. The
    litter, the leaves, the puddles, the cracks and the stains are these patterns, never geometry. */
+/* (Rock bands) scree: the rock broken off a crag and lying under it, stones a hand to a forearm across, each its own grey
+   or buff, the shade between them (EST) */
+vec3 scree(vec2 p,float px){
+ float near=1.-smoothstep(.02,.12,px),mid=1.-smoothstep(.1,.5,px);
+ vec2 q=p*2.6+vec2(tn(p*1.3),tn(p*1.3+5.))*.8,ci=floor(q),f=fract(q);
+ float r=length(f-.5-(vec2(kh(ci+1.7),kh(ci+3.1))-.5)*.4);
+ vec3 c=mix(vec3(.46,.44,.40),vec3(.56,.52,.46),kh(ci))*(.86+.22*tn(p*.15));
+ c*=1.-.35*smoothstep(.3,.48,r)*mid;
+ return c*(1.+(kh(floor(p*14.))-.5)*.2*near);
+}
 vec3 groundKind(int k,vec3 c,vec2 p,float px){
  float near=1.-smoothstep(.02,.09,px),mid=1.-smoothstep(.15,.6,px);
  float big=tn(p*.07);
+ if(k==21)return scree(p,px);   // (Rock bands) a look, not a kind the ground's picture holds: what lies under a crag
  if(k==20){   // (Crags 7.276) bare rock: its beds' grey, broad stains, joints a metre or two apart, lichen in patches (EST)
   vec3 r=vec3(.46,.45,.42)*(.8+.32*big)*(.9+.14*tn(p*.9));
   float j=abs(tn(p*.55+vec2(big*3.))-.5);
@@ -1774,7 +1808,7 @@ vec3 leafLitter(int k,vec3 c,vec2 p,float px,vec2 uv){
    Faded by the pixel's size where it would be finer than a pixel. Drawing only: the battle reads its own grass. */
 const vec2 SWARD_SUN=vec2(.9931,.1174);   // the way a shadow falls (gl-world.js SUN), unit; its length .971 m a metre up
 int kindAt(vec2 q){vec2 uv=q*uSwardMap.xy;if(uv.x<0.||uv.y<0.||uv.x>=1.||uv.y>=1.)return 0;
- return int(texelFetch(uKind,ivec2(uv*uKindMap.yz),0).r*255.+.5);}
+ return int(texelFetch(uKind,ivec2(uv*uKindMap.yz),0).r*255.+.5)&127;}
 float standAt(vec2 q,int k,out float cover){
  /* (The arena 7.189) the table has the first eighteen kinds; past it (a hall's floors) no grass grows: clamped, kind 18
     was read as 17, reeds, and the hall's floor grew a reed bed */
@@ -1851,9 +1885,145 @@ vec3 swardLook(int k,vec3 c,vec2 p,float px){
  /* a deep sward is a little darker from above: the light goes down among the stems */
  return c*(1.-.05*amp*cov);
 }
+/* (Rock bands) THE ROCK AS IT STANDS. A crag's face was drawn as the ground is, its pattern laid from above, so on a wall
+   of 80 degrees each metre of the picture was stretched over five of height and its joints ran down the face as
+   smears; and where it was rock was a 4 m texel's say, so its edge with the snow went in steps. Now a face is drawn
+   from the side (its pattern laid on the upright planes east-west and north-south, each by how much the face turns to
+   it, the fourth powers of the normal's parts), in beds as the battle's own beds dip, and where it is rock is the drawn
+   ground's own slope at the pixel, near rock the kinds mark (a trench's wall or a crater's lip is steep too, and earth).
+   The beds some 0.4 to 2 m thick, thickening and thinning along the face, each its own grey or buff; a few centimetres
+   proud of the seams between them, so the light finds each bed; joints across each bed a metre to four apart, a joint
+   running through two beds and stopping; dark streaks down the face where water runs off the ledges; lichen, grey-green
+   and here and there orange; and where snow lies, a line of it along each bed's top that holds it (EST, as bedded
+   limestone and sandstone stand). The bed's relief tilts the normal (the face's own slope of it, read 2 cm or a pixel
+   apart), faded to the plain face before a bed is a few pixels. */
+/* (and how much of it lies near a cliff's face: the texel's top bit, the drawing's own mark, gl-world.js cliffFlags; and
+   the ground round the rock, the highest other kind among the four texels, nought where all four are rock) */
+vec2 rockKv(int k){return vec2((k&127)==20?1.:0.,k>=128?1.:0.);}
+float rockOther(int k){int q=k&127;return q==20?0.:float(q);}
+vec3 rockNear(vec2 uv){
+ vec2 f=uv*uKindMap.yz-.5,fr=fract(f);ivec2 i=ivec2(floor(f)),mx=ivec2(uKindMap.yz)-1;
+ #define KT(o) int(texelFetch(uKind,clamp(i+o,ivec2(0),mx),0).r*255.+.5)
+ int a=KT(ivec2(0,0)),b=KT(ivec2(1,0)),c=KT(ivec2(0,1)),d=KT(ivec2(1,1));
+ #undef KT
+ vec2 r=mix(mix(rockKv(a),rockKv(b),fr.x),mix(rockKv(c),rockKv(d),fr.x),fr.y);
+ return vec3(r,max(max(rockOther(a),rockOther(b)),max(rockOther(c),rockOther(d))));
+}
+/* how much of this pixel is rock: its slope past the edge's, the edge wandering over some 10 m, 2 m and half a metre
+   (EST: snow and soil hold a little steeper here, a little less there, by the rock's joints and the drifts; with the
+   half metre the edge is ragged, as an outcrop's is, where it ran round a patch of steep ground as one smooth line) */
+float rockShare(float sl,float slw,vec3 p){
+ float wob=(tn(p.xy*.11+vec2(p.z*.07,3.))-.5)*.7+(tn(p.xy*.53+vec2(7.,p.z*.3))-.5)*.3+(tn(p.xy*1.9+vec2(p.z*.9,1.))-.5)*.45;
+ float t=uRockS.y*(1.+uRockS.z*wob),w=max(slw*.7,.04);
+ return smoothstep(t-w,t+w,sl);
+}
+/* (Rock bands) where a band stands as a cliff, its parts told by height: the drawn ground's place up through its beds
+   (m) with the band's foot at nought; its face up to the brow (uRockF.y) rock, its ledge on to the band's top (uRockF.x)
+   none; under its foot what has fallen from the face, then the slope's own rock (sr) again over the next few metres of
+   height (uRockF.z to .w). The slope the grid's triangles carry jumps from one vertex to the next across a brow or a
+   foot (a vertex on the ledge 10 degrees, the next on the face 79), so an edge drawn by slope came out in the grid's
+   teeth, hanging down the face; height runs on over the triangles, so an edge drawn by height is level along the face.
+   The brow and the fallen rock's edge wander a metre or so, as a weathered brow and a fan of scree do. */
+float gDebris=0.;   // how much of this pixel is what has fallen from a face above it (rockBand), drawn as scree
+float gScree=0.;    // how much of it is the broken rock of steep ground where no snow lies (the kind's rock not drawn as rock)
+float rockBand(vec3 p,float sr){
+ float hb=p.z+uRockB.x*p.x+uRockB.y*p.y+uRockB.z,P=uRockB.w,m=mod(hb+.5*P,P)-.5*P,aa=max(fwidth(hb),.03);
+ float wb=tn(p.xy*.19+vec2(2.,hb*.02))-.5,bw=uRockF.y+wb*1.6;
+ float face=smoothstep(-aa,aa,m)*(1.-smoothstep(bw-aa,bw+aa,m));
+ float under=m<0.?smoothstep(uRockF.z,uRockF.w,-m+wb*2.):m>=uRockF.x?1.:0.;
+ gDebris=m<0.?1.-under:0.;
+ return face+under*sr;
+}
+/* q: along the face (m), up through the beds (m). The rock as a crag of bedded rock stands (EST, as limestone and
+   sandstone crags do): sets of beds some 2 to 4 m thick, parted by bedding planes that wander a little along the face
+   and hold a line of snow; master joints some 4 to 9 m apart running down through the sets a little off the plumb, here
+   and there stopping at a plane, and lesser joints within each set 1.4 to 4 m apart; each block between them stands a
+   hand or two out or back of its neighbours, weathered at its own pace, so the face is blocky and its edges catch the
+   light. (7.276's first look laid one bed a joint's length with every joint offset, and from a hundred metres it read
+   as a wall of bricks.) rockSet: the set's number, how far up it (0 to 1), its thickness (m) */
+vec3 rockSet(vec2 q){
+ float u=(q.y+.9*tn(vec2(q.x*.021,q.y*.013+2.1)))/3.2+1.5*tn(vec2(q.y*.09,7.3));
+ float si=floor(u);return vec3(si,fract(u),3.2*(.6+.8*kh(vec2(si,1.9))));
+}
+/* the metres to the nearest master joint and to the nearest lesser one here, how open the master one stands, and the
+   block's own number: a block a set's height between two master joints. Not every lesser joint shows, and those that
+   do are hairlines (open every few metres, each block a shade and a step of its own, all of them alike, they read
+   from a hundred metres as the courses of a wall). */
+vec3 rockJoint(vec2 q,vec3 S,out vec2 blk){
+ float x=q.x+(kh(vec2(S.x,3.7))-.5)*.25*q.y;
+ float mx=x/6.5+.3*tn(vec2(q.y*.05,x*.01)),mi=floor(mx+.5);
+ float dm=kh(vec2(mi,floor(S.x*.5)))<.8?abs(mx-mi)*6.5:1e3;
+ float js=1.4+2.6*kh(vec2(S.x,2.3)),ja=x/js+kh(vec2(S.x,7.7)),ji=floor(ja+.5);
+ float dl=kh(vec2(S.x*3.1+ji,6.1))<.55?abs(ja-ji)*js:1e3;
+ blk=vec2(S.x,mi);
+ return vec3(dm,dl,.4+.6*kh(vec2(mi,4.4)));
+}
+/* the face's own lie, metres out of its plane, read the same near or far: buttresses some 4 to 14 m wide standing out
+   of the bays between them by up to a metre and a half, each side a turn of a metre or so that the light picks out,
+   stepping out or back every two or three sets (a tier); over them the broad swell of the face (EST, as a weathered
+   crag stands: its joints open into bays and gullies, the rock between stands as buttresses) */
+float rockBig(vec2 q){
+ float g=floor(q.y/7.5+.4*tn(vec2(q.x*.03,1.1)));
+ float u=q.x/8.+3.*kh(vec2(g,1.7))+.35*tn(vec2(q.x*.05,g)),ci=floor(u),cf=fract(u);
+ float w=.08+.06*kh(vec2(ci,g+.5));
+ return 1.5*mix(kh(vec2(ci,g)),kh(vec2(ci+1.,g)),smoothstep(1.-w,1.,cf))+1.8*(tn(vec2(q.x*.07,q.y*.015+4.))-.5);
+}
+/* and its small relief: the blocks a hand or so out or back of each other, the sets too, the planes and master joints
+   open (some planes deep, most shallow), the lesser joints barely, and the rock's own roughness near */
+float rockBump(vec2 q,float px){
+ vec3 S=rockSet(q);vec2 blk;vec3 J=rockJoint(q,S,blk);float d=min(S.y,1.-S.y)*S.z,po=kh(vec2(S.x,6.6));
+ return .12*(kh(blk)-.5)+.1*(kh(vec2(S.x,5.5))-.5)
+  -.2*po*(1.-smoothstep(0.,.14+px,d))-.16*J.z*(1.-smoothstep(0.,.1+px,J.x))-.04*(1.-smoothstep(0.,.05+px,J.y))
+  +.03*(tn(q*vec2(1.3,2.6))-.5)*(1.-smoothstep(.1,.4,px));
+}
+vec3 rockFace(vec2 q,float px){
+ vec3 S=rockSet(q);vec2 blk;vec3 J=rockJoint(q,S,blk);float d=min(S.y,1.-S.y)*S.z,po=kh(vec2(S.x,6.6));
+ float near=1.-smoothstep(.03,.25,px),mid=1.-smoothstep(.15,.9,px),far=1.-smoothstep(.5,3.,px);
+ /* each set its own stone (grey to buff, a few rust where iron stains them), its blocks a shade apart, the weathering
+    in broad patches, and here and there paler, warmer rock where a block has come away of late */
+ vec3 c=mix(vec3(.50,.50,.48),vec3(.60,.54,.45),kh(vec2(S.x,5.1)));
+ c=mix(c,vec3(.58,.45,.33),smoothstep(.7,.95,kh(vec2(S.x,8.3)))*.7);
+ c*=(.93+.1*kh(blk+.37))*(.86+.28*tn(q*vec2(.05,.03)+2.));
+ c=mix(c,vec3(.68,.60,.50),smoothstep(.78,.9,tn(q*vec2(.13,.1)+17.))*.5);
+ /* thin beds within a set, and the grain, near */
+ c*=1.-.08*near*smoothstep(.6,.9,fract(S.y*S.z/.35+.2*tn(q*.7)));
+ c*=.94+.12*tn(q*vec2(2.3,5.1))*near;
+ /* the master joints and the deep planes dark in their depth, the shallow planes and lesser joints faint */
+ c*=1.-.6*J.z*(1.-smoothstep(.03,.07+max(px,.01),J.x))*far;
+ c*=1.-.18*(1.-smoothstep(.015,.03+max(px,.01),J.y))*mid;
+ c*=1.-(.05+.5*po*po)*(1.-smoothstep(.03,.06+max(px,.01),d))*far;
+ /* water's dark streaks down from the planes; rust's under a few */
+ c*=1.-.28*smoothstep(.55,.85,tn(vec2(q.x*1.1,q.y*.04+3.)))*(.5+.5*tn(vec2(q.x*.3,q.y*.2)));
+ c=mix(c,vec3(.55,.38,.25),smoothstep(.8,.95,tn(vec2(q.x*.7,q.y*.03+9.)))*.35*(1.-S.y));
+ /* lichen: grey-green broad, orange in spots */
+ c=mix(c,vec3(.50,.52,.38),smoothstep(.62,.78,tn(q*.4+11.))*.35);
+ c=mix(c,vec3(.66,.52,.28),smoothstep(.82,.93,tn(q*1.1+31.))*.3*mid);
+ /* where snow lies: a line along a set's top where the plane over it stands open (a ledge) */
+ if(uSnowP.z>.5){float lw=(.04+.22*kh(vec2(S.x,3.3)))*po/S.z;
+  c=mix(c,vec3(.92,.94,.96),smoothstep(1.-lw-.03,1.-lw+.01,S.y)*smoothstep(.3,.5,tn(vec2(q.x*.35,S.x*1.7)))*.9);}
+ return c;
+}
+vec3 rockLook(vec3 n,vec3 p,float px,out vec3 rn){
+ float hb=p.z+uRockB.x*p.x+uRockB.y*p.y+uRockB.z;
+ vec2 w=pow(abs(n.xy)+.001,vec2(4.));w/=w.x+w.y;
+ vec3 c=vec3(0.),g=vec3(0.);
+ float e=max(px,.02),fade=1.-smoothstep(.1,.5,px);
+ /* the face's lie tilts it at every distance (read half a metre apart), its small relief near (a pixel apart) */
+ if(w.x>.02){vec2 q=vec2(p.y,hb);c+=w.x*rockFace(q,px);float B0=rockBig(q);
+  g+=w.x*vec3(0.,rockBig(q+vec2(.5,0.))-B0,rockBig(q+vec2(0.,.5))-B0)*2.;
+  if(fade>0.){float b0=rockBump(q,px);g+=w.x*fade*vec3(0.,rockBump(q+vec2(e,0.),px)-b0,rockBump(q+vec2(0.,e),px)-b0)/e;}}
+ if(w.y>.02){vec2 q=vec2(p.x,hb);c+=w.y*rockFace(q,px);float B0=rockBig(q);
+  g+=w.y*vec3(rockBig(q+vec2(.5,0.))-B0,0.,rockBig(q+vec2(0.,.5))-B0)*2.;
+  if(fade>0.){float b0=rockBump(q,px);g+=w.y*fade*vec3(rockBump(q+vec2(e,0.),px)-b0,0.,rockBump(q+vec2(0.,e),px)-b0)/e;}}
+ rn=normalize(n-g);
+ return c;
+}
 void main(){
  vec3 n=normalize(vNormal);
  vec3 base=texture(uTex,vUV).rgb;
+ /* (Rock bands) how much of this pixel is drawn as rock, and how much of the ground round it the kinds mark rock; the
+    drawn ground's slope (rise over run) and how fast it changes a pixel, and the metres a pixel spans on the ground drawn */
+ float gRockW=0.,gRockM=0.,gSl=length(n.xy)/max(n.z,.02),gSlW=fwidth(gSl),gPx3=max(length(dFdx(vPos)),length(dFdy(vPos)));
  float gSnowD=-1.;bool gSnowOwn=false;   // (Snow) the snow's depth here (m), on snow; -1 elsewhere; its own ground under it shown
  /* (The air aloft 7.38, round four) Past the map's edge the skirt carries out the colours at the edge (gl-world.js
     buildSkirt: its texture's edge texels), and now a kind of ground too: the kind the map's edge mostly is (uKindMap.w),
@@ -1865,7 +2035,7 @@ void main(){
  bool onMap=vUV.x>=0.&&vUV.y>=0.&&vUV.x<1.&&vUV.y<1.;
  gFw=max(vec2(length(vec2(dFdx(vPos.x),dFdy(vPos.x))),length(vec2(dFdx(vPos.y),dFdy(vPos.y)))),vec2(1e-5));
  if(uKindMap.x>.5&&(uKindMap.w>.5||onMap)){
-  int k=onMap?int(texelFetch(uKind,ivec2(vUV*uKindMap.yz),0).r*255.+.5):int(uKindMap.w+.5);
+  int k=onMap?int(texelFetch(uKind,ivec2(vUV*uKindMap.yz),0).r*255.+.5)&127:int(uKindMap.w+.5);   // (Rock bands) less the cliff's bit
   if(k>0){float px=max(max(fwidth(vPos.x),fwidth(vPos.y)),1e-4);
    /* (Green) open ground: its kind here by its own field at this pixel, where the picture's texel was laid by that
       field; the date's grass colour turned from the texel's kind's share to the pixel's own, blended over an edge's
@@ -1883,7 +2053,24 @@ void main(){
    float ra=0.,rs=0.;vec4 ri=vec4(0.);
    vec2 rside=vec2(0.);gRoad=onMap&&uRoadM.x>.5&&(k==1||k==2||k==4||k==6||k==9)&&roadAt(vPos.xy,ra,rs,ri,rside)&&abs(ra)<ri.x+.3;
    gPolish=gRoad&&mod(ri.z,2.)<.5?roadWear(ra,rs,ri).x:0.;
+   /* (Rock bands) rock where the drawn ground stands too steep to hold soil or snow, by its own slope here, near ground
+      the kinds mark rock; a texel marked rock whose ground here is not that steep is what lies under a crag: snow where
+      it lies, else scree */
+   if(onMap&&uRockS.x>.5&&!gRoad&&(k==7||k==8||k==9||k==13||k==15||k==16||k==17||k==20)){
+    vec3 rn2=rockNear(vUV);gRockM=rn2.x;
+    float sr=gRockM>0.?rockShare(gSl,gSlW,vPos)*smoothstep(0.,.25,gRockM):0.;
+    /* near a cliff's face, its face and ledge by height (rockBand), wherever the drawn face strays */
+    if(uRockF.y>0.&&rn2.y>0.){float cz=smoothstep(0.,.5,rn2.y);gRockW=mix(sr,rockBand(vPos,sr),cz);gDebris*=cz;}else gRockW=sr;
+    /* where no snow lies, the rock the kinds mark and the drawing does not stand as rock is scree: its share read
+       between texels and wandering a metre or so (a texel's own edge, seen aslant, came out a row of diamonds), over
+       the ground round it */
+    if(uSnowP.z<.5)gScree=smoothstep(.42,.58,gRockM+(tn(vPos.xy*1.3+3.)-.5)*.5+(tn(vPos.xy*4.1)-.5)*.25);
+    if(k==20)k=uSnowP.z>.5?16:rn2.z>.5?int(rn2.z+.5):21;
+   }
    base=groundKind(k,base,vPos.xy,px);
+   /* (Rock bands) under a cliff's foot, what has fallen from it, and the steep ground's broken rock: scree over the
+      ground's own (snow lies over it) */
+   if(gDebris>0.||gScree>0.)base=mix(base,scree(vPos.xy,px),max(gDebris,gScree));
    /* (and on a pavement, which the plough leaves: snow by its depth, the flags showing through it thin) */
    if((k==16||k==6&&!gRoad)&&uSnowP.z>.5){gSnowD=texture(uSnowD,(vPos.xy-uSnowM.xy)*uSnowM.zw).r*uSnowP.y;gSnowOwn=k==6;}
    /* (Green) the sward's own variation at the size it has in the world (swardTone), the blades' the same */
@@ -1949,6 +2136,8 @@ void main(){
      of the light it turns back, is what it was) */
   float cover=smoothstep(.01,.09,gSnowD-.05*(tus-.5));
   vec3 under=gSnowOwn?base:mix(vec3(.46,.39,.25),vec3(.31,.27,.21),tn(vPos.xy*.6+11.))*(.75+.5*tn(vPos.xy*13.));
+  /* (Rock bands) under a crag, what the thin snow shows is its scree */
+  if(gRockM>0.)under=mix(under,scree(vPos.xy,spx),smoothstep(.15,.6,gRockM));
   /* snow's own whiteness, not the ground's picture: fresh snow reflects some 0.9 of the light, its tone varying by a
      percent or two over tens of metres (the district's speckles and the ground's grain are soil's and grass's, a tenth
      either way, and read on snow as blotches) */
@@ -1986,6 +2175,8 @@ void main(){
  /* (the meadow) where the ground is drawn risen into long grass (TERRAIN_VS), what the eye meets there is the grass's
     top: the blades' colour by the date (ground-life.js GRASS_VS: straw to green, the ground's own colour a little through
     it), their tips catching the light, broken into tufts a hand-breadth across and tussocks a few metres */
+ /* (Rock bands) the rock over whatever lies here, by how much of the pixel is rock, and its beds' relief in the light */
+ if(gRockW>0.){vec3 rn;vec3 rc=rockLook(n,vPos,gPx3,rn);base=mix(base,rc,gRockW);n=normalize(mix(n,rn,gRockW));}
  vec3 tipC=vec3(0.);float mw=0.;
  if(vRise>.02){
   /* the tips and the shade between them (EST: some 0.8 of the tips' light on the whole), tussocks a few metres across
@@ -2080,6 +2271,126 @@ void main(){
  vec3 c=vLit>.5?vColor.rgb*shade:vColor.rgb;
  if(uLook.w>0.&&vLit>.5)c=lookFace(vColor.rgb,vPos,n);
  outColor=vec4(haze(finish(c,sceneLux(vPos,n,0.)),vPos),vColor.a);
+}`;
+/* (Glass and windows) A PANE OF GLASS, AS GLASS IS. It had been drawn as a dark box blended over what lay behind it, both
+   of its faces (nothing culls them), so every pane put its tint on twice: a window let through about a third of the
+   picture's value, a tenth of its light, as dark glasses do, and gave back nothing.
+   Each face of float glass (n 1.52) gives back light by Fresnel's law: the share r of each polarisation (s and p, which
+   part company off the square), 4.3 % looked at square, more slantwise, all of it at a graze. Light runs back and forth
+   between the two faces, so a pane whose body lets tau through once gives back R = r + (1-r)^2 r tau^2 / (1 - r^2 tau^2)
+   and lets through T = (1-r)^2 tau / (1 - r^2 tau^2), each polarisation on its own, the two then averaged.
+   The box's colour is the glass's body, as before: a (the share the body stops, in the picture's terms) lets (1-a)^2.2
+   of the light through, and its own colour shows, lit, by a^2.2. A window's pane is clear float glass (tau 0.966);
+   a vehicle's tinted glass keeps its tint.
+   What it gives back lies along the mirrored ray: the sky, the street, a house across it (the occluders' tops), or, from
+   inside a room, the room itself (the interior light's map: its daylight and its lamps); and the sun and the lamps where
+   they mirror in it, each spread over the half-degree or so a real pane is out of flat. What comes through is the
+   picture behind it, copied just before the glass is drawn (uWorld), taken as light (value^2.2) so that light is added
+   to light, not value to value; the air between the eye and the pane veils the pane's own light, as haze() does.
+   Written so a pane already drawn under this one is carried through: the colour is the exact sum less what the blend
+   adds back of the copy (gl-world.js drawGlass, blend ONE, ONE_MINUS_SRC_ALPHA). Only the face turned to the eye is drawn. */
+const GLASS_FS=`#version 300 es
+precision highp float;
+in vec3 vPos;in vec3 vNormal;in vec4 vColor;flat in float vLit;
+${LIGHT_GLSL}
+uniform vec4 uEye;              // the eye (w 1), or the direction to it (w 0) over the map's flat view
+uniform highp sampler2D uWorld; // the picture behind the glass, copied before it
+uniform vec4 uGlass;            // the copy there, the occluders' tops there, the highest top (m), unused
+out vec4 outColor;
+const float NG=1.52;
+/* the spread of a pane's mirror: sigma 0.012 rad of the mirrored ray (about 0.7 deg), as GK = 1/(2 sigma^2) */
+const float GK=3472.;
+/* Fresnel: the share one face gives back, s and p, light arriving at cos i */
+vec2 fresnelSP(float ci){
+ float ct=sqrt(max(0.,1.-(1.-ci*ci)/(NG*NG)));
+ float rs=(ci-NG*ct)/(ci+NG*ct),rp=(NG*ci-ct)/(NG*ci+ct);
+ return vec2(rs*rs,rp*rp);
+}
+/* the light coming to the pane along r from the open air: a house across the way where the ray meets one of the
+   occluders' walls (lit by the sky and the sun as an upright face turned back to the pane), else the ground below the
+   horizon and the sky above it */
+vec3 openSeen(vec3 p,vec3 n,vec3 r,bool one){
+ vec3 sky=one?lookSkyOne(r):uLook.w>0.?lookLin(lookSky(r)):lookLin(finish(uSky,vec3(0.)));
+ vec3 ground=one?uLookDown:lookLin(finish(vec3(.42,.43,.38),vec3(0.)));
+ if(r.z<-.05)return ground;
+ if(uGlass.y>.5){
+  float t=.5;vec3 qp=p;
+  for(int i=0;i<64;i++){
+   vec3 q=p+r*t;
+   if(q.z>uGlass.z)break;
+   float top=texture(uOcc,vec2(q.x*uOccMap.x,q.y*uOccMap.y)).r;
+   /* a metre clear of its own wall first, so a ray along the facade does not meet the house it leaves */
+   if(q.z<top-.04&&dot(q-p,n)>1.){
+    vec3 nf=-normalize(vec3(r.xy,0.)+vec3(1e-5,0.,0.));
+    if(!one)return lookLin(finish(vec3(.58),vec3(0.)));
+    float s=max(dot(nf,uLookSun.xyz),0.);
+    if(s>0.)s*=lookShadow(qp,nf)*cloudSunT(qp);
+    return .3*lookIrrOne(nf,s);
+   }
+   qp=q;t+=max(.45,t*.06);
+  }
+ }
+ return r.z<0.?mix(sky,ground,clamp(-r.z*20.,0.,1.)):sky;
+}
+void main(){
+ vec3 p=vPos,n=normalize(vNormal);
+ vec3 V=uEye.w>.5?normalize(uEye.xyz-p):normalize(uEye.xyz);
+ float ci=dot(n,V);
+ if(ci<=0.)discard;
+ ci=min(ci,1.);
+ bool one=uLookFx.x>.5&&uLook.w>0.;
+ float a=vColor.a,tau=pow(1.-a,2.2);
+ /* which side the eye is on: a room (the interior light's map says so a step off the pane toward the eye) or the open */
+ vec3 lamp=staticLux(p,n);
+ bool room=gDF<.999;float df=gDF;
+ /* the body's own colour, lit as the boxes are; nothing worth the work in clear glass */
+ vec3 body=vec3(0.);
+ if(a>.02){
+  float shade=n.z>.5?1.:n.z<-.5?.5:.705+.045*n.x+.135*n.y;
+  vec3 c=vLit>.5?vColor.rgb*shade:vColor.rgb;
+  if(uLook.w>0.&&vLit>.5)c=lookFace(vColor.rgb,p,n);
+  body=lookLin(finish(c,lamp+pointLux(p,n,0.,true)+fillLux(p)))*pow(a,2.2);
+ }
+ vec3 r=reflect(-V,n),Lr;
+ gLookE=vec3(-1.);
+ if(room){
+  /* the room: its walls and its things (0.45 of the light on them) a couple of metres back, where the ray meets them */
+  vec3 h=vec3(r.xy,0.);float hl=length(h);h=hl>1e-3?h/hl:-vec3(n.xy,0.);
+  vec3 lq=staticLux(vec3(p.xy+h.xy*2.,p.z),-h);
+  if(gDF>=.999){gDF=df;lq=lamp;}
+  Lr=lookLin(finish(vec3(.73),lq));
+ }else{
+  gDF=1.;
+  Lr=openSeen(p,n,r,one);
+  /* the sun mirrored, where it shines on the pane */
+  if(one&&dot(n,uLookSun.xyz)>0.){
+   float sv=lookShadow(p,n)*cloudSunT(p);
+   if(sv>0.)Lr+=uLookSunCol*sv*GK*exp(-2.*GK*(1.-dot(r,uLookSun.xyz)));
+  }
+ }
+ /* the lamps, flares and fires on the eye's side, mirrored: lux on the pane spread over the mirror's lobe */
+ if(one)for(int i=0;i<16;i++){
+  if(i>=uLightCount)break;
+  vec4 L=uLightPos[i];vec3 d=L.xyz-p;float d2=dot(d,d);
+  if(d2>=L.w*L.w)continue;
+  vec3 l=d*inversesqrt(max(d2,1e-6));
+  if(dot(n,l)<=0.)continue;
+  float b=lightBeam(uLightCol[i].w,l);if(b<=0.)continue;
+  Lr+=uLightCol[i].rgb*b/max(d2,.25)*uLookLux*GK*exp(-2.*GK*(1.-dot(r,l)));
+ }
+ /* the pane: both faces, each polarisation */
+ vec2 rr=fresnelSP(ci),t1=1.-rr,dd=1.-rr*rr*tau*tau;
+ vec2 Rp=rr+t1*t1*rr*tau*tau/dd,Tp=t1*t1*tau/dd;
+ float R=.5*(Rp.x+Rp.y),T=.5*(Tp.x+Tp.y);
+ /* the air between the eye and the pane: it veils the pane's own light; what comes through was veiled in the copy */
+ float f=hazeFade(p);
+ vec3 S=one?lookSkyOne(-V):uLook.w>0.?lookLin(lookSky(-V)):lookLin(uSky);
+ vec3 own=f*(R*Lr+body)+(1.-T)*(1.-f)*S;
+ float tA=pow(T,.4545);
+ if(uGlass.x>.5){
+  vec3 G=texelFetch(uWorld,ivec2(gl_FragCoord.xy),0).rgb;
+  outColor=vec4(lookEnc(T*lookLin(G)+own)-tA*G,1.-tA);
+ }else outColor=vec4(lookEnc(own),1.-tA);
 }`;
 
 /* Thick segments: limbs, rifles, trunks, barrels, tracers. Expanded in screen space from the
@@ -2999,6 +3310,8 @@ function create(canvas     ){
   mesh:program(gl,MESH_VS,MESH_FS,'mesh'),
   terrain:program(gl,TERRAIN_VS,TERRAIN_FS,'terrain'),
   box:program(gl,BOX_VS,BOX_FS,'box'),
+  /* (Glass and windows) the same boxes, as glass */
+  glass:program(gl,BOX_VS,GLASS_FS,'glass'),
   seg:program(gl,SEG_VS,SEG_FS,'seg'),
   segDepth:program(gl,SEG_VS,SEG_FS_DEPTH,'segDepth'),
   disc:program(gl,DISC_VS,DISC_FS,'disc'),

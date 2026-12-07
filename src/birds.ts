@@ -201,7 +201,15 @@ P.birdPerches=function(r: any){
  if(Pw&&Pw.spans)for(const s of Pw.spans){
   const a=Pw.nodes[s.a],b=Pw.nodes[s.b];
   if(!a||!b||a.kind!=='pole'||b.kind!=='pole'||s.underground||s.cut||a.cut||b.cut||r()>.5)continue;
-  const t=.25+r()*.5,x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t,za=g(a.x,a.y)+(a.z||7.5)-.25,zb=g(b.x,b.y)+(b.z||7.5)-.25;
+  const t=.25+r()*.5;
+  /* (The grid 7.303) on the network as built, on its top conductor where the battle hangs it (power-grid.ts gridWireAt) */
+  if(Pw.mvOrder&&this.gridWires&&this.gridWires(s)){
+   if(s.c==='lv'?b.lvCut:false)continue;
+   const q=this.gridWireAt(s,this.gridWires(s).n-1,t,[0,0,0]);
+   out.push({kind:'wire',x:q[0],y:q[1],z:q[2],len:Math.hypot(b.x-a.x,b.y-a.y)*.4,ang:CinderDMath.atan2(b.y-a.y,b.x-a.x),span:[s.a,s.b],t});
+   continue;
+  }
+  const x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t,za=g(a.x,a.y)+(a.z||7.5)-.25,zb=g(b.x,b.y)+(b.z||7.5)-.25;
   out.push({kind:'wire',x,y,z:za+(zb-za)*t-4*t*(1-t)*.75,len:Math.hypot(b.x-a.x,b.y-a.y)*.4,ang:CinderDMath.atan2(b.y-a.y,b.x-a.x),span:[s.a,s.b],t});
  }
  /* Ground: tried at random, kept only where some kind could stand; each spot says which kinds. */

@@ -370,15 +370,21 @@ if(globalThis.CinderEngine)globalThis.CinderEngine.system({
    does, the radiated share over 4 pi d^2: a second-degree burn needs some 5 J/cm2, which is a man up the pole beside it,
    never one in the street. Its bang is 150 dB at a metre (EST): heard, startling, deafening close by. A record on
    sim.strokes like every discharge: its sferics on the radios. */
-const ARC: any={I:8000,V:500,clear:.08,len:.3,vis:.05,heat:.25,burn:5e4,L1:150,dazzle:80};
+const ARC: any={I:8000,V:500,clear:.08,len:.3,vis:.05,heat:.25,burn:5e4,L1:150,dazzle:80,eye:.1};
 S.arcFlashModel=ARC;
-P.arcFlash=function(at: any,why?: string){
- const t=this.time,E=ARC.V*ARC.I*ARC.clear,ax=at.x,ay=at.y,az=at.z;
- const rec: any={kind:'arc',t,owner:-1,team:-1,ax,ay,az,bx:ax+ARC.len,by:ay,bz:az,L:ARC.len,q:ARC.I*ARC.clear,I:ARC.I,tau:ARC.clear,dur:ARC.clear,
-  E,Ech:E,Eload:0,El:E/ARC.len,V:ARC.V,rise:1e-4,vis:ARC.vis,on:'copper',why:why||''};
+/* (Live wires 7.305) any power arc, by its own numbers (opt: I, V, dur, len; a transformer's when none are given): a line
+   arcing where it lies on the ground, the cut cores of a bundle. Its energy E = V I t; the eye takes in the share of it
+   that falls in its tenth of a second (Bloch's law), so an arc longer than that is no brighter for lasting; its bang is
+   the transformer's 150 dB at a metre less 10 log10 of how much less energy it has (its sound power goes as its power). */
+P.arcFlash=function(at: any,why?: string,opt?: any){
+ const o=opt||{},I=o.I??ARC.I,V=o.V??ARC.V,dur=o.dur??ARC.clear,len=o.len??ARC.len;
+ const t=this.time,E=V*I*dur,Eeye=E*Math.min(1,ARC.eye/Math.max(1e-3,dur)),ax=at.x,ay=at.y,az=at.z;
+ const E0=ARC.V*ARC.I*ARC.clear,L1=ARC.L1+10*Math.log10(Math.max(1e-9,E/E0));
+ const rec: any={kind:'arc',t,owner:-1,team:-1,ax,ay,az,bx:ax+len,by:ay,bz:az,L:len,q:I*dur,I,tau:dur,dur,
+  E,Ech:Eeye,Eload:0,El:E/len,V,rise:1e-4,vis:ARC.vis,on:o.on||'copper',why:why||'',L1,volume:1.2*Math.pow(10,(L1-ARC.L1)/20)};
  (this.strokes||(this.strokes=[])).push(rec);
  const EN: any=(globalThis as any).CinderEngine;if(EN&&EN.emit)EN.emit(this,'arcflash',rec);
- const Q=E*ARC.vis*60,amb=Math.max(.05,this.ambientLux?this.ambientLux():this.timeOfDay==='night'?.05:2000);
+ const Q=Eeye*ARC.vis*60,amb=Math.max(.05,this.ambientLux?this.ambientLux():this.timeOfDay==='night'?.05:2000);
  const St=this.flashStats();St.arcs=(St.arcs||0)+1;
  for(const m of this.units){
   if(m.dead||m.editorRemoved||m.vehicle)continue;
@@ -386,7 +392,7 @@ P.arcFlash=function(at: any,why?: string){
   const d=Math.max(.5,Math.hypot(m.x-ax,m.y-ay,ez-az));
   if(d>600)continue;
   /* the light at his eye over its tenth of a second, against what his eye was adapted to */
-  const H=Q/(4*Math.PI*d*d)/.1;
+  const H=Q/(4*Math.PI*d*d)/ARC.eye;
   if(H>ARC.dazzle*amb){
    const eye=this.eyeAt?this.eyeAt(m,{x:0,y:0,z:0}):{x:m.x,y:m.y,z:ez};
    const seen=this.ray?!this.ray({x:ax+(eye.x-ax)*.02,y:ay+(eye.y-ay)*.02,z:az+(eye.z-az)*.02},eye):true;
@@ -394,7 +400,7 @@ P.arcFlash=function(at: any,why?: string){
   }
   const J=E*ARC.heat/(4*Math.PI*d*d);
   if(J>=ARC.burn&&this.addBurn){this.addBurn(m,m.posture==='prone'?'chest':'arms',clamp((J/ARC.burn-1)*.08+.03,.03,.5),null);St.burnt=(St.burnt||0)+1;}
-  const L=ARC.L1-20*Math.log10(d);
+  const L=L1-20*Math.log10(d);
   if(L>=140)m.deafUntil=Math.max(m.deafUntil||0,t+1+(L-140)*.5);
  }
  return rec;

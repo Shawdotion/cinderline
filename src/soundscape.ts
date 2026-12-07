@@ -641,12 +641,28 @@ function groundMaterial(x: any,y: any){
    whistle, the leaves) and the rain. 1 is the laws' own level. They change what reaches the speakers, nothing in a battle.
    (On camera) And what listens: 'ear', an ear with nothing in it (The blast), or 'camera', a camera's microphone at the
    same place (gunaudio.js CAM: its capsule overloads, its automatic level pumps), as the clips of the reference folder
-   were made. */
-const PREFS: any=(()=>{const d={micInWind:false,battle:1,wind:1,rain:1,hearAs:'ear',range:50,shield:'none'};
- try{const s=typeof localStorage!=='undefined'?localStorage.getItem('cinderline.sound'):null;if(s)Object.assign(d,JSON.parse(s));}catch(e){}
+   were made.
+   (On air 7.296) A camera listens unless the player picks the ear (the top bar's icon or the panel; `picked` keeps that a
+   choice). Settings kept before this edition held 'ear' only because it was the default then, written with whatever else
+   was set, so a kept 'ear' without `picked` is read as the default and a camera listens. Decided 2026-12-06.
+   (Both ears 7.300) And the radio's (radio-ears.js, comms-ui.js): radioSplit, the two sides' nets each in its own half of
+   the head (off: our own net only, in both ears alike, as before); radioLeft, whose half is the left ('blue' or 'red');
+   radioPlace, where a station is in its half ('placed' where he stands, 'middle' all from its half's middle, 'cups' all
+   in the one earphone, nothing of it in the other); radioFar, how much quieter a station ten times farther is, in dB;
+   radioLevel, the radio's own level, the radio panel's slider, kept. */
+const PREFS: any=(()=>{const d={micInWind:false,battle:1,wind:1,rain:1,hearAs:'camera',picked:false,range:50,shield:'none',
+  radioSplit:true,radioLeft:'blue',radioPlace:'placed',radioFar:6,radioLevel:.85};
+ try{const s=typeof localStorage!=='undefined'?localStorage.getItem('cinderline.sound'):null;if(s){const o=JSON.parse(s);Object.assign(d,o);if(!o.picked)d.hearAs='camera';}}catch(e){}
  return d;})();
+/* what each setting may hold; anything else is a level, 0 to 2 */
+const num=(v: any,dflt: number)=>Number.isFinite(+v)&&v!==''&&v!==null?+v:dflt;
+const PREF_OK: any={micInWind:(v: any)=>!!v,picked:(v: any)=>!!v,hearAs:(v: any)=>v==='camera'?'camera':'ear',
+ shield:(v: any)=>v==='foam'||v==='fur'?v:'none',range:(v: any)=>clamp(+v||50,30,100),
+ radioSplit:(v: any)=>!!v,radioLeft:(v: any)=>v==='red'?'red':'blue',radioPlace:(v: any)=>v==='middle'||v==='cups'?v:'placed',
+ radioFar:(v: any)=>clamp(num(v,6),0,12),radioLevel:(v: any)=>clamp(num(v,.85),0,1)};
 function setPrefs(p: any){
- for(const k in p){if(!(k in PREFS))continue;PREFS[k]=k==='micInWind'?!!p[k]:k==='hearAs'?(p[k]==='camera'?'camera':'ear'):k==='shield'?(p[k]==='foam'||p[k]==='fur'?p[k]:'none'):k==='range'?clamp(+p[k]||50,30,100):clamp(+p[k]||0,0,2);}
+ for(const k in p){if(!(k in PREFS))continue;PREFS[k]=PREF_OK[k]?PREF_OK[k](p[k]):clamp(+p[k]||0,0,2);}
+ if('hearAs' in p&&!('picked' in p))PREFS.picked=true;
  try{if(typeof localStorage!=='undefined')localStorage.setItem('cinderline.sound',JSON.stringify(PREFS));}catch(e){}
  floorCache.at=-1;   // the place's noise is heard afresh under the new setting
  return PREFS;

@@ -1261,11 +1261,20 @@ P.executeCqbSlot=function(u: any){
     through was how the corridor was lost to defenders who came out into it.) */
  const foe=far&&!s.forced?this.cqbContact(u):null;
  if(foe){
-  u.path=[];u.holdFace=null;u.slotMoved=true;u.slotPace='cqb';
+  /* Unless his place is the pace aside that opens his line past a mate (mates-fire.ts: the check-fire shift, u.firm,
+     which its arbiter hands him as his slot): that one he walks to, facing the man he fights. The stop took it for a
+     walk to the stack and wiped it like any other, so he stood behind the mate with his muzzle on the mate's back (the
+     shoot house, a pair of regulars, seed 5: 0.7 m for 2.6 s). And his muzzle keeps the carry's rule here as everywhere
+     else in the drill: a mate in its line within 6 m brings it down once he has seen him (cqbCarry), and it comes up
+     for the shot when the line is clear (2026-12-07). */
+  const f=u.firm,shift=!!(f&&f.kind==='clear'&&s.x===f.x&&s.y===f.y);
+  if(!shift)u.path=[];else if(!u.path.length)u.path=[{x:s.x,y:s.y}];
+  u.slotMoved=true;u.slotPace='cqb';
   if(!u.pinned&&!(u.throwUntil>this.time)&&!(u.downUntil>this.time)&&(u.stanceOrder==='auto'||!u.stanceOrder))u.posture=s.cqcPosture||'stand';
-  u.angle=CinderDMath.atan2(foe.y-u.y,foe.x-u.x);
+  u.angle=CinderDMath.atan2(foe.y-u.y,foe.x-u.x);u.holdFace=shift?u.angle:null;
+  this.cqbCarry(u);
   this.firePlan(u,s,false);
-  u.intent='Contact: stopped to fight it';
+  u.intent=shift?'Contact: a pace aside to open his line':'Contact: stopped to fight it';
   return;
  }
  if(far){

@@ -25,6 +25,17 @@ if(typeof document==='undefined')return;
 const AM=root.CinderAirModels;
 if(!AM)return;
 const AV     =root.CinderAirView={};
+/* (Same keys 7.295) F takes over, everywhere (keys.ts). A film with something in it to take (the hose's helicopter, a
+   fighter in the fight) answers F here: f(film, go) -> whether it has one to take or give back now, and with go, does it.
+   Where no film has one, F is the viewer's full screen as before; a film in full screen that has one keeps F, held or
+   not. The films kept P as well. */
+const TAKERS       =[];
+AV.onTake=(f     )=>{if(typeof f==='function'&&!TAKERS.includes(f))TAKERS.push(f);};
+function taker(film     )     {
+ if(!film)return null;
+ for(const f of TAKERS){try{if(f(film,false))return f;}catch(e){console.warn('Cinderline: F in the air viewer',e);}}
+ return null;
+}
 const clamp=(v     ,a     ,b     )=>Math.max(a,Math.min(b,v)),lerp=(a     ,b     ,t     )=>a+(b-a)*t,smooth=(t     )=>{t=clamp(t,0,1);return t*t*(3-2*t);};
 const TAU=Math.PI*2,DEG=Math.PI/180;
 AV.util={clamp,lerp,smooth,TAU,DEG};
@@ -988,7 +999,7 @@ function makeWindow(){
   const battleFilm=W2.film&&W2.film.src&&W2.film.src.demo&&W2.film.src.demo.battle&&W2.mode!=='full';
   if(battleFilm&&e.code!=='Escape')return;
   if(e.code==='Escape'){if(W2.mode==='full')setMode('mini');else AV.close();e.stopPropagation();}
-  else if(e.code==='KeyF'&&!e.ctrlKey){setMode(W2.mode==='mini'?'full':'mini');e.stopPropagation();}
+  else if(e.code==='KeyF'&&!e.ctrlKey){const tk=W2.mode==='full'?taker(W2.film):null;if(tk){if(!e.repeat)tk(W2.film,true);}else setMode(W2.mode==='mini'?'full':'mini');e.preventDefault();e.stopPropagation();}
   else if(e.code==='Space'&&W2.film&&W2.mode==='full'){W2.film.paused=!W2.film.paused;syncBar();e.preventDefault();e.stopPropagation();}
   else if(e.code==='KeyC'&&W2.film){const M=['cine','chase','cockpit','ground','orbit'],R=W2.film.rig;R.mode=M[(M.indexOf(R.mode)+1)%M.length];R.cut=true;syncBar();e.stopPropagation();}
  },true);

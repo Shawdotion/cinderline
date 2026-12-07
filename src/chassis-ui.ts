@@ -1,10 +1,10 @@
 /* The chassis — the invisible hand, in the page.
 
-   HAND in the view's tools (or the H key) puts the mouse in the hand's place. Over a vehicle, the corner or edge nearest
+   HAND in the view's tools (or Shift-H) puts the mouse in the hand's place. Over a vehicle, the corner or edge nearest
    the pointer is ringed; press and the hand takes hold of it (sim.handGrab, chassis.js), move and the hand moves
    across the ground at its height, roll the wheel and it rises or falls a third of a metre a notch; let go of the
    button and the vehicle is let go, with whatever way it was moving and turning. The vehicle does the rest itself: it
-   hangs from that one point under its own weight, swings, lands, rocks and settles, or rolls over. H again, or ESC,
+   hangs from that one point under its own weight, swings, lands, rocks and settles, or rolls over. Shift-H again, or ESC,
    gives the mouse back.
 
    Drawing only: the hand's place goes to the battle as the tests send it (handTo), and nothing else here touches it. */
@@ -65,11 +65,16 @@ addEventListener('wheel',e=>{
  held.z+=e.deltaY<0?LIFT:-LIFT;
  const p=atHeight(mouse.x,mouse.y,held.z);sim.handTo(p.x,p.y,held.z);
 },{capture:true,passive:false});
+/* Shift-H, because H alone is the order HOLD (command-ui.js hears it first and keeps it). In the capture phase and kept
+   here, so game.js's older order keys, which do not look at shift, do not also take it as HOLD. */
 addEventListener('keydown',(e: any)=>{
  if(e.target&&/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
- if(e.code==='KeyH'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!(window.CinderGL&&window.CinderGL.pov&&window.CinderGL.pov.on)){set(!on);e.preventDefault();}
+ if(e.code==='KeyH'&&e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!(window.CinderGL&&window.CinderGL.pov&&window.CinderGL.pov.on)){
+  if(!e.repeat)set(!on);
+  e.preventDefault();e.stopImmediatePropagation();
+ }
  else if(e.code==='Escape'&&on)set(false);
-});
+},true);
 
 /* What the hand shows: a ring on the point it would take, and while it holds, the line from the hand to the point. */
 function overlay(){
@@ -89,13 +94,13 @@ function overlay(){
   ctx.strokeStyle='#e8c46a';ctx.lineWidth=2;ctx.beginPath();ctx.arc(p.x,p.y,7,0,Math.PI*2);ctx.stroke();
  }
  ctx.font='600 11px ui-monospace,monospace';ctx.fillStyle='#e8c46a';ctx.textAlign='left';
- ctx.fillText(held?'HAND: drag to move, wheel to lift, release to drop':'HAND: press on a corner to take hold (H or ESC to put it away)',14,(typeof H!=='undefined'?H:innerHeight)-110);
+ ctx.fillText(held?'HAND: drag to move, wheel to lift, release to drop':'HAND: press on a corner to take hold (SHIFT-H or ESC to put it away)',14,(typeof H!=='undefined'?H:innerHeight)-110);
  ctx.restore();
 }
 function install(){
  const tools=document.querySelector('.view-tools');
  if(tools&&!document.querySelector('#handToggle')){
-  const b=document.createElement('button');b.id='handToggle';b.textContent='HAND';b.title='The invisible hand: take a vehicle by a corner, lift it, drop it (H)';
+  const b=document.createElement('button');b.id='handToggle';b.textContent='HAND';b.title='The invisible hand: take a vehicle by a corner, lift it, drop it (Shift-H)';
   b.style.cssText='width:auto;font-size:9px;letter-spacing:1px;padding:0 6px';b.onclick=()=>set(!on);tools.append(b);
  }
  if(typeof render==='function'&&!render.hand){const base=render;render=function(this: any){const r=base.apply(this,arguments);overlay();return r;};render.hand=true;}

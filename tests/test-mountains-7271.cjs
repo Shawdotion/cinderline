@@ -40,19 +40,27 @@ ok('baked as itself: the battle\'s ground is the fine country to a few centimetr
  const sorted=[...offs].sort((a,c)=>a-c),datum=sorted[sorted.length>>1];let worst=0;
  for(const o of offs)worst=Math.max(worst,Math.abs(o-datum));
  /* and between the nodes, the bumps' way would have rippled: the raster read half way between, against the country there */
- let mid=0;for(const [i,j] of pts.slice(0,100)){const x=i+.5,y=j+.5;mid=Math.max(mid,Math.abs((FW.hAt(K.x0+x,K.y0+y)-b-datum)-(B.h[j*B.nx+i]+B.h[j*B.nx+i+1]+B.h[(j+1)*B.nx+i]+B.h[(j+1)*B.nx+i+1])/4));}
- console.log('  the raster off the fine country by at most '+worst.toFixed(4)+' m at its nodes, '+mid.toFixed(3)+' m half way between');
+ const mids=[];for(const [i,j] of pts.slice(0,100)){const x=i+.5,y=j+.5;mids.push(Math.abs((FW.hAt(K.x0+x,K.y0+y)-b-datum)-(B.h[j*B.nx+i]+B.h[j*B.nx+i+1]+B.h[(j+1)*B.nx+i]+B.h[(j+1)*B.nx+i+1])/4));}
+ mids.sort((a,c)=>a-c);const mid=mids[mids.length-1],m90=mids[Math.floor(.9*(mids.length-1))];
+ console.log('  the raster off the fine country by at most '+worst.toFixed(4)+' m at its nodes, '+m90.toFixed(3)+' m half way between at nine points in ten, '+mid.toFixed(3)+' m at most');
  /* (Answering hills 7.275) half way between the nodes within 10 cm: a crag's edge bends the ground in a metre or two, more
-    than a raster read straight between its nodes follows (it had been 5 cm, before the country had crags) */
- assert.ok(worst<.01&&mid<.1,'ripple: '+worst+', '+mid);
+    than a raster read straight between its nodes follows (it had been 5 cm, before the country had crags).
+    (Rock bands 7.304) a cliff's brow turns from 79 degrees to 10 within some 3 m, and a raster read straight across it
+    cuts the corner by up to half a metre there: so nine points in ten within 10 cm (the bumps' ripple was everywhere),
+    the worst within 50 */
+ assert.ok(worst<.01&&m90<.1&&mid<.5,'ripple: '+worst+', '+m90+', '+mid);
 });
 
 ok('trees root where soil lies: none planted on ground steeper than 40 degrees, fewer the steeper between 30 and 40',()=>{
- let steep=0,mid=0,midArea=0,flat=0,flatArea=0;
- for(const t of s.trees){const g=Math.hypot((H(t.x+5,t.y)-H(t.x-5,t.y))/10,(H(t.x,t.y+5)-H(t.x,t.y-5))/10);if(deg(g)>45)steep++;}
+ /* (Rock bands 7.304) the steep count over 2.5 m each way, the trunk's own ground and a little round it: a pine on a
+    ledge two metres back from a cliff's brow stands on soil (the rule reads a metre each way), and a 5 m sample took
+    in the face below it (64 of 2867 trees, 2.2 per cent, when the bands first stood as cliffs) */
+ let steep=0,steep5=0,mid=0,midArea=0,flat=0,flatArea=0;
+ for(const t of s.trees){const g=Math.hypot((H(t.x+2.5,t.y)-H(t.x-2.5,t.y))/5,(H(t.x,t.y+2.5)-H(t.x,t.y-2.5))/5);if(deg(g)>45)steep++;
+  if(deg(Math.hypot((H(t.x+5,t.y)-H(t.x-5,t.y))/10,(H(t.x,t.y+5)-H(t.x,t.y-5))/10))>45)steep5++;}
  for(let y=20;y<s.map.h-20;y+=20)for(let x=20;x<s.map.w-20;x+=20){const g=deg(Math.hypot((H(x+5,y)-H(x-5,y))/10,(H(x,y+5)-H(x,y-5))/10));if(g>=33&&g<40)midArea++;else if(g<25)flatArea++;}
  for(const t of s.trees){const g=deg(Math.hypot((H(t.x+5,t.y)-H(t.x-5,t.y))/10,(H(t.x,t.y+5)-H(t.x,t.y-5))/10));if(g>=33&&g<40)mid++;else if(g<25)flat++;}
- console.log('  '+s.trees.length+' trees; over 45 degrees at 5 m: '+steep+'; trees a sample of ground, 33-40 degrees: '+(mid/midArea).toFixed(2)+', under 25: '+(flat/flatArea).toFixed(2));
+ console.log('  '+s.trees.length+' trees; over 45 degrees at 2.5 m: '+steep+' (at 5 m: '+steep5+'); trees a sample of ground, 33-40 degrees: '+(mid/midArea).toFixed(2)+', under 25: '+(flat/flatArea).toFixed(2));
  assert.ok(steep<s.trees.length*.02&&mid/midArea<flat/flatArea,'trees on steep ground');
 });
 

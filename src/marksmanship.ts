@@ -172,7 +172,10 @@ P.selectTarget=function(u: any,candidates: any){
   const threat=this.isEngaging(v,u,now)*20*doctrine.threat;
   /* A vehicle is a different problem, and only the men with something that can hurt it should
      be looking at it. */
-  const armour=v.vehicle?(u.weapon==='AT'||u.role==='ANTIMAT'?55:-80):0;
+  const armour=v.vehicle?(u.weapon==='AT'||u.role==='ANTIMAT'?55:
+   /* (7.310) ...and a vehicle with one of its crew out of its armour, where he can see him, is that man to him
+      (hatch-shot.js crewTarget), weighed as a man is */
+   this.crewTarget&&!(this.canDefeat&&this.canDefeat(u,v))&&this.crewTarget(u,v)?0:-80):0;
   /* Finishing a wounded man who is already out of the fight is a waste of a round the section
      will want later, and this simulation has an evacuation chain that makes him a liability to
      the other side alive. */

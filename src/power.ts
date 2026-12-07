@@ -50,14 +50,23 @@ const POWER: any={
  /* Pole spacing along a street, metres, and how many poles in each carry a lamp, by density. */
  density:[null,{pole:44,lamp:2,xfmr:4,flood:0},{pole:34,lamp:1,xfmr:4,flood:1},{pole:27,lamp:1,xfmr:3,flood:2}],
  styleDensity:{'FACTORY BELT':2,'RAIL QUARTER':2,'WALLED DISTRICT':2,'SHATTERED VILLAGE':1,'OPEN FIELDS':1,'WOODLAND':0,'BURNT TOWN':1},
+ /* (The country's name 7.302) Country laid from a world (country-scale.js) has no district style: its grid is its
+    places'. A place is lit as its kind is (its size: a village 1, a town 2, a city 3, the densities above), and the
+    window as its buildings are, each counting once: the mean size over them, rounded; no building in the window, no
+    street lit. Its state follows how knocked about its buildings are, the share ruined: up to each bound, the table
+    the districts as ruined as that drew from. */
+ placeCondition:[[.1,['intact','patchy','failing']],[.35,['patchy','failing','intact']],[.7,['failing','patchy','down']],[Infinity,['down','down','failing']]],
  /* The state the network is in: share of lamps already broken, share of spans already down, share
     of rooms with a light left burning, and whether the mains is there at all. */
  conditions:{
-  intact: {broken:.05,cut:0,  rooms:.2, mains:true, flicker:.04},
-  patchy: {broken:.25,cut:.06,rooms:.12,mains:true, flicker:.1},
-  failing:{broken:.45,cut:.14,rooms:.06,mains:true, flicker:.2,brownout:true},
-  down:   {broken:.6, cut:.3, rooms:0,  mains:false,flicker:0}
+  intact: {broken:.05,cut:0,  rooms:.2, mains:true, flicker:.04,lvOut:0,  mvOut:0},
+  patchy: {broken:.25,cut:.06,rooms:.12,mains:true, flicker:.1, lvOut:.12,mvOut:.05},
+  failing:{broken:.45,cut:.14,rooms:.06,mains:true, flicker:.2,brownout:true,lvOut:.3,mvOut:.15},
+  down:   {broken:.6, cut:.3, rooms:0,  mains:false,flicker:0,  lvOut:.5, mvOut:.3}
  },
+ /* (The grid 7.303) cut is the share of spans the old network starts with cut; the grid as built (power-grid.ts) starts
+    with a share of its low-voltage circuits out (lvOut) and of its fused branches (mvOut), each by a cut span with its
+    fuse gone: a street or two dark in a patchy town, not the town dark past its first cut. */
  styleCondition:{'FACTORY BELT':['patchy','intact','failing'],'RAIL QUARTER':['patchy','failing','intact'],
   'WALLED DISTRICT':['intact','patchy','patchy'],'SHATTERED VILLAGE':['failing','patchy','down'],
   'OPEN FIELDS':['patchy','intact','failing'],'WOODLAND':['patchy','failing','down'],'BURNT TOWN':['down','down','failing']},
@@ -78,7 +87,10 @@ const POWER: any={
  /* Faults. */
  reclose:[1.2,2.5],        // seconds the feeder is off before each reclose
  lockout:3,                // trips before it stays off
- shortChance:.7,           // a dropped span that shorts to earth (and trips the feeder) rather than just opening
+ /* (The grid 7.303) a recloser counts its trips afresh once it has stayed closed this long, seconds (EST: 30 to 90) */
+ recloseReset:60,
+ shortChance:.7,           // (the old network) a dropped span that shorts to earth rather than just opening; the network
+                           // as built asks what its pieces draw where they lie (power-grid.ts gridLineDown)
  surge:{near:30,far:1600,chance:.35,  // lightning (the old strike, Lightning strikes' switch off): metres from a line within which a strike trips it
   /* (Lightning strikes) what a wood-pole distribution line's insulation holds before it flashes over to earth (its critical
      flashover voltage, kV; EST: 150-300 with the wood in the path). A stroke on the line itself always flashes it over. */
@@ -187,13 +199,28 @@ function roadLine(r: any){
 }
 P.powerSettings=function(rnd: any){
  const set=S.settings||{};
+ /* (The country's name 7.302) on country laid from a world, its places (POWER.placeCondition); the condition is drawn
+    the same way from the same stream either way, so what is drawn after it is as before.
+    (Live wires 7.305) and a fight of the war's on its own ground: the war's towns and villages in its window, as many of
+    their houses ruined as the war has ruined (war-battle.ts localeFor's lots, read as country-scale.ts reads them). The
+    war's ground had kept the district style operations.ts drew for a plan it never laid. */
+ const war=this.compactLayout==='war'&&S.placesOfLocale?S.placesOfLocale(set.warLocale||this.warLocale):null;
+ const places=this.compactLayout==='country'&&this.countryWorld&&this.countryWorld.places||war;
+ let n=0,sized=0,ruined=0;
+ if(places)for(const p of places){n+=p.buildings;sized+=p.size*p.buildings;ruined+=p.ruined;}
  let density=set.power;
- if(density==null||density==='seeded'||!(+density>=0))density=POWER.styleDensity[this.mapStyle]??1;
+ if(density==null||density==='seeded'||!(+density>=0))density=places?(n?sized/n:0):POWER.styleDensity[this.mapStyle]??1;
  density=clamp(Math.round(+density),0,3);
+ /* (Live wires 7.305) the draw is made whether or not the battle names its condition: the network is the place's, laid
+    from the draws after this one, and its condition only what state it is in. Skipping the draw when a condition was
+    named moved every draw after it by one, and seed 6's 1000 m country laid with its grid named 'intact' was another
+    network (11 transformers against 10, span 24 a hundred metres from where the page, which names none, has it). */
+ const r=rnd();
  let condition=set.grid;
  if(!POWER.conditions[condition]){
-  const table=POWER.styleCondition[this.mapStyle]||['patchy','intact','failing'];
-  const r=rnd();condition=r<.55?table[0]:r<.85?table[1]:table[2];
+  const share=n?ruined/n:0;
+  const table=places?POWER.placeCondition.find((b: any)=>share<b[0])[1]:POWER.styleCondition[this.mapStyle]||['patchy','intact','failing'];
+  condition=r<.55?table[0]:r<.85?table[1]:table[2];
  }
  return{density,condition};
 };
@@ -227,6 +254,52 @@ P.buildPower=function(){
   I:s.I,colour:s.colour,cut:s.cut,on:true,broken:false,hp:POWER.lampHp,lit:false,patch:null,flicker:0,team:null,...extra};
   Pw.lights.push(l);return l;};
  const inMap=(x: any,y: any)=>x>1&&y>1&&x<this.map.w-1&&y<this.map.h-1;
+ /* A building on its service: a bulb in each room, some burning, and floodlights over an industrial yard. */
+ const dress=(b: any,svc: any)=>{
+  const occupiedKind=['house','apartment','office','school','courtyard'].includes(b.kind);
+  const chance=occupiedKind?C.rooms:C.rooms*.4;
+  /* (Glass and windows) its storeys, each the house's height over the ground floor's (interior-light.ts bakes them so):
+     hz is a bulb's height over its own floor, storey and sh which floor it is on and how tall they are */
+  const ups=Array.isArray(b.upper)?b.upper:[],SH=ups.length?(b.top-.4)/(1+ups.length):0;
+  for(const r of b.rooms){
+   if(r.kind==='stairs')continue;
+   const g=this.heightAt?.(r.cx,r.cy)||0,hz=Math.min(POWER.source.room.z,(b.ceiling||2.8)-.2);
+   const l=light('room',r.cx,r.cy,g+hz,svc.id,{building:b.id,room:r.id,storey:0,hz,sh:SH,
+    on:rnd()<chance,rx0:r.x0,ry0:r.y0,rx1:r.x1,ry1:r.y1});
+   if(b.ceiling>3)l.I*=4;                      // a hall has more than one bulb
+  }
+  /* (Glass and windows) and a bulb in each room of the storeys over it, under its own ceiling (the next floor's slab,
+     0.22 m, under the storey's top): the flats over the shops and the bedrooms upstairs had none, and every window
+     over a ground floor was dark at night but those over a lit room, which its light reached through the floors */
+  ups.forEach((U: any,i: number)=>{for(const r of (U&&U.rooms)||[]){
+   if(r.stair||r.kind==='stairs')continue;
+   const cx=r.cx??(r.x0+r.x1)/2,cy=r.cy??(r.y0+r.y1)/2,g=this.heightAt?.(cx,cy)||0,hz=Math.min(POWER.source.room.z,SH-.22-.2);
+   light('room',cx,cy,g+(i+1)*SH+hz,svc.id,{building:b.id,room:r.id,storey:i+1,hz,sh:SH,
+    on:rnd()<chance,rx0:r.x0,ry0:r.y0,rx1:r.x1,ry1:r.y1});
+  }});
+  /* Floodlights over the yard of an industrial building, on the wall facing the street. */
+  if(D.flood&&['factory','warehouse','station','yard'].includes(b.kind)){
+   const count=Math.min(D.flood,1+Math.floor(rnd()*D.flood));
+   for(let k=0;k<count;k++){
+    const face=(Math.floor(rnd()*4)+k)%4,fx=face===0?1:face===1?-1:0,fy=face===2?1:face===3?-1:0;
+    const x=b.x+fx*(b.w/2+.4),y=b.y+fy*(b.d/2+.4);
+    if(!inMap(x,y))continue;
+    light('flood',x,y,(this.heightAt?.(x,y)||0)+POWER.source.flood.z,svc.id,{yaw:CinderDMath.atan2(fy,fx),half:POWER.source.flood.half,building:b.id});
+   }
+  }
+ };
+ /* (The grid 7.303) The network laid as one is built (power-grid.ts): lines only where someone is supplied along them,
+    a primary and a secondary, transformers placed and rated by their load, fuses that keep a fault to its own
+    section, street lamps on the secondary of built-up streets and every building on its own service. With
+    S.gridModel.on = false the old network is laid, below. */
+ const G=S.gridModel;let lay: any=null;
+ if(G&&G.on&&this.layGrid){
+  for(const b of this.buildings||[])if(b.service!=null)b.service=null;
+  lay=this.layGrid(Pw,D,rnd,{node,light,lampZ:(p: any)=>POWER.source.street.z+(this.heightAt?.(p.x,p.y)||0)});
+  if(!lay)return this.emptyPower(density,condition);
+  for(const b of this.buildings||[])if(b.service!=null)dress(b,Pw.nodes[b.service]);
+ }
+ if(!lay){
  /* Poles down one side of each street, clear of the carriageway. (Lie of the land) On a drained road they stand on its
     verge, six tenths of the way out, short of the ditch (battlefield.js S.roadBeds.drain): 1.3 m out was in the ditch's
     side, where a pole stood 0.56 m down with its lamp, or was not put up at all. */
@@ -333,25 +406,9 @@ P.buildPower=function(){
   const svc=node('service',b.x,b.y,3,best.id,{building:b.id});
   b.service=svc.id;
   if(b.ruined||b.roofless)svc.dead=true;
-  for(const r of b.rooms){
-   if(r.kind==='stairs')continue;
-   const occupiedKind=['house','apartment','office','school','courtyard'].includes(b.kind);
-   const chance=occupiedKind?C.rooms:C.rooms*.4;
-   const g=this.heightAt?.(r.cx,r.cy)||0;
-   const l=light('room',r.cx,r.cy,g+Math.min(POWER.source.room.z,(b.ceiling||2.8)-.2),svc.id,{building:b.id,room:r.id,
-    on:rnd()<chance,rx0:r.x0,ry0:r.y0,rx1:r.x1,ry1:r.y1});
-   if(b.ceiling>3)l.I*=4;                      // a hall has more than one bulb
-  }
-  /* Floodlights over the yard of an industrial building, on the wall facing the street. */
-  if(D.flood&&['factory','warehouse','station','yard'].includes(b.kind)){
-   const count=Math.min(D.flood,1+Math.floor(rnd()*D.flood));
-   for(let k=0;k<count;k++){
-    const face=(Math.floor(rnd()*4)+k)%4,fx=face===0?1:face===1?-1:0,fy=face===2?1:face===3?-1:0;
-    const x=b.x+fx*(b.w/2+.4),y=b.y+fy*(b.d/2+.4);
-    if(!inMap(x,y))continue;
-    light('flood',x,y,(this.heightAt?.(x,y)||0)+POWER.source.flood.z,svc.id,{yaw:CinderDMath.atan2(fy,fx),half:POWER.source.flood.half,building:b.id});
-   }
-  }
+  dress(b,svc);
+ }
+ Pw.poles=poles.length;
  }
  /* The state it is already in. */
  for(const l of Pw.lights){
@@ -359,7 +416,10 @@ P.buildPower=function(){
   if(rnd()<C.broken){l.broken=true;l.hp=0;}
   else if(rnd()<C.flicker)l.flicker=.35+rnd()*.5;
  }
- for(const s of Pw.spans){const n: any=Pw.nodes[s.b];if(n.kind==='pole'&&rnd()<C.cut)n.cut=true;}
+ /* (The grid 7.303) a grid that has been knocked about has had its faults cleared by its own fuses: a share of its
+    low-voltage circuits and of its fused branches are out, each with the cut span that took it out (gridState) */
+ if(lay)this.gridState(C,rnd);
+ else for(const s of Pw.spans){const n: any=Pw.nodes[s.b];if(n.kind==='pole'&&rnd()<C.cut)n.cut=true;}
  if(!C.mains){Pw.feedDead=true;
   /* No mains: a few places run their own set, one floodlight and a room or two off it. */
   const yards=(this.buildings||[]).filter((b: any)=>b.rooms&&!b.ruined&&['factory','warehouse','office','school','courtyard','station'].includes(b.kind));
@@ -374,7 +434,6 @@ P.buildPower=function(){
    for(const l of Pw.lights)if(l.kind==='room'&&l.building===b.id&&rnd()<.5){l.node=g.id;l.on=true;}
   }
  }
- Pw.poles=poles.length;
  this.energise();
  return Pw;
 };
@@ -392,13 +451,32 @@ P.breakerOf=function(feedId: any){
 /* The feeder a node is on: up the tree to its root. */
 P.feederOf=function(node: any){
  const Pw=this.power;let n=Pw.nodes[node],guard=0;
- while(n&&n.up>=0&&guard++<400)n=Pw.nodes[n.up];
+ /* (The grid 7.303) a house is on its pole; a pole of the secondary only is on its transformer's, up its circuit */
+ if(n&&n.kind==='service'&&n.up>=0)n=Pw.nodes[n.up];
+ while(n&&n.kind==='pole'&&!n.mv&&n.lvUp>=0&&guard++<4000)n=Pw.nodes[n.lvUp];
+ while(n&&n.up>=0&&guard++<8000)n=Pw.nodes[n.up];
  return n&&n.kind==='feed'?n.id:null;
 };
+/* (The grid 7.303) The current on the grid as built: the primary out from the feeds in its own order, each transformer
+   live when its pole's primary is and it is whole and its fuse in, the secondary out from each transformer in its order,
+   and each building on its pole's secondary. A pole is live for what it hands on: its secondary where it carries one. */
+function energiseGrid(sim: any,Pw: any){
+ const N=Pw.nodes;
+ for(const id of Pw.mvOrder){const n=N[id],up=n.up>=0?N[n.up]:null;n.mvLive=!!up&&!!up.mvLive&&!n.dead&&!n.cut&&!n.fuse;}
+ for(const t of Pw.tx){const p=N[t.pole];t.live=!!p.mvLive&&!p.xfmrDead&&!t.fuse;}
+ for(const id of Pw.lvOrder){const n=N[id];
+  if(n.tx!=null)n.lvLive=Pw.tx[n.tx].live&&!n.dead;
+  else{const up=n.lvUp>=0?N[n.lvUp]:null;n.lvLive=!!up&&!!up.lvLive&&(!n.dead||!!n.lvThrough)&&!n.lvCut&&!n.lvFuse;}}
+ for(const n of N){
+  if(n.kind==='pole')n.live=n.lv?!!n.lvLive:!!n.mvLive;
+  else if(n.kind==='service'){const up=n.up>=0?N[n.up]:null;n.live=!!up&&!!up.lvLive&&!n.dead&&!n.cut&&!n.fuse;}
+ }
+}
 P.energise=function(){
  const Pw=this.power;if(!Pw)return;
  for(const n of Pw.nodes){
-  if(n.kind==='feed'){const br=this.breakerOf(n.id);n.live=!Pw.feedDead&&!br.lockout&&this.time>=br.outageUntil;continue;}
+  if(n.kind==='feed'){const br=this.breakerOf(n.id);n.live=n.mvLive=!Pw.feedDead&&!br.lockout&&this.time>=br.outageUntil;continue;}
+  if(Pw.mvOrder&&(n.kind==='pole'||n.kind==='service'))continue;
   if(n.kind==='genset'){n.live=!n.dead&&n.fuel>0;continue;}
   if(n.kind==='teamgen'){n.live=!n.dead&&n.fuel>0&&(n.cp==null||!!(this.fittingWorks&&this.fittingWorks(n.team,'generator')));continue;}
   /* A light's own battery (addLight, Living 1): a patrol car's lightbar, a torch on a stand. */
@@ -407,13 +485,14 @@ P.energise=function(){
   n.live=!!up&&up.live&&!n.dead&&!n.cut&&!n.fuse&&!(up.kind==='pole'&&up.xfmr&&up.xfmrDead&&n.kind==='service');
   /* Street lamps hang off the pole itself; a transformer that has gone takes its services with it. */
  }
+ if(Pw.mvOrder)energiseGrid(this,Pw);
  const dark=this.ambientLux()<luxOf(.9);
  for(const l of Pw.lights){
   const n=Pw.nodes[l.node];
   let live=!!n&&n.live;
   /* A lamp on a pole whose transformer has gone is still on the primary; lamps are fed from the
-     low-voltage side of the nearest can, so it goes too. */
-  if(live&&l.pole!=null){const p=Pw.nodes[l.pole];if(p&&p.lampFeedDead)live=false;}
+     low-voltage side of the nearest can, so it goes too. (The grid as built: a lamp is on its pole's secondary.) */
+  if(live&&l.pole!=null&&!Pw.mvOrder){const p=Pw.nodes[l.pole];if(p&&p.lampFeedDead)live=false;}
   /* Street lamps and floods are on photocells; rooms and military lights are on switches. */
   const wanted=l.on&&(l.kind==='room'||l.kind==='work'||dark);
   const lit=live&&wanted&&!l.broken&&dark;
@@ -423,18 +502,55 @@ P.energise=function(){
 };
 /* A fault somewhere on the network. `node` is where. A fault on the main line trips the feeder at
    the substation; one on a branch blows that branch's fuse. */
-P.powerFault=function(node: any,why: any,persistent: any){
+/* (The grid 7.303) On the grid as built a fault is cleared by the nearest protection above it. One on a low-voltage
+   circuit (`circuit` 'lv', or a pole of the secondary only) blows that circuit's fuse at its transformer: the street
+   beyond it goes dark, and nothing else sees it. One on the primary inside a fused branch: the recloser at the
+   substation opens first, fast, before the fuse has had time to melt, and everything on the feeder blinks; it closes
+   again a second or two later, and a fault that is gone (a branch blown against the line, a surge) is gone, while one
+   that is still there blows the branch's fuse (br.fuseAt, at the reclose in stepPower), the branch stays dark and the
+   rest stays on. This is fuse saving, as recloser and fuse are set to work together (EST, the usual practice on
+   overhead feeders). One on the trunk is the recloser's alone: it trips, recloses, trips again while the fault is
+   there, and locks out. */
+P.powerFault=function(node: any,why: any,persistent: any,circuit?: any,feeder?: any){
  const Pw=this.power;if(!Pw)return;
  Pw.faults++;
  const n=Pw.nodes[node];
  if(n&&(n.kind==='service'||n.kind==='genset')){if(n.kind==='service')n.fuse=true;Pw.dirty=true;return;}
  if(Pw.feedDead)return;
+ if(Pw.mvOrder&&n&&n.kind==='pole'){
+  const on=circuit||(n.mv?'mv':'lv');
+  if(on==='lv'){
+   const head=this.gridCircuitOf(n);
+   if(head){if(!head.lvFuse){head.lvFuse=true;Pw.events.push({t:this.time,kind:'fuse',circuit:head.circuit,why});
+    this.log?.('POWER','A street has gone dark: the fuse on its line blew at the transformer ('+why+').');}Pw.dirty=true;return;}
+   /* on the transformer's own pole: its own fuse sees it */
+   if(n.tx!=null){const t=Pw.tx[n.tx];if(!t.fuse){t.fuse=true;Pw.events.push({t:this.time,kind:'fuse',tx:t.id,why});}Pw.dirty=true;return;}
+   return;
+  }
+  /* (piece C) a fault too small for the branch's fuse that the feeder's earth-fault element sees goes to the feeder */
+  const head=feeder?null:this.gridSpurOf(n);
+  if(head){
+   const feed=this.feederOf(node)??Pw.feeds[0];if(feed==null)return;
+   const br=this.breakerOf(feed);if(br.lockout)return;
+   if(br.lastTrip!=null&&this.time-br.lastTrip>POWER.recloseReset){br.trips=0;br.persistent=false;}
+   if(br.outageUntil<=this.time){
+    br.trips++;Pw.trips++;br.lastTrip=this.time;
+    const R=POWER.reclose;br.outageUntil=this.time+R[0]+hash(br.trips,Pw.faults,this.operationSeed|0)*(R[1]-R[0]);
+    Pw.outageUntil=Math.max(Pw.outageUntil,br.outageUntil);
+    Pw.events.push({t:this.time,kind:'trip',why,feed,fast:true});
+   }
+   if(persistent&&!head.fuse)(br.fuseAt??=[]).push(head.id);
+   else if(!persistent)this.log?.('POWER','The lights blinked across '+(Pw.feeds.length>1?'half the district':'the district')+': '+why+'.');
+   Pw.dirty=true;return;
+  }
+ }
  const feed=this.feederOf(node)??Pw.feeds[0];if(feed==null)return;
  const br=this.breakerOf(feed);
  if(br.lockout)return;
+ if(Pw.mvOrder&&br.lastTrip!=null&&this.time-br.lastTrip>POWER.recloseReset&&!br.outageUntil){br.trips=0;br.persistent=false;}
  /* The feeder trips. If the fault is still there when it recloses, it trips again, and after the
     third time it stays off. */
- br.trips++;Pw.trips++;
+ br.trips++;Pw.trips++;br.lastTrip=this.time;
  br.persistent=br.persistent||!!persistent;
  const R=POWER.reclose;
  br.outageUntil=this.time+R[0]+hash(br.trips,Pw.faults,this.operationSeed|0)*(R[1]-R[0]);
@@ -470,6 +586,15 @@ function reachOf(l: any){
  const h=Math.max(1,l.z);
  return clamp(Math.sqrt(Math.max(1,l.I/POWER.bakeFloor))*.55,4,l.kind==='room'?18:52);
 }
+/* (Glass and windows) a room's bulb in a building lit inside storey by storey (interior-light.ts: its lamps, on its own
+   floor, with what the room's walls hand round): this map, one height over the whole ground, keeps what it throws
+   outside its walls. Its footprint, or null where this map lights the room as well. */
+function ownOf(sim: any,l: any){
+ if(l.kind!=='room'||l.building==null)return null;
+ const IL=S.interiorLightModel,b=sim.buildings&&sim.buildings[l.building];
+ if(!IL||IL.on!==true||!IL.holds||!IL.holds(b))return null;
+ return[b.x-b.w/2,b.x+b.w/2,b.y-b.d/2,b.y+b.d/2];
+}
 P.bakeLight=function(l: any){
  if(this.power.lazy&&SCALE.on)return lazyBake(this,l);
  const Pw=this.power,R=Pw.raster||this.buildLightRaster();
@@ -479,10 +604,11 @@ P.bakeLight=function(l: any){
  const from={x:l.x,y:l.y,z:l.z};
  /* Down to a twentieth of a lux, less that twentieth, so that a pool of light fades out to nothing
     at its edge instead of stopping at a ring. */
- const floor=POWER.bakeFloor;
+ const floor=POWER.bakeFloor,own=ownOf(this,l);
  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
   const cx=x+.5,cy=y+.5;
   const dd=(cx-l.x)**2+(cy-l.y)**2;if(dd>reach*reach)continue;
+  if(own&&cx>own[0]&&cx<own[1]&&cy>own[2]&&cy<own[3])continue;
   const g=this.heightAt?this.heightAt(cx,cy):0,z=g+1;
   let E=sourceLux(l,cx,cy,z)-floor;
   if(E<=.01)continue;
@@ -626,7 +752,7 @@ function lazyBake(sim: any,l: any){
  const reach=reachOf(l),W=Pw.lw,H=Pw.lh,T=SCALE.tile;
  const x0=Math.max(0,Math.floor(l.x-reach)),x1=Math.min(W-1,Math.ceil(l.x+reach)),y0=Math.max(0,Math.floor(l.y-reach)),y1=Math.min(H-1,Math.ceil(l.y+reach));
  const p: any=new LazyPatch();
- p.sim=sim;p.L={x:l.x,y:l.y,z:l.z,I:l.I,yaw:l.yaw,half:l.half,flicker:l.flicker,kind:l.kind};
+ p.sim=sim;p.L={x:l.x,y:l.y,z:l.z,I:l.I,yaw:l.yaw,half:l.half,flicker:l.flicker,kind:l.kind,own:ownOf(sim,l)};
  p.src=[l.x,l.y,l.z,l.I,l.yaw,l.half,l.flicker,l.kind];p.version=Pw.raster.version;
  p.reach=reach;p.x0=x0;p.x1=x1;p.y0=y0;p.y1=y1;
  p.tx0=Math.floor(x0/T);p.tx1=Math.max(p.tx0-1,Math.floor(x1/T));p.ty0=Math.floor(y0/T);p.ty1=Math.max(p.ty0-1,Math.floor(y1/T));
@@ -640,11 +766,12 @@ function pieceOf(sim: any,p: any,tx: any,ty: any){
  const j=(ty-p.ty0)*p.ntx+(tx-p.tx0);let pc=p.pieces[j];if(pc)return pc;
  const Pw=sim.power,T=SCALE.tile,W=Pw.lw,L=p.L,reach=p.reach,floor=POWER.bakeFloor,hts=p.hts?p.hts.a:null;
  const ax=Math.max(p.x0,tx*T),bx=Math.min(p.x1,tx*T+T-1),ay=Math.max(p.y0,ty*T),by=Math.min(p.y1,ty*T+T-1);
- const R=Pw.raster,fast=sim.lightClear===coreLightClear,from={x:L.x,y:L.y,z:L.z};
+ const R=Pw.raster,fast=sim.lightClear===coreLightClear,from={x:L.x,y:L.y,z:L.z},own=L.own;
  const idx=[],val=[];
  for(let y=ay;y<=by;y++)for(let x=ax;x<=bx;x++){
   const cx=x+.5,cy=y+.5;
   const dd=(cx-L.x)**2+(cy-L.y)**2;if(dd>reach*reach)continue;
+  if(own&&cx>own[0]&&cx<own[1]&&cy>own[2]&&cy<own[3])continue;
   const g=hts?hts[y*W+x]:0,z=g+1;
   let E=sourceLux(L,cx,cy,z)-floor;
   if(E<=.01)continue;
@@ -822,6 +949,8 @@ P.lightChanged=function(l: any){
  if(l.lit){if(!l.patch)this.bakeLight(l);this.applyPatch(l,1);l.applied=true;}
  else if(l.applied){this.applyPatch(l,-1);l.applied=false;}
  Pw.changed=this.time;Pw.serial++;
+ /* (Glass and windows) a room's bulb: the light inside its building as well */
+ if(l.kind==='room'&&this.interiorLampChanged)this.interiorLampChanged(l);
 };
 P.applyPatch=function(l: any,sign: any){
  const Pw=this.power,p: any=l.patch;if(!p)return;
@@ -947,7 +1076,16 @@ P.killNode=function(n: any,why: any){
   this.effects?.push({x:n.x,y:n.y,z:n.z,type:'sparks',life:1.2,max:1.2,scale:1.4});
   this.sound?.('arc',{x:n.x,y:n.y,volume:.9});
   for(const l of Pw.lights)if(l.pole===n.id&&!l.broken){l.broken=true;l.hp=0;}
-  this.powerFault(n.id,why,hash(n.id,Pw.faults,5)<POWER.shortChance);
+  /* (The grid 7.303) both its circuits are on the ground, and a transformer on it goes with it */
+  if(Pw.mvOrder){
+   if(n.xfmr&&!n.xfmrDead)this.killTransformer(n,why);
+   /* (The grid 7.303, piece C) its conductors on the ground: what they draw where they lie says who above sees it */
+   if(n.mv){let I=0;for(const s of Pw.spans)if(s.c==='mv'&&!s.underground&&(s.a===n.id||s.b===n.id)){const r=this.gridLineDown(s,s.b===n.id?1:0,why);if(s.b===n.id)I+=r.I;}
+    const seen=this.gridFaultSeen(n,I);this.powerFault(n.id,why,!!seen,'mv',seen==='feeder');}
+   /* (Live wires 7.305) its bundle is pulled down with it, whole: four cores in their own insulation, lying in the street
+      and still carrying the circuit to the houses past it (an aerial bundle's virtue). Only a cut faults it. */
+   if(n.lv)n.lvThrough=true;
+  }else this.powerFault(n.id,why,hash(n.id,Pw.faults,5)<POWER.shortChance);
  }else if(n.kind==='service'){this.powerFault(n.id,why,false);}
  else if(n.kind==='genset'){this.sound?.('arc',{x:n.x,y:n.y,volume:.6});}
  Pw.dirty=true;
@@ -959,11 +1097,15 @@ P.killNode=function(n: any,why: any){
 P.killTransformer=function(p: any,why: any){
  const Pw=this.power;if(!Pw||p.xfmrDead)return;
  p.xfmrDead=true;p.lampFeedDead=true;
- const zA=(this.heightAt?this.heightAt(p.x,p.y)||0:0)+POWER.xfmr.z,rec=this.arcFlash?this.arcFlash({x:p.x,y:p.y,z:zA},why):null;
- this.effects?.push({x:p.x,y:p.y,z:rec?zA:POWER.xfmr.z,type:'arc',life:.5,max:.5,scale:1.6,E:rec?rec.E:null,dur:rec?rec.dur:null});
- this.sound?.('arc',{x:p.x,y:p.y,volume:1.2});
- this.powerFault(p.id,why,false);
- for(const n of Pw.nodes)if(n.kind==='service'&&n.up===p.id)n.fuse=true;
+ /* (The grid 7.303) the flash at the tank, where it hangs or stands */
+ const tx=p.tank?p.tank.x:p.x,ty=p.tank?p.tank.y:p.y;
+ const xz=p.xz??POWER.xfmr.z,zA=(this.heightAt?this.heightAt(tx,ty)||0:0)+xz,rec=this.arcFlash?this.arcFlash({x:tx,y:ty,z:zA},why):null;
+ this.effects?.push({x:tx,y:ty,z:rec?zA:xz,type:'arc',life:.5,max:.5,scale:1.6,E:rec?rec.E:null,dur:rec?rec.dur:null});
+ this.sound?.('arc',{x:tx,y:ty,volume:1.2});
+ /* (The grid 7.303) its own fuses on the primary blow, and the feeder blinks as its recloser sees the fault go by */
+ if(Pw.mvOrder&&p.tx!=null){const t=Pw.tx[p.tx];t.fuse=true;t.dead=true;this.powerFault(p.id,why,false,'mv');}
+ else{this.powerFault(p.id,why,false);
+  for(const n of Pw.nodes)if(n.kind==='service'&&n.up===p.id)n.fuse=true;}
  Pw.dirty=true;
  Pw.events.push({t:this.time,kind:'xfmr',id:p.id,why});
  this.log?.('POWER','A transformer on the street went with a flash ('+why+'): the houses on it are dark.');
@@ -988,12 +1130,20 @@ P.blast=function(p: any){
  }
  /* Spans: a burst under the line cuts the conductors, and the ends fall. */
  for(const s of Pw.spans){
-  const a=Pw.nodes[s.a],b=Pw.nodes[s.b];if(!a||!b||b.cut||b.dead||s.underground)continue;
+  /* (The grid 7.303) a span is of one circuit: the primary's is cut at its far pole (cut), the secondary's (lvCut) */
+  const key=s.c==='lv'?'lvCut':'cut';
+  const a=Pw.nodes[s.a],b=Pw.nodes[s.b];if(!a||!b||b[key]||b.dead||s.underground)continue;
   const dx=b.x-a.x,dy=b.y-a.y,l2=dx*dx+dy*dy||1,t=clamp(((p.x-a.x)*dx+(p.y-a.y)*dy)/l2,0,1);
   const d=Math.hypot(a.x+dx*t-p.x,a.y+dy*t-p.y);
   const reach=R*.7*Math.sqrt(k);
-  if(d<reach&&hash(b.id,Pw.faults,(this.time*10)|0)<.25+.6*(1-d/reach)){b.cut=true;Pw.dirty=true;this.effects?.push({x:a.x+dx*t,y:a.y+dy*t,z:6,type:'sparks',life:.9,max:.9,scale:1});
-   this.powerFault(b.id,'a line brought down by a burst',hash(b.id,Pw.faults,3)<POWER.shortChance);}
+  if(d<reach&&hash(b.id+(s.c==='lv'?100000:0),Pw.faults,(this.time*10)|0)<.25+.6*(1-d/reach)){b[key]=true;Pw.dirty=true;this.effects?.push({x:a.x+dx*t,y:a.y+dy*t,z:6,type:'sparks',life:.9,max:.9,scale:1});
+   /* (The grid 7.303, piece C) the primary's pieces on the ground: a fault its protection sees only if they draw enough */
+   if(Pw.mvOrder&&s.c==='mv'){const seen=this.gridFaultSeen(b,this.gridLineDown(s,t,'a line brought down by a burst').I);this.powerFault(b.id,'a line brought down by a burst',!!seen,'mv',seen==='feeder');}
+   /* (Live wires 7.305) the secondary's bundle cut: the arc between its cut cores is a fault its circuit's fuse clears
+      only if it melts before the arc has burnt them apart (power-grid.ts gridLvCut); else its pieces lie live */
+   else if(Pw.mvOrder&&s.c==='lv'){const why='a line brought down by a burst',cut=this.gridLvCut(s,t,why);this.gridLineDown(s,t,why);
+    if(cut.blows)this.powerFault(b.id,why,true,'lv');else Pw.faults++;}
+   else this.powerFault(b.id,'a line brought down by a burst',s.c==='lv'||hash(b.id,Pw.faults,3)<POWER.shortChance,s.c);}
  }
  return r;
 };
@@ -1019,11 +1169,14 @@ P.updateProjectiles=function(dt: any){
   }
   for(const nd of Pw.nodes){
    if(!nd.xfmr||nd.xfmrDead)continue;
-   const t=clamp(((nd.x-ax)*dx+(nd.y-ay)*dy+(POWER.xfmr.z-az)*dz)/l2,0,1);
-   const ex=ax+dx*t-nd.x,ey=ay+dy*t-nd.y,ez=az+dz*t-POWER.xfmr.z;
-   if(ex*ex+ey*ey<POWER.xfmr.r*POWER.xfmr.r&&Math.abs(ez)<POWER.xfmr.h/2){
+   /* (The grid 7.303) the tank where it hangs or stands, over the ground it stands on, at its own size */
+   const T=nd.tank,cx=T?T.x:nd.x,cy=T?T.y:nd.y,R=T?Math.max(T.w,T.d)/2:POWER.xfmr.r,hh=T?T.h/2:POWER.xfmr.h/2;
+   const tz=(Pw.mvOrder&&this.heightAt?this.heightAt(cx,cy)||0:0)+(nd.xz??POWER.xfmr.z);
+   const t=clamp(((cx-ax)*dx+(cy-ay)*dy+(tz-az)*dz)/l2,0,1);
+   const ex=ax+dx*t-cx,ey=ay+dy*t-cy,ez=az+dz*t-tz;
+   if(ex*ex+ey*ey<R*R&&Math.abs(ez)<hh){
     nd.xfmrHp=(nd.xfmrHp??POWER.xfmr.hp)-(p.energy||60)*.02;
-    this.effects?.push({x:nd.x,y:nd.y,z:POWER.xfmr.z,type:'sparks',life:.25,max:.25,scale:.4});
+    this.effects?.push({x:cx,y:cy,z:tz,type:'sparks',life:.25,max:.25,scale:.4});
     if(nd.xfmrHp<=0)this.killTransformer(nd,'holed by fire');
    }
   }
@@ -1110,6 +1263,9 @@ P.roomDiscipline=function(){
  const near=SCALE.on&&this.menNear?[]:null,units=this.units;
  for(const l of Pw.lights){
   if(l.kind!=='room'||!l.on||l.team!=null)continue;
+  /* (Glass and windows) a bulb upstairs: nobody stands on the storeys over a ground floor yet, so a man under it in
+     the room below is not in its room */
+  if(l.storey>0)continue;
   let inside=null;
   if(near){
    this.menNear((l.rx0+l.rx1)/2,(l.ry0+l.ry1)/2,Math.hypot(l.rx1-l.rx0,l.ry1-l.ry0)/2+.01,near);SCALE.stats.roomsAsked++;
@@ -1206,6 +1362,13 @@ P.stepPower=function(dt: any){
   const br=this.breakerOf(f);
   if(br.outageUntil&&this.time>=br.outageUntil&&!br.lockout){
    br.outageUntil=0;Pw.dirty=true;
+   /* (The grid 7.303) closed again onto a fault in a fused branch: the branch's fuse melts before the recloser's slow
+      trip, and only the branch stays dark */
+   if(br.fuseAt&&br.fuseAt.length){
+    for(const id of br.fuseAt){const h=Pw.nodes[id];if(h&&!h.fuse){h.fuse=true;Pw.events.push({t:this.time,kind:'fuse',spur:h.spur,feed:f});
+     this.log?.('POWER','The lights blinked and came back, all but one branch of the line: its fuse has blown.');}}
+    br.fuseAt=null;
+   }
    /* Reclosing onto a fault that is still there trips it again. */
    if(br.persistent)this.powerFault(f,'reclosed onto the same fault',true);
   }
@@ -1218,9 +1381,12 @@ P.stepPower=function(dt: any){
   if(!(v.vehicleClass==='tank'||v.derelict&&v.derelict.mode==='runaway'))continue;
   for(const n of Pw.nodes){
    if(n.kind!=='pole'||n.dead)continue;
-   if(Math.abs(n.x-v.x)>(v.w||5)/2+.5||Math.abs(n.y-v.y)>(v.w||5)/2+.5)continue;
-   const ca=CinderDMath.cos(v.angle||0),sa=CinderDMath.sin(v.angle||0),dx=n.x-v.x,dy=n.y-v.y;
-   if(Math.abs(dx*ca+dy*sa)<(v.w||5)/2+.2&&Math.abs(-dx*sa+dy*ca)<(v.d||2.5)/2+.2)this.killNode(n,'a vehicle through the pole');
+   /* (The grid 7.303) a platform stands on two poles: either taken down takes the deck */
+   for(const [px,py] of n.twin?[[n.x,n.y],n.twin]:[[n.x,n.y]]){
+    if(n.dead||Math.abs(px-v.x)>(v.w||5)/2+.5||Math.abs(py-v.y)>(v.w||5)/2+.5)continue;
+    const ca=CinderDMath.cos(v.angle||0),sa=CinderDMath.sin(v.angle||0),dx=px-v.x,dy=py-v.y;
+    if(Math.abs(dx*ca+dy*sa)<(v.w||5)/2+.2&&Math.abs(-dx*sa+dy*ca)<(v.d||2.5)/2+.2)this.killNode(n,'a vehicle through the pole');
+   }
   }
  }
  /* Fire takes the wiring of the building it is in. */
@@ -1342,7 +1508,7 @@ P.step=function(dt: any){
 P.powerReport=function(){
  const Pw=this.power;if(!Pw)return null;
  const lamps=Pw.lights.filter((l: any)=>l.kind==='street'||l.kind==='flood');
- return{density:Pw.density,condition:Pw.condition,poles:Pw.poles||0,teamLights:Pw.lights.filter((l: any)=>l.kind==='work').map((l: any)=>({kind:l.siteKind,team:l.team,lit:l.lit})),
+ return{density:Pw.density,condition:Pw.condition,poles:Pw.poles||0,transformers:Pw.tx?Pw.tx.length:Pw.nodes.filter((n: any)=>n.xfmr).length,layout:Pw.layout||null,teamLights:Pw.lights.filter((l: any)=>l.kind==='work').map((l: any)=>({kind:l.siteKind,team:l.team,lit:l.lit})),
   lamps:lamps.length,lit:lamps.filter((l: any)=>l.lit).length,broken:lamps.filter((l: any)=>l.broken).length,
   rooms:Pw.lights.filter((l: any)=>l.kind==='room'&&l.lit).length,
   mains:!Pw.feedDead&&Pw.feeds.length>0&&Pw.feeds.some((f: any)=>{const br=this.breakerOf(f);return!br.lockout&&this.time>=br.outageUntil;}),lockout:Pw.lockout,trips:Pw.trips,feeders:Pw.feeds.length,

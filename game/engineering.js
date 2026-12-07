@@ -288,5 +288,37 @@ P.engineerWork=function(u     ){
  return false;
 };
 
+/* (7.310) HIS WORK STAYS, HE GOES. An engineer at a work thought of nothing but the work (battlefield.js thinkUnit) until
+   fire stopped it, and his section's moving on did not: on a 1 km skirmish (seed 8) two engineers of a section sat over
+   the first bag of a scrape in frozen ground (895 s a bag, sandbags.js) from the first minutes to the tenth, 65 m from
+   their section and then 130, while it went into reserve and then into an attack without them. A section that has gone
+   on (on the move, or its men's middle further from the work than an engineer builds from his section, WORKS.reach)
+   takes its engineer with it: the work is set aside as it stands, what is done of it kept, and he goes back to it only
+   when his section is by it again and still. */
+P.sectionGone=function(u     ,at     ){
+ const sec=this.sectionAI?.[u.squad];
+ if(!sec||!at)return false;
+ if(sec.drill==='TRAVEL'||sec.drill==='BOUND'||sec.drill==='ASSAULT')return true;
+ let n=0,x=0,y=0;
+ for(const v of this.units)if(v!==u&&v.squad===u.squad&&v.team===u.team&&v.alive&&!v.incapacitated&&!v.vehicle){n++;x+=v.x;y+=v.y;}
+ return n>0&&Math.hypot(x/n-at.x,y/n-at.y)>WORKS.reach;
+};
+{
+ const think0=P.thinkUnit,resume0=P.resumeWork;
+ P.thinkUnit=function(u     ){
+  const s=u&&u.buildSite;
+  if(s&&u.alive&&!u.manual&&this.setWorkAside&&this.aiControls&&this.aiControls(u)&&this.sectionGone(u,s.work||s)){
+   if(u.haul&&this.haulStop)this.haulStop(u,'His section is moving: the bag is put down');
+   this.setWorkAside(u);u.intent='Engineer: leaving the '+s.type+' to go with his section';
+  }
+  return think0.call(this,u);
+ };
+ if(resume0)P.resumeWork=function(u     ){
+  const s=u&&u.workAside;
+  if(s&&this.sectionGone(u,s.work||s))return;
+  return resume0.call(this,u);
+ };
+}
+
 if(typeof module!=='undefined'&&module.exports)module.exports={WORKS};
 })();

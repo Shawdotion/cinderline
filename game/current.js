@@ -100,19 +100,25 @@ P.groundContacts=function(u     ){return contacts(u);};
 /* ---- the load a man puts in the circuit ----------------------------------------------------------------------------- */
 /* What the pulse meets in him: R (his whole path to earth, for the stroke's current), and the shares of that current
    through his head, his heart (with the path's heart-current factor) and his long muscles. */
-P.strokeLoad=function(u     ,hit     ,t        ){
- const k=this.currentThresholds(u),c=contacts(u),G=CU.seg,K=k.R,sw=clamp(u.sweat||0,0,1);
- if(u.hallKit&&u.hallKit.on)return harnessLoad(this,u,hit,c,k,sw);
- if(!c.feet&&!c.lying&&!c.knee)return{R:Infinity,head:0,heart:0,muscle:0,F:0,path:'off the ground',floating:true};
- const reg=hit.region||'chest';
- const legs=c.lying?G.leg*.5:c.feet===2?G.leg*.5:G.leg;
+/* The way a current takes through him from where it enters to where he touches the earth (ohm at high voltage for a man
+   of 1.75 m and 80 kg, before his own body's scale), its heart-current factor and whether his heart is in it at all. One
+   path for a stroke and for the mains (Live wires 7.305: taken out of strokeLoad, the same arithmetic). */
+function bodyPath(c     ,reg        ){
+ const G=CU.seg,legs=c.lying?G.leg*.5:c.feet===2?G.leg*.5:G.leg;
  const to=c.lying?(reg==='brain'?G.head+G.neck+G.trunk*.5:reg==='arms'?G.arm+G.trunk*.25:reg==='legs'?G.leg*.5:G.trunk*.25)
   :(reg==='brain'?G.head+G.neck+G.trunk+legs:reg==='chest'?G.trunk*.5+legs:reg==='abdomen'?G.trunk*.25+legs:reg==='arms'?G.arm+G.trunk+legs:G.leg+(c.feet===2?G.leg:0));
+ const F=reg==='legs'&&c.feet===2&&!c.lying?CU.F.legs:reg==='legs'?.1:CU.F[reg]||1;
+ return{to,F,heart:reg==='legs'&&c.feet<2&&!c.lying?0:1,path:reg+' to '+(c.lying?'the ground under him':c.knee?'a knee and a foot':c.feet===2?'both feet':'one foot')};
+}
+P.strokeLoad=function(u     ,hit     ,t        ){
+ const k=this.currentThresholds(u),c=contacts(u),K=k.R,sw=clamp(u.sweat||0,0,1);
+ if(u.hallKit&&u.hallKit.on)return harnessLoad(this,u,hit,c,k,sw);
+ if(!c.feet&&!c.lying&&!c.knee)return{R:Infinity,head:0,heart:0,muscle:0,F:0,path:'off the ground',floating:true};
+ const reg=hit.region||'chest',B=bodyPath(c,reg);
  /* (The hall floor) and the ground he stands on, to the stroke's return (stroke.ts earthAt: the Lab's grid, or soil) */
  const earth=(c.lying?CU.lying:CU.boot/Math.max(1,c.feet))+(this.earthAt?this.earthAt(u.x,u.y).R:0);
- const R=CU.root+to*K+earth;
- const F=reg==='legs'&&c.feet===2&&!c.lying?CU.F.legs:reg==='legs'?.1:CU.F[reg]||1;
- return{R,head:reg==='brain'?1:0,heart:reg==='legs'&&c.feet<2&&!c.lying?0:1,muscle:1,F,path:reg+' to '+(c.lying?'the ground under him':c.feet===2?'both feet':'one foot'),skin:true};
+ const R=CU.root+B.to*K+earth;
+ return{R,head:reg==='brain'?1:0,heart:B.heart,muscle:1,F:B.F,path:reg+' to '+(c.lying?'the ground under him':c.feet===2?'both feet':'one foot'),skin:true};
 };
 /* (The hall floor) whether his suit is against steel: any conducting thing within CU.harness.touch of one of his body's
    boxes (the suit is the collector all over, so touching anywhere is the collector touching). Was a flag nothing set. */
@@ -223,6 +229,97 @@ P.strokeDose=function(u     ,L     ,rec     ){
  u.suppression=clamp((u.suppression||0)+.35,0,1);
  rec.what=notes.join(', ');
 };
+
+/* ---- the mains (The grid 7.303) ---------------------------------------------------------------------------------------
+   A line on the ground (power-grid.ts) drives 50 Hz through a man for as long as he touches the ground across its field:
+   not a pulse but a current that flows. What it does is the same man's (his thresholds above, by his name):
+   - his legs: above the let-go current (IEC 60479-1 curve b, 10 mA, his own by the same spread) the long muscles of the
+     path lock, and a man standing goes down. Lying, his chest is in the path that his feet were.
+   - his heart: a current big enough holds it still (stunI, as a stroke's does); under that, it fibrillates when the
+     current through it (the path's heart-current factor) passes his own threshold for the time it has flowed. That
+     threshold is Dalziel's I = k / sqrt(t) (IEEE 80, t from 0.03 to 3 s, k 0.157 A s^0.5 at 70 kg and in proportion to
+     his mass), with his median at twice that line as his pulses' is at twice c1. IEC 60479-1 puts the long-time line
+     lower (about 40 mA from 3 s for hand to feet); the battle keeps the one law for both. A current longer than a
+     heartbeat always spans his vulnerable period.
+   - his skin: amperes through a contact burn it (fire.ts's burn). */
+CU.mains={k:.157,kg:70,t:[.03,3],letGo:.01,burnA:1,gap:.5};
+/* (Live wires 7.305) A man touching a live conductor: a wire hanging from its pole, the cut end of a bundle. The current
+   runs from where he touches it through his body to where he touches the earth, and back to the source through the
+   earth: I = V / (Zbody(V) + Rearth). Two things set it besides the voltage.
+   - His body's impedance falls as the voltage across it rises: at a few tens of volts the skin carries most of it, and
+     above about 700 V the skin has broken down and the body's inside is all that is left (IEC 60479-1 Table 1, hand to
+     hand, dry, large contact, 50th percentile: 3,250 ohm at 25 V, 1,725 at 100, 1,225 at 225, 950 at 400, 775 from 700
+     on). CU.seg is that inside, so a lower voltage multiplies it by z(V) = ZT(V) / 775, read between the table's rows
+     on a log scale; at and over CU.touch.skin the root of an arc at his skin is in the path instead (CU.root).
+   - His boots insulate until the voltage across them flashes over the welt, from the wet ground up its edge to the
+     leather (EST: about 10 kV for a dry boot, 1 kV for a wet one, between them on a log scale by how wet; a boot rated
+     for electrical hazards is tested to 18 kV, and an issue boot is not one). Under that a sole is its own resistance
+     (CU.harness: 1 Mohm dry to 5 kohm soaked), over it the welt's arc (CU.boot). Under each boot, knee or body the
+     earth itself, rho / 4b (IEEE 80).
+   The rest is the same man's: his path's heart-current factor, his let-go current, his heart's line (mainsDose). */
+CU.touch={hold:[1e4,1e3],skin:700,foot:.08,knee:.05,body:.15,
+ z:[[25,4.19],[50,3.23],[75,2.58],[100,2.23],[150,1.81],[225,1.58],[400,1.23],[500,1.1],[700,1]]};
+function bodyZ(V        ){
+ const Z=CU.touch.z;if(V<=Z[0][0])return Z[0][1];if(V>=Z[Z.length-1][0])return 1;
+ for(let i=1;i<Z.length;i++)if(V<=Z[i][0]){const a=Z[i-1],b=Z[i],f=Math.log(V/a[0])/Math.log(b[0]/a[0]);return a[1]*Math.pow(b[1]/a[1],f);}
+ return 1;
+}
+/* What a man touching a conductor at V volts (to the remote earth) with his `reg` takes: the current, his path, whether
+   his boots held. Off the ground he closes no circuit. A wire against several of his parts at once (a hanging one down
+   his front) feeds them all: their paths are in parallel to his feet, 1/Zb = sum 1/Zb_i, each takes the current its
+   conductance draws, and the heart's share is theirs summed, F = sum F_i/Zb_i / sum 1/Zb_i. */
+P.mainsTouch=function(u     ,reg     ,V        ){
+ const c=contacts(u),regs          =Array.isArray(reg)?reg:[reg];
+ if(!c.feet&&!c.lying&&!c.knee)return{I:0,F:0,V,R:Infinity,path:'off the ground',legs:false,lying:false,region:regs[0]};
+ const k=this.currentThresholds(u),T=CU.touch,H=CU.harness,Bs=regs.map(r=>bodyPath(c,r));
+ const ear=this.earthAt?this.earthAt(u.x,u.y):null,rho=ear&&ear.rho||100;
+ const fo=this.footingAt?this.footingAt(u.x,u.y):{wet:.3},wet=clamp(Math.max(fo.wet||0,u.sweat||0),0,1);
+ const sole=H.soleDry*Math.pow(H.soleWet/H.soleDry,wet),hold=T.hold[0]*Math.pow(T.hold[1]/T.hold[0],wet);
+ const boots=c.lying?0:c.knee?1:Math.max(1,c.feet);
+ /* the parallel paths' conductance and heart share; the part that takes the most is where he is burnt */
+ let G=0,GF=0,main=0;
+ for(let i=0;i<Bs.length;i++){const g=1/(Bs[i].to*k.R);G+=g;GF+=g*(Bs[i].heart?Bs[i].F:0);if(Bs[i].to<Bs[main].to)main=i;}
+ const inside=1/G,Fp=GF/G;
+ let flashed=false,Zb=inside,Re=0,I=0,Vb=V;
+ for(let it=0;it<12;it++){
+  Zb=Vb>=T.skin?inside+CU.root:inside*bodyZ(Vb);
+  /* his contacts with the earth, in parallel: a boot each, a knee, or his whole length lying */
+  const boot=(flashed?CU.boot:sole)+rho/(4*T.foot);
+  Re=c.lying?CU.lying+rho/(4*T.body):c.knee?1/(1/boot+1/(CU.lying+rho/(4*T.knee))):boot/boots;
+  I=V/(Zb+Re);
+  const vb=I*Zb;
+  /* the boots: the voltage across his contacts with the earth, the share of it across a sole */
+  if(!flashed&&boots&&I*Re/boot*sole>=hold){flashed=true;continue;}
+  if(Math.abs(vb-Vb)<.5){Vb=vb;break;}
+  Vb=vb;
+ }
+ return{I,F:Fp,V,Vb,R:Zb+Re,path:regs.length>1?regs.join(' and ')+' to '+Bs[0].path.split(' to ')[1]:Bs[0].path,legs:!c.lying,lying:!!c.lying,region:regs[main],regions:regs,flashed,on:true};
+};
+P.mainsDose=function(u     ,L     ,dt        ){
+ if(!u||u.dead||CU.on!==true)return;
+ const t=this.time,M=CU.mains,I=L&&L.I||0;
+ if(!(I>=1e-4)){if(u._mains)u._mains=null;return;}
+ const k=this.currentThresholds(u),own=k.vf/(CU.vf.c1*CU.vf.median),Ih=I*(L.F||0);
+ const was=u._mains,m=u._mains=was&&t-was.last<=M.gap?was:{since:t,last:t,peak:0,I:0,path:''};
+ m.last=t;m.I=I;m.peak=Math.max(m.peak,I);m.path=L.path||'';
+ const T=t-m.since+dt,b=this.bodyOf?this.bodyOf(u):null,kg=b&&b.mass||80;
+ const Ivf=M.k*(kg/M.kg)/Math.sqrt(clamp(T,M.t[0],M.t[1]))*CU.vf.median*own;
+ const D=this.power?(this.power.downStats||(this.power.downStats={shocked:0,locked:0,fibrillated:0,stilled:0,burnt:0})):{};
+ if(!was)D.shocked++;
+ if(L.legs&&I>=M.letGo*own&&!u.incapacitated){
+  if(!(u._lockUntil>t))D.locked++;
+  u._lockUntil=Math.max(u._lockUntil||0,t+.6);u.downUntil=Math.max(u.downUntil||0,t+.6);
+  u.posture='prone';u.path=[];u.intent='Down: his legs locked by the current of a line on the ground';
+ }
+ if(k.stunI==null)k.stunI=CU.stun.I;
+ if(!u.rhythm&&Ih>=k.stunI&&T>=CU.stun.min&&this.rhythmStun){this.rhythmStun(u,t,'the current of a line on the ground through his heart',T);D.stilled++;}
+ else if(!u.rhythm&&Ih>=Ivf&&this.rhythmFibrillate&&(this.rhythmVulnerableDuring?this.rhythmVulnerableDuring(u,m.since,T):true)){
+  this.rhythmFibrillate(u,t,'the current of a line on the ground through his heart');D.fibrillated++;
+ }
+ if(I>=M.burnA&&this.addBurn){const sev=Math.min(.5,I*I*dt*.02);if(sev>.002){this.addBurn(u,L.region||'legs',sev,null);D.burnt++;}}
+ u.suppression=clamp((u.suppression||0)+Math.min(1,I*20)*dt,0,1);
+};
+if(S.soldierShape)S.soldierShape.fields.push('_mains');
 
 /* ---- sweat ------------------------------------------------------------------------------------------------------------ */
 /* The battle had no sweat. Wet skin and socks are what a current cares about, so a man's sweat rises while his heart

@@ -85,8 +85,8 @@ ok('a camera hears a voice at its own decibels, the place at its ratio, nothing 
  assert.equal(pl.listenAs('ear'),'ear');
 });
 
-ok('the player chooses it: SOUND panel, kept with his settings, the ear unless he asks',()=>{
- assert.equal(SS.prefs.hearAs,'ear');
+ok('the player chooses it: SOUND panel or the top bar, kept with his settings, a camera unless he asks (On air 7.296)',()=>{
+ assert.equal(SS.prefs.hearAs,'camera');
  assert.equal(SS.setPrefs({hearAs:'camera'}).hearAs,'camera');
  assert.equal(SS.setPrefs({hearAs:'anything'}).hearAs,'ear');
  assert.ok(/data-k="hearAs"/.test(fs.readFileSync(base+'sound-settings.js','utf8')),'the panel offers it');

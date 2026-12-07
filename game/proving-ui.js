@@ -156,7 +156,7 @@ function launch(fleet     ,day     ,hour     ){
 const B=board.el;
 const head=el('div','hb-top'),sub=el('div','hb-sub'),table=el('table'),carLine=el('div','hb-car'),follow=el('div','hb-tools'),tools=el('div','hb-tools'),log=el('div','hb-log');
 const mk=(t     ,title     ,fn     )=>{const b=el('button',null,t);b.title=title;b.onclick=fn;return b;};
-const bWheel=mk('TAKE THE WHEEL','Drive the lorry the camera is on (W S A D, SPACE the handbrake, F to let go).',()=>{if(board.watch!=null)takeWheel(board.watch);});
+const bWheel=mk('TAKE THE WHEEL (F)','Drive the lorry the camera is on: F, or this (W S A D, SPACE the handbrake, F again to let go).',()=>{if(board.watch!=null)takeWheel(board.watch);});
 const bFold=mk('FOLD','Fold the board to a tab.',()=>{board.open=false;paint();});
 tools.append(bWheel,bFold);
 B.append(head,sub,table,carLine,follow,tools,log);

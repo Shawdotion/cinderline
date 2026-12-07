@@ -134,10 +134,19 @@ P.mountCrewed=function(v: any,mount: any){
    A coaxial gun points where the turret points. A pintle gun points where the gunner points it,
    and that is the reason it exists: it covers the ninety degrees the turret has not reached
    yet, which is exactly where an anti-tank team tries to be. */
+/* How far a coax's line, the turret's, lies off a target: the bearing from the turret's pivot to it against the turret's
+   bearing (rad). It was read as `v.turretOff`, the turret's error against what the MAIN gun wants, which says nothing about
+   the coax's own target: with the turret settled that came to nought, so the coax fired at a man beside or behind the
+   tank, the round leaving the mantlet sideways or backwards (gunlay.ts sends it straight at the target from the muzzle). */
+const coaxOff=function(v: any,t: any){
+ const b=CinderDMath.atan2(t.y-v.y,t.x-v.x),a=v.turretAngle??v.angle??0;
+ return Math.abs(CinderDMath.atan2(CinderDMath.sin(b-a),CinderDMath.cos(b-a)));
+};
+S.coaxOff=coaxOff;
 P.layMount=function(v: any,mount: any,target: any,dt: any){
  if(mount.kind==='coax'){
   mount.bearing=v.turretAngle??v.angle??0;
-  mount.off=v.turretOff??0;
+  mount.off=target?coaxOff(v,target):Infinity;
   return mount.off<=MOUNT.coaxTolerance;
  }
  const want=target?CinderDMath.atan2(target.y-mount.y,target.x-mount.x):mount.bearing;
@@ -168,7 +177,10 @@ P.mountTarget=function(v: any,mount: any){
   const t=this.entity(id);
   if(!t||!t.alive)continue;
   if(MOUNT.softOnly&&t.vehicle)continue;                  // a machine gun does nothing to armour
-  if(v.gunTarget!=null&&id===v.gunTarget&&!t.vehicle)continue;
+  /* A coax bears only where the turret is laid, so it looks for nothing else; and the soft target the turret is laid on
+     is the very one it is for (the gunner kills men with the coax, not the 120 mm), so it is not passed over. */
+  if(mount.kind==='coax'){if(coaxOff(v,t)>MOUNT.coaxTolerance)continue;}
+  else if(v.gunTarget!=null&&id===v.gunTarget&&!t.vehicle)continue;
   const d=dist(mount,t);
   if(d>MOUNT.maxRange)continue;
   /* (Aboard 7.37.13) a post gun's gunner looks for what is inside his arc */

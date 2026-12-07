@@ -124,9 +124,12 @@ P.mateFight=function(u: any){
  /* his own eyes */
  for(const id of u.seen||[]){const e=this.entity?this.entity(id):null;
   if(e&&e.alive&&!e.incapacitated&&e.team!==u.team&&!e.zombie&&!e.civilian&&dist(u,e)<=reach)return{x:e.x,y:e.y,src:'seen',known:true};}
- /* where he saw one go down */
- const m=u.memory;
- if(m&&m.source==='sight'&&this.time-m.time<C.mem&&dist(u,m)<=reach)return{x:m.x,y:m.y,src:'memory',known:true};
+ /* where he saw one go down. Only one his eyes would have taken above: a memory is of whatever he saw last, and in an
+    outbreak that is an infected. FIRST NIGHT's lone man (seed 1, early) remembered one 114 m off, refreshed as he saw
+    it, and went firm on it for twenty seconds at a time from 200 s to 515 s, 18 m of his way in five minutes (decided
+    2026-12-06; infected are the horde's to answer, horde.ts) */
+ const m=u.memory,me=m&&m.id!=null&&this.entity?this.entity(m.id):null;
+ if(m&&m.source==='sight'&&this.time-m.time<C.mem&&dist(u,m)<=reach&&!(me&&(me.zombie||me.civilian||me.team===u.team)))return{x:m.x,y:m.y,src:'memory',known:true};
  /* where a mate's call told him (mates-word.js): a position he can fire on if the words put it within fifteen metres */
  const tk=u.mk&&u.mk.told;
  if(tk&&!tk.there&&this.time-tk.t<10&&dist(u,tk)<=reach)return{x:tk.x,y:tk.y,src:'told',known:tk.err<=15,told:true};

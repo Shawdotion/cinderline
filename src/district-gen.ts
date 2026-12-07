@@ -305,6 +305,13 @@ P.raiseBuilding=function(spec: any,plan: any){
   windows:plan.windows.map((w: any)=>({axis:w.axis,x:w.axis==='v'?w.c:w.at,y:w.axis==='v'?w.at:w.c,room:w.room,glass:!!(GEN.glass&&GEN.glass.on)})),
   courtyards:plan.courtyard?[{x0:plan.courtyard.x0+.5,y0:plan.courtyard.y0+.5,x1:plan.courtyard.x1-.5,y1:plan.courtyard.y1-.5}]:null,
   roofless:!!spec.ruin,ruined:!!spec.ruin};
+ /* (Glass and windows) the storeys over it, kept as the ground floor is: their rooms, doors and windows, so the light inside
+    is worked out storey by storey (interior-light.ts). Only their rooms had been kept (town-raise.ts), and upstairs was
+    lit as the open street. */
+ if(spec.upper&&spec.upper.length)b.upper=spec.upper.map((fp: any,i: any)=>({storey:i+1,
+  rooms:fp.rooms.map((r: any)=>({id:r.id,x0:r.x0,y0:r.y0,x1:r.x1,y1:r.y1,kind:r.kind,stair:!!r.stair,cx:(r.x0+r.x1)/2,cy:(r.y0+r.y1)/2})),
+  doors:fp.doors.map((d: any)=>({axis:d.axis,x:d.axis==='v'?d.c:d.at,y:d.axis==='v'?d.at:d.c,w:d.w,rooms:d.rooms.slice(),exterior:!!d.exterior})),
+  windows:fp.windows.map((w: any)=>({axis:w.axis,x:w.axis==='v'?w.c:w.at,y:w.axis==='v'?w.at:w.c,room:w.room,glass:!!(GEN.glass&&GEN.glass.on)}))}));
  /* A hall is a hall: a building that is mostly one room keeps the high ceiling; a house does not. */
  this.buildings.push(b);
  const H0=GEN.wallH[0]+rnd()*(GEN.wallH[1]-GEN.wallH[0]);

@@ -329,7 +329,8 @@ function wiresOf(sim     ){
  if(Pw&&Pw.spans&&Pw.nodes)for(const s of Pw.spans){
   if(s.underground)continue;const a=Pw.nodes[s.a],b=Pw.nodes[s.b];
   if(!a||!b||a.dead||b.dead)continue;
-  out.push({x0:a.x,y0:a.y,x1:b.x,y1:b.y,h:Math.min(a.z||7.5,b.z||7.5)});
+  /* (The grid 7.303) on the network as built, the lowest its conductors sag to (power-grid.ts gridWireLow) */
+  out.push({x0:a.x,y0:a.y,x1:b.x,y1:b.y,h:Pw.mvOrder&&sim.gridWireLow?sim.gridWireLow(s):Math.min(a.z||7.5,b.z||7.5)});
  }
  const pl=sim.pristanPlace;
  if(pl&&pl.wires)for(const w of pl.wires)out.push({x0:w.x0,y0:w.y0,x1:w.x1,y1:w.y1,h:w.h||8});

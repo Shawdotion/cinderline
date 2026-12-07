@@ -110,14 +110,16 @@ test('The stream records every round the battle counts, and the hits they make',
 });
 
 test('The interest model puts a firefight above a quiet street',()=>{
- /* Four men a side forty metres apart in the open, and one man alone in a far corner. */
- S.settings={mode:'sandbox',mapSize:180,environment:'barren',timeOfDay:'day'};
+ /* Four men a side forty metres apart in the open, and one man alone in a far corner, some 430 m off. (Decided
+    2026-12-06: he had stood 70 m from them on open ground; with the fast line of sight answering again (7.293) he saw
+    them, fired and was rightly a moment. Out of their sight he stays quiet.) */
+ S.settings={mode:'sandbox',mapSize:480,environment:'barren',timeOfDay:'day'};
  const s=new S(5);
  for(let i=0;i<4;i++){
   let e=s.sandboxApply({kind:'RIFLE',x:60,y:56+i*3,team:0,behavior:'hold'});assert(!e,e);
   e=s.sandboxApply({kind:'RIFLE',x:100,y:56+i*3,team:1,behavior:'hold'});assert(!e,e);
  }
- const e=s.sandboxApply({kind:'RIFLE',x:150,y:120,team:0,behavior:'hold'});assert(!e,e);
+ const e=s.sandboxApply({kind:'RIFLE',x:440,y:330,team:0,behavior:'hold'});assert(!e,e);
  const lone=s.units[s.units.length-1];
  let peak={fire:0,top:null},street=0;
  for(let i=0;i<30*30&&!s.result;i++){

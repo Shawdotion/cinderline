@@ -118,7 +118,7 @@ POV.hud=function(ctx     ,W     ,H     ){
  }else setFilter('');
  const r=baseHud?baseHud.call(this,ctx,W,H):undefined;
  if(t){
-  ctx.save();ctx.font='bold 10px var(--ui-font,Arial)';ctx.textAlign='right';
+  ctx.save();ctx.font='bold 10px Inter,"Segoe UI",system-ui,Arial,sans-serif';ctx.textAlign='right';
   const s=on?(kind(t)==='white'?'GOGGLES · white phosphor, four tubes':'GOGGLES · green phosphor')+'   V: up':'GOGGLES UP   V: down';
   ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillText(s,W-15,23);ctx.fillStyle=on?'#cfe8c6':'#e9eef0';ctx.fillText(s,W-16,22);
   ctx.restore();

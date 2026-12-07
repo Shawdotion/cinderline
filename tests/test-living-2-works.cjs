@@ -127,10 +127,13 @@ test('Light: the network is joined pole for pole as before, and a transformer lo
   assert.equal(net(a),net(b),name+': the same network');
  }
  const s=make('town480',5,true);s.step(1/30);
- const Pw=s.power,poles=Pw.nodes.filter(nd=>nd.kind==='pole'&&nd.xfmr&&Pw.nodes.some(m=>m.kind==='service'&&m.up===nd.id&&Pw.lights.some(l=>l.node===m.id&&l.lit)));
+ /* What a transformer feeds: on the grid as built (power-grid.ts) everything down its low-voltage circuits; on the old
+    layout the houses hung on its own pole. */
+ const Pw=s.power,on=(nd,m)=>Pw.mvOrder?!!s.gridTxOf(m)&&s.gridTxOf(m).pole===nd.id:m.kind==='service'&&m.up===nd.id;
+ const poles=Pw.nodes.filter(nd=>nd.kind==='pole'&&nd.xfmr&&Pw.nodes.some(m=>m.kind==='service'&&on(nd,m)&&Pw.lights.some(l=>l.node===m.id&&l.lit)));
  assert(poles.length,'a transformer feeding lit rooms');
  const p=poles[0],before=Pw.lights.map(l=>l.lit),feed=s.feederOf(p.id);
- const fed=l=>{const nd=Pw.nodes[l.node];return l.pole===p.id||!!nd&&nd.kind==='service'&&nd.up===p.id;};
+ const fed=l=>{const nd=Pw.nodes[l.node];return l.pole===p.id||!!nd&&on(p,nd);};
  s.killTransformer(p,'test');s.energise();
  /* At once the feeder trips at the substation (the fault on its branch): its lights go out, no other feeder's. */
  const dark0=Pw.lights.filter((l,i)=>before[i]&&!l.lit);

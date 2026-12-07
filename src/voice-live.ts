@@ -316,24 +316,30 @@ VL.speak=function(sp: any,text: string,opt: any){
  /* (In the hull 7.286) a headset's line (sp.ear) is for the listener's own ears, made before the world's shouts; and no
     line is made once its turn is so long gone it would be dropped as it came back */
  const job=opt.job||VL.render(L.text,L.voice,m,{seed:opt.take|0,rank:L.rank,breathe:true,lead:opt.lead,secs:opt.secs,note,radio:L.radio,ear:!!sp.ear,by:Date.now()+1000*(at+est+F.stale-now)}),gen=sp._gen|0;
+ /* (On air 7.296) what is handed back says when the line truly sounds once it does (pending until then), or that it was
+    dropped: the strip names who is talking as he is heard (comms-ui.js saying) */
+ const out: any={at,duration:est,live:true,pending:true};
  const chain=(sp._live||Promise.resolve()).then(()=>job).then((r: any)=>{
   const t=ctx.currentTime;
-  if((sp._gen|0)!==gen)return;                       // the speaker was stopped while he spoke
-  if(t>at+est+F.stale){VL.stats.stale++;return;}
+  if((sp._gen|0)!==gen){out.dropped=true;return;}   // the speaker was stopped while he spoke
+  if(t>at+est+F.stale){VL.stats.stale++;out.dropped=true;return;}
   const RV=root.CinderRadioVoice;
   const data=r.wet?r.wet:opt.quality===null||!RV?r.data.slice():RV.radioChannel(r.data.slice(),{sampleRate:r.sr,quality:opt.quality,relay:opt.relay,seed:hash(text),click:opt.click,channel:opt.channel});
   const b=ctx.createBuffer(1,data.length,r.sr);b.copyToChannel(data,0);
   const start=Math.max(at,t+.02,(sp._liveEnd||0)+.12);
   const src=ctx.createBufferSource();src.buffer=b;
   const g=ctx.createGain();g.gain.value=opt.gain===undefined?1:opt.gain;
-  src.connect(g);g.connect(sp.gain);sp.sources.add(src);
-  src.onended=()=>{sp.sources.delete(src);src.disconnect();g.disconnect();};
+  /* (Both ears 7.300) put in its place by the speaker's route, if it has one and the line a place (radio-ears.js) */
+  const off=sp.route?sp.route(sp,g,opt):null;if(!off)g.connect(sp.gain);
+  src.connect(g);sp.sources.add(src);
+  src.onended=()=>{sp.sources.delete(src);src.disconnect();g.disconnect();if(off)off();};
   src.start(start);
   const W=r.words,said=party&&r.wet&&W&&W.length?((r.chain&&r.chain.lead)||0)+W[W.length-1].t1:b.duration;
   sp._liveEnd=start+said;sp.playingUntil=Math.max(sp.playingUntil,start+b.duration);
- },()=>{});
+  out.at=start;out.duration=said;out.pending=false;
+ },()=>{out.dropped=true;});
  sp._live=chain;
- return{at,duration:est,live:true};
+ return out;
 };
 
 /* Started when the page's sound is first switched on, as the sound worker is. */

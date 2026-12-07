@@ -175,6 +175,8 @@ document.head.append(css);
 const panel=document.createElement('div');panel.id='wingsPanel';const cv=document.createElement('canvas');panel.append(cv);
 const keyLine=document.createElement('div');keyLine.id='wingsKeys';const sayBox=document.createElement('div');sayBox.id='wingsSay';
 const mount=()=>{if(!panel.isConnected)document.body.append(panel,keyLine,sayBox);};
+/* (Same keys 7.295) a line of keys as caps (keys.ts), or its plain words where keys.ts is not loaded */
+const keysHtml=(t        )=>(root       ).CinderKeys?(root       ).CinderKeys.html(t):t.replace(/[{}~]/g,'').replace(/[&<>]/g,(c        )=>({'&':'&amp;','<':'&lt;','>':'&gt;'}       )[c]);
 let sayUntil=0;function say(t     ,ms     ){mount();sayBox.textContent=t;sayBox.style.display='block';sayUntil=performance.now()+(ms||5000);}
 function dial(g     ,x     ,y     ,r     ,o     ){
  const brass=o.brass;
@@ -250,8 +252,8 @@ function begin(F     ,S     ){
  S.drawExtra=drawExtra;
  for(const f of S.people)if(Math.hypot(f.p[0]-at.e,f.p[2]+at.n)<60)f.visible=false;
  pose(F,S);
- keyLine.innerHTML=ship?'W S elevators · A D (or Q E) rudders · SHIFT Z regulators · V valve gas · X drop ballast · C camera · SPACE pause · BACKSPACE again · ESC out'
-  :'W S stick fore and aft · A D stick left, right · Q E rudder · SHIFT Z throttle · B brake lever on/off (with rudder: that side) · G flaps · L gear · T Y trim · C camera · SPACE pause · BACKSPACE again · ESC out';
+ keyLine.innerHTML=keysHtml(ship?'{W S} elevators · {A D} (or {Q E}) rudders · {SHIFT Z} regulators · {V} valve gas · {X} drop ballast · {C} camera · {SPACE} pause · {BACKSPACE} again · {ESC} out'
+  :'{W S} stick fore and aft · {A D} stick left, right · {Q E} rudder · {SHIFT Z} throttle · {B} brake lever on/off (with rudder: that side) · {G} flaps · {L} gear · {T Y} trim · {C} camera · {SPACE} pause · {BACKSPACE} again · {ESC} out');
  say(ship?'The ship is weighed off 50 kg heavy on its wheels. Let go some ballast (X) and she rises; the regulators (SHIFT) drive her.'
   :'Engine idling, brakes on. Let the brakes off (B), open the throttle slowly (SHIFT), hold her straight with rudder and a touch of brake, stick forward to raise the tail.',8000);
 }
@@ -322,7 +324,7 @@ function open(key     ){
    went in, a shell's burst flames and smokes; an engine losing its coolant trails white, a seized one black; a fuel fire
    flames from its tank; a burning gas cell flames from the hull over it, dying down as its gas goes; a wreck lies where
    it fell and smokes; a man struck lies down. Effects are given out by the second, not by the frame. N follows the next
-   aircraft; in a fight with fighters, P takes the one followed into your hands (one at a time, a live one) or gives it
+   aircraft; in a fight with fighters, F (or P) takes the one followed into your hands (one at a time, a live one) or gives it
    back, and ENTER fires its guns. Presentation and the player's hands only: the fight is the fight's. */
 const AF=root.CinderAirFight;
 AM.MODELS.spitfire9c=spitfire;AM.MODELS.airshipArmed=airship;
@@ -445,7 +447,7 @@ function fightBegin(F     ,S     ){
  fighting={film:F.film||null,F:null,restart:false};
  Object.defineProperty(fighting,'F',{get:()=>F.fight.units[F.fu].F});
  const planes=F.fight.units.some((u     )=>u.kind==='plane');
- keyLine.innerHTML='N follow the next aircraft · M the men out of them'+(planes?' · P take the fighter followed into your hands, or give it back · ENTER fire its guns · B get out · W S A D Q E SHIFT Z fly it':'')+' · T time ×1 ×4 ×16 · C camera · SPACE pause · BACKSPACE again · ESC out';
+ keyLine.innerHTML=keysHtml('{N} follow the next aircraft · {M} the men out of them'+(planes?' · {F} take the fighter followed into your hands, or give it back · {ENTER} fire its guns · {B} get out · {W S A D Q E SHIFT Z} fly it':'')+' · {T} time ×1 ×4 ×16 · {C} camera · {SPACE} pause · {BACKSPACE} again · {ESC} out');
  say(sc.about,9000);
  followSet(F,S);
 }
@@ -641,6 +643,16 @@ SC.acts.fight={state:'fight',label:'THE FIGHT',sub:'',dur:1e9,hold:true,interrup
 {const plan1=SC.plan;SC.plan=function(F     ,state     ,first     ){if(F.src&&F.src.demo&&F.src.demo.fight)return['fight'];return plan1.apply(this,arguments);};
  const desc1=SC.describe;SC.describe=function(F     ){if(F.src&&F.src.demo&&F.src.demo.fight&&F.fight){const sc=FIGHTS[F.src.demo.fight],u=F.fight.units[F.fu];if(F.fm!=null&&F.fight.airmen&&F.fight.airmen[F.fm]){const a=F.fight.airmen[F.fm];fightG=F.fight.ground;return{title:sc.name.toUpperCase(),sub:a.id+' · '+manWords(a),act:'THE FIGHT',actSub:clock(F)+(F.warp>1?' · TIME ×'+F.warp:'')};}
   return{title:sc.name.toUpperCase(),sub:u.id+' · '+u.F.craft.name+(u.script?' · IN YOUR HANDS':''),act:'THE FIGHT',actSub:(u.dead||'')+(F.warp>1?' · TIME ×'+F.warp:'')};}return desc1?desc1.apply(this,arguments):{title:'',sub:'',act:''};};}
+/* (Same keys 7.295) the fighter followed into the player's hands, or back to the AI: F, as everywhere (keys.ts; the air
+   viewer asks each film through AV.onTake), and P as before */
+function takeFighter(F     ){
+ const u=F.fight.units[F.fu];
+ if(u.kind!=='plane'){say('There is no fighter to take here: N follows the next aircraft',2500);return;}
+ if(u.dead){say(u.id+' is out of it: '+u.dead,2500);return;}
+ if(u.script){u.script=null;freshHands(u);F.held=null;say(u.id+' is the AI\'s again',2500);}
+ else{if(F.held){F.held.script=null;freshHands(F.held);}freshHands(u);u.script=(f     ,uu     )=>{readHands(uu.F,DTF);uu.F.hands.fire=has('Enter')?1:0;};F.held=u;say(u.id+' is in your hands: ENTER fires, F gives it back',3000);}
+}
+if(AV.onTake)AV.onTake((F     ,go     )=>{if(!fighting||!F||!F.fight)return false;if(go)takeFighter(F);return true;});
 /* N, P, ENTER and BACKSPACE while a fight is on screen (not in a text field; a held key acts once) */
 addEventListener('keydown',(e     )=>{
  if(!fighting||!AV.isOpen()||!AV.film()||!AV.film().fight)return;
@@ -651,15 +663,11 @@ addEventListener('keydown',(e     )=>{
   if(!A.length){say('No one is out of his aircraft yet',2500);return;}
   const k=F.fm==null?0:F.fm+1;if(k>=A.length){followSet(F,S);say('Back with '+F.fight.units[F.fu].id,2000);}else{F.fm=k;manCam(F,S);say(A[k].id,2000);}}
  else if(e.code==='KeyB'){e.preventDefault();if(e.repeat)return;const u=F.held;
-  if(!u){say('B gets your pilot out of a fighter in your hands (P takes one)',2500);return;}
+  if(!u){say('B gets your pilot out of a fighter in your hands (F takes one)',2500);return;}
   if(u.leave||u.abandoned){say('He is already going',2000);return;}
   u.bail=true;say(u.id+': the hood back, the harness off, over the side…',3000);}
  else if(e.code==='KeyT'){e.preventDefault();if(e.repeat)return;F.warp=F.warp===1?4:F.warp===4?16:1;say('Time ×'+F.warp,1500);}
- else if(e.code==='KeyP'){e.preventDefault();if(e.repeat)return;const u=F.fight.units[F.fu];
-  if(u.kind!=='plane'){say('There is no fighter to take here: N follows the next aircraft',2500);return;}
-  if(u.dead){say(u.id+' is out of it: '+u.dead,2500);return;}
-  if(u.script){u.script=null;freshHands(u);F.held=null;say(u.id+' is the AI\'s again',2500);}
-  else{if(F.held){F.held.script=null;freshHands(F.held);}freshHands(u);u.script=(f     ,uu     )=>{readHands(uu.F,DTF);uu.F.hands.fire=has('Enter')?1:0;};F.held=u;say(u.id+' is in your hands: ENTER fires',3000);}}
+ else if(e.code==='KeyP'){e.preventDefault();if(e.repeat)return;takeFighter(F);}
  else if(e.code==='Backspace'){e.preventDefault();if(!e.repeat)fighting.restart=true;}
  if(['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE','KeyZ','ShiftLeft','ShiftRight','Enter','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)){keys.add(e.code);e.preventDefault();}
 });

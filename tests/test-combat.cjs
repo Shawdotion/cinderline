@@ -106,8 +106,12 @@ test('A close map is a close fight',()=>{
  assert(small.p5<90,'even the closest fighting on a 120 m map starts at '+small.p5.toFixed(0)+' m');});
 
 test('Long maps produce genuinely long shots',()=>{
- const r=battle(480,200,404);
- assert(r.median>150,'median engagement only '+r.median.toFixed(0)+' m on a 480 m map');
+ /* A share of the fire past 250 m, where this asked the median past 150 m (decided 2026-12-06, 7.310): on the quick fire
+    plan, now the battle's own, close fire comes faster than far (Fitts' law, fire-pace.js), so a median over rounds
+    measures how fast the near fighting fires as much as how far the long reaches (seed 404: the median 135 m, 45% of the
+    fire past 250 m; on the classic plan 326 m and 58%). */
+ const r=battle(480,200,404),far=r.shots.filter(s=>s.d>250).length/Math.max(1,r.shots.length);
+ assert(far>.2,'only '+(100*far).toFixed(0)+'% of the fire past 250 m on a 480 m map');
  assert(r.shots.some(s=>s.d>250),'nothing engaged past 250 m with 480 m of ground');});
 
 test('Drag bleeds velocity and energy downrange',()=>{

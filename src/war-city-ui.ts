@@ -230,7 +230,7 @@ function drawTown(ctx: any,s: any,war: any,toS: any,view: any,t: any){
    /* Smoke when it is working: drifting with the time. */
    if(crew>.05&&f.hp>20){for(let k=0;k<6;k++){const age=((now/1000*.6+k/6+ch.du*.01)%1);const px=q.x+age*30*sc*4+Math.sin(age*6+k)*3,py=q.y-age*26*sc*4;
     ctx.fillStyle='rgba('+(night?'90,90,95':'120,118,112')+','+(.38*(1-age)*Math.min(1,crew)).toFixed(2)+')';ctx.beginPath();ctx.arc(px,py,Math.max(2,(3+age*12)*sc*2),0,7);ctx.fill();}}}
-  if(sc>.18){const q=toS(C.x,C.y+C.d/2+12,s);ctx.font='bold '+Math.max(9,Math.min(13,9*sc*3))+'px var(--ui-font,Arial)';ctx.textAlign='center';ctx.fillStyle='#000a';ctx.fillText(f.label,q.x+1,q.y+1);ctx.fillStyle='#fff';ctx.fillText(f.label+(crew>0?'':' — idle'),q.x,q.y);}
+  if(sc>.18){const q=toS(C.x,C.y+C.d/2+12,s);ctx.font='bold '+Math.max(9,Math.min(13,9*sc*3))+'px Inter,"Segoe UI",system-ui,Arial,sans-serif';ctx.textAlign='center';ctx.fillStyle='#000a';ctx.fillText(f.label,q.x+1,q.y+1);ctx.fillStyle='#fff';ctx.fillText(f.label+(crew>0?'':' — idle'),q.x,q.y);}
  }
  /* The people. */
  if(sc>=.22){
@@ -252,10 +252,10 @@ function drawTown(ctx: any,s: any,war: any,toS: any,view: any,t: any){
  }
  /* The town's name, its people and its state, when the map is in close. */
  const label=toS(g.x,g.y-g.radius-30,s);
- ctx.font='bold 13px var(--ui-font,Arial)';ctx.textAlign='center';ctx.fillStyle='#000b';
+ ctx.font='bold 13px Inter,"Segoe UI",system-ui,Arial,sans-serif';ctx.textAlign='center';ctx.fillStyle='#000b';
  const status=(T.besieged?'BESIEGED · ':'')+(T.occupied?'OCCUPIED · ':'')+(T.strike>0?'ON STRIKE · ':'')+(T.pop||0).toLocaleString('en')+' people · food '+Math.floor(T.food||0)+' days';
  ctx.fillText(g.name,label.x+1,label.y+1);ctx.fillStyle='#fff';ctx.fillText(g.name,label.x,label.y);
- ctx.font='10px var(--ui-font,Arial)';ctx.fillStyle='#000b';ctx.fillText(status,label.x+1,label.y+15);ctx.fillStyle=T.besieged||T.food<3?'#ffb08a':'#e6eef0';ctx.fillText(status,label.x,label.y+14);
+ ctx.font='10px Inter,"Segoe UI",system-ui,Arial,sans-serif';ctx.fillStyle='#000b';ctx.fillText(status,label.x+1,label.y+15);ctx.fillStyle=T.besieged||T.food<3?'#ffb08a':'#e6eef0';ctx.fillText(status,label.x,label.y+14);
 }
 
 /* ---- the headquarters ------------------------------------------------------------------------------------ */
@@ -296,7 +296,7 @@ function drawHQ(ctx: any,s: any,war: any,toS: any,view: any,H: any){
     for(let i=0;i<5;i++){ctx.fillStyle='#5f6650';ctx.fillRect(p.x-w*.45+i*w*.18,p.y+d*.25,w*.12,d*.15);}
    }
   }
-  if(sc>.2){ctx.font='bold 10px var(--ui-font,Arial)';ctx.textAlign='center';ctx.fillStyle='#000a';ctx.fillText(B.label,p.x+1,p.y-d/2-4+1);ctx.fillStyle='#fff';ctx.fillText(B.label+(B.hp<100?' '+Math.round(B.hp)+'%':''),p.x,p.y-d/2-4);}
+  if(sc>.2){ctx.font='bold 10px Inter,"Segoe UI",system-ui,Arial,sans-serif';ctx.textAlign='center';ctx.fillStyle='#000a';ctx.fillText(B.label,p.x+1,p.y-d/2-4+1);ctx.fillStyle='#fff';ctx.fillText(B.label+(B.hp<100?' '+Math.round(B.hp)+'%':''),p.x,p.y-d/2-4);}
  }
  /* People at work: the staff between the buildings, sentries on the wire. */
  if(sc>.3){
@@ -308,7 +308,7 @@ function drawHQ(ctx: any,s: any,war: any,toS: any,view: any,H: any){
   for(let i=0;i<6;i++){const a=now/24000*Math.PI*2*(i%2?1:-1)+i;const q={x:H.x+Math.cos(a)*W.HOME.hqRadius,y:H.y+Math.sin(a)*W.HOME.hqRadius};const p=toS(q.x,q.y,s);ctx.fillStyle=col;ctx.beginPath();ctx.arc(p.x,p.y,Math.max(1.3,1.6*sc*2),0,7);ctx.fill();}
  }
  const lp=toS(H.x,H.y-W.HOME.hqRadius-40,s);
- ctx.font='bold 13px var(--ui-font,Arial)';ctx.textAlign='center';ctx.fillStyle='#000b';ctx.fillText('HQ · '+W.TEAMS[team].name+(H.lost?' (OVERRUN)':''),lp.x+1,lp.y+1);ctx.fillStyle=col;ctx.fillText('HQ · '+W.TEAMS[team].name+(H.lost?' (OVERRUN)':''),lp.x,lp.y);
+ ctx.font='bold 13px Inter,"Segoe UI",system-ui,Arial,sans-serif';ctx.textAlign='center';ctx.fillStyle='#000b';ctx.fillText('HQ · '+W.TEAMS[team].name+(H.lost?' (OVERRUN)':''),lp.x+1,lp.y+1);ctx.fillStyle=col;ctx.fillText('HQ · '+W.TEAMS[team].name+(H.lost?' (OVERRUN)':''),lp.x,lp.y);
 }
 
 /* ---- the layers ---------------------------------------------------------------------------------------- */

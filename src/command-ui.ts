@@ -379,6 +379,9 @@ addEventListener('keydown',(e: any)=>{
  /* A film filling the screen (air-view.js) has the keys: the battle behind it is out of sight (Tankers aloft: the hose
     scene's R, T and K, and the viewer's own C, never reached it). */
  if(window.CinderAirView&&window.CinderAirView.full&&window.CinderAirView.full())return;
+ /* The free camera (free-cam.js) loads after this file, so while it flies its own keys (H its help, L a film) would
+    otherwise be taken here as orders before it hears them. */
+ if(window.CinderFreeCam&&window.CinderFreeCam.active())return;
  const map: any={KeyM:'move',KeyR:'rush',KeyC:'cover',KeyF:'suppress',KeyG:'flank',KeyX:'assault',
   KeyH:'hold',KeyB:'withdraw',KeyT:'escort',KeyU:'mount',KeyY:'dismount'};
  if(e.code==='KeyL'&&!e.shiftKey){forceBtn.onclick();e.stopImmediatePropagation();return;}
@@ -424,7 +427,7 @@ help.innerHTML='<div class="sheet">'+
  row('Left click','Select one man, or one vehicle.')+
  row('Shift + left click','Add him to the selection.')+
  row('Drag a box','Select everybody inside it.')+
- row('1 – 5','Select a whole squad.')+
+ row('1 – 9','Select a whole section: the card in that place along the bottom.')+
  '</table><h3>Ordering</h3><table>'+
  row('<b>Right click</b>','<b>Smart order.</b> Enemy under the cursor: put fire on it. Friendly '+
   'vehicle with seats: mount up. Cover, with a known threat about: get behind it. Long move '+
@@ -473,9 +476,13 @@ help.innerHTML='<div class="sheet">'+
  row('Space','Pause. Orders work while paused.')+
  row('P','Autoplay on or off.')+
  row('V','Truth view: sight lines, intentions, performance.')+
+ row('Shift-U','The PANELS menu: show or hide any panel. (U alone is MOUNT.)')+
+ row('Shift-H','The hand: take a vehicle by a corner, lift it, drop it; Shift-H or Esc gives the mouse back. (H alone is HOLD.)')+
  row('I','POV: see through the selected man&rsquo;s eyes, or from the selected vehicle. B changes the view, '+
   '[ ] go to the next man, drag looks about, the wheel zooms; I or Esc go back to the map.')+
- row('?','This sheet.')+
+ row('F','In his place: take him over (his legs and his rifle, a vehicle&rsquo;s wheel, a ship&rsquo;s helm); F again gives him back.')+
+ row('E','In his place: use what he looks at, within his reach.')+
+ row('?','This sheet. The top bar&rsquo;s ? opens the commander&rsquo;s brief, read from this battle.')+
  '</table></div>';
 document.body.append(help);
 help.querySelector('.close').onclick=()=>help.classList.remove('on');

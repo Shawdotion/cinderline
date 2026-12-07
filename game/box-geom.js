@@ -263,6 +263,67 @@ const FURN     ={table:'table','low table':'table',desk:'desk',counter:'counter'
  barrel:'barrel',crates:'crates',machine:'machine',pallet:'pallet',radio:'machine',safe:'safe',stand:'stand',stall:'counter'};
 BG.FURN=FURN;
 const SHAPES     ={
+ /* (Bare slopes 7.301) a block of rock as it lies, where a boulder was a box with its top edges taken off: rings of a
+    squarish round (its joints' faces, worn at the edges), widest a little below its middle, its foot down to the box's
+    base (the lowest ground under it) and its top a crown a little off its middle. In the crags' own grey (gl-core.ts
+    ground kind 20: (.46, .45, .42), stains, lichen), each face a shade of its own, the faces turned up paler and those
+    turned down darker; lichen on the tops of some. Inside its box, which is the battle's. Off with the mountain's
+    stones (S.mountainStonesModel.on false): the box, as before. */
+ boulder(K     ,o     ){
+  const SIMC=(root       ).CinderSim,MS=SIMC&&SIMC.Simulation&&SIMC.Simulation.mountainStonesModel;
+  if(!MS||!MS.on)return false;
+  const id=o.id|0,L=K.L/2,W=K.W/2,H=K.H,Z0=K.Z0,n=8,rot=hash2(id,977)*TAU/n;
+  if(!(H>.05))return false;
+  /* the rings, foot to top: [height over the ground at its middle, how far out] */
+  const rings=[[Z0,.84],[H*.2,.97],[H*.55,1],[H*.84,.8]];
+  const base=['#77756d','#6c6a63','#817f77','#73716a'][Math.floor(hash2(id,5)*4)];
+  const pt=(r        ,i        )=>{
+   const t=rot+i/n*TAU,c=Math.cos(t),s=Math.sin(t),e=.55;   // |cos|^e: a round with square shoulders, as a jointed block
+   const k=rings[r][1]*(.82+.18*hash2(id*7+r,i)),zj=r===3?(hash2(id*13,i)-.5)*H*.12:0;
+   return [Math.sign(c)*Math.pow(Math.abs(c),e)*L*k,Math.sign(s)*Math.pow(Math.abs(s),e)*W*k,rings[r][0]+zj];
+  };
+  const P=rings.map((_     ,r        )=>{const a=[];for(let i=0;i<n;i++)a.push(pt(r,i));return a;});
+  const cross=(a     ,b     ,c     )=>{const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];return [uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx];};
+  const shade=(nz        ,j        )=>tone(base,(.86+.12*hash2(id+j,31))*(nz>.6?1.12:nz<-.1?.8:1));
+  for(let r=0;r<3;r++)for(let i=0;i<n;i++){
+   const a=P[r][i],b=P[r][(i+1)%n],c=P[r+1][(i+1)%n],d=P[r+1][i],nn=cross(a,b,d),l=Math.hypot(nn[0],nn[1],nn[2])||1;
+   K.quad(a,b,c,d,nn,shade(nn[2]/l,r*n+i));
+  }
+  const crown=[(hash2(id,41)-.5)*L*.3,(hash2(id,43)-.5)*W*.3,H],lichen=hash2(id,47)<.4;
+  for(let i=0;i<n;i++){const a=P[3][i],b=P[3][(i+1)%n];K.tri(a,b,crown,cross(a,b,crown),lichen&&hash2(id,i+60)<.35?'#85875c':shade(1,40+i));}
+ },
+ /* (Bare slopes 7.301) a stretch of dry-stone wall (the old sangars' walls, mountain-stones.ts): courses of the hill's
+    own stone about a hand and a half high, each stone its own shade and a little proud of or back from its neighbours,
+    each course's joints over the middle of the stones below it, the courses stepping in as they rise (a dry wall is
+    built battered, wider at its foot, to stand without mortar), the top course broken where stones have come off it
+    and lichen on some of those left. Stone only: anything else with the fixture is drawn as before. */
+ drystone(K     ,o     ){
+  if(o.material!=='stone')return false;
+  const id=o.id|0,L=K.L,W=K.W,H=K.H,Z0=K.Z0;
+  if(!(H>.1&&L>.3))return false;
+  const nc=Math.max(2,Math.round((H-Z0)/.24)),base=['#7a786f','#6e6c64','#84827a','#75736b'];
+  /* a stone: its top and its four sides (its foot sits on the stone below), each face lit its own way, as the blocks'
+     faces are (a box part's top drew near black on the open hill) */
+  const stone=(s0        ,t0        ,z0        ,s1        ,t1        ,z1        ,c        ,topC        )=>{
+   K.quad([s0,t0,z1],[s1,t0,z1],[s1,t1,z1],[s0,t1,z1],[0,0,1],topC);
+   K.quad([s0,t0,z0],[s1,t0,z0],[s1,t0,z1],[s0,t0,z1],[0,-1,0],c);
+   K.quad([s1,t1,z0],[s0,t1,z0],[s0,t1,z1],[s1,t1,z1],[0,1,0],c);
+   K.quad([s0,t1,z0],[s0,t0,z0],[s0,t0,z1],[s0,t1,z1],[-1,0,0],tone(c,.92));
+   K.quad([s1,t0,z0],[s1,t1,z0],[s1,t1,z1],[s1,t0,z1],[1,0,0],tone(c,.92));
+  };
+  for(let k=0;k<nc;k++){
+   const za=Z0+(H-Z0)*k/nc,zb=Z0+(H-Z0)*(k+1)/nc,w=W*(1-.24*k/Math.max(1,nc-1))/2,top=k===nc-1;
+   for(let j=0,s0=-L/2;s0<L/2-.02;j++){
+    /* a course's first stone short every other course, so its joints fall over the stones below */
+    const len=(k&1)&&j===0?.14+hash2(id,k*31)*.18:.3+hash2(id*3+k,j)*.3,s1=Math.min(L/2,s0+len);
+    if(!(top&&hash2(id*5+k,j)<.28)){   // else a stone come off the top
+     const p=(hash2(id*7+k,j)-.5)*.05,c=tone(base[Math.floor(hash2(id+k,j*3)*4)],.88+.18*hash2(id*11+k,j));
+     stone(s0,-w-p,za,s1,w+p,top?zb-hash2(id*13+k,j)*.07:zb,c,top&&hash2(id*17+k,j)<.3?'#878a62':tone(c,1.1));
+    }
+    s0=s1;
+   }
+  }
+ },
  car(K     ,o     ){
   const L=K.L,W=K.W,H=K.H,f=faceSign(o,K.along,hash2(o.id,7)<.5?1:-1),col=o.tint||CAR_COLOURS[Math.floor(hash2(o.id,3)*CAR_COLOURS.length)];
   const r=Math.min(.33,H*.23),tw=Math.min(.22,W*.13),ws=L*.32,zs=r*.6,zw=H*.6;
@@ -693,7 +754,8 @@ const SHAPES     ={
 };
 /* the shapes by name (a fixture, a piece of furniture, or a drawing-only o.shape on a structure that has neither) */
 const FIX_SHAPES=new Set(['car','fuel tank','silo','bowser','cart','stairs','container','wagon','crane','hull','kiosk','stall','bench','bin',
- 'bollard','lamp','sign','fence','gate','well','woodpile','haystack','monument','garage','shed','gun','rack','crate','pole','bund','barrier','deck']);
+ 'bollard','lamp','sign','fence','gate','well','woodpile','haystack','monument','garage','shed','gun','rack','crate','pole','bund','barrier','deck',
+ 'boulder','drystone']);
 BG.shapeOf=function(o     ){
  const f=o.fixture;
  if(f==='aircraft')return 'aircraft';

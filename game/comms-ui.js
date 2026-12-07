@@ -5,10 +5,16 @@
    came over, so a section commander eight metres away is a shout and the same man relaying
    through a damaged mast at 300 m is barely readable.
 
-   Two deliberate limits. Only one transmission is audible at a time, because a net that mixes
-   two stations is a net nobody can read — this is why voice procedure exists. And traffic
+   Two deliberate limits. Only one transmission of a side is audible at a time, because a net that
+   mixes two stations is a net nobody can read — this is why voice procedure exists. And traffic
    older than a few seconds is never spoken: by the time it would be heard it has been
-   overtaken, so it stays in the transcript and off the speaker. */
+   overtaken, so it stays in the transcript and off the speaker.
+   (Both ears 7.300) Both sides are heard, each in its own half of the head, blue's at the left and
+   red's at the right, and the two at once: two nets in two ears are two voices in two places, and
+   both can be followed, as a signaller on two nets wears them. Within its half each station is
+   where it stands (radio-ears.js). Honest (the director's switch) keeps to our own net. The SOUND panel sets the halves
+   (on or off, whose is the left, how a station is placed in its half, how much distance counts) and the radio's level;
+   with the halves off the radio is our own net, one line at a time, in both ears alike, as before. */
 (function(){
 'use strict';
 
@@ -67,6 +73,17 @@ const feed     =panel.querySelector('#commsFeed');
 const signal     =panel.querySelector('#commsSignal');
 
 let listening=false,lastSeen=-Infinity,speaker     =null,rosterKey='',shown=[];
+/* (Both ears 7.300) a speaker a side, blue's then red's: speakers[0] is the old speaker */
+let speakers       =[];
+const stopAll=()=>{for(const sp of speakers)sp.stop();};
+/* the two halves as set (the SOUND panel, radio-ears.js prefs): on, each side's net is its own speaker in its own half;
+   off, every line is the one speaker's, in both ears alike */
+const ears=()=>(window       ).CinderRadioEars||null;
+const splitOn=()=>{const RE=ears();return !!RE&&RE.prefs().split;};
+const laneOf=(team     )=>splitOn()&&team===1?1:0;
+/* the radio's level kept with the sound's settings: the slider starts where it was left */
+const SSp=(window       ).CinderSoundscape;
+if(SSp&&SSp.prefs&&Number.isFinite(SSp.prefs.radioLevel))(panel.querySelector('#radioLevel')       ).value=String(Math.round(SSp.prefs.radioLevel*100));
 
 function scopeValue(){return scopeSelect.value||'all';}
 function scopeArgument(){
@@ -141,6 +158,8 @@ function ensureSpeaker(){
  const SIx=(window       ).CinderSeatIntercom;
  voiceBus.connect(limiter);limiter.connect(SIx&&SIx.earIn?SIx.earIn(ac):ac.destination);
  speaker=new CinderRadioVoice.Speaker(ac,voiceBus,{volume:voiceLevel()});
+ speakers=[speaker,new CinderRadioVoice.Speaker(ac,voiceBus,{volume:voiceLevel()})];
+ const RE=(window       ).CinderRadioEars;if(RE)for(const sp of speakers)sp.route=RE.route;
  return speaker;
 }
 /* Voice tracks the master slider but sits above it: procedure you cannot read is procedure that
@@ -170,7 +189,7 @@ function syncRadioButtons(){
 function setListening(on     ){
  listening=!!on;
  if(listening&&!ensureSpeaker())listening=false;
- if(!listening){speaker?.stop();pending.length=0;}
+ if(!listening){stopAll();pending.length=0;SAID.length=0;}
  try{localStorage.setItem('cinderline.radio',listening?'1':'0');}catch(e){}
  syncRadioButtons();
 }
@@ -188,15 +207,20 @@ addEventListener('pointerdown',arm);addEventListener('keydown',arm);
 syncRadioButtons();
 
 document.querySelector('#volume') .addEventListener('input',()=>{
- if(speaker)speaker.setVolume(voiceLevel());
+ for(const sp of speakers)sp.setVolume(voiceLevel());
 });
-scopeSelect.onchange=()=>{lastSeen=sim.time-4;heardUpTo=sim.time;pending.length=0;speaker?.stop();shown=[];feed.replaceChildren();};
-(panel.querySelector('#radioLevel')       ) .oninput=()=>{speaker?.setVolume(voiceLevel());};
+scopeSelect.onchange=()=>{lastSeen=sim.time-4;heardUpTo=sim.time;pending.length=0;stopAll();SAID.length=0;shown=[];feed.replaceChildren();};
+(panel.querySelector('#radioLevel')       ) .oninput=(e     )=>{for(const sp of speakers)sp.setVolume(voiceLevel());
+ if(SSp&&SSp.setPrefs)SSp.setPrefs({radioLevel:Number(e.target.value)/100});
+ const SP=(window       ).CinderSoundPanel;if(SP&&SP.show&&SP.isOpen&&SP.isOpen())SP.show();};
 (panel.querySelector('#radioCheck')       ) .onclick=async()=>{
  if(!audioOn)(document.querySelector('#audio')       ) .click();
- setListening(true);await CinderVoiceBank.load(audio.ac);speaker.stop();
- speaker.say('Hawk one, radio check. Loud and clear. Over.',{id:'check-ground',quality:.82,channel:'ground'});
- speaker.say('Talon one, checking in. On station. Over.',{id:'check-air',quality:.72,channel:'aviation',maxWait:20});
+ setListening(true);await CinderVoiceBank.load(audio.ac);stopAll();
+ /* (Both ears 7.300) the ground check in the left ear's half, then the air's in the right's: a receiver test of both
+    (with the halves off, both in both ears) */
+ const two=splitOn();
+ speaker.say('Hawk one, radio check. Loud and clear. Over.',{id:'check-ground',quality:.82,channel:'ground',place:two?{ear:-1,fixed:true}:undefined});
+ speaker.say('Talon one, checking in. On station. Over.',{id:'check-air',quality:.72,channel:'aviation',maxWait:20,place:two?{ear:1,fixed:true}:undefined});
  signal.textContent='RECEIVER TEST · '+CinderVoiceBank.status;
 };
 
@@ -217,7 +241,17 @@ let heardUpTo=-Infinity;
 let heardSim     =null,pending       =[],wasRunning=false;
 /* Out loud 7.0.15 (voices-out.js): what was said face to face or shouted is heard where it was said, not here. */
 const enqueue     =(r     )=>{if(!listening||!audioOn)return;if(window.CinderVoicesOut&&CinderVoicesOut.takes(r))return;pending.push({...r,received:performance.now()});if(pending.length>24)pending.shift();};
-window.CinderRadio={enqueue,get listening(){return listening&&audioOn;},stop(){speaker?.stop();pending.length=0;},setListening};
+/* (On air 7.296) What the speakers are saying now, for the Pulse (director.js): each line played, the transmission it
+   says, and when it sounds on the audio clock (a live line's own start and length once its voice has made it,
+   voice-live.js; until then it is not yet heard). (Both ears 7.300) A list: a line a side at most. */
+const SAID       =[];
+function saying(){
+ if(!speaker||!listening||!audioOn||!SAID.length)return[];
+ const t=speaker.ctx.currentTime,out       =[];
+ for(let i=SAID.length-1;i>=0;i--){const o=SAID[i].out;if(!o.dropped&&!o.pending&&o.at<=t&&t<o.at+o.duration&&!out.includes(SAID[i].rec))out.push(SAID[i].rec);}
+ return out;
+}
+window.CinderRadio={enqueue,get listening(){return listening&&audioOn;},stop(){stopAll();pending.length=0;SAID.length=0;},setListening,saying};
 
 function pollTranscript(){
  if(panel.classList.contains('hidden')||panel.classList.contains('ui-dismissed'))return;
@@ -236,15 +270,18 @@ function pollTranscript(){
 }
 
 /* What the player hears. Scoped to his own side unless the transcript is open on something
-   else: intercepting the enemy's net by default would be omniscience with extra steps. */
+   else: intercepting the enemy's net by default would be omniscience with extra steps.
+   (Both ears 7.300) Both sides unless Honest is on (director.js) or the halves are off (the SOUND
+   panel): watching both sides fight, the player hears both talk, and the ear says whose net it is. */
 function pollVoice(){
  const warActive=!!window.CinderWarUI?.isOpen?.();
  const running=audioOn&&listening&&(warActive?!CinderWarUI.api.paused:!paused);
- if(!running){if(wasRunning){speaker?.stop();pending.length=0;}wasRunning=false;return;}
+ if(!running){if(wasRunning){stopAll();pending.length=0;SAID.length=0;}wasRunning=false;return;}
  wasRunning=true;
  if(!speaker||!sim.radioTraffic)return;
- if(heardSim!==sim){heardSim=sim;heardUpTo=sim.time-1;pending.length=0;speaker.stop();lastSeen=-Infinity;feed.replaceChildren();}
- const scope=panel.classList.contains('hidden')||panel.classList.contains('ui-dismissed')?0:scopeArgument();
+ if(heardSim!==sim){heardSim=sim;heardUpTo=sim.time-1;pending.length=0;stopAll();SAID.length=0;lastSeen=-Infinity;feed.replaceChildren();}
+ const DUI=(window       ).CinderDirectorUI,honest=!!(DUI&&DUI.UI&&DUI.UI.honest);
+ const two=splitOn(),scope=panel.classList.contains('hidden')||panel.classList.contains('ui-dismissed')?(honest||!two?0:'all'):scopeArgument();
  if(heardUpTo===-Infinity)heardUpTo=sim.time-1;
  const fresh=warActive?[]:sim.radioTraffic(scope,heardUpTo);
  if(fresh.length)heardUpTo=Math.max(heardUpTo,...fresh.map((r     )=>r.time));
@@ -252,10 +289,13 @@ function pollVoice(){
  /* At most one transmission is synthesised per poll. Rendering is 40-60 ms of main thread
     each, and a busy net delivering four at once would be a quarter of a second of stall for
     traffic that is going to queue behind itself anyway. Priority decides which one, so a
-    contact report is not dropped in favour of an acknowledgement that arrived with it. */
+    contact report is not dropped in favour of an acknowledgement that arrived with it.
+    (Both ears 7.300) Each side's net waits only for its own ear: a line of a side whose speaker
+    is still saying the last waits its turn, and the other side's goes ahead of it. */
  const rank     ={flash:0,priority:1,routine:2};
  pending=pending.filter(r=>performance.now()-r.received<(r.priority==='routine'?6000:16000));
- if(!pending.length||speaker.playingUntil>speaker.ctx.currentTime+.2)return;
+ const now=speaker.ctx.currentTime,free=[0,1].map(i=>!!speakers[i]&&speakers[i].playingUntil<=now+.2);
+ if(!pending.length||!free[0]&&!free[1])return;
  pending.sort((a,b)=>(rank[a.priority]??2)-(rank[b.priority]??2)||a.received-b.received);
  /* (His set 7.289) Looking from a vehicle's seat (seat-intercom.js) the earphones are a crewman's, and his helmet is wired
     to his crew's intercom and to his vehicle's own set, the Harrier in its hull (and in his ear his own personal radio, if
@@ -268,10 +308,12 @@ function pollVoice(){
  const SIx=(window       ).CinderSeatIntercom,seat=SIx&&SIx.seat?SIx.seat(sim):null;
  /* (the man in the seat, for the personal radio the battle gives him, if it does: it rides in the vehicle with him) */
  const c=seat&&sim.stationCrew?sim.stationCrew(seat.v,seat.station):null,his=seat?{v:seat.v,u:c&&c.unitId!=null?sim.unitById(c.unitId):null}:null;
- speaker.ear=!!seat;
+ for(const sp of speakers)sp.ear=!!seat;
  let pick     =null,h     =null;
- while(pending.length){
-  const p=pending.shift();
+ for(let i=0;i<pending.length;){
+  const p=pending[i];
+  if(!free[laneOf(p.team)]){i++;continue;}
+  pending.splice(i,1);
   h=his&&sim.radioNetHears?sim.radioNetHears(p,his):null;
   if(h&&!h.heard){HIS.not[h.why]=(HIS.not[h.why]||0)+1;hisLog({id:p.id,t:sim.time,said:p.time,from:p.from,net:p.net,set:h.net,why:h.why,snr:h.snr});continue;}
   pick=p;break;
@@ -280,13 +322,17 @@ function pollVoice(){
  const q=h?h.quality:pick.quality,relay=h?h.relay:pick.relay;
  // Speak it only while it is still current. A transmission that has been overtaken is
  // transcript, not traffic.
- const played=speaker.say(pick.text,{
+ const side=laneOf(pick.team);
+ const played=speakers[side].say(pick.text,{
   id:pick.voiceId,name:pick.fromName,from:pick.from,priority:pick.priority,take:pick.id%3,
   quality:q,relay,cn:h&&h.why!=='self'?h.snr:undefined,stress:pick.stress,maxWait:1,channel:pick.channel,
-  gain:pick.priority==='flash'?1:pick.priority==='priority'?.95:.88
+  gain:pick.priority==='flash'?1:pick.priority==='priority'?.95:.88,
+  /* (Both ears 7.300) his side's half, where he stands (radio-ears.js; a seat's helmet keeps it in both ears) */
+  place:two?{team:pick.team,from:pick.from}:undefined,rec:pick
  });
  if(h)hisLog({id:pick.id,t:sim.time,said:pick.time,from:pick.from,net:pick.net,set:h.net,why:h.why||'heard',snr:h.snr,readable:h.readable,relay,played:!!played,text:pick.text});
- if(played)signal.textContent=(q===null?'VOICE':relay?'RELAY '+Math.round(q*100)+'%':'RADIO '+Math.round(q*100)+'%')+' · '+pick.fromCall;
+ if(played){signal.textContent=(q===null?'VOICE':relay?'RELAY '+Math.round(q*100)+'%':'RADIO '+Math.round(q*100)+'%')+' · '+pick.fromCall+(seat||!two?'':ears().sideOf(pick.team)<0?' · LEFT':' · RIGHT');
+  SAID.push({rec:pick,out:played});if(SAID.length>6)SAID.shift();}
 }
 /* (His set 7.289) what the seat's set made of the net: the lines not heard, by why, and each line it took (for the measures) */
 const HIS     ={not:{},log:[]};

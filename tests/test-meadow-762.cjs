@@ -15,35 +15,52 @@ const src = fs.readFileSync(path.join(TREE, 'ground-life.js'), 'utf8');
    marker is found allowing spaces before = ( ) and { */
 const at = (s, from = 0) => { const re = new RegExp(s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/(=|\\[(){])/g, '\\s*$1'), 'g'); re.lastIndex = from; const m = re.exec(src); return m ? m.index : -1; };
 const cut = (a, b) => { const i = at(a), j = src.indexOf(b, i); assert(i >= 0 && j > i, 'no ' + a); return src.slice(i, j); };
-const G = new Function(cut('const VIEWC=', '\n/* the picture') + cut('function viewEdges', '\n/* a kind') + cut('const RINGS=', ';\n') + ';\n' +
-  cut('const MEADOW=', ';\n') + ';\nreturn {VIEWC,viewCells,viewEdges,RINGS,MEADOW};')();
+/* (Edge to edge 7.299) the lister with the picture's own sides: VIEWC, viewCells, viewEdges and groundSpan, which reads
+   the renderer's ground (I) only when no span is given */
+const G = new Function('I', cut('const VIEWC=', '\n/* a kind') + cut('const RINGS=', ';\n') + ';\n' +
+  cut('const MEADOW=', ';\n') + ';\nreturn {VIEWC,viewCells,viewEdges,RINGS,MEADOW};')(null);
 const tests = []; const test = (n, f) => tests.push([n, f]);
 
-test('The cells listed for a look keep every cell in view, about a quarter of the rings\' squares', () => {
+test('The cells listed for a look keep every tuft in the picture, on a slope and in a lean too; about a quarter of the rings\' squares', () => {
   const { VIEWC, viewCells, viewEdges, RINGS } = G;
-  let dropped = 0, kept = 0, all = 0;
-  for (let k = 0; k < 120; k++) {
-    const yaw = k * 0.731, pitch = -0.6 + (k % 7) * 0.15, fov = 0.8 + (k % 5) * 0.12, ex = 100 + k * 0.37, ey = 80 - k * 0.21;
-    const F = [Math.cos(yaw) * Math.cos(pitch), Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch)];
-    const rings = RINGS.map((r) => ({ ...r, cx: ex, cy: ey }));
-    viewCells(rings, viewEdges({ F, cam: { fovY: fov, aspect: 1.6 } }));
-    const half = Math.atan(Math.tan(fov / 2) * 1.6) + VIEWC.extra + (pitch < -VIEWC.steep ? (-pitch - VIEWC.steep) * VIEWC.open : 0);
-    const fl = Math.hypot(F[0], F[1]), fx = F[0] / fl, fy = F[1] / fl;
+  /* the camera as the renderer makes it (gl-world.js povMatrix) */
+  const glw = fs.readFileSync(path.join(TREE, 'gl-world.js'), 'utf8'), ci = glw.search(/function\s+camAxes\s*\(/), cj = glw.indexOf('\nfunction povCamera', ci);
+  assert(ci >= 0 && cj > ci, 'no camAxes in gl-world.js');
+  const { povMatrix } = new Function(glw.slice(ci, cj) + ';return {povMatrix};')();
+  /* ground with relief: a slope of up to 25 degrees across the look, bumps over it; its span under a ring read from
+     nodes 3 m apart, as the renderer's (the slope is planes between them) */
+  const mul = (M, x, y, z) => [M[0] * x + M[4] * y + M[8] * z + M[12], M[1] * x + M[5] * y + M[9] * z + M[13], M[3] * x + M[7] * y + M[11] * z + M[15], M[2] * x + M[6] * y + M[10] * z + M[14]];
+  let dropped = 0, kept = 0, all = 0, seenAll = 0;
+  for (let k = 0; k < 60; k++) {
+    const yaw = k * 0.731, pitch = -0.7 + (k % 7) * 0.17, roll = ((k % 3) - 1) * 0.17, fov = 0.8 + (k % 5) * 0.12, aspect = 1.4 + (k % 4) * 0.2;
+    const tilt = Math.tan((k % 6) * 5 * Math.PI / 180), za = (x, y) => tilt * (y - 80) + 0.6 * Math.sin(x * 0.11) * Math.cos(y * 0.07);
+    const s = 3, zn = (x, y) => { const i = Math.floor(x / s), j = Math.floor(y / s), fx = x / s - i, fy = y / s - j;
+      return (za(i * s, j * s) * (1 - fx) + za(i * s + s, j * s) * fx) * (1 - fy) + (za(i * s, j * s + s) * (1 - fx) + za(i * s + s, j * s + s) * fx) * fy; };
+    const span = (x, y, r) => { let lo = Infinity, hi = -Infinity; for (let j = Math.floor((y - r) / s); j <= Math.ceil((y + r) / s); j++) for (let i = Math.floor((x - r) / s); i <= Math.ceil((x + r) / s); i++) { const h = za(i * s, j * s); lo = Math.min(lo, h); hi = Math.max(hi, h); } return [lo, hi]; };
+    const e = { x: 100 + k * 0.37, y: 80 - k * 0.21 }; e.z = zn(e.x, e.y) + 1.62;
+    const M = new Float32Array(16); povMatrix(M, e, yaw, pitch, fov, aspect, 0.05, 6000, roll);
+    const rings = RINGS.slice(0, 3).map((r) => ({ ...r, cx: e.x, cy: e.y }));
+    viewCells(rings, viewEdges({ eye: e }, M, span));
     rings.forEach((r, ri) => {
-      const cs = r.cs, Rc = Math.ceil(r.R / cs), ix0 = Math.floor(ex / cs), iy0 = Math.floor(ey / cs), set = new Set();
+      const cs = r.cs, Rc = Math.ceil(r.R / cs), ix0 = Math.floor(e.x / cs), iy0 = Math.floor(e.y / cs), set = new Set();
       for (let i = 0; i < VIEWC.count[ri]; i++) { const o = (VIEWC.start[ri] + i) * 2; set.add(VIEWC.cells[o] + ':' + VIEWC.cells[o + 1]); }
       kept += set.size; all += (2 * Rc + 1) ** 2;
-      for (let dy = -Rc; dy <= Rc; dy++) for (let dx = -Rc; dx <= Rc; dx++) {
-        const px = (ix0 + dx + .5) * cs - ex, py = (iy0 + dy + .5) * cs - ey, d = Math.hypot(px, py);
+      for (let dy = -Rc; dy <= Rc; dy += 1 + (ri > 0)) for (let dx = -Rc; dx <= Rc; dx += 1 + (ri > 0)) {
+        const x = (ix0 + dx + .5) * cs, y = (iy0 + dy + .5) * cs, d = Math.hypot(x - e.x, y - e.y);
         if (d > r.R || (r.rin > 0 && d < r.rin)) continue;
-        const a = Math.acos(Math.max(-1, Math.min(1, (px * fx + py * fy) / Math.max(d, 1e-9))));
-        if ((half > 1.48 || d <= VIEWC.near || a <= half - 0.01 || d < 1e-9) && !set.has(dx + ':' + dy)) dropped++;
+        /* in the picture: a tuft 0.8 m tall at the cell's middle, any of five points up it inside the four sides */
+        let inPic = false;
+        for (let q = 0; q <= 4 && !inPic; q++) { const c = mul(M, x, y, zn(x, y) + 0.2 * q); inPic = c[2] > 0.05 && Math.abs(c[0]) <= c[2] && Math.abs(c[1]) <= c[2]; }
+        if (!inPic) continue;
+        seenAll++;
+        if (!set.has(dx + ':' + dy)) dropped++;
       }
     });
   }
-  console.log('  listed ' + (100 * kept / all).toFixed(1) + '% of the rings\' squares; in view and not listed: ' + dropped);
-  assert.equal(dropped, 0, 'a cell in view was not listed');
-  assert(kept / all > .15 && kept / all < .4, 'listed ' + (kept / all).toFixed(3) + ' of the squares');
+  console.log('  listed ' + (100 * kept / all).toFixed(1) + '% of the rings\' squares; ' + seenAll + ' tufts in the picture, not listed: ' + dropped);
+  assert(seenAll > 10000, 'too few tufts in the picture to tell: ' + seenAll);
+  assert.equal(dropped, 0, 'a tuft in the picture was not listed');
+  assert(kept / all > .1 && kept / all < .4, 'listed ' + (kept / all).toFixed(3) + ' of the squares');
 });
 
 test('The rings denser and further: 17 and 4 tufts a square metre to 18 and 46 m (10 and 2 before), tips to 120 m', () => {

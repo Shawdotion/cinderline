@@ -3,13 +3,13 @@
    A Stork K.2 tanker trailing both its hoses at dusk two kilometres up over the Grey Sea, the cumulus and stratocumulus of
    the evening below it and a thin altostratus deck above (the sky's own cloud at the place and hour, round two's clouds),
    and a probed rescue H-60 behind its left hose: watch its pilot fly the probe into the basket, take fuel and drop back,
-   or take the helicopter yourself (P) with In hot's hands. Everything that moves is hose.ts's: the tanker its Wings body,
+   or take the helicopter yourself (F, as everywhere; P as well) with In hot's hands. Everything that moves is hose.ts's: the tanker its Wings body,
    the helicopter flight.ts's forces, the hose and basket their own; this file draws them and reads the keys.
 
      THE CAMERAS   C cycles the air viewer's: the director (shots of the plug from the ramp, beside the probe, the whole
                    formation), behind, the helicopter's cockpit, the tanker's ramp (its open ramp, looking aft down the
                    hose), and about it.
-     YOUR HANDS    P takes the helicopter or gives it back. W S the cyclic fore and aft, A D side to side, Q E the pedals,
+     YOUR HANDS    F (or P) takes the helicopter or gives it back. W S the cyclic fore and aft, A D side to side, Q E the pedals,
                    SHIFT Z the collective (cockpit.js's way: a key held moves the stick, let go it returns to its trim);
                    R sets the trim where the stick is (the H-60's force trim release). Close on the basket at a walking
                    pace; the pod's light turns green once the hose is pushed into its range and fuel flows.
@@ -200,13 +200,18 @@ function readHands(S     ,dt     ){
  if(has('ShiftLeft')||has('ShiftRight'))H.collective=clamp(H.collective+COL*dt,0,1);
  if(has('KeyZ'))H.collective=clamp(H.collective-COL*dt,0,1);
 }
+/* (Same keys 7.295) the helicopter into the player's hands or back to its pilot: F, as everywhere (keys.ts; the air viewer
+   asks each film through AV.onTake), and P as before */
+function hands(S     ){
+ if(S.receiver.hands){S.receiver.hands=null;S.receiver.pil.phase=S.receiver.hose.seat?'fuel':'back';S.receiver.pil.since=S.H.t;say('The helicopter is its pilot\'s again',2500);}
+ else{takeHands(S);say('The helicopter is in your hands: W S A D the cyclic, Q E the pedals, SHIFT Z the collective, R trims; F gives it back',4000);}
+}
+if(AV.onTake)AV.onTake((F     ,go     )=>{if(!on||!F||!F.hoseS)return false;if(go)hands(F.hoseS);return true;});
 addEventListener('keydown',(e     )=>{
  if(!on||!AV.isOpen()||!AV.film()||!AV.film().hoseS||(AV.full&&!AV.full()))return;
  if(e.target&&e.target.matches&&e.target.matches('input,select,textarea'))return;
  const F=AV.film(),S=F.hoseS;
- if(e.code==='KeyP'){e.preventDefault();if(e.repeat)return;
-  if(S.receiver.hands){S.receiver.hands=null;S.receiver.pil.phase=S.receiver.hose.seat?'fuel':'back';S.receiver.pil.since=S.H.t;say('The helicopter is its pilot\'s again',2500);}
-  else{takeHands(S);say('The helicopter is in your hands: W S A D the cyclic, Q E the pedals, SHIFT Z the collective, R trims',4000);}}
+ if(e.code==='KeyP'){e.preventDefault();if(e.repeat)return;hands(S);}
  else if(e.code==='KeyR'&&S.receiver.hands){e.preventDefault();Object.assign(trim,stick);say('Trimmed',1200);}
  else if(e.code==='KeyK'){e.preventDefault();if(e.repeat)return;F.showTension=!F.showTension;say(F.showTension?'The hose coloured by its tension: grey-blue slack, red 3,000 N':'The hose as it is',2000);}
  else if(e.code==='KeyV'){e.preventDefault();if(e.repeat)return;F.hoseCam=CAMS[(CAMS.indexOf(F.hoseCam||'director')+1)%CAMS.length];F.rig.mode='cine';F.rig.cut=true;say('Camera: '+CAMNAME[F.hoseCam],1500);}
@@ -230,6 +235,8 @@ css.textContent=`#hoseKeys{position:fixed;left:50%;top:40px;transform:translateX
 document.head.append(css);
 const keyLine=document.createElement('div');keyLine.id='hoseKeys';const sayBox=document.createElement('div');sayBox.id='hoseSay';const panel=document.createElement('div');panel.id='hosePanel';
 const mount=()=>{if(!panel.isConnected)document.body.append(panel,keyLine,sayBox);};
+/* (Same keys 7.295) a line of keys as caps (keys.ts), or its plain words where keys.ts is not loaded */
+const keysHtml=(t        )=>(root       ).CinderKeys?(root       ).CinderKeys.html(t):t.replace(/[{}~]/g,'').replace(/[&<>]/g,(c        )=>({'&':'&amp;','<':'&lt;','>':'&gt;'}       )[c]);
 let sayUntil=0;function say(t     ,ms     ){mount();sayBox.textContent=t;sayBox.style.display='block';sayUntil=performance.now()+(ms||5000);}
 const PH     ={astern:'astern',pre:'pre-contact',back:'dropping back',close:'closing',push:'pushing the hose in',fuel:'taking fuel',off:'dropping back to disconnect',done:'clear, full'};
 function panelDraw(F     ,S     ){
@@ -266,9 +273,9 @@ function begin(F     ,S     ){
  pose(F,S);
  F.hoseCam='director';
  mount();keyLine.style.display='block';panel.style.display='block';
- keyLine.innerHTML='P take the helicopter or give it back · W S A D cyclic · Q E pedals · SHIFT Z collective · R trim · V view · K the hose\'s tension · C the viewer\'s cameras · T time · SPACE pause · BACKSPACE again · ESC out';
+ keyLine.innerHTML=keysHtml('{F} take the helicopter or give it back · {W S A D} cyclic · {Q E} pedals · {SHIFT Z} collective · {R} trim · {V} view · {K} the hose\'s tension · {C} the viewer\'s cameras · {T} time · {SPACE} pause · {BACKSPACE} again · {ESC} out');
  const tk=H.tanker;
- say('Dusk, 25 September, 2,100 m over the Grey Sea: the tanker at '+Math.round(tk.eas/.514444)+' knots indicated with '+Math.round(tk.flapShare*100)+' % flap, both hoses out. KING 41, a rescue H-60, is behind the left basket. Watch, or press P.',9000);
+ say('Dusk, 25 September, 2,100 m over the Grey Sea: the tanker at '+Math.round(tk.eas/.514444)+' knots indicated with '+Math.round(tk.flapShare*100)+' % flap, both hoses out. KING 41, a rescue H-60, is behind the left basket. Watch, or press F to fly it.',9000);
 }
 /* the cloud over the formation (the share of the sky its layers above it cover, each over the others): what greys the
    picture's sky; the cumulus below it are drawn as cloud (cloud-look.js), not as a grey sky */

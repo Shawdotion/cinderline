@@ -2188,7 +2188,279 @@
    nothing is kept: a switch is the page's alone, an earlier '2d' is let go, a lost context says at the top of the screen
    that a reload brings the view back (src/director.ts lends its toast), a browser with no WebGL2 is told so too, and
    ?renderer= in the address still asks for a view. test-flatmap-7294.cjs. UPDATE-FLATMAP-7294.md. */
-const EDITION='7.294';
+/* 7.295, Same keys: one set of keys wherever the player is in somebody's place, and one look for saying them
+   (src/keys.ts). F takes over and gives back: a man, a vehicle's wheel, a ship's helm (a button until now: F only let
+   go, and F with the eye on a ship had given her to the land's wheel, drive.ts taking any vehicle), and the air viewer's
+   helicopter and fighter (P until now, which still works; the viewer asks each film through AV.onTake). E uses what he
+   looks at within his reach: at the range the line had offered E on any top his look met within 2.6 m, and E acted only
+   within 1.15 m (rangeSpot); between, the E is grey with 'a step closer', and E says why. Prompts are key caps, the
+   state in grey, the other keys in a row, centred in the stretch no panel covers; a strip of help wraps there, or
+   stands above a board that leaves too narrow a gap. Fifteen canvas fonts in four files, given as var(--ui-font), had
+   never applied: a canvas cannot read a CSS variable, and kept '10px sans-serif'. While the air viewer fills the screen
+   its keys are its own (CinderKeys.covered). A ship's views are named as hers. test-samekeys-7295.cjs.
+   UPDATE-SAMEKEYS-7295.md. */
+/* 7.296, On air: the Pulse says what each side has in hand and who is talking. The blue and red lights were each
+   squad's fire light (and each lone man's); beside each side's row now stands a lamp for each kind of thing the side
+   has: its radio, its aircraft, its drones by kind, its mortars and guns, its vehicles, read from the battle's own
+   records (sim.drones, droneCrews, support, incoming, aircraft, vehicles). Dim when none is up, lit while one is,
+   flashing when one acts, ringed red when one is lost, struck through when none is left; a click looks through the
+   crew or the vehicle. Under the Pulse, one tag a side for who is on the air: on from the transmission's time for its
+   length (comms.ts: 0.38 s a word and 0.55 s, between 0.8 and 9), the light of the squad keyed capped green, a count
+   for the others talking at once (13 stations at once in seed 4242's first two seconds), the one the player's radio
+   is playing marked with a speaker (CinderRadio.saying, from voice-live's line timing). Hearing through a camera is
+   the default, with an icon on the top bar that swaps it for an ear; settings kept from before a choice was made
+   take the camera. test-onair-7296.cjs. UPDATE-ONAIR-7296.md. (The tags came down before it shipped, in 7.300: they
+   covered the top bar's buttons. Who is on the air is in the radio lamp's tip.) */
+/* 7.298, The brief: the commander's brief is read from the battle it is opened on, and given as orders at the ground.
+   The top bar's ? had opened, over every battle since, a brief written for the first street map: two fireteams, one
+   carrier, a relay to the east, keys that had moved, and "procedural placeholder sound". brief.ts reads it as it opens,
+   in the order of a British orders group: ground (the map, the light, the weather, the wind named from where it blows),
+   situation (the front; the enemy as the company commander's picture holds him, never as the other side's records do;
+   our own force), mission (the card's objective and terms, the objectives by name), execution (the stance, the reins,
+   each section's callsign, task and plan), service support (fire missions left, by the support table's names and calls;
+   drones; aircraft; vehicles by the battle's own names, and their seats), command and signals (the company commander,
+   the callsigns, the net); then the keys, from the order catalogue and keys.ts. It stands as a column at the left, a
+   headline a paragraph and the battle beside it: → or Space steps on, the battle's own camera flies to each paragraph's
+   ground on van Wijk and Nuij's path (rising as it travels), and a draw layer ('brief') marks what the paragraph says:
+   the map's edge and the wind's lines, the reports as wide as their error, the sectors, the routes and forming-up
+   points, the vehicles, the net. Opened again in the same battle, what has changed leads (contact, men down, sectors,
+   tasks, fire missions, vehicles lost). On from the last paragraph, or Esc, the camera goes back where it was and a
+   battle the brief stopped carries on. The mission card's length line is the battle's own limit (it had said 9 minutes
+   over a 20 minute skirmish, and a card left from the last battle had the brief saying 40 over 9); the number keys
+   pick the cards in their places (3 had looked for the first map's KESTREL and thrown); the controls sheet says 1 to
+   9, F and E; a section card no longer says "Moving — moving". Two objectives of one name are told apart by where
+   they lie (country-scale.ts): a hill takes its spot height to the metre, and in 17 of 160 seeded battles at 1000 m
+   the two hills fought for stood in the same metre, so the brief read "PRÉERN, HILL 30 and HILL 30"; now N. HILL 30
+   and S. HILL 30, or W. and E., whichever way they are spread the more (a river's two bridges as well, which had been
+   N. and S. by y alone). The brief names ground laid as country as the country round its place, not by the district
+   style the old plan drew before it. 7.297 is kept for In touch. test-brief-7298.cjs. UPDATE-BRIEF-7298.md. */
+/* 7.299, Edge to edge: the grass reaches the sides of the picture, and building waits to be asked. The meadow's cells
+   were listed against the picture's sides taken as upright planes through the eye, and its shader dropped a tuft
+   against the sides at one height for the whole ring, the eye's ground. A side tilted by a look down or a lean cuts
+   ground lower than his feet short of the edge, and the more the farther out: so a field falling away from him lost its
+   edges, most of them 50-300 m off. Both now use the camera's own planes and the ground's own heights: a ring's cells
+   are kept for the highest and lowest ground drawn under it (the 3 m nodes out to 64 m, the 64 m squares' boxes
+   beyond, GL.internal.groundBoxes), a tuft by its own root and top, with 1.2 m outside the edge allowed for its lean.
+   On a 25 degree slope looking down 25 degrees the tufts in the picture left out fell from 4.6% (8.6% leaning right, 21%
+   looking down 40 degrees) to none in any look measured; the vertex work went from 5.70 to 4.88 million on the flat and
+   from 16.3 to 8.3 looking down, and up from 6.40 to 7.34 on the slope. E no longer offers a wall or a bag whenever his
+   look meets the ground within 2.2 m: TAB opens a build menu (a sandbag wall, a hasty wall, a fighting position, a gun
+   position, a bag to fill: the battle's own fixtures, laid in bags), its number keys or the wheel choose, and E builds
+   what is chosen; a work marked, the menu goes on to filling. / keeps the keys at the bottom up, remembered, and takes
+   them down. test-edgetoedge-7299.cjs. UPDATE-EDGETOEDGE-7299.md. */
+/* 7.300, Both ears: the two sides' nets in two halves of the head, each station where it stands. The radio had played
+   our own net only, one line at a time, in both ears alike. Now blue's net is in the left half and red's in the right
+   (Honest keeps to ours), one line of each at once on a speaker a side, and each line is placed by radio-ears.ts: its
+   bearing over the ground from the middle of the view (or from the man whose eyes these are) folded into its side's
+   half, 15 degrees off the middle for one ahead or behind to 90 at the ear for one abeam; its level 6 dB down for ten
+   times the distance from 25 m, never more than 12; a station with no place on the field at the half's edge. Each ear
+   gets the pan the world's own sounds are put with (sin phi, power kept), a spherical head's time (Woodworth, to 0.66
+   ms) and its shade (Brown and Duda's shelf), moved live as men move and the view turns. The head alone gave half a
+   decibel between the ears for stations 25 and 40 degrees off, since a voice's strength lies below 1 kHz; with the pan
+   live lines 27 and 50 degrees off were 9 and 16 dB apart in the page. Seed 4242, 120 s: 94 lines, none in the
+   wrong half, blue from 25 to 79 degrees left and red from 24 to 80 right. The SOUND panel sets it: the halves on or
+   off, whose half is the left, where a station is (where he stands, its half's middle, or its one earphone only), dB
+   per tenfold (0 to 12), and the radio's level, kept. The on-air tags under the top bar came down (they covered FULL,
+   CLEAR and BARE); the radio lamp's tip names who is on the air, one line each. test-bothears-7300.cjs.
+   UPDATE-BOTHEARS-7300.md. */
+/* 7.301, Bare slopes: what lies on a mountain has a reason to be there (src/mountain-stones.ts, new; country.ts,
+   box-geom.ts). A rough square of the war's country was strewn with six concrete boulders wherever it lay: the atlas
+   pass (-45, -427) had 1,673, a tenth of them on ground over 57 degrees, and 3,474 hedge pieces with their banks, two
+   thirds of them on ground over 30 degrees. Rough ground over 12 degrees at its middle, or with crag in it, is hill or
+   mountain and is no longer strewn (a moor keeps its stones). What lies there fell: a block is let go only from crag
+   (over 50 degrees, Bare rock's) and comes down the fall line on the energy line (Heim's Fahrboeschung at 32 degrees:
+   the height it keeps is what it has fallen less 0.62 of its run), resting where it has none left on ground no steeper
+   than talus's 35 degrees (stopped on steeper, up a gully's far side, it sets off again from rest); its long side
+   across its way, its size by a talus's d^-2.5, in stone, drawn as a block of rock. No hedge, bank or belt is laid
+   where the ground falls more than 25 degrees. On a mountain window, the one cover men made: the sangars of the War of
+   the Passes, dry stone, open at the back, two or three on the brow whose fan of view (rifle range, down its own fall,
+   woods ending it) sees the most of the way up, gentle over the whole footing (22 degrees), at most two positions 700
+   m apart, each wall a little or a half down after twenty-three winters, drawn in courses. The pass: 49 blocks (at rest
+   on 4.6/16.7/26.7 degrees p10/p50/p90, none over 35; drops of 2 to 214 m over runs of 5 to 343 m), 712 hedge pieces
+   (0.6% over 30 degrees), one position of two sangars seeing 121 of the 333 points of its fan; 12,583 objects to
+   4,975; setup 5.6 to 5.7 s. S.mountainStonesModel.on false is 7.300. test-bareslopes-7301.cjs.
+   UPDATE-BARESLOPES-7301.md. */
+/* 7.302, The country's name: a skirmish of a kilometre and more is laid as country (country-scale.ts) and is now called
+   what it is, THE COUNTRY ROUND PRÉERN after the window's chief place (OPEN COUNTRY with none), on the battle's card,
+   in its ledger, in its first log line and wherever the battle's ground is named, as the sea, the proving ground and the
+   grown town name theirs. It had kept the district style operations.ts drew for its 120 x 88 m plan, a plan never laid:
+   seed 6 at 1000 m said FACTORY BELT over open country. That draw is still made, so the battle's random stream is as
+   it was. The power grid on such ground is laid for its own places (power.ts powerSettings): the window's buildings
+   each count once at their place's size (a village 1, a town 2, a city 3) and the mean, rounded, is the density; the
+   share of them ruined picks the table its state is drawn from, from the same stream. Twelve battles (1000, 1500 and
+   3000 m, seeds 6, 11, 23 and 42): eight had been a FACTORY BELT's grid and four a SHATTERED VILLAGE's; now seven are a
+   city's (27 m poles, a lamp on each), five a town's, and all drawn intact, since no war has touched the skirmish's
+   world. A city window's poles rose by 22 to 24 per cent; its state moved more. A patchy grid starts with 6% of its
+   spans cut, and the network is a tree fed from one or two points, dark past every cut: seed 6's city had 36 of its 551
+   street lamps burning at night and 32 rooms lit; intact, 650 of 680 and 885. The brief keeps "The country round Préern" from
+   the country's own record, since the battle's name is upper case and the place's own spelling is not.
+   test-countryname-7302.cjs. UPDATE-COUNTRYNAME-7302.md. */
+/* The grid 7.303 — the power network as one is built, its hardware, and a line brought down (power-grid.ts, grid-fx.ts;
+   power.ts, current.ts, gl-world.ts, birds.ts, jtac.ts).
+   THE NETWORK. Senses 2.7 strung a line of poles down one side of every street, road and field track, with a
+   transformer can on every third or fourth pole, all of it fed from the map's edge, and a fault anywhere tripped the
+   whole feeder. It is laid now as a network is built: the primary (11 kV) along the window's streets and roads and never
+   its field tracks; each transformer at its load's centre (the least load moment, the sum of P d over what it takes) and
+   rated for it to the next standard size (kVA = kW / pf); the secondary (400 V) from each to its houses; and the
+   protection where it is fitted, so that a fault is cleared by the nearest protection above it: a fuse on each
+   low-voltage circuit, drop-out fuses at each transformer, a fuse at the head of each branch of the primary, and the
+   feeder's recloser, which trips fast, closes again, lets a branch's fuse clear a fault that is still there, and locks out
+   after its third try. The network is drawn on its own stream; the battle's dice do not move.
+   THE HARDWARE. Each pole has its role (line, angle, end, tee, riser), its taper and its stays: anchored 0.6 of the height
+   they hold out (at least 3 m) against the line's pull, or a strut where that ground is taken. A transformer to 100 kVA
+   hangs on its pole and a bigger one stands on a deck between two. Each span's conductors hang where they are fixed, with
+   the sag d = L^2 / 8C and swung by the wind square to them (tan phi = q Cd D / m g). The drawing (grid-fx.ts) is made
+   from these records, a line thinner than a pixel drawn as its coverage; the birds' perches and the JTAC's wire hazards
+   read the same conductors.
+   A LINE ON THE GROUND. A span of the primary brought down lies where it fell, and its pieces draw the current their
+   contact with the ground allows (staged faults: nothing on dry asphalt and sand, 15 to 75 A on wet sand, sod, grass and
+   concrete). The protection above sees the fault only if that is enough: a branch's fuse at twice its 40 A link, the
+   feeder's earth-fault element at 20 A. The old 70 per cent chance that a dropped span shorts (POWER.shortChance) is that
+   mechanism now. A live piece arcs now and then and can light dry grass; the ground round it stands at
+   rho I / (2 pi l) [asinh((l - x) / d) + asinh(x / d)], and a man touching it at two places takes the difference through
+   his own resistances (current.ts mainsDose): his legs lock above the let-go current, and his heart fibrillates above his
+   own line (Dalziel's k / sqrt t). Men who see it note it as a danger their routes keep off (ground-sense.ts noteDanger).
+   test-grid-7303.cjs. UPDATE-GRID-7303.md. */
+/* Rock bands 7.304 — the strong beds stand as cliffs, drawn as rock by their height (landform.ts, war-battle.ts,
+   gl-world.ts, gl-core.ts, ground-life.ts, country.ts).
+   THE GROUND. Answering hills 7.275 laid a strong bed `thick` of every `period` metres of height across the mountains,
+   but the fine ground is 10 m cells, and the curve between them drew each band's 28 m of rise as one even ramp of 45 to
+   65 degrees. Inside a band, where its rock is strong and the ground round it steep, the ground now follows a profile
+   over the band's run, t from 0 at its foot to 1 at its top by height: P(t) = ledge t + (rf - ledge)(t - J(t)), the
+   bottom fifth rising rf = 4.4 times as steep as the ramp (75 to 80 degrees), the rest a ledge at 0.15 of it, the two
+   joined by a smoothstep's integral J. The band's foot and top stay where the fall put them. With the cliff the rock
+   creeps as the soil does: kept from creeping, each of its 10 m cells kept its own height and the cliff beaded round
+   them. On the pass (2 km, bare, August): ground past 70 degrees 0.28% -> 3.2%, under 10 degrees 2.2% -> 10%, 50 to 70
+   degrees 17.1% -> 4.0%; faces a median 23.9 m high over a 6 m run, the ledge over them 10 degrees.
+   THE DRAWING. The ground drawn is a 3 m mesh, and rock decided by its slope stepped cell by cell along every brow (snow
+   teeth). The battle tells the drawing where each point lies up through its beds (sim.rockBeds: z + dipX x + dipY y +
+   c, a band's height and its brow's, 23.3 m, the middle of the face's turn into its ledge), and in the cliff zone
+   (texels within 4 m of ground steeper than 68 degrees: bit 128 of the ground-kind texture, the ground's shader already
+   holding 15 of WebGL2's 16 textures) a pixel is face from a band's foot to its brow, ledge above, and broken rock for
+   2.5 to 6 m under its foot. The face is drawn in its sets and joints (master joints some 6.5 m apart, lesser between),
+   buttresses and tiers, rust, lichen and streaks, a line of snow on each set's top in winter. Elsewhere the rock texels'
+   share is read between texels with metre-scale noise, and drawn as scree where there is no snow.
+   ON THE LEDGES. Trees took the new gentle ground (2,952 -> 4,091 on the pass). A hedge piece asks for gentle ground 3 m
+   past each of its ends as well, so none reaches over a brow (the pass's hedge over 30 degrees 2.0% -> 0.0%). Crags
+   shed blocks by their plan area: 49 -> 21.
+   test-rockbands-7304.cjs. UPDATE-ROCKBANDS-7304.md. */
+/* Live wires 7.305 — a wire hanging from its pole is a touch, an arc lights and deafens, a 400 V bundle cut by a burst
+   blows its fuse or lies live, and a seed lays one network (power-grid.ts, current.ts, lightning.ts, power.ts,
+   country-scale.ts, grid-fx.ts, gl-world.ts).
+   A HANGING WIRE. A primary conductor cut with its fed end still on its pole hangs from it while it is shorter than the
+   pole is high, and swings in the wind as the standing wires do (tan phi = q Cd D / m g). A man whose body comes within
+   2 cm of it touches it with every part it meets, each a path to his feet in parallel; the current is
+   I = V / (Zb(V) + Re): his body's impedance by the voltage across it (IEC 60479-1's ratios to the 1 kV value, and the
+   skin gone above 700 V), and the earth's under him (a boot's sole and rho / 4b under each foot, a knee's, or his whole
+   lying length). A boot's sole holds until the voltage across it reaches its flashover (some 10 kV dry, 1 kV wet). Dry,
+   standing at a 6.35 kV phase, 15 mA: his legs lock and he falls clear; in rain the soles flash and it is 16 A. The
+   same law answers a man on a line lying on the ground (gridAcross's boots) and a man at a 230 V bundle's bare end.
+   AN ARC. A live piece's arc is a strike (arcFlash) with its own current, voltage and time: Ayrton's
+   V = a + b l + (c + d l) / I over its 15 cm, the energy E = V I t, the eye's share of it over the first 0.1 s, its
+   light in strokeLux (what men see by and are dazzled by) and its bang L1 = 150 + 10 log10(E / E_tx) dB at a metre, the
+   deafening a man takes by its distance. A rain arc of 4 A: 748 V, 1340 J; 127 lux at 2 m, 1.8 at 20 m, against 0.05
+   of the night.
+   A 400 V BUNDLE. Cut by a burst, its cores meet in an arc of I = (U0 - Varc) / (uk U^2 / S + z d), the transformer's
+   share and the bundle's loop d metres back to it, and the circuit's gG fuse (the standard size over 1.25 times the
+   circuit's peak) melts in t = 5 (5 In / I)^4.47 s: inside the arc's half second it clears the street; past it the cut
+   ends lie live, drawn and touched as their bare ends. A pole brought down pulls its bundle down whole, still carrying
+   its circuit. Seed 6's 638 spans: 186 blow (all within 184 m of their transformer), 452 lie live (from 38 m out).
+   ONE NETWORK. The condition's draw is made whether the battle names one or not, so the page and the headless runs lay
+   the same network for a seed (seed 6 at 1000 m: 798 spans both ways, before 808 with the grid named). A fight of the
+   war's on its own ground lays its network for the war's towns and villages in the window.
+   test-livewires-7305.cjs. UPDATE-LIVEWIRES-7305.md. */
+/* Fine cliffs 7.306 — the cliffs drawn on the fine ground, streamed near the eye (gl-world.ts).
+   THE CLASSES. The ground drawn is a 3 m mesh with fine squares (64 m) where it is dug. A square that holds cliff (the
+   cliff zone's own rule on the 1 m bake: a node steeper than 68 degrees, and 4 m round it) is fine too, at a metre a
+   cell; dug ground keeps half a metre, and a square that holds both is dug. On the pass: 573 cliff squares and 344 dug
+   of 1,024. Laid whole they would be 3.7 M vertices, three times the 1.2 M budget, so they are not laid whole.
+   THE POOL. The budget is a pool of equal units (the smaller block and its four seams: 4,757 vertices, 252 units on the
+   pass); a square's block takes one unit or several. The frame asks which squares are big enough on the screen (160 px
+   for a block of metre cells, twice that for half-metre cells, so a block never has more triangles than pixels), lays
+   the biggest first a few milliseconds a frame, and makes room by dropping the block least lately wanted.
+   THE SEAMS. Two blocks of a class side by side share their border's heights. Every other side of a block lies on the
+   coarse edge, z = za + (zb - za) t, so a block meets a coarse square, or one of the other class, with no crack. The
+   ground's height picture (the grass, the rain, the sway) is laid at the finer step, 0.5 m, and each block writes its
+   own surface into it, so the grass stands on the cliff as drawn.
+   On the pass headless, close along a cliff: 35 blocks laid (26 cliff), 62 of 252 units; the borders within 0.008 mm;
+   the ground laid in 566 ms (the dug blocks were laid at load before, the first frame 1,023 ms).
+   test-finecliffs-7306.cjs. UPDATE-FINECLIFFS-7306.md. */
+/* On the line 7.307 — a tank's coaxial gun fires only along the turret's line (mounts.ts).
+   It was laid by `v.turretOff`, the turret's error against what the MAIN gun wants, and chose its own soft target
+   anywhere round the vehicle: with the turret settled it fired at a man beside or behind, the round leaving the mantlet
+   sideways (gunlay.ts sends it at the target from the muzzle). Now it takes only what lies within 0.055 rad of the
+   turret's bearing, fires when that line is on it, and may take the soft target the turret is laid on. A Basilisk laid
+   on a tank ahead, riflemen beside, behind and ahead, 20 s: before 22 of 25 rounds more than 5 deg off the turret's
+   line (92 deg, at the man on its right); after 0 of 28, the worst 1.4 deg. The roof and cupola guns turn by
+   themselves and still cover the rest. test-online-7307.cjs. UPDATE-ONLINE-7307.md. */
+/* Glass and windows 7.308 — a window is a pane of clear glass in a hole, with the room behind it lit as the battle
+   lights it, storey by storey.
+   THE PANE was baked into the walls' static mesh: a box of tinted glass drawn on both faces, 0.079 of the light through
+   it square on, a bricked-up look from the street and a blank one from inside; a broken pane left rubble and rebuilt
+   the town's squares; panes cast sun shadows and were not cut with the lift. Now panes are drawn on their own, after
+   the trees and the grass, one face, by Fresnel for 6 mm float glass (n 1.52, both faces, each polarisation): 0.887
+   through square on, 0.814 at 60 deg, a mirror at a graze (0.74 back at 85 deg), the frame behind it copied and
+   composited in linear light; the mirror shows the sky, the ground, a house across the way (a march over the
+   occluders' tops), the room when the eye is in one, and the sun's and the lamps' glints (gl-core.ts GLASS_FS).
+   THE STOREYS were lit as the open street: the daylight bake (interior-light.ts) covered the ground floor only. Each
+   storey now bakes its own (district-gen.ts and town-raise.ts keep each upper floor's rooms, windows and doors as
+   b.upper), a layer each in the page's picture (11.2 to 33.7 MB for a grown town, four layers at most): a room
+   upstairs 2 m in from its window, 0.031 of the sky's light (it was 1).
+   THE BULBS lit their rooms on the street's map of the light, one height for the whole map, so a lit room lit every
+   floor over it (58.5 / 58.6 / 58.6 lux on three floors over one bulb), and no storey over a ground floor had any
+   (3,221 bulbs in First Night's grown town; now 5,742, 1,071 lit at night). The network's bulbs now light their own
+   floor through the indoor bake (power.ts dress, interior-light.ts lampsOf): 84.4 under one, 13.1 over it (a lit
+   neighbour's, through a door), 85.9 on the top floor under its own; the street's map keeps what a bulb throws outside
+   its building. The warm card over a lit window, a stand-in from the dark glass, is gone.
+   A SWITCH OR A DOOR lights its own building again (2.4 ms for the largest), and the page sends that piece of its
+   picture (texSubImage2D, about 31 KB), the same to the byte as the whole packed again; a door had baked the town again
+   (83 ms) and sent the whole picture (11.2 MB). Night setup 411 to 479 ms (the storeys and the bulbs).
+   Not yet: light out of a window onto the street and in from a street lamp (the lamp raster takes a pane for wall,
+   and its two bands a cell cannot hold a storeyed wall's windows). test-windows-7308.cjs. UPDATE-WINDOWS-7308.md. */
+/* In the smoke 7.309 — smoke and dust are lit by the lamps and the flashes in the one light (smoke-look.ts).
+   Live wires 7.305's arc on a line down in a lit street at night (seed 1, rain) barely showed in the page: the kerb 26.0
+   to 27.5 of 255. Measured, it was neither the eye's exposure nor the occluders' march: the burst that cut the span 2 s
+   before had left its dust between the camera and the street, and in the one light the smoke's walk was lit by the sun,
+   the sky and the ground's light only, so at night it was a black veil over a street the battle lights at 40 lux and an
+   arc of 759 cd behind it (taken away, the same frame shows the street at 128 and the arc's pavement at 248). The battle's
+   own light (finish with bodyLux) had always lit it; the one light lost that when the night became its in In the flash
+   7.73. Now each step of the walk takes the flashes' light where it is (pointLux, 1.2 as the battle's light lights
+   smoke), as light falls, the square of the distance, and the walk ends with the lamps' light at its mean point on the
+   smoke's own colour. The dusty frame: no arc 8 to 143, the arc 31 to 176; a muzzle flash 2 m off in the dust 5 to 158
+   (the eye took the flash and the dust stayed black). Surfaces, the eye and the battle are as they were.
+   test-insmoke-7309.cjs. UPDATE-INSMOKE-7309.md. */
+/* Their wits 7.310 — the enemy quicker at close quarters, steady in a rush, its attacks holding together, and a man out
+   of his vehicle's armour a man to its riflemen (fire-pace.ts, ai-soldier.ts, ai-section.ts, ai-picture.ts,
+   ai-company.ts, engineering.ts, hatch-shot.ts, crewmen.ts, marksmanship.ts, operations.ts).
+   CLOSE QUARTERS: the quick fire plan (7.47) is the battle's own. From making out an enemy to the first round (medians,
+   the arena, regulars, the classic plan and now): in a house 1.50 s and 0.63, in the maze 1.96 and 0.80, in the open at
+   44 m 4.73 and 2.17.
+   A RUSH: an armed enemy he can see within 20 m stops a man in a rush, a bound or an assault, and an aim all but done is
+   finished before he moves; a team on its own goes down and fires between its legs. A man up and sprinting with an
+   armed enemy within 20 m: 6 to 9.8 s of the drill before, 0 to 0.3 s now.
+   ATTACKS: a round's crack is no place where anyone was heard: its guess is weighed .15, counted as nobody and never an
+   attack's aim (seed 5: all 29 such reports on one side's picture lay more than 150 m from any enemy, each nearer its
+   own men). An attack under way keeps its aim and the company's main effort (seed 8: the weight had gone from one
+   objective to another and back in three minutes), and an engineer leaves his work as it stands to go with his
+   section. Attacks fallen back to an advance to contact, seed 8 at 900 s: 2 and 1 before, none now.
+   VEHICLES: a rifleman takes a vehicle his rifle cannot hurt for his mark only while one of its crew is out of its
+   armour where he can see him, aims at that man, and a round meets him where he stands (a box from the hatch's rim to
+   the top of his head, tested with the hull's own parts) and wounds him by the battle's rule for a round in a man; a
+   man sees a vehicle by its crew's heads as well as by its hull. Before, a man who saw such a vehicle chose it, and
+   every pull of the trigger was refused unheard: 233 on one side of a carriers skirmish (seed 3, ten minutes).
+   Not yet: a vehicle's engine heard (a man facing away from a carrier 150 m off never turned to it). Seed 8's attack
+   stood to 230 m short at 668 s because the skirmish was over: its sector clock (a point a second for a sector held,
+   the first to 360 wins) gave red the battle for holding HILL 1 from 330 s. test-wits-7310.cjs. UPDATE-WITS-7310.md. */
+/* On the boom 7.311 — the view from behind a vehicle is a camera on a boom from a point over its roof, and looking about
+   swings the boom round it (chase-boom.ts, gl-world.ts povChaseBoom, pov.ts, drive-control.ts). The view had been a
+   point 11 m behind and 4.6 m up whose head the drag turned: the vehicle was in the picture over a quarter of a full
+   turn of the drag (25 % of 37,824 places and drags on three towns' roads), and now from every side (100 %). The boom
+   is 3 m and 2.4 times the vehicle's bounding radius (a sportbike 6.0 m, a saloon 9.2, a Basilisk 13.5, a rig about 27;
+   each had 11.2), the wheel a third to twice it; it trails the hull's heading by a 0.35 s lag and goes back behind
+   only on the move. Its line is asked of the battle's own ray, and the camera stands 0.35 m short of the first thing on
+   it: in no building, as the fixed point never was; stopped short in 3.3 %. Cars on the circuit and the proving ground,
+   bikes, rigs, trains and ships the same. test-onboom-7311.cjs. UPDATE-ONBOOM-7311.md. */
+const EDITION='7.311';
 window.CINDERLINE_EDITION=EDITION;
 function show(folder     ){
  /* The interface shell (ui-shell.js) draws its own brand in the header; the page's original one is

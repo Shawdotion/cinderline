@@ -390,28 +390,31 @@ function dropsSet(f     ,n        ){
 }
 /* the world as it stands on the screen, copied before the craft's inside is drawn over it: from the picture being drawn
    (the duel's light's own, in its own format, or the screen's), into a texture of the same format */
-function dropsGrab(){
- DROPS.have=false;
+function dropsGrab(){frameGrab(DROPS);}
+/* (Glass and windows) the copy itself, into a holder's texture (fb, tex, w, h, fmt, ok, have): the drops' at the craft's
+   pass, and the windows' just before the world's glass (drawGlass), in the same texture, each taking it afresh */
+function frameGrab(G     ){
+ G.have=false;
  const src=gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING),w=glCanvas.width,h=glCanvas.height;
  const post=!!POST.fb&&(src===POST.ms||src===POST.fb),key=post?'post':src?'other':'screen';
- if(DROPS.ok[key]===false)return;
+ if(G.ok[key]===false)return;
  const fmt=post?POST.fmt:gl.RGBA8,type=post?POST.type:gl.UNSIGNED_BYTE;
- if(!DROPS.fb||DROPS.w!==w||DROPS.h!==h||DROPS.fmt!==fmt){
-  if(!DROPS.fb){DROPS.fb=gl.createFramebuffer();DROPS.tex=gl.createTexture();}
-  gl.bindTexture(gl.TEXTURE_2D,DROPS.tex);
+ if(!G.fb||G.w!==w||G.h!==h||G.fmt!==fmt){
+  if(!G.fb){G.fb=gl.createFramebuffer();G.tex=gl.createTexture();}
+  gl.bindTexture(gl.TEXTURE_2D,G.tex);
   gl.texImage2D(gl.TEXTURE_2D,0,fmt,w,h,0,gl.RGBA,type,null);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-  gl.bindFramebuffer(gl.FRAMEBUFFER,DROPS.fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,DROPS.tex,0);
-  DROPS.w=w;DROPS.h=h;DROPS.fmt=fmt;
+  gl.bindFramebuffer(gl.FRAMEBUFFER,G.fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,G.tex,0);
+  G.w=w;G.h=h;G.fmt=fmt;
  }
- const first=DROPS.ok[key]==null;
+ const first=G.ok[key]==null;
  if(first)while(gl.getError()!==gl.NO_ERROR){}
- gl.bindFramebuffer(gl.READ_FRAMEBUFFER,src);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,DROPS.fb);
+ gl.bindFramebuffer(gl.READ_FRAMEBUFFER,src);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,G.fb);
  gl.blitFramebuffer(0,0,w,h,0,0,w,h,gl.COLOR_BUFFER_BIT,gl.NEAREST);
  gl.bindFramebuffer(gl.FRAMEBUFFER,src);
- if(first)DROPS.ok[key]=gl.getError()===gl.NO_ERROR;
- DROPS.have=DROPS.ok[key]!==false;
+ if(first)G.ok[key]=gl.getError()===gl.NO_ERROR;
+ G.have=G.ok[key]!==false;
 }
 /* ...and drawn, in the craft's own pass (its camera, its depth: behind a post or the glare shield, hidden) */
 function dropsDraw(){
@@ -695,6 +698,12 @@ function buildObject(o     ,P     ,tallPass     ,cutH      ){return o.yaw?turned
 function buildObject0(o     ,P     ,tallPass     ,cutH     ){
  /* Trees, their stumps and the logs they leave are drawn as trees (glTrees), not as boxes. */
  if(o.fixture==='tree'||o.fixture==='log'||o.fixture==='stump')return;
+ /* (Glass and windows) A window's pane is glass, drawn each frame over what is behind it (drawPanes), and never in the
+    walls. Built in with them it was a slab of the facade across the opening (BG.parts gives glass the box it gives
+    "timber and whatever else", and an outer wall's box is painted as the facade), so from the street every window
+    showed the house's brick or render in the wall's middle, from the room its paint, and a pane once broken left six
+    boxes of rubble on the floor under it. A pane is never a building's anchor (that is a piece over 2 m). */
+ if(o.pane)return;
  /* (Pristan 7.10) what a building has besides its walls, once, from its anchor in the tall pass, before anything below
     can turn the anchor away: a shot-out pier still carries its roof (3.4) */
  const LK=LOOKM.on&&BGEO&&o.building!=null?lookOfB(o.building):null;
@@ -991,8 +1000,11 @@ function kindTexture(){
  const t=BLD.kind||gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);
  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
  try{
-  if(fresh){gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,W,H,0,gl.RED,gl.UNSIGNED_BYTE,GK.data);texNearest();}
-  else if(r&&r[1]>r[0])gl.texSubImage2D(gl.TEXTURE_2D,0,0,r[0],W,r[1]-r[0],gl.RED,gl.UNSIGNED_BYTE,GK.data.subarray(r[0]*W,r[1]*W));
+  /* (Rock bands) a texel near a cliff's face sent with its top bit set (cliffFlags); the battle's own kinds as they are */
+  const CF=cliffFlags(W,H),rows=(r0        ,r1        )=>{if(!CF)return GK.data.subarray(r0*W,r1*W);
+   const o=GK.data.slice(r0*W,r1*W);for(let q=0;q<o.length;q++)if(CF[r0*W+q])o[q]|=128;return o;};
+  if(fresh){gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,W,H,0,gl.RED,gl.UNSIGNED_BYTE,rows(0,H));texNearest();}
+  else if(r&&r[1]>r[0])gl.texSubImage2D(gl.TEXTURE_2D,0,0,r[0],W,r[1]-r[0],gl.RED,gl.UNSIGNED_BYTE,rows(r[0],r[1]));
  }catch(e){BLD.kindOn=false;}
  gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);
  BLD.kind=t;BLD.kindVer=v;BLD.kindSim=sim;BLD.kindW=W;BLD.kindH=H;
@@ -1253,11 +1265,30 @@ function buildCuts(){
    screen (fineLod: under nearPx a side, and once fine until under farPx; a 64 m square is 160 px at 443 m from a man's
    eye, 96 px at 739 m): a ditch 2.4 m across 800 m off is a pixel or two, and the whole of a 1.3 km map in view drew 6.9
    million vertices where the coarse ground drew 1.8. Where a square drawn fine meets one drawn coarse, the strip between
-   its true border and the coarse edge fills the crack. lod false: every fine square fine, as first built. */
-const FINE={on:true,step:.5,budget:1.2e6,lod:true,nearPx:160,farPx:96,every:.5,dropAt:0,
- stats:{squares:0,verts:0,step:0,seam:0,drawn:0,switches:0},
- /* switched in a live page: the terrain is laid again the next time the world is (its key forgotten) */
- rebuild(){ST.texKey='';}};
+   its true border and the coarse edge fills the crack. lod false: every fine square fine, as first built.
+   (Fine cliffs) A square is fine for one of two reasons, each with its own step: the small ground (`step`, half a metre)
+   and a cliff (`cliffStep`, a metre: the step of the battle's own 1 m ground, sim._groundBake, so the mesh carries all
+   it holds). A cliff square is one within the cliff zone's reach of the 1 m ground steeper than its face (cliffNodes,
+   the rule the rock's look keeps, cliffFlags); one that holds both is the small ground's. The pass between the Four
+   Valleys and the Low Valley has 849 cliff squares of its 1,024 and 344 of the small ground: some 3.7 million vertices
+   at their steps, three times the budget. So no square's block is laid with the ground: each is laid when the eye first
+   wants it fine (fineLod: nearPx and farPx are for a block of metre cells; a half-metre block waits until its cells are
+   as big on the screen) into a pool of `budget` vertices, the squares biggest on the screen first (the nearest), a few
+   milliseconds a frame (`layMs`; `firstMs` the first frame of a ground), and a block not wanted lately makes room for one
+   that is. Where two squares of one class meet they share their true heights, with a seam to the coarse edge for when
+   the other is drawn coarse; any other side lies on the coarse edge, so squares of the two steps meet without a crack.
+   The ground's height picture is at the finer step of the two (within `texMax` texels), the coarse ground's to begin
+   with, and each block lays its own surface into it, so the grass stands on the cliff drawn. cliff false: the small
+   ground alone, as 7.304 (laid as blocks all the same). */
+const FINE={on:true,step:.5,cliff:true,cliffStep:1,budget:1.2e6,lod:true,nearPx:160,farPx:96,every:.5,dropAt:0,
+ layMs:4,firstMs:60,texMax:16.8e6,
+ stats:{squares:0,dug:0,cliff:0,verts:0,step:0,cliffStep:0,texStep:0,seam:0,units:0,unitVerts:0,used:0,laid:0,built:0,evicted:0,
+  short:0,waiting:0,drawn:0,switches:0,ms:0,layMs:0},
+ /* switched in a live page: the terrain is laid again with the world, on the next frame (its key forgotten, and the
+    world's; forgetting the key alone waited for something else to change the world, which a switch never did) */
+ rebuild(){ST.texKey='';ST.sig='';},
+ /* the ground as laid, its pool and blocks with it, for the tests and the gallery to read */
+ terrain(){return ST.terrain;}};
 GL.fineTerrain=FINE;
 /* the ploughed fields' boxes and rows as the terrain's shader is given them (uRows), kept for the battle's list of fields */
 const ROWS={of:undefined,n:0,a:new Float32Array(64)};
@@ -1315,125 +1346,185 @@ function roadFrame(){
 const roadYear=()=>{const w=sim&&sim.atlas&&sim.atlas.when;return w&&w.y>0?w.y:2028;};
 GL.roadFrame=ROADF;
 function fineTerrain(step     ,th     ,nx     ,ny     ){
- FINE.stats.squares=FINE.stats.verts=FINE.stats.step=0;
+ const FS     =FINE.stats;for(const key in FS)if(key!=='switches')FS[key]=0;
  if(!FINE.on||!SQ.on||!SQS.n||sim.cuts&&sim.cuts.length||sim.duelGround)return false;
- const S=SQS,T=S.T,qx=nx-1,qy=ny-1,mw=sim.map.w,mh=sim.map.h;
+ const t0=performance.now(),S=SQS,T=S.T,qx=nx-1,qy=ny-1,mw=sim.map.w,mh=sim.map.h;
  /* each coarse quad's square, as buildTerrain lays them (a quad goes with the square its first corner is in) */
  const from=(q     )=>Math.ceil(q*T/step),sqI=new Int32Array(qx),sqJ=new Int32Array(qy),I0=new Int32Array(S.nx),I1=new Int32Array(S.nx),J0=new Int32Array(S.ny),J1=new Int32Array(S.ny);
  for(let si=0;si<S.nx;si++){I0[si]=Math.min(qx,from(si));I1[si]=si===S.nx-1?qx:Math.min(qx,from(si+1));for(let i=I0[si];i<I1[si];i++)sqI[i]=si;}
  for(let sj=0;sj<S.ny;sj++){J0[sj]=Math.min(qy,from(sj));J1[sj]=sj===S.ny-1?qy:Math.min(qy,from(sj+1));for(let j=J0[sj];j<J1[sj];j++)sqJ[j]=sj;}
- const fine=new Uint8Array(S.n);let nf=0;
- const mark=(x     ,y     )=>{const i=Math.min(qx-1,Math.max(0,Math.floor(x/step))),j=Math.min(qy-1,Math.max(0,Math.floor(y/step))),s=sqJ[j]*S.nx+sqI[i];if(!fine[s]){fine[s]=1;nf++;}};
- for(const p of sim.relief||[])if(p.micro==='drain'){mark(p.x-p.r,p.y-p.r);mark(p.x+p.r,p.y-p.r);mark(p.x-p.r,p.y+p.r);mark(p.x+p.r,p.y+p.r);}
+ /* (Fine cliffs) each square's class: 1 the small ground, 2 a cliff; one that holds both is the small ground's */
+ const fine=new Uint8Array(S.n);
+ const mark=(x     ,y     ,c        )=>{const i=Math.min(qx-1,Math.max(0,Math.floor(x/step))),j=Math.min(qy-1,Math.max(0,Math.floor(y/step))),s=sqJ[j]*S.nx+sqI[i];if(!fine[s]||c===1)fine[s]=c;};
+ for(const p of sim.relief||[])if(p.micro==='drain'){mark(p.x-p.r,p.y-p.r,1);mark(p.x+p.r,p.y-p.r,1);mark(p.x-p.r,p.y+p.r,1);mark(p.x+p.r,p.y+p.r,1);}
  const B=sim._roadBed;
  if(B&&B.dr)for(let c=0;c<B.cell.length;c++){const t=B.cell[c];if(t<0)continue;let any=false;for(let k=0;k<81&&!any;k++)if(B.dr[t*81+k]>0)any=true;if(!any)continue;
-  const gx=c%B.gw,gy=Math.floor(c/B.gw);mark(gx*8,gy*8);mark(gx*8+7.9,gy*8);mark(gx*8,gy*8+7.9);mark(gx*8+7.9,gy*8+7.9);}
- for(const f of sim.lieFields||[]){if(!(f.up>0))continue;const b=f.box;for(let y=b[1];y<=b[3]+8;y+=8)for(let x=b[0];x<=b[2]+8;x+=8)mark(Math.min(x,b[2]),Math.min(y,b[3]));}
+  const gx=c%B.gw,gy=Math.floor(c/B.gw);mark(gx*8,gy*8,1);mark(gx*8+7.9,gy*8,1);mark(gx*8,gy*8+7.9,1);mark(gx*8+7.9,gy*8+7.9,1);}
+ for(const f of sim.lieFields||[]){if(!(f.up>0))continue;const b=f.box;for(let y=b[1];y<=b[3]+8;y+=8)for(let x=b[0];x<=b[2]+8;x+=8)mark(Math.min(x,b[2]),Math.min(y,b[3]),1);}
+ /* a square within the cliff zone's reach of the 1 m ground steeper than a face: the zone the rock's look draws */
+ if(FINE.cliff){const r=ROCKL.reach;cliffNodes((x        ,y        )=>{mark(x-r,y-r,2);mark(x+r,y-r,2);mark(x-r,y+r,2);mark(x+r,y+r,2);});}
+ /* each class's step a whole part of the coarse step; a class no finer than the coarse ground is not fine at all */
+ const mul=[0,Math.max(1,Math.round(step/FINE.step)),Math.max(1,Math.round(step/FINE.cliffStep))];
+ let nf=0;for(let s=0;s<S.n;s++){if(fine[s]&&mul[fine[s]]<2)fine[s]=0;if(fine[s]){nf++;if(fine[s]===1)FS.dug++;else FS.cliff++;}}
  if(!nf)return false;
- /* the fine spacing: a whole number of them to the coarse step, fewer while the fine squares' vertices are over budget */
- const count=(m     )=>{let v=0;for(let s=0;s<S.n;s++)if(fine[s]){const si=s%S.nx,sj=(s-si)/S.nx;v+=((I1[si]-I0[si])*m+1)*((J1[sj]-J0[sj])*m+1);}return v;};
- let m=Math.max(1,Math.round(step/FINE.step));
- while(m>1&&count(m)>FINE.budget)m--;
- if(m<2)return false;
- const fs=step/m,NX=qx*m+1,NY=qy*m+1,X=(k     )=>Math.min(mw,k*fs),Y=(k     )=>Math.min(mh,k*fs);
- /* the drawn surface at the fine spacing: the coarse nodes, the fine squares' own nodes, their borders with coarse
-    squares on the coarse edge, and between the coarse squares' nodes their triangles (a b d, a d c) */
- const H=new Float32Array(NX*NY),known=new Uint8Array(NX*NY);
- for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const k=(j*m)*NX+i*m;H[k]=th(X(i*m),Y(j*m));known[k]=1;}
- for(let s=0;s<S.n;s++){if(!fine[s])continue;const si=s%S.nx,sj=(s-si)/S.nx;
-  for(let J=J0[sj]*m;J<=J1[sj]*m;J++)for(let I=I0[si]*m;I<=I1[si]*m;I++){const k=J*NX+I;if(!known[k]){H[k]=th(X(I),Y(J));known[k]=1;}}}
- const coarseAt=(si     ,sj     )=>si>=0&&sj>=0&&si<S.nx&&sj<S.ny&&!fine[sj*S.nx+si];
- for(let s=0;s<S.n;s++){if(!fine[s])continue;const si=s%S.nx,sj=(s-si)/S.nx;
-  /* a side whose neighbour is coarse: its vertices on the coarse edge */
-  const side=(I     ,Ja     ,Jb     ,vert     )=>{for(let J=Ja;J<=Jb;J++){if(J%m===0)continue;const a=Math.floor(J/m)*m,b=a+m,t=(J-a)/m;
-   if(vert){H[J*NX+I]=H[a*NX+I]+(H[b*NX+I]-H[a*NX+I])*t;}else{H[I*NX+J]=H[I*NX+a]+(H[I*NX+b]-H[I*NX+a])*t;}}};
-  if(coarseAt(si-1,sj))side(I0[si]*m,J0[sj]*m,J1[sj]*m,true);
-  if(coarseAt(si+1,sj))side(I1[si]*m,J0[sj]*m,J1[sj]*m,true);
-  if(coarseAt(si,sj-1))side(J0[sj]*m,I0[si]*m,I1[si]*m,false);
-  if(coarseAt(si,sj+1))side(J1[sj]*m,I0[si]*m,I1[si]*m,false);}
- for(let j=0;j<qy;j++)for(let i=0;i<qx;i++){if(fine[sqJ[j]*S.nx+sqI[i]])continue;
-  const a=H[(j*m)*NX+i*m],b=H[(j*m)*NX+(i+1)*m],c=H[((j+1)*m)*NX+i*m],d=H[((j+1)*m)*NX+(i+1)*m];
-  for(let v=0;v<=m;v++)for(let u=0;u<=m;u++){const k=(j*m+v)*NX+i*m+u;if(known[k])continue;const fu=u/m,fv=v/m;
-   H[k]=fu>=fv?a+(b-a)*fu+(d-b)*fv:a+(d-c)*fu+(c-a)*fv;known[k]=1;}}
- /* the vertices: the coarse grid as buildTerrain lays it (its normals from the ground a half metre either side), then
-    each fine square's block, its normals from the surface drawn */
- let nv=nx*ny;const base=new Int32Array(S.n).fill(-1);
- for(let s=0;s<S.n;s++)if(fine[s]){const si=s%S.nx,sj=(s-si)/S.nx;base[s]=nv;nv+=((I1[si]-I0[si])*m+1)*((J1[sj]-J0[sj])*m+1);}
- /* (by its size on the screen) each side a fine square shares with another fine square has a seam: its points again, at
-    the coarse edge's height there, so that the strip between the two fills the crack when one is drawn fine and the other
-    coarse (sides: 0 west, 1 east, 2 south, 3 north) */
- const fineAt=(si     ,sj     )=>si>=0&&sj>=0&&si<S.nx&&sj<S.ny&&!!fine[sj*S.nx+si];
- const sideN=(si     ,sj     ,d     )=>d<2?(J1[sj]-J0[sj])*m+1:(I1[si]-I0[si])*m+1;
- const seamV=new Int32Array(S.n*4).fill(-1);let nseam=0;
- for(let s=0;s<S.n;s++){if(!fine[s])continue;const si=s%S.nx,sj=(s-si)/S.nx;
-  for(let d=0;d<4;d++)if(fineAt(si+(d===0?-1:d===1?1:0),sj+(d===2?-1:d===3?1:0))){seamV[s*4+d]=nv+nseam;nseam+=sideN(si,sj,d);}}
- const v=new Float32Array((nv+nseam)*8);
+ /* The pool: `budget` vertices in units the size of the smaller class's block with its four seams, and its indices in
+    units as big; a block of the finer class takes a whole number of units (four, at half the other's step). */
+ let Q=0;for(let si=0;si<S.nx;si++)Q=Math.max(Q,I1[si]-I0[si]);for(let sj=0;sj<S.ny;sj++)Q=Math.max(Q,J1[sj]-J0[sj]);
+ const mu=Math.min(FS.dug?mul[1]:Infinity,FS.cliff?mul[2]:Infinity),side=Q*mu+1;
+ const U=side*side+4*side,IU=(side-1)*(side-1)*6+4*(side-1)*12,N=Math.max(1,Math.floor(FINE.budget/U));
+ /* the height picture's step: one that holds both classes' nodes (the two steps' least common whole part), else the
+    finer's, else coarser still, within texMax texels */
+ const gcd=(a        ,b        )        =>b?gcd(b,a%b):a,tx=(m        )=>(qx*m+1)*(qy*m+1);
+ let Mt=FS.dug&&FS.cliff?mul[1]/gcd(mul[1],mul[2])*mul[2]:FS.dug?mul[1]:mul[2];
+ if(tx(Mt)>FINE.texMax)Mt=Math.max(FS.dug?mul[1]:0,FS.cliff?mul[2]:0);
+ while(Mt>1&&tx(Mt)>FINE.texMax)Mt--;
+ /* the coarse grid as buildTerrain lays it (its normals from the ground a half metre either side), and its heights kept
+    apart (cz) for the coarse edges the blocks meet: a crater sinks the coarse vertices under its patch, not its edges */
+ const nv0=nx*ny,v=new Float32Array((nv0+N*U)*8),cz=new Float32Array(nv0);
  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
-  const x=Math.min(mw,i*step),y=Math.min(mh,j*step),o=(j*nx+i)*8,h=H[(j*m)*NX+i*m],e=.5;
+  const x=Math.min(mw,i*step),y=Math.min(mh,j*step),o=(j*nx+i)*8,h=th(x,y),e=.5;
   const dx=(th(x+e,y)-th(x-e,y))/(2*e),dy=(th(x,y+e)-th(x,y-e))/(2*e),l=Math.hypot(dx,dy,1);
-  v[o]=x;v[o+1]=y;v[o+2]=h;v[o+3]=-dx/l;v[o+4]=-dy/l;v[o+5]=1/l;v[o+6]=x/mw;v[o+7]=y/mh;}
- for(let s=0;s<S.n;s++){if(!fine[s])continue;const si=s%S.nx,sj=(s-si)/S.nx,w=(I1[si]-I0[si])*m+1;
-  for(let J=J0[sj]*m,r=0;J<=J1[sj]*m;J++,r++)for(let I=I0[si]*m,q=0;I<=I1[si]*m;I++,q++){
-   const k=J*NX+I,o=(base[s]+r*w+q)*8,x=X(I),y=Y(J);
-   const hl=H[J*NX+Math.max(0,I-1)],hr=H[J*NX+Math.min(NX-1,I+1)],hd=H[Math.max(0,J-1)*NX+I],hu=H[Math.min(NY-1,J+1)*NX+I];
-   const dx=(hr-hl)/((Math.min(NX-1,I+1)-Math.max(0,I-1))*fs),dy=(hu-hd)/((Math.min(NY-1,J+1)-Math.max(0,J-1))*fs),l=Math.hypot(dx,dy,1);
-   v[o]=x;v[o+1]=y;v[o+2]=H[k];v[o+3]=-dx/l;v[o+4]=-dy/l;v[o+5]=1/l;v[o+6]=x/mw;v[o+7]=y/mh;}}
- /* the seams' points: each a border point of its fine square, at the height the coarse edge has there (between the
-    edge's two coarse nodes, as the coarse quads draw it) */
- const border=(s     ,d     ,p     )=>{const si=s%S.nx,sj=(s-si)/S.nx,w=(I1[si]-I0[si])*m+1,hg=(J1[sj]-J0[sj])*m+1;
-  return base[s]+(d===0?p*w:d===1?p*w+w-1:d===2?p:(hg-1)*w+p);};
- for(let s=0;s<S.n;s++){if(!fine[s])continue;const si=s%S.nx,sj=(s-si)/S.nx;
-  for(let d=0;d<4;d++){const v0=seamV[s*4+d];if(v0<0)continue;const L=sideN(si,sj,d);
-   for(let p=0;p<L;p++){const f=border(s,d,p)*8,o=(v0+p)*8;
-    let hc;
-    if(d<2){const I=(d===0?I0[si]:I1[si])*m,J=J0[sj]*m+p,a=Math.floor(J/m)*m,tt=(J-a)/m;hc=tt>0?H[a*NX+I]+(H[(a+m)*NX+I]-H[a*NX+I])*tt:H[a*NX+I];}
-    else{const J=(d===2?J0[sj]:J1[sj])*m,I=I0[si]*m+p,a=Math.floor(I/m)*m,tt=(I-a)/m;hc=tt>0?H[J*NX+a]+(H[J*NX+a+m]-H[J*NX+a])*tt:H[J*NX+a];}
-    for(let c=0;c<8;c++)v[o+c]=v[f+c];v[o+2]=hc;}}}
- /* the triangles: first every square's coarse quads, square by square, as the ground is laid without the lie (Headroom
-    7.9's squares, each with the box round its ground, its fine block's too); then each fine square's own block; then the
-    seams. fineLod chooses a square's quads or its block a frame at a time, so squares drawn coarse side by side are one
-    run, as they always were, and with no square drawn fine the whole ground is the one draw it always was. */
- let na=0,nb=0,ns=0;for(let s=0;s<S.n;s++){const si=s%S.nx,sj=(s-si)/S.nx,q=(I1[si]-I0[si])*(J1[sj]-J0[sj]);na+=q*6;
-  if(fine[s]){nb+=q*6*m*m;for(let d=0;d<4;d++)if(seamV[s*4+d]>=0)ns+=(sideN(si,sj,d)-1)*12;}}
- const idx=new Uint32Array(na+nb+ns),sqStart=new Int32Array(S.n),sqCount=new Int32Array(S.n),sqBox=new Float64Array(S.n*6);let k=0;
+  cz[j*nx+i]=h;v[o]=x;v[o+1]=y;v[o+2]=h;v[o+3]=-dx/l;v[o+4]=-dy/l;v[o+5]=1/l;v[o+6]=x/mw;v[o+7]=y/mh;}
+ /* the coarse triangles square by square (Headroom 7.9's squares, each with the box round its ground; a block laid
+    widens its square's box by its own heights), then the pool's room for the blocks' and their seams' triangles */
+ let na=0;for(let s=0;s<S.n;s++){const si=s%S.nx,sj=(s-si)/S.nx;na+=(I1[si]-I0[si])*(J1[sj]-J0[sj])*6;}
+ const idx=new Uint32Array(na),sqStart=new Int32Array(S.n),sqCount=new Int32Array(S.n),sqBox=new Float64Array(S.n*6);let k=0;
  for(let s=0;s<S.n;s++){const si=s%S.nx,sj=(s-si)/S.nx,i0=I0[si],i1=I1[si],j0=J0[sj],j1=J1[sj];sqStart[s]=k;let z0=Infinity,z1=-Infinity;
   for(let j=j0;j<j1;j++)for(let i=i0;i<i1;i++){const a=j*nx+i,b=a+1,c=a+nx,d=c+1;idx[k++]=a;idx[k++]=b;idx[k++]=d;idx[k++]=a;idx[k++]=d;idx[k++]=c;}
   for(let j=j0;j<=j1&&i1>i0;j++)for(let i=i0;i<=i1;i++){const z=v[(j*nx+i)*8+2];if(z<z0)z0=z;if(z>z1)z1=z;}
-  if(fine[s]){const b0=base[s],nb0=((i1-i0)*m+1)*((j1-j0)*m+1);for(let t=b0;t<b0+nb0;t++){const z=v[t*8+2];if(z<z0)z0=z;if(z>z1)z1=z;}}
   sqCount[s]=k-sqStart[s];const o=s*6;
   if(sqCount[s]){sqBox[o]=v[(j0*nx+i0)*8];sqBox[o+1]=v[(j0*nx+i0)*8+1];sqBox[o+2]=z0;sqBox[o+3]=v[(j1*nx+i1)*8];sqBox[o+4]=v[(j1*nx+i1)*8+1];sqBox[o+5]=z1;}
   else{sqBox[o]=sqBox[o+1]=sqBox[o+2]=Infinity;sqBox[o+3]=sqBox[o+4]=sqBox[o+5]=-Infinity;}}
- const fS=new Int32Array(S.n),fC=new Int32Array(S.n),seamS=new Int32Array(S.n*4),seamC=new Int32Array(S.n*4);
- for(let s=0;s<S.n;s++){if(!fine[s])continue;const si=s%S.nx,sj=(s-si)/S.nx,w=(I1[si]-I0[si])*m+1,hgt=(J1[sj]-J0[sj])*m+1,b0=base[s];fS[s]=k;
-  for(let r=0;r<hgt-1;r++)for(let q=0;q<w-1;q++){const a=b0+r*w+q,b=a+1,c=a+w,d=c+1;idx[k++]=a;idx[k++]=b;idx[k++]=d;idx[k++]=a;idx[k++]=d;idx[k++]=c;}
-  fC[s]=k-fS[s];}
- /* a seam both ways round, so it shows whichever side it is seen from */
+ /* the sides where two squares of a class meet: each a seam, drawn when one of the two is drawn coarse */
  for(let s=0;s<S.n;s++){if(!fine[s])continue;const si=s%S.nx,sj=(s-si)/S.nx;
-  for(let d=0;d<4;d++){const v0=seamV[s*4+d];if(v0<0)continue;seamS[s*4+d]=k;
-   for(let p=0;p<sideN(si,sj,d)-1;p++){const f0=border(s,d,p),f1=border(s,d,p+1),c0=v0+p,c1=c0+1;
-    idx[k++]=f0;idx[k++]=f1;idx[k++]=c1;idx[k++]=f0;idx[k++]=c1;idx[k++]=c0;idx[k++]=f0;idx[k++]=c1;idx[k++]=f1;idx[k++]=f0;idx[k++]=c0;idx[k++]=c1;}
-   seamC[s*4+d]=k-seamS[s*4+d];}}
+  if(si+1<S.nx&&fine[s+1]===fine[s])FS.seam++;if(sj+1<S.ny&&fine[s+S.nx]===fine[s])FS.seam++;}
  const t     =ST.terrain||{vao:gl.createVertexArray(),vb:gl.createBuffer(),ib:gl.createBuffer()};
  t.sqStart=sqStart;t.sqCount=sqCount;t.sqBox=sqBox;
- /* every fine square drawn coarse until a frame's camera finds it big enough to show its small ground (fineLod) */
- t.fine=fine;t.lod=new Uint8Array(S.n);t.fS=fS;t.fC=fC;t.seamS=seamS;t.seamC=seamC;t.anyFine=false;t.lodStamp=(t.lodStamp||0)+1;
+ /* every square drawn coarse until a frame's camera wants it fine and its block is laid (fineLod) */
+ t.fine=fine;t.lod=new Uint8Array(S.n);t.fS=new Int32Array(S.n);t.fC=new Int32Array(S.n);t.seamS=new Int32Array(S.n*4);t.seamC=new Int32Array(S.n*4);
+ t.anyFine=false;t.lodStamp=(t.lodStamp||0)+1;
+ t.pool={U,IU,N,nv0,ni0:na,mul,Mt,cz,I0,I1,J0,J1,owner:new Int32Array(N).fill(-1),at:new Int32Array(S.n).fill(-1),k:new Uint8Array(S.n),
+  nv:new Int32Array(S.n),seen:new Int32Array(S.n),px:new Float64Array(S.n),frame:1,first:true};
  gl.bindVertexArray(t.vao);
- gl.bindBuffer(gl.ARRAY_BUFFER,t.vb);gl.bufferData(gl.ARRAY_BUFFER,v,gl.STATIC_DRAW);
+ gl.bindBuffer(gl.ARRAY_BUFFER,t.vb);gl.bufferData(gl.ARRAY_BUFFER,v.byteLength,gl.DYNAMIC_DRAW);gl.bufferSubData(gl.ARRAY_BUFFER,0,v.subarray(0,nv0*8));
  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,32,0);
  gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,3,gl.FLOAT,false,32,12);
  gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,2,gl.FLOAT,false,32,24);
- gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,t.ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,idx,gl.STATIC_DRAW);
+ gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,t.ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,(na+N*IU)*4,gl.DYNAMIC_DRAW);gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER,0,idx);
  gl.bindVertexArray(null);
  t.count=na;
- /* (Incoming 7.264) the same for the craters' ground, and each fine square's own runs of vertices (its block, its seams) */
- {const R=new Map();for(let s=0;s<S.n;s++){if(!fine[s])continue;const si=s%S.nx,sj=(s-si)/S.nx,L=[[base[s],((I1[si]-I0[si])*m+1)*((J1[sj]-J0[sj])*m+1)]];
-  for(let d=0;d<4;d++)if(seamV[s*4+d]>=0)L.push([seamV[s*4+d],sideN(si,sj,d)]);R.set(s,L);}
-  t.v=v;t.nx=nx;t.ny=ny;t.step=step;t.th=th;t.ranges=R;t.fineSq=fine;t.stamp=(t.stamp||0)+1;}
+ /* (Incoming 7.264) what the craters' ground needs: the vertices as laid (the pool's with them), the grid, the height
+    they were laid from, and each laid block's run of vertices (its block and its seams; fineLay) */
+ t.v=v;t.nx=nx;t.ny=ny;t.step=step;t.th=th;t.ranges=new Map();t.fineSq=fine;t.stamp=(t.stamp||0)+1;
  ST.terrain=t;
  buildSkirt(step);
- groundTextureOf(H,NX,NY,fs);
- FINE.stats.squares=nf;FINE.stats.verts=nv-nx*ny;FINE.stats.step=fs;FINE.stats.seam=nseam;
+ fineTexture(t);
+ FS.squares=nf;FS.step=FS.dug?step/mul[1]:0;FS.cliffStep=FS.cliff?step/mul[2]:0;FS.texStep=step/Mt;FS.units=N;FS.unitVerts=U;
+ FS.ms=+(performance.now()-t0).toFixed(1);
  return true;
+}
+/* (Fine cliffs) the ground's height picture at the pool's step (Mt to the coarse step), the coarse triangles' surface to
+   begin with (a b d, a d c), sent a band of rows at a time; each block laid puts its own surface in (fineLay) */
+function fineTexture(t     ){
+ const P=t.pool,M=P.Mt,nx=t.nx,qx=t.nx-1,qy=t.ny-1,NX=qx*M+1,NY=qy*M+1,cz=P.cz;
+ const tex=ST.groundTex||gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.R32F,NX,NY,0,gl.RED,gl.FLOAT,null);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+ const band=new Float32Array(NX*(M+1));
+ for(let j=0;j<qy;j++){
+  const rows=j===qy-1?M+1:M;
+  for(let r=0;r<rows;r++){const fv=r/M,o=r*NX;
+   for(let i=0;i<qx;i++){const a=cz[j*nx+i],b=cz[j*nx+i+1],c=cz[(j+1)*nx+i],d=cz[(j+1)*nx+i+1],last=i===qx-1?M:M-1;
+    for(let u=0;u<=last;u++){const fu=u/M;band[o+i*M+u]=fu>=fv?a+(b-a)*fu+(d-b)*fv:a+(d-c)*fu+(c-a)*fv;}}}
+  gl.texSubImage2D(gl.TEXTURE_2D,0,0,j*M,NX,rows,gl.RED,gl.FLOAT,band.subarray(0,NX*rows));}
+ ST.groundTex=tex;ST.groundW=qx*t.step;ST.groundH=qy*t.step;
+}
+/* (Fine cliffs) a square's block: its nodes across and up, which sides it shares with a square of its class (1 west,
+   2 east, 4 south, 8 north: true heights there, and a seam), its vertices and indices with the seams', its units */
+function fineSize(t     ,s        ){
+ const P=t.pool,S=SQS,F=t.fine,c=F[s],m=P.mul[c],si=s%S.nx,sj=(s-si)/S.nx;
+ const w=(P.I1[si]-P.I0[si])*m+1,hg=(P.J1[sj]-P.J0[sj])*m+1;
+ const same=(a        ,b        )=>a>=0&&b>=0&&a<S.nx&&b<S.ny&&F[b*S.nx+a]===c;
+ const sd=(same(si-1,sj)?1:0)|(same(si+1,sj)?2:0)|(same(si,sj-1)?4:0)|(same(si,sj+1)?8:0);
+ let nv=w*hg,ni=(w-1)*(hg-1)*6;for(let d=0;d<4;d++)if(sd&(1<<d)){const L=d<2?hg:w;nv+=L;ni+=(L-1)*12;}
+ return{w,hg,sd,nv,ni,k:Math.max(Math.ceil(nv/P.U),Math.ceil(ni/P.IU))};
+}
+/* room for k units: the first run free, else the block least lately wanted goes (never one wanted this frame) and again */
+function fineAlloc(t     ,k        ){
+ const P=t.pool,own=P.owner,N=P.N;
+ if(k>N)return -1;
+ for(;;){
+  let run=0;for(let u=0;u<N;u++){if(own[u]<0){if(++run===k)return u-k+1;}else run=0;}
+  let best=-1,bs=P.frame;
+  for(let u=0;u<N;u++){const s=own[u];if(s>=0&&P.at[s]===u&&P.seen[s]<bs){bs=P.seen[s];best=s;}}
+  if(best<0)return -1;
+  fineDrop(t,best);
+ }
+}
+/* a block given up: its units free, the craters' record of its sunk vertices forgotten (the room is someone else's
+   now), drawn coarse */
+function fineDrop(t     ,s        ){
+ const P=t.pool,u0=P.at[s],FS     =FINE.stats;if(u0<0)return;
+ for(let u=u0;u<u0+P.k[s];u++)P.owner[u]=-1;
+ const V0=P.nv0+u0*P.U;
+ if(CRA.t===t&&CRA.sunk.size)for(let q=V0;q<V0+P.nv[s];q++)CRA.sunk.delete(q);
+ FS.used-=P.k[s];FS.verts-=P.nv[s];FS.laid--;FS.evicted++;
+ t.ranges.delete(s);P.at[s]=-1;P.k[s]=0;P.nv[s]=0;t.fC[s]=0;for(let d=0;d<4;d++)t.seamC[s*4+d]=0;
+ t.lod[s]=0;
+}
+/* A square's block laid at units u0 on: its nodes at its class's step, the ground's own height at each (with a ring
+   round them for the normals); a side shared with no square of its class laid on the coarse edge, between that edge's
+   two coarse nodes as the coarse quads draw it (z_a + (z_b - z_a) t), so whatever is drawn beyond meets it; a side
+   shared with one keeps its true heights (the two share them), and its seam runs from them to the coarse edge. The
+   square's piece of the height picture is its surface, read between its nodes as its triangles are (a b d, a d c). */
+function fineLay(t     ,s        ,u0        ,z     ){
+ const P=t.pool,S=SQS,FS     =FINE.stats,{w,hg,sd,nv,ni,k}=z,c=t.fine[s],m=P.mul[c],si=s%S.nx,sj=(s-si)/S.nx;
+ const i0=P.I0[si],i1=P.I1[si],j0=P.J0[sj],j1=P.J1[sj],nx=t.nx,th=t.th,cz=P.cz,mw=sim.map.w,mh=sim.map.h,fs=t.step/m;
+ const v=t.v,V0=P.nv0+u0*P.U,X0=P.ni0+u0*P.IU;
+ const X=(I        )=>Math.min(mw,Math.max(0,I)*fs),Y=(J        )=>Math.min(mh,Math.max(0,J)*fs);
+ const W2=w+2,G=new Float64Array(W2*(hg+2));
+ for(let r=-1;r<=hg;r++){const y=Y(j0*m+r);for(let q=-1;q<=w;q++)G[(r+1)*W2+q+1]=th(X(i0*m+q),y);}
+ const ez=(I        ,J        )=>{
+  if(I%m===0){const i=I/m,a=Math.floor(J/m),f=(J-a*m)/m;return f>0?cz[a*nx+i]+(cz[(a+1)*nx+i]-cz[a*nx+i])*f:cz[a*nx+i];}
+  const j=J/m,a=Math.floor(I/m),f=(I-a*m)/m;return f>0?cz[j*nx+a]+(cz[j*nx+a+1]-cz[j*nx+a])*f:cz[j*nx+a];};
+ if(!(sd&1))for(let r=0;r<hg;r++)G[(r+1)*W2+1]=ez(i0*m,j0*m+r);
+ if(!(sd&2))for(let r=0;r<hg;r++)G[(r+1)*W2+w]=ez(i1*m,j0*m+r);
+ if(!(sd&4))for(let q=0;q<w;q++)G[W2+q+1]=ez(i0*m+q,j0*m);
+ if(!(sd&8))for(let q=0;q<w;q++)G[hg*W2+q+1]=ez(i0*m+q,j1*m);
+ let zl=Infinity,zh=-Infinity;
+ for(let r=0;r<hg;r++){const y=Y(j0*m+r);for(let q=0;q<w;q++){const g=(r+1)*W2+q+1,h=G[g],o=(V0+r*w+q)*8,x=X(i0*m+q);
+  const dx=(G[g+1]-G[g-1])/(2*fs),dy=(G[g+W2]-G[g-W2])/(2*fs),l=Math.hypot(dx,dy,1);
+  v[o]=x;v[o+1]=y;v[o+2]=h;v[o+3]=-dx/l;v[o+4]=-dy/l;v[o+5]=1/l;v[o+6]=x/mw;v[o+7]=y/mh;if(h<zl)zl=h;if(h>zh)zh=h;}}
+ /* the triangles: the block's quads, then each seam both ways round, so it shows whichever side it is seen from */
+ const idx=new Uint32Array(ni);let n=0;
+ for(let r=0;r<hg-1;r++)for(let q=0;q<w-1;q++){const a=V0+r*w+q,b=a+1,cc=a+w,d=cc+1;idx[n++]=a;idx[n++]=b;idx[n++]=d;idx[n++]=a;idx[n++]=d;idx[n++]=cc;}
+ t.fS[s]=X0;t.fC[s]=n;
+ const bi=(d        ,p        )=>d===0?p*w:d===1?p*w+w-1:d===2?p:(hg-1)*w+p;
+ let sv=V0+w*hg;
+ for(let d=0;d<4;d++){t.seamC[s*4+d]=0;if(!(sd&(1<<d)))continue;const L=d<2?hg:w;t.seamS[s*4+d]=X0+n;
+  for(let p=0;p<L;p++){const f=(V0+bi(d,p))*8,o=(sv+p)*8;for(let e=0;e<8;e++)v[o+e]=v[f+e];
+   v[o+2]=ez(d===0?i0*m:d===1?i1*m:i0*m+p,d<2?j0*m+p:d===2?j0*m:j1*m);}
+  for(let p=0;p<L-1;p++){const f0=V0+bi(d,p),f1=V0+bi(d,p+1),c0=sv+p,c1=c0+1;
+   idx[n++]=f0;idx[n++]=f1;idx[n++]=c1;idx[n++]=f0;idx[n++]=c1;idx[n++]=c0;idx[n++]=f0;idx[n++]=c1;idx[n++]=f1;idx[n++]=f0;idx[n++]=c0;idx[n++]=c1;}
+  t.seamC[s*4+d]=X0+n-t.seamS[s*4+d];sv+=L;}
+ for(let u=u0;u<u0+k;u++)P.owner[u]=s;
+ P.at[s]=u0;P.k[s]=k;P.nv[s]=nv;FS.used+=k;FS.verts+=nv;FS.laid++;FS.built++;
+ /* (Incoming 7.264) the craters already on this square sink what lies under their patches, as they sank the coarse */
+ t.ranges.set(s,[[V0,nv]]);
+ if(CRA.t===t&&CRA.patches.length){const T=S.T,x0=si*T,y0=sj*T,x1=x0+T,y1=y0+T,no          =[];
+  for(const R of CRA.patches)if(R.x0<=x1&&x0<=R.x1&&R.y0<=y1&&y0<=R.y1)craterSink(t,R,no);}
+ gl.bindVertexArray(t.vao);
+ gl.bindBuffer(gl.ARRAY_BUFFER,t.vb);gl.bufferSubData(gl.ARRAY_BUFFER,V0*32,v.subarray(V0*8,(V0+nv)*8));
+ gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,t.ib);gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER,X0*4,idx);
+ gl.bindVertexArray(null);
+ const o=s*6,Bx=t.sqBox;if(zl<Bx[o+2])Bx[o+2]=zl;if(zh>Bx[o+5])Bx[o+5]=zh;
+ const M=P.Mt;
+ if(ST.groundTex&&M){const tw=(i1-i0)*M+1,tn=(j1-j0)*M+1,D=new Float32Array(tw*tn);
+  for(let b=0;b<tn;b++){const vr=b*m/M,r0=Math.min(hg-2,Math.floor(vr)),fv=vr-r0;
+   for(let a=0;a<tw;a++){const uq=a*m/M,q0=Math.min(w-2,Math.floor(uq)),fu=uq-q0,g=(r0+1)*W2+q0+1;
+    const A=G[g],Bq=G[g+1],C=G[g+W2],Dq=G[g+W2+1];D[b*tw+a]=fu>=fv?A+(Bq-A)*fu+(Dq-Bq)*fv:A+(Dq-C)*fu+(C-A)*fv;}}
+  gl.bindTexture(gl.TEXTURE_2D,ST.groundTex);gl.texSubImage2D(gl.TEXTURE_2D,0,i0*M,j0*M,tw,tn,gl.RED,gl.FLOAT,D);}
 }
 /* Terrain: a height field on a grid fine enough for the relief, textured with the seeded
    district texture district.js paints. */
@@ -1670,9 +1761,11 @@ function boxesNear(x     ,y     ,r     ){
 function staticSignature(){
  /* (Heave) a loose thing's box and a sandbag work's runs are not the static world (they draw themselves): neither
     their number nor their places may re-bake it (a man laying bags rebuilt the whole world each time one was laid) */
- let n=0;for(const o of sim.objects)if(!o.thing&&!o.drawnBy)n++;
+ /* (Glass and windows) nor a window's pane, which is drawn each frame and not baked: one broken by a burst's wave had
+    the whole field built again */
+ let n=0;for(const o of sim.objects)if(!o.thing&&!o.drawnBy&&!o.pane)n++;
  let h=(n*7919+(sim.operationSeed|0))|0;
- for(const o of sim.objects)if(!o.thing&&!o.drawnBy)h=(Math.imul(h,31)+(o.hp>0?1:2)+(o.editorRemoved?4:0)+(o.wreck?8:0)+Math.round(o.x*10)*3+Math.round(o.y*10)*5+Math.round(o.w*10)*7+Math.round(o.d*10)*17+Math.round((o.yaw||0)*1000)*19+Math.round(o.h*10)*11+Math.round((o.z||0)*10)*13)|0;
+ for(const o of sim.objects)if(!o.thing&&!o.drawnBy&&!o.pane)h=(Math.imul(h,31)+(o.hp>0?1:2)+(o.editorRemoved?4:0)+(o.wreck?8:0)+Math.round(o.x*10)*3+Math.round(o.y*10)*5+Math.round(o.w*10)*7+Math.round(o.d*10)*17+Math.round((o.yaw||0)*1000)*19+Math.round(o.h*10)*11+Math.round((o.z||0)*10)*13)|0;
  /* The leaves: a bush flattened or a crown stripped by a blast changes what is drawn (trees.js). */
  /* ...and a felled tree joins the static scene once it has finished falling. */
  let down=0;if(sim.trees)for(const t of sim.trees)if(t.felled&&!treeFalling(t))down++;
@@ -1728,7 +1821,8 @@ function buildStatic(){
  shadowStatic.n=0;
  const shade=col(typeof biomeColour==='function'?biomeColour('shadow','#64748b38'):'#64748b38');
  const treeish=(o     )=>o.fixture==='tree'||o.fixture==='log'||o.fixture==='stump';
- for(const o of objects)if(o.hp>0&&!treeish(o))sunShadow(shadowStatic,o.x,o.y,o.w,o.d,o.yaw||0,o.h+(o.z||0),shade);
+ /* (Glass and windows) a pane lets the sun through: no shadow of its own */
+ for(const o of objects)if(o.hp>0&&!treeish(o)&&!o.pane)sunShadow(shadowStatic,o.x,o.y,o.w,o.d,o.yaw||0,o.h+(o.z||0),shade);
  if(STATICS.length)for(let k=0;k<LAYER_SH.length;k+=6)sunShadow(shadowStatic,LAYER_SH[k],LAYER_SH[k+1],LAYER_SH[k+2],LAYER_SH[k+3],LAYER_SH[k+4],LAYER_SH[k+5],shade);
  /* A tree's trunk throws a shadow here; its crown's is drawn each frame (glTreesLive). */
  if(sim.trees)for(const t of sim.trees){
@@ -1968,6 +2062,7 @@ function sqHash(s     ){
  const S=SQS,O=sim.objects,L=S.objs [s];
  let h=(L.length*7919)|0;
  for(let k=0;k<L.length;k++){const o=O[L[k]];
+  if(o.pane)continue;   // (Glass and windows) drawn each frame, not baked: a pane broken builds nothing again
   h=(Math.imul(h,31)+(o.hp>0?1:2)+(o.editorRemoved?4:0)+(o.wreck?8:0)+Math.round(o.x*10)*3+Math.round(o.y*10)*5+Math.round(o.w*10)*7+Math.round(o.d*10)*17+Math.round((o.yaw||0)*1000)*19+Math.round(o.h*10)*11+Math.round((o.z||0)*10)*13)|0;}
  const Tl=S.trees [s],T=sim.trees,F=sim.foliage;
  if(T)for(let k=0;k<Tl.length;k++){const t=T[Tl[k]];
@@ -2044,7 +2139,7 @@ function sqBuild(s     ,parts     ,P     ){
  if(parts&SQ_C){
   shadowStatic.n=0;
   if(!full)for(let k=0;k<L.length;k++)farShadow(O[L[k]],S.shade);
-  else for(let k=0;k<L.length;k++){const o=O[L[k]];if(o.editorRemoved||o.wreck)continue;if(o.hp>0&&!treeishO(o))sunShadow(shadowStatic,o.x,o.y,o.w,o.d,o.yaw||0,o.h+(o.z||0),S.shade);}
+  else for(let k=0;k<L.length;k++){const o=O[L[k]];if(o.editorRemoved||o.wreck||o.pane)continue;if(o.hp>0&&!treeishO(o))sunShadow(shadowStatic,o.x,o.y,o.w,o.d,o.yaw||0,o.h+(o.z||0),S.shade);}
   for(let k=0;k<LAYER_SH.length;k+=6)sunShadow(shadowStatic,LAYER_SH[k],LAYER_SH[k+1],LAYER_SH[k+2],LAYER_SH[k+3],LAYER_SH[k+4],LAYER_SH[k+5],S.shade);
   if(sim.trees)for(const i of S.trees [s]){const t=sim.trees[i];if(t.felled)continue;sunShadow(shadowStatic,t.x,t.y,t.d,t.d,0,Math.min(t.h,t.crownZ+1),S.shade);}
   if(sim.standDiscs&&S.stands [s])for(const i of S.stands [s])cropShadow(sim.standDiscs[i],shadowStatic,S.shade);
@@ -2446,32 +2541,50 @@ function terrainPx(s     ,M     ,vw     ,vh     ){
  /* wholly behind the eye it is not seen; partly, the eye is over it or all but */
  return behind===4?0:behind?Infinity:Math.max(x1-x0,y1-y0);
 }
+const FINE_Q          =[];
 function fineLod(){
- const t     =ST.terrain;if(!t||!t.fine||!t.sqBox)return;
- const S=SQS,F=t.fine,L=t.lod;let up=0,down=0,n=0;
- if(FINE.lod===false){for(let s=0;s<S.n;s++)if(F[s]&&!L[s]){L[s]=1;up++;}}
- else{
-  const vw     =RT?RT.w:glCanvas.width,vh     =RT?RT.h:glCanvas.height;
-  const sc=POV.on&&(POV.control||POV.auto)&&POV.ctrl&&POV.ctrl.scope,scope=!!(sc&&sc.on&&sc.cover>.01);
-  let sn=0;
-  if(scope){sn=Math.max(64,Math.min(scopeSize(),Math.ceil(2*POV.focalPx*Math.tan(sc.afov/2))));
-   povMatrix(LOD_M,{x:sc.eye[0],y:sc.eye[1],z:sc.eye[2]},sc.yaw,sc.pitch,sc.fov,1,sc.near||.3,POV.far,sc.roll||0);}
-  const now=performance.now()/1000,drop=now-FINE.dropAt>=FINE.every;
-  /* a square out of view is not seen, however big it would be (the sun's maps take it coarse) */
-  if(scope)sqPlanes(LOD_M,sn,sn);
-  for(let s=0;s<S.n;s++){
-   if(!F[s])continue;
-   let px=S.tvis [s]?terrainPx(s,MVP,vw,vh):0;
-   if(scope&&px<FINE.nearPx&&sqSeen(t.sqBox,s*6))px=Math.max(px,terrainPx(s,LOD_M,sn,sn));
-   const want=px>=FINE.nearPx||L[s]&&px>=FINE.farPx;
-   if(want&&!L[s]){L[s]=1;up++;}else if(!want&&L[s]&&drop){L[s]=0;down++;}
-  }
-  if(down)FINE.dropAt=now;
+ const t     =ST.terrain;if(!t||!t.fine||!t.sqBox||!t.pool)return;
+ const S=SQS,F=t.fine,L=t.lod,P=t.pool,FS     =FINE.stats,all=FINE.lod===false;let up=0,down=0,n=0;
+ const vw     =RT?RT.w:glCanvas.width,vh     =RT?RT.h:glCanvas.height;
+ const sc=POV.on&&(POV.control||POV.auto)&&POV.ctrl&&POV.ctrl.scope,scope=!!(sc&&sc.on&&sc.cover>.01);
+ let sn=0;
+ if(scope){sn=Math.max(64,Math.min(scopeSize(),Math.ceil(2*POV.focalPx*Math.tan(sc.afov/2))));
+  povMatrix(LOD_M,{x:sc.eye[0],y:sc.eye[1],z:sc.eye[2]},sc.yaw,sc.pitch,sc.fov,1,sc.near||.3,POV.far,sc.roll||0);}
+ const now=performance.now()/1000,drop=now-FINE.dropAt>=FINE.every,ev0=FS.evicted;
+ /* a square out of view is not seen, however big it would be (the sun's maps take it coarse) */
+ if(scope)sqPlanes(LOD_M,sn,sn);
+ P.frame++;const Q=FINE_Q;Q.length=0;
+ /* (Fine cliffs) nearPx and farPx are a square's size when its block's cells are a metre; a finer block waits until its
+    cells are as big on the screen (a half-metre block at twice the size), or it draws more triangles than pixels */
+ const k1=P.mul[1]/t.step,k2=P.mul[2]/t.step;
+ for(let s=0;s<S.n;s++){
+  if(!F[s])continue;
+  const k=F[s]===1?k1:k2,near=FINE.nearPx*k;
+  let px=S.tvis [s]?terrainPx(s,MVP,vw,vh):0;
+  if(scope&&px<near&&sqSeen(t.sqBox,s*6))px=Math.max(px,terrainPx(s,LOD_M,sn,sn));
+  const want=all||px>=near||L[s]&&px>=FINE.farPx*k;
+  if(want){if(P.at[s]>=0){P.seen[s]=P.frame;if(!L[s]){L[s]=1;up++;}}else{P.px[s]=px;Q.push(s);}}
+  else if(L[s]&&drop){L[s]=0;down++;}
+ }
+ if(down)FINE.dropAt=now;
+ /* (Fine cliffs) the squares wanted fine with no block yet, the biggest on the screen (the nearest) first, laid a few
+    milliseconds a frame (every one that fits, with lod off); a block not wanted lately makes room. One that finds no
+    room stays coarse (`short`): the pool is full of nearer squares. One the time ran out on waits for the next frame. */
+ FS.short=0;FS.waiting=0;FS.layMs=0;
+ if(Q.length){
+  Q.sort((a        ,b        )=>P.px[b]-P.px[a]);
+  const t0=performance.now(),lim=all?Infinity:P.first?FINE.firstMs:FINE.layMs;let laid=0;
+  for(let i=0;i<Q.length;i++){const s=Q[i];
+   if(laid&&performance.now()-t0>=lim){FS.waiting=Q.length-i;break;}
+   const z=fineSize(t,s),u0=fineAlloc(t,z.k);
+   if(u0<0){FS.short++;continue;}
+   fineLay(t,s,u0,z);P.seen[s]=P.frame;L[s]=1;up++;laid++;}
+  P.first=false;FS.layMs=+(performance.now()-t0).toFixed(2);
  }
  for(let s=0;s<S.n;s++)if(F[s])n+=L[s];
  t.anyFine=n>0;
- if(up||down){t.lodStamp++;FINE.stats.switches+=up+down;}
- FINE.stats.drawn=n;
+ if(up||down||FS.evicted!==ev0){t.lodStamp++;FS.switches+=up+down;}
+ FS.drawn=n;
 }
 /* The frame's part, after the camera: everything afresh when the world is a new one, the trees' part when the eye's
    look has changed; what was added since sorted in; the squares in view checked for change (every frame while they
@@ -3488,6 +3601,29 @@ function povVision(v     ,mode     ,vx     ,vy     ,hull     ,aim     ,g     ){
  const a=p.onTurret?aim:hull,c=Math.cos(a),s=Math.sin(a),lx=p.onTurret?p.tx:p.lx,ly=p.onTurret?p.ty:p.ly;
  VPV.x=vx+lx*c-ly*s;VPV.y=vy+lx*s+ly*c;VPV.z=g+p.lz;VPV.p=p;return VPV;
 }
+/* (On the boom 7.311) the view from behind, on its boom (chase-boom.ts). x, y: the pivot's place, over the middle of what is
+   followed; z0: its datum as drawn; w, d, h: its length, breadth and height (m); head: the heading the boom follows. The
+   player's drag swings the boom round (POV.yawOff; POV.pitchOff over its droop) and the wheel draws it in and out
+   (POV.zoom). Its memory is POV.boom, made again for another vehicle, another mode, or after half a second unlooked at.
+   null with the model off: the fixed point behind, as before. */
+const BOOM_OUT     ={},BOOM_SZ     ={};
+function povChaseBoom(v     ,w     ,d     ,h     ,x     ,y     ,head     ,z0     ){
+ const CB=CinderSim.Simulation.chaseBoomModel;if(!(CB&&CB.on&&CB.place))return null;
+ const now=performance.now();
+ let st=POV.boom;
+ const fresh=!st||st.v!==v||st.mode!==POV.mode||now-st.at>500;
+ if(fresh)st=POV.boom={v,mode:POV.mode,at:now,psi:null,pz:0,d:null,mx:x,my:y,speed:0};
+ const dt=fresh?0:(now-st.at)/1000;st.at=now;
+ /* how fast the pivot goes over the ground (smoothed over 0.4 s): the swing goes back behind only on the move (pov.ts) */
+ if(dt>0){const sp=Math.hypot(x-st.mx,y-st.my)/dt;st.speed+=(sp-st.speed)*(1-Math.exp(-dt/.4));}
+ st.mx=x;st.my=y;
+ const Z=CB.size(w,d,h,BOOM_SZ);
+ /* the drag's pitch held to the boom's limits, so a drag past them does not wind up a pitch it then has to unwind */
+ const th=Math.max(CB.pitchLo,Math.min(CB.pitchHi,CB.droop+POV.pitchOff));POV.pitchOff=th-CB.droop;
+ const o=CB.place(sim,st,{x,y,z:z0+Z.up,head,yaw:POV.yawOff,pitch:th,reach:Z.reach,zoom:POV.zoom,dt,ignore:v,ground:hAt,snap:fresh},BOOM_OUT);
+ const e=POV.eye;e.x=o.x;e.y=o.y;e.z=o.z;POV.hideSelf=false;
+ return{yaw:o.yaw,pitch:o.pitch,fovY:1,rigid:true,orbit:true,moving:st.speed>1.5,boom:o.d,boomWant:o.want,stopped:o.stopped};
+}
 function povVehicleEye(v     ){
  if(v.hp<=0||v.destroyed||v.editorRemoved||v.departed)return null;
  const cls=(sim.vehicleClass&&sim.vehicleClass(v))||{};
@@ -3522,6 +3658,8 @@ function povVehicleEye(v     ){
   const HU=CinderSim.Simulation.hullModel,R=HU&&HU.drawRings?HU.drawRings(cls.ship):null,F=HU&&HU.FORM[cls.ship];
   if(R&&F){
    const L=R.L,c=Math.cos(hull),s2=Math.sin(hull);
+   /* (On the boom 7.311) her boom from over her deck amidships, as long as she needs (chase-boom.ts) */
+   if(POV.mode==='chase'){const o=povChaseBoom(v,L,R.B||L*.14,R.D||8,vx,vy,hull,BT?BT.Dz:g);if(o)return o;}
    if(POV.mode==='chase'){const d=L*.85+25;e.x=vx-c*d;e.y=vy-s2*d;e.z=(BT?BT.Dz:g)+R.D+L*.14;POV.hideSelf=false;return{yaw:hull,pitch:-.13,fovY:1};}
    const br=(F.top||[]).find((t     )=>t[4]==='bridge')||(F.top||[]).find((t     )=>t[4]==='tower')||[.1,.15,.1,8];
    const xf=br[1]*L+.6,zb=R.deckAt(br[1]*L)+Math.max(2.5,br[3]-1.6)+1.7,yw=Math.min(br[2]*R.B*.9,R.B*.45);
@@ -3531,6 +3669,14 @@ function povVehicleEye(v     ){
   }
  }
  if(POV.mode==='chase'){
+  /* (On the boom 7.311) a boom from over the vehicle's middle, swung round it by the drag (chase-boom.ts); a rig's from over
+     the middle of the whole of it, tractor and trailer, and along it. Off, the fixed point behind below. */
+  const tr0=v.trailer&&v.trailer.hitchedTo===v?v.trailer:null;
+  let o     =null;
+  if(tr0){const ta=tr0.angle||0,tl=tr0.w||13.6,w0=v.w||cls.w||6,nx=vx+Math.cos(hull)*w0/2,ny=vy+Math.sin(hull)*w0/2,bx=tr0.x-Math.cos(ta)*tl/2,by=tr0.y-Math.sin(ta)*tl/2;
+   o=povChaseBoom(v,Math.hypot(nx-bx,ny-by),Math.max(v.d||cls.d||2.5,tr0.d||2.5),Math.max(v.h||cls.h||3,tr0.h||4),(nx+bx)/2,(ny+by)/2,Math.atan2(ny-by,nx-bx),BT?BT.Dz:g);}
+  else o=povChaseBoom(v,v.w||cls.w||4.5,v.d||cls.d||2,v.h||cls.h||2,vx,vy,hull,BT?BT.Dz:g);
+  if(o)return o;
   /* (a camera on a boom behind, kept level as a chase camera is, at its height over where the body is drawn rather
      than the ground under it: a vehicle held up by the hand, or off the ground over a crest, is followed up) */
   /* (articulated) behind the whole rig: a tractor unit's trailer reaches 13 m behind it, so the boom is hung from the
@@ -3726,7 +3872,9 @@ function povCamera(){
  if(look.control||look.rigid){POV.sm=null;}
  else if(POV.sm&&POV.sm.target===t&&POV.sm.mode===POV.mode){POV.sm.z+=(e.z-POV.sm.z)*.35;e.z=POV.sm.z;}
  else POV.sm={target:t,mode:POV.mode,z:e.z};
- const free=!look.control||look.watched;
+ /* (On the boom 7.311) a camera on a boom has the drag and the wheel in its place already (povChaseBoom): it looks through
+    its pivot, and its picture is not narrowed by the wheel */
+ const free=(!look.control||look.watched)&&!look.orbit;
  /* A camera under a drone looks straight down; an eye does not. */
  const lim=look.drone?1.56:1.3;
  const yaw=look.yaw+(free?POV.yawOff:0),pitch=Math.max(-lim,Math.min(lim,look.pitch+(free?POV.pitchOff:0)));
@@ -4780,7 +4928,7 @@ function lights(){
   else if(e.type==='arc'){
    /* (Arc flash) a transformer's arc by its own energy (lightning.ts arcFlash: a twentieth as light at 60 lm/W over the eye's
       tenth of a second), in copper's blue-green; the old fixed 90,000 cd where a mode gives none */
-   const I=e.E?e.E*.05*60/.1/(4*Math.PI):90000;pushLight(e.x,e.y,e.z,I*fade*fade,.5,1,.86,0,true);
+   const I=e.E?e.E*.05*60/.1/(4*Math.PI):90000,c=e.col||[.5,1,.86];pushLight(e.x,e.y,e.z,I*fade*fade,c[0],c[1],c[2],0,true);   // (Live wires 7.305) an arc's own colour: a line's on the ground, orange-white
   }
   else if(e.type==='laserflash')pushLight(e.x,e.y,e.z,(e.E||4.8)*.02*60/.1/(4*Math.PI)*fade,.86,.9,1,0,true);
   else if(e.type==='stroke'){
@@ -4906,13 +5054,28 @@ function interiorTex(){
  if(!IL||IL.on!==true||IL.render===false||!sim.interiorTexture)return false;
  const t=sim.interiorTexture();if(!t)return false;
  if(ST.intSerial===t.serial&&ST.intSim===sim&&ST.intTex)return true;
+ /* (Glass and windows) the same picture with some buildings lit again (a bulb switched, a door opened): their pieces
+    only, each storey's layer of them; the whole picture, 34 MB for a grown town, was sent each time */
+ if(ST.intTex&&ST.intSim===sim&&ST.intData===t.data&&t.patches&&ST.intSerial>=t.patchFrom){
+  gl.bindTexture(gl.TEXTURE_2D,ST.intTex);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.pixelStorei(gl.UNPACK_ROW_LENGTH,t.W);
+  for(const q of t.patches)if(q.serial>ST.intSerial)for(let s=0;s<(ST.intL||1);s++){
+   gl.pixelStorei(gl.UNPACK_SKIP_PIXELS,q.x);gl.pixelStorei(gl.UNPACK_SKIP_ROWS,s*t.H+q.y);
+   gl.texSubImage2D(gl.TEXTURE_2D,0,q.x,s*t.H+q.y,q.w,q.h,gl.RGBA,gl.UNSIGNED_BYTE,t.data);
+  }
+  gl.pixelStorei(gl.UNPACK_ROW_LENGTH,0);gl.pixelStorei(gl.UNPACK_SKIP_PIXELS,0);gl.pixelStorei(gl.UNPACK_SKIP_ROWS,0);
+  ST.intSerial=t.serial;
+  return true;
+ }
  const tx=ST.intTex||gl.createTexture();
  gl.bindTexture(gl.TEXTURE_2D,tx);
  gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
- gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,t.W,t.H,0,gl.RGBA,gl.UNSIGNED_BYTE,t.data);
+ /* (Glass and windows) its storeys' layers one over the other, as many as the card holds a texture tall */
+ const Lg=Math.max(1,Math.min(t.L||1,Math.floor(gl.getParameter(gl.MAX_TEXTURE_SIZE)/t.H)));ST.intL=Lg;
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,t.W,t.H*Lg,0,gl.RGBA,gl.UNSIGNED_BYTE,Lg===(t.L||1)?t.data:t.data.subarray(0,t.W*t.H*Lg*4));
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
- ST.intTex=tx;ST.intSerial=t.serial;ST.intSim=sim;
+ ST.intTex=tx;ST.intSerial=t.serial;ST.intSim=sim;ST.intData=t.data;
  return true;
 }
 /* Where the pass being drawn goes when it is not the screen: the telescope's picture (a square texture,
@@ -4993,7 +5156,7 @@ function setCommon(p     ,lit     ){
    /* (Lit inside) the texture's window over the map: where it begins and how wide it is */
    const iT=it?sim.interiorTexture():null;
    gl.uniform4f(u.uIntMap,iT?1/(iT.W*iT.res):0,iT?1/(iT.H*iT.res):0,iT?(iT.x0||0):0,iT?(iT.y0||0):0);
-   if(u.uIntZ)gl.uniform2f(u.uIntZ,iT?iT.zb:0,iT?iT.zs:1);
+   if(u.uIntZ)gl.uniform3f(u.uIntZ,iT?iT.zb:0,iT?iT.zs:1,iT?(ST.intL||1):1);
    gl.uniform3fv(u.uNightMul,NIGHT.mul);gl.uniform3fv(u.uNightAdd,NIGHT.add);
   }
   gl.activeTexture(gl.TEXTURE0);
@@ -5010,6 +5173,7 @@ function setCommon(p     ,lit     ){
  if(u.uLeaves||u.uSway)livingBind(u);
  if(u.uCrowns)crownsBind(u);
  if(u.uSnowD)snowBind(u);
+ if(u.uRockS)rockBind(u);
  if(u.uTrail)trailBind(u);
  if(u.uCutN)cutBind(u);
  /* (7.33) the standing corn's wind: the mesh's pass has the gusts and no grass or crowns of its own to bind them */
@@ -5100,6 +5264,7 @@ function craftCommon(p     ,c     ){
  if(u.uLeafOn)gl.uniform4f(u.uLeafOn,0,1,0,0);
  if(u.uSunTex)gl.uniform4f(u.uSunTex,1,0,0,0);
  if(u.uSnowP)gl.uniform4f(u.uSnowP,0,0,0,0);
+ if(u.uRockS)gl.uniform4f(u.uRockS,0,0,0,0);
  if(u.uTrailM)gl.uniform4f(u.uTrailM,0,0,0,0);
  if(u.uCutN)gl.uniform1i(u.uCutN,0);
  if(u.uLiftOn)gl.uniform4f(u.uLiftOn,0,1,0,0);
@@ -5172,6 +5337,61 @@ function cutBind(u     ){
  }
  gl.uniform1i(u.uCutN,CUT.n);
  if(CUT.n)gl.uniform4fv(u.uCut,CUT.u.subarray(0,CUT.n*4));
+}
+/* (Rock bands) the rock as it stands (gl-core.js TERRAIN_FS rockLook): the beds the battle's crags stand in (war-battle.ts
+   sim.rockBeds, from the landform's own; level beds on a map without them), and where ground near rock is drawn bare:
+   past `slope` (rise over run, 55 degrees: snow slides off past 40 to 55, snow.ts, and the broken rock and soil rest at
+   31 to 40), its edge wandering `wob` of that. Drawing only. on false: the rock as its 4 m texels have it, as before.
+   Where the beds stand as cliffs (the landform's band and brow, sim.rockBeds), the texels within `reach` metres of
+   ground steeper than `face` (rise over run, 68 degrees: the cliffs' faces stand at 79, the steep ground between them
+   seldom past 60) go to the shader with their top bit set (cliffFlags; the kinds are 0 to 20), and there a band's face
+   and ledge are told by height (TERRAIN_FS rockBand). The reach is the grid's: the picture is a metre a texel and
+   holds the face where it truly stands, the drawn face is the 3 m grid's and strays a metre or two off it, and a gate
+   no wider than the true face let snow through wherever it strayed. Under a foot, `debris` metres of height (from, to)
+   where what has fallen from the face lies before the slope's own rock comes back (EST: talus banks against a cliff's
+   foot). cliffs false: the rock by its slope alone, as 7.276 had it. */
+const ROCKL={on:true,slope:1.43,wob:.3,face:2.475,reach:4,debris:[2.5,6],cliffs:true};
+GL.rockLook=ROCKL;
+function rockBind(u     ){
+ const B=sim&&sim.rockBeds,on=ROCKL.cliffs&&B&&B.brow>0;
+ if(u.uRockB)gl.uniform4f(u.uRockB,B?B.dipX:0,B?B.dipY:0,B?B.c:0,B?B.period:80);
+ gl.uniform4f(u.uRockS,ROCKL.on?1:0,ROCKL.slope,ROCKL.wob,0);
+ if(u.uRockF)gl.uniform4f(u.uRockF,on?B.band:0,on?B.brow:0,ROCKL.debris[0],ROCKL.debris[1]);
+}
+/* the texels of the kind picture (W by H over the map) within `reach` of a cliff's face, from the battle's own 1 m
+   ground; made once a battle, none where its beds stand as no cliffs */
+const CLIFFK     ={of:null,flags:null,W:0,H:0,n:0,ms:0};
+GL.cliffKinds=CLIFFK;
+/* (Fine cliffs) why the battle has no cliff zone ('' where it has one) */
+function cliffWhy(){
+ const B=sim&&sim._groundBake,R=sim&&sim.rockBeds;
+ return !ROCKL.on||!ROCKL.cliffs?'off':!B||!B.h?'no ground':!R||!(R.brow>0)?'no cliffs':'';
+}
+/* each node of the battle's 1 m ground steeper than a face (by the difference across it), as each(x, y) in metres: the
+   cliff zone's seed, for the rock's look (cliffFlags) and the fine ground's squares (fineTerrain) alike; false where
+   the battle has no cliff zone */
+function cliffNodes(each                             ){
+ if(cliffWhy())return false;
+ const B=sim._groundBake,h=B.h,nx=B.nx,ny=B.ny,st=B.s||1,g2=(2*st*ROCKL.face)**2;
+ for(let j=1;j<ny-1;j++)for(let i=1;i<nx-1;i++){const k=j*nx+i,gx=h[k+1]-h[k-1],gy=h[k+nx]-h[k-nx];if(gx*gx+gy*gy>=g2)each(i*st,j*st);}
+ return true;
+}
+function cliffFlags(W        ,H        ){
+ CLIFFK.why=cliffWhy();CLIFFK.asked=(CLIFFK.asked||0)+1;
+ if(CLIFFK.why)return null;
+ if(CLIFFK.of===sim&&CLIFFK.W===W&&CLIFFK.H===H&&CLIFFK.flags)return CLIFFK.flags;
+ const t0=performance.now(),f=new Uint8Array(W*H),mw=sim.map.w,mh=sim.map.h;
+ let n=0;
+ cliffNodes((x        ,y        )=>{const q=Math.min(H-1,Math.floor(y/mh*H))*W+Math.min(W-1,Math.floor(x/mw*W));if(!f[q]){f[q]=1;n++;}});
+ /* spread `reach` each way, a row then a column at a time: a texel is near a face where its window counts any */
+ const rx=Math.max(1,Math.round(ROCKL.reach*W/mw)),ry=Math.max(1,Math.round(ROCKL.reach*H/mh)),g=new Uint8Array(W*H);
+ for(let y=0;y<H;y++){let c=0;const o=y*W;for(let x=0;x<Math.min(W,rx);x++)c+=f[o+x];
+  for(let x=0;x<W;x++){if(x+rx<W)c+=f[o+x+rx];if(x-rx-1>=0)c-=f[o+x-rx-1];g[o+x]=c>0?1:0;}}
+ n=0;
+ for(let x=0;x<W;x++){let c=0;for(let y=0;y<Math.min(H,ry);y++)c+=g[y*W+x];
+  for(let y=0;y<H;y++){if(y+ry<H)c+=g[(y+ry)*W+x];if(y-ry-1>=0)c-=g[(y-ry-1)*W+x];f[y*W+x]=c>0?1:0;n+=f[y*W+x];}}
+ CLIFFK.of=sim;CLIFFK.W=W;CLIFFK.H=H;CLIFFK.flags=f;CLIFFK.n=n;CLIFFK.ms=+(performance.now()-t0).toFixed(1);
+ return f;
 }
 /* (Snow) the snow as it lies (snow.ts sim.snow): its depth over the map and round it on unit 19 (16 and 17 the crowns',
    18 the flash's), R8 to the field's deepest, made again when the battle lays a new field; and its numbers */
@@ -10442,8 +10662,21 @@ function drawPanes(){
  if(!L.length)return;
  /* the battle's glass's own tint (gl-vehicles.ts: a cab's glass), a little clearer: a window by day is dark, the room behind it
     darker than the street, and shows it */
- if(PANE_C===null)PANE_C=col('#24303a70');
- for(const o of L){if(!(o.hp>0))continue;const b=boxFor(o);if(kitPx(b.x,b.y,b.z+b.h/2)<2)continue;boxI(b.x,b.y,b.z,b.w,b.d,b.h,PANE_Q,PANE_C,1,B.glass);}
+ /* (Glass and windows) clear float glass, 6 mm: its body lets 0.966 of the light through once (a: 4/255, by the glass's
+    own rule, (1-a)^2.2), and its two faces give back what Fresnel's law gives (gl-core.js GLASS_FS): 0.886 through in
+    all, looked at square. The colour is the body's faint green, which shows only where light runs far in it. */
+ if(PANE_C===null)PANE_C=col('#5a786c04');
+ /* (Glass and windows) a building lifted (THE LIFT: cut down where our men are in it) has its panes cut with its walls,
+    none wholly above the cut and the rest no higher than it; they had stood whole over the walls cut down round them.
+    The lift is chosen for this frame here, as lookFrame chooses it at the first program bound (the batches are filled
+    before anything is drawn); the same choice from the same view, and no texture touched. */
+ if(LOOKM.on)liftFrame();
+ const nL=LIFT.n;
+ for(const o of L){if(!(o.hp>0))continue;const b=boxFor(o);if(kitPx(b.x,b.y,b.z+b.h/2)<2)continue;
+  let h=b.h;
+  for(let k=0;k<nL;k++)if(LIFT.ids[k]===o.building){h=Math.min(h,LIFT.z[k*4]-b.z);break;}
+  if(!(h>.005))continue;
+  boxI(b.x,b.y,b.z,b.w,b.d,h,PANE_Q,PANE_C,1,B.glass);}
 }
 /* (Both sides) the rounds' marks on a hull (gore-fx.ts armourMark: kept in the hull's own frame, forward, left and up
    from its datum, a turret's in the turret's), laid where the hull is drawn this frame: through its drawn attitude when it
@@ -12596,7 +12829,10 @@ function glPower(){
  const fog=sim.weather==='FOG'?1.7:wet?1.35:1;
  const top=(n     )=>hAt(n.x,n.y)+(n.z||7.5);
  const nodes=Pw.nodes;
- for(const n of nodes){
+ /* (The grid 7.303) the network as built is drawn by grid-fx.js, from its records: its poles, what stands on them and
+    the lines between them; the lamps, their light, the rooms and the sets are still drawn here */
+ const built=!!(Pw.mvOrder&&(window       ).CinderGridFX);
+ if(!built)for(const n of nodes){
   if(n.kind!=='pole'||!inView(n.x,n.y,12))continue;
   const g=hAt(n.x,n.y);
   if(n.fallen){
@@ -12615,7 +12851,7 @@ function glPower(){
   }
  }
  /* Spans: three conductors, each hanging in a curve. A cut span is two ends hanging down. */
- for(const s of Pw.spans){
+ if(!built)for(const s of Pw.spans){
   const a=nodes[s.a],b=nodes[s.b];if(!a||!b||a.kind==='feed'||s.underground)continue;
   if(!inView((a.x+b.x)/2,(a.y+b.y)/2,Math.hypot(a.x-b.x,a.y-b.y)/2+6))continue;
   const ang=Math.atan2(b.y-a.y,b.x-a.x)+Math.PI/2,ox=Math.cos(ang),oy=Math.sin(ang);
@@ -12637,17 +12873,10 @@ function glPower(){
  }
  /* Lamps, floods and the sets that drive them. */
  for(const l of Pw.lights){
-  if(l.kind==='room'){
-   if(!l.lit||!sim.buildings)continue;
-   const b=sim.buildings[l.building];if(!b||!b.windows)continue;
-   const g=hAt(l.x,l.y);
-   for(const w of b.windows){
-    if(w.room!==l.room||!inView(w.x,w.y,4))continue;
-    // The window, lit from behind: warm, and a little brighter at its middle.
-    seg(w.x,w.y,g+1.05,w.x,w.y,g+1.95,1.15,1.5,C.packColour('#ffc977',.34),SEG_GLOW);
-   }
-   continue;
-  }
+  /* (Glass and windows) a room's bulb draws nothing of its own: its room, lit by it, is seen through the glass. A warm
+     card at each window of a lit room (a third opaque, from 1.05 to 1.95 m over the ground, ground floors only) stood
+     in for it while the glass was dark and nothing behind it showed; it lay over the lit room once the glass was clear. */
+  if(l.kind==='room')continue;
   if(!inView(l.x,l.y,14))continue;
   const g=hAt(l.x,l.y);
   if(l.kind==='street'){
@@ -12684,6 +12913,7 @@ function glPower(){
   if(e.type!=='sparks'&&e.type!=='arc')continue;
   const f=Math.max(0,e.life/e.max);
   if(e.type==='arc'){
+   if(e.root)continue;   // (Live wires 7.305) a line's arc where it lies on the ground: grid-fx.ts draws its root
    /* (Arc flash) the arc while the fuse has not cleared (its first 80 ms): a hot glow at its own luminance, as lightning's
       core, white at its middle and copper's blue-green round it, its glare to the eye; after it, the old soft flash fading */
    const live=e.E&&e.max-e.life<(e.dur||.08)+.03;
@@ -13787,8 +14017,6 @@ function drawScene(scope     ){
  drawInst(PR.disc,VAO.disc,B.disc,4,false);
  /* the triangles made this frame (cloth), by the structures' program */
  if(TRI.n){gl.useProgram(mp.p);setCommon(mp,true);gl.uniform1f(mp.u.uAlpha,1);gl.bindVertexArray(TRI.vao);gl.drawArrays(gl.TRIANGLES,0,TRI.n);}
- /* (Aboard 7.37.16) the panes of glass, over what is behind them, writing no depth */
- if(B.glass.count){gl.depthMask(false);drawBoxes(B.glass,VAO.glass);gl.depthMask(true);}
 
  // Strikes and splashes on walls, and (Crisp strikes) the marks on what moves, laid this frame.
  if(B.wall.count||B.strike.count){
@@ -13816,6 +14044,11 @@ function drawScene(scope     ){
  if(sq)sqInst(PR.disc,SQS.stores .disc,POV.on);
  else drawInst(PR.disc,VAO.discStatic,B.discStatic,4,POV.on);
  SWAY_NOW=false;CUT_NOW=false;
+ /* (Aboard 7.37.16) the panes of glass, over what is behind them, writing no depth. (Glass and windows) After every
+    solid thing, the grass, the aircraft and the crowns among them: drawn before those, a tree or a helicopter seen
+    through a window was drawn over its glass, a hole in it. */
+ drawGlass();
+ gl.depthMask(leafDepth);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
  /* (Through the blades 7.193) what is seen through, over all of that (the veil) */
  drawVeil(scope);
  gl.depthMask(false);
@@ -13859,6 +14092,12 @@ GL.internal={gl,setCommon:(p     ,lit     )=>setCommon(p,lit),lookUniforms:(p   
  /* (Living ground) the ground's own pictures, for the grass and the leaves (ground-life.js): the district's colour, its
     heights (1/w, 1/h of the texture's metres), its kinds, the structures' tops; read only */
  get ground(){return{colour:ST.tex,height:ST.groundTex,hw:ST.groundW,hh:ST.groundH,kind:BLD.kindOn?BLD.kind:null,kw:BLD.kindW,kh:BLD.kindH,occ:ST.occ};},
+ /* (Edge to edge 7.299) the box round the ground drawn in each of the static world's squares (Headroom 7.9), for the
+    grass's cut by the picture's sides: T metres a square, nx across, ny down, six numbers a square (x0, y0, z0, x1, y1,
+    z1, as sqVisible reads them); and the ground's own nodes as laid (eight numbers a node, its height third; vnx
+    across, vny down, `step` metres apart), for a ring smaller than a square; read only */
+ get groundBoxes(){const t=ST.terrain;return t&&t.sqBox&&SQS.nx&&t.sqBox.length===SQS.nx*SQS.ny*6?{box:t.sqBox,T:SQS.T,nx:SQS.nx,ny:SQS.ny,
+  v:t.v&&t.nx&&t.v.length>=t.nx*t.ny*8?t.v:null,vnx:t.nx,vny:t.ny,step:t.step}:null;},
  get frame(){return frameNo;},
  get dpr(){return dprNow;},get view(){return view;},get ambLux(){return ambLux;},
  /* (Headroom 7.9) what the static world was built into, for the tests (test-headroom-79.cjs): read only */
@@ -13881,6 +14120,25 @@ function drawBoxes(batch      ,vao      ){
  const p=PR.box;gl.useProgram(p.p);setCommon(p,true);
  gl.bindVertexArray(vao);
  gl.drawElementsInstanced(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0,batch.count);
+}
+/* (Glass and windows) The world's glass (the windows' panes, a vehicle's), as glass (gl-core.js GLASS_FS): the picture
+   behind it copied first (the drops' own copy, frameGrab), so each pane adds its light to the light behind it exactly;
+   where the copy cannot be had, the blend alone, the reflection added in the picture's values. Each fragment writes the
+   exact sum less what the blend adds back of the copy under it, so a pane already drawn there is carried through. */
+function drawGlass(){
+ if(!B.glass.count)return;
+ const p=PR.glass;
+ if(!p||p.failed||!p.u.uWorld){gl.depthMask(false);drawBoxes(B.glass,VAO.glass);gl.depthMask(true);return;}
+ try{frameGrab(DROPS);}catch(err){DROPS.have=false;}
+ gl.useProgram(p.p);setCommon(p,true);
+ const u=p.u;
+ /* (unit 21, the drops' unit: nothing else holds a picture there) */
+ gl.activeTexture(gl.TEXTURE0+21);gl.bindTexture(gl.TEXTURE_2D,DROPS.have?DROPS.tex:null);gl.uniform1i(u.uWorld,21);gl.activeTexture(gl.TEXTURE0);
+ gl.uniform4f(u.uGlass,DROPS.have?1:0,ST.occ&&sim&&sim.map?1:0,ST.occTop||0,0);
+ gl.depthMask(false);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+ gl.bindVertexArray(VAO.glass);
+ gl.drawElementsInstanced(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0,B.glass.count);
+ gl.depthMask(true);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
 }
 
 /* ================================================================================================

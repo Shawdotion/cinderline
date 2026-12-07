@@ -1,5 +1,6 @@
-/* Fill and lay: the player's own sandbag work. E on the ground ahead marks the engineers' wall there from the section's
-   stores; E on the ground near it fills a bag from the soil at the engineer's rate; a sandbag in his hands is laid in the
+/* Fill and lay: the player's own sandbag work. With the build menu open (Edge to edge 7.299; nothing is offered unasked),
+   E on the ground ahead marks the engineers' wall there from the section's stores; E fills a bag from the soil at the
+   engineer's rate; a sandbag in his hands is laid in the
    free place nearest his look that the bags under it can take; laying beside laid bags does not knock them out.
    node tests/test-fillandlay-7436.cjs */
 'use strict';
@@ -55,18 +56,21 @@ function bag(s, u, W, dy) {
   return { b, q: r.q, fill };
 }
 
-test('E on the ground ahead marks the engineers\' wall there, across his look, from the section\'s stores', () => {
+test('E on the ground ahead marks the wall chosen to build there, across his look, from the section\'s stores; nothing unasked', () => {
   const { s, u } = man();
   const have = s.supplies[0], L = look(s, u, gp(s, u.x + 1.6, u.y));
-  const g = s.playerGroundAct(u, L);
+  assert.equal(s.playerGroundAct(u, L), null, 'the ground offers nothing until he chooses to build');
+  const g = s.playerGroundAct(u, L, 'sandbags');
   assert.equal(g.act, 'wall');
+  assert.ok(g.ok, g.words);
   const r = s.playerMarkWall(u, L);
   assert.ok(r.ok, r.words);
   assert.equal(s.supplies[0], have - S.fixtures.sandbags.cost);
   assert.ok(r.W.d > r.W.w, 'he looked along x: the wall runs along y');
   assert.ok(r.W.slots.length > 60, r.W.slots.length + ' bags');
-  /* now the ground near is for filling, not another wall */
-  assert.equal(s.playerGroundAct(u, look(s, u, gp(s, u.x - 1.2, u.y))).act, 'fill');
+  /* now the menu opens on filling for it, not another wall */
+  assert.equal(s.playerBuildFirst(u, 'sandbags'), 'fill');
+  assert.equal(s.playerGroundAct(u, look(s, u, gp(s, u.x - 1.2, u.y)), 'fill').act, 'fill');
 });
 
 test('He fills a bag where he kneels at the engineer\'s rate for the soil, and laid it goes exactly into its place, the cover with it', () => {
@@ -103,7 +107,7 @@ test('With the models off, his E on the ground does nothing new', () => {
   SB.on = false;
   try {
     const { s, u } = man();
-    assert.equal(s.playerGroundAct(u, look(s, u, gp(s, u.x + 1.6, u.y))), null);
+    assert.equal(s.playerGroundAct(u, look(s, u, gp(s, u.x + 1.6, u.y)), 'sandbags'), null);
     assert.ok(!s.playerFill(u).ok);
   } finally { SB.on = on; }
 });

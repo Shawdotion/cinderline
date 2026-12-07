@@ -18,8 +18,15 @@
                    its woods, its fields and hedges, its rivers with their bridges and fords, its roads and its houses.
      OBJECTIVES    the window's places: its towns and villages by name, at their centres, the biggest first; then its
                    bridges; then where its roads cross; then its high ground, by its height ("HILL 112"); three at least.
+                   Two of one name are told apart by where they lie ("N. HILL 112", "S. HILL 112"; W. and E.).
      START LINES   the window's west and east sides (bases at CS.edge in from each); each side's squads spread along its
                    own line, its vehicles between them (deploy).
+     ITS NAME      (The country's name 7.302) the battle's ground is called what it is, "THE COUNTRY ROUND PRÉERN" after
+                   the window's chief place ("OPEN COUNTRY" with none), as the sea, the proving ground and the grown
+                   town name theirs. The district's style operations.js drew for its 120 x 88 m plan is still drawn,
+                   so the battle's random stream is as it was, and is then replaced, in the battle and in its first
+                   log line. The places whose buildings stand in the window are kept with it (countryWorld.places),
+                   so what serves them (the power grid, power.js) is laid for what is there.
      THE CLOCK     a fight across kilometres is not over in the nine minutes a district's is: CS.perKm seconds a kilometre
                    of its side (EST: a man walks a kilometre in twelve minutes, and does not walk straight into a town).
 
@@ -129,12 +136,10 @@
     const towns = map.towns.map((t: any) => { const q: any = squares.get(t.id); return { t, x: q ? q.x : t.x - L.x0, y: q ? q.y : t.y - L.y0 }; })
       .sort((a: any, b: any) => b.t.radius - a.t.radius || a.t.id - b.t.id);
     for (const p of towns) add(p.t.name.toUpperCase(), p.x, p.y, p.t.kind);
-    /* a river's bridges by its name, two or more on it told apart north to south */
+    /* a river's bridges by its name, north first (two or more that are objectives are told apart at the end) */
     for (const rv of L.rivers || []) {
-      const bs = (rv.bridges || []).filter((b: any) => inField(b.x, b.y)).sort((a: any, b: any) => a.y - b.y);
       const name = ((rv.name || 'the river').replace(/^the /, '') + ' bridge').toUpperCase();
-      const tell = bs.length === 2 ? ['N. ', 'S. '] : bs.length === 3 ? ['N. ', 'MID ', 'S. '] : null;
-      bs.forEach((b: any, k: number) => add(tell ? tell[k] + name : bs.length > 3 ? name + ' ' + (k + 1) : name, b.x, b.y, 'bridge'));
+      for (const b of (rv.bridges || []).filter((b: any) => inField(b.x, b.y)).sort((a: any, b: any) => a.y - b.y)) add(name, b.x, b.y, 'bridge');
     }
     /* where its roads cross: a corner of the roads with three ways or more out of it (two roads that share a stretch
        share its corners, and a corner with two ways out is only a bend) */
@@ -153,6 +158,21 @@
       for (let y = rim; y <= size - rim; y += 40) for (let x = size * 0.25; x <= size * 0.75; x += 40) hills.push({ x, y, h: sim.heightAt(x, y) });
       hills.sort((a: any, b: any) => b.h - a.h || a.y - b.y || a.x - b.x);
       for (const p of hills) { if (out.length >= CS.least) break; add('HILL ' + Math.round((L.datum || 0) + p.h), p.x, p.y, 'hill', Math.max(CS.apart, size / 4)); }
+    }
+    /* Every objective is called by its name (the mission card, the brief, the plan's reports, the radio), and two of one
+       name are two places nobody can tell apart: two bridges on one river, two crossroads, two hills of one height (a
+       hill takes its spot height, as on a map). They are told apart as the map's names would be, by where they lie
+       from each other: north and south, or west and east, whichever way they are spread the more; a third between
+       them is MID; four or more are numbered that way. */
+    const named = new Map<string, any[]>();
+    for (const o of out) { const g = named.get(o.name); if (g) g.push(o); else named.set(o.name, [o]); }
+    for (const [name, g] of named) {
+      if (g.length < 2) continue;
+      const spread = (f: (o: any) => number): number => Math.max(...g.map(f)) - Math.min(...g.map(f));
+      const ns = spread((o) => o.y) >= spread((o) => o.x);   // y runs south
+      g.sort((a: any, b: any) => (ns ? a.y - b.y || a.x - b.x : a.x - b.x || a.y - b.y));
+      const tell = g.length === 2 ? (ns ? ['N. ', 'S. '] : ['W. ', 'E. ']) : g.length === 3 ? (ns ? ['N. ', 'MID ', 'S. '] : ['W. ', 'MID ', 'E. ']) : null;
+      g.forEach((o: any, k: number) => { o.name = tell ? (tell[k] + name).slice(0, 22) : name.slice(0, 21 - String(k + 1).length) + ' ' + (k + 1); });
     }
     if (!out.length) out.push({ name: 'THE CENTRE', x: size / 2, y: size / 2, kind: 'centre' });
     return out;
@@ -211,6 +231,27 @@
     }
   }
 
+  /* (The country's name 7.302) The places with buildings in the window: each town, village or city by its kind, with how
+     many of its buildings stand in the window and how many of those are ruined (the window's lots, war-battle.js
+     localeFor; a lot's town is its place's kind). A place whose buildings all lie outside the window is not here. */
+  function placesOf(L: any): any[] {
+    const by = new Map<string, any>();
+    for (const lot of L.lots || []) {
+      const kind = lot.town || 'village', p = by.get(kind) || { kind, size: kind === 'city' ? 3 : kind === 'town' ? 2 : 1, buildings: 0, ruined: 0 };
+      p.buildings++; if (lot.ruined) p.ruined++; by.set(kind, p);
+    }
+    return [...by.values()].sort((a, b) => b.size - a.size);
+  }
+  /* (Live wires 7.305) the same for any of the war's windows: a fight of the war's on its own ground (power.ts) */
+  S.placesOfLocale = (L: any) => (L && L.lots ? placesOf(L) : null);
+  /* The battle's ground named, and its first log line with it (written by operations.js's setup before any layout). */
+  function named(sim: any, place: string | null) {
+    const was = sim.mapStyle, now = place ? 'THE COUNTRY ROUND ' + String(place).toUpperCase() : 'OPEN COUNTRY';
+    sim.mapStyle = now;
+    const first = (sim.events || []).find((e: any) => e.title === 'NEW OPERATION');
+    if (first && was && String(first.body).startsWith(was + ' · ')) first.body = now + first.body.slice(was.length);
+  }
+
   LAYOUTS.country = {
     key: 'country', label: 'The country', hidden: true,
     get w() { return Math.round(Number(S.settings && S.settings.mapSize) || CS.from); },
@@ -229,7 +270,8 @@
       const year = sim.atlas && sim.atlas.when && sim.atlas.when.y > 0 ? sim.atlas.when.y : null;
       const L = W.localeFor(war, e, { size, year });
       LAYOUTS.war.ground(sim, a, L);
-      sim.countryWorld = { seed: war.seed, size: war.size, x0: L.x0, y0: L.y0, place: c.name, score: c.score, at: war.at || null };
+      sim.countryWorld = { seed: war.seed, size: war.size, x0: L.x0, y0: L.y0, place: c.name, score: c.score, at: war.at || null, places: placesOf(L) };
+      named(sim, c.name);
       return { sectors: objectives(sim, L, war, size), bases: [CS.edge, size - CS.edge] };
     }
   };

@@ -227,7 +227,7 @@ for(const [label,glyph,list] of PANELS){
 /* ---- DISPLAY ---------------------------------------------------------------------------------- */
 
 const display=group('DISPLAY','▣',false);
-moveButton(display,'panelsBtn','All panels','U','▤');
+moveButton(display,'panelsBtn','All panels','Shift-U','▤');
 action(display,'Reset layout',()=>CinderPanelDrag.resetAll());
 
 // Keep the old header in the DOM: older modules still own its controls and state.
@@ -513,6 +513,14 @@ setInterval(()=>{
  if(q('#buyChoice').selectedOptions[0]?.disabled)q('#buyChoice').value='ammo';
  const siege=sim.siegeStatus?.(),after=sim.aftermathStatus?.();
  q('.mission .eyebrow').textContent=(sim.scenario||sim.mode).toUpperCase()+' · '+sim.map.w+' × '+sim.map.h+' M';
+ /* The card's length line was written once at load ("9 minute operation", the first battlefield's limit) and never
+    again, while a generated skirmish runs a limit of its own (1200 s on a 1 km map). Where the line is still the sector
+    fight's words, its minutes are the battle's (The brief 7.298); a mode that writes a line of its own is left alone. */
+ const len=q('.objective-title small');
+ if(len&&isFinite(sim.operationLimit)&&sim.operationLimit>0){
+  const m=/^(\d[\d,]* control points · )\d+( minute operation)$/.exec(len.textContent||'');
+  if(m){const said=m[1]+Math.round(sim.operationLimit/60)+m[2];if(len.textContent!==said)len.textContent=said;}
+ }
  const reports=q('#reports');reports.replaceChildren();
  for(const event of sim.events.slice(0,3)){const row=document.createElement('div');row.className='report';const title=document.createElement('b'),time=document.createElement('time'),text=document.createElement('p');title.textContent=event.title;time.textContent=Math.floor(event.time/60)+':'+String(Math.floor(event.time%60)).padStart(2,'0');text.textContent=event.body;row.append(title,time,text);reports.append(row);}
  const phase=after?after.phase:siege?siege.state:sim.result||'ENGAGEMENT';

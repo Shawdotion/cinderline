@@ -381,7 +381,9 @@ function raiseBuildings(sim     ,plan     ,rect     ,M     ){
   B.address=S.townAddress?S.townAddress(plan,b.id):'';B.walls=b.material;B.floorForm=b.floor;
   ground.rooms.forEach((r     ,i)=>{const q=B.rooms[i];if(q){q.label=r.label;q.unit=r.unit;if(r.stair)q.stair=true;q.planRoom=r.planRoom;}});
   ground.doors.forEach((d,i)=>{const q=B.doors[i];if(q&&d.open)q.open=d.open;});
-  if(upper.length)B.upper=upper.map((f,i)=>({storey:i+1,rooms:f.rooms.map(r=>({id:r.id,x0:r.x0,y0:r.y0,x1:r.x1,y1:r.y1,label:r.label,unit:r.unit,stair:r.stair,planRoom:r.planRoom}))}));
+  if(upper.length)B.upper=upper.map((f,i)=>({storey:i+1,rooms:f.rooms.map(r=>({id:r.id,x0:r.x0,y0:r.y0,x1:r.x1,y1:r.y1,label:r.label,unit:r.unit,stair:r.stair,planRoom:r.planRoom})),
+   /* (Glass and windows) and its doors and windows as raiseBuilding kept them (district-gen.ts), for the light inside */
+   doors:B.upper&&B.upper[i]?B.upper[i].doors:[],windows:B.upper&&B.upper[i]?B.upper[i].windows:[]}));
   if(R&&R.basement)B.basement=R.rooms.filter((r     )=>r.storey<0).map((r     )=>({label:r.label,planRoom:r.id}));
  }
  return{storeys};

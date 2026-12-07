@@ -36,7 +36,8 @@ const COMPANY={
  switchMargin:60,          // how much better another objective has to look before the weight moves
  mainHold:120,             // ...and how long he sticks with his choice before looking again
  coverBy:95,               // enemy this close to an objective is covering it
- forget:60                 // seconds after the last report on an objective before it is "empty" again
+ forget:60,                // seconds after the last report on an objective before it is "empty" again
+ commitFor:300             // seconds after the last report that an attack on its way is still pressed (7.310, EST)
 };
 S.companyModel=COMPANY;
 
@@ -555,7 +556,12 @@ P.planSeize=function(team     ,mission     ,free     ,picture     ,tasks     ,wh
  co.efforts??={};
  const current=scored.find((x     )=>x.o.id===co.mainEffort);
  const since=this.time-(co.mainSince||0);
- if(current&&scored[0]!==current&&(since<COMPANY.mainMin||scored[0].score<current.score+COMPANY.switchMargin&&since<COMPANY.mainHold)){
+ /* (7.310) ...and not while the attack on it is going in (attackUnderway, below): the weight moved when another objective
+    scored better two minutes on, which it does whenever the reports of the enemy round it come and go. On a 1 km
+    skirmish (seed 8) the main effort went from one objective to another and back in three minutes, 420-600 s, with an
+    assault section on its way each time: each move took its sections off their tasks and gave them others. */
+ if(current&&scored[0]!==current&&(since<COMPANY.mainMin||scored[0].score<current.score+COMPANY.switchMargin&&since<COMPANY.mainHold||
+  this.attackUnderway(team,co.efforts?.[current.o.id]))){
   scored.splice(scored.indexOf(current),1);scored.unshift(current);
  }
  if(co.mainEffort!==scored[0].o.id){co.mainEffort=scored[0].o.id;co.mainSince=this.time;}
@@ -597,7 +603,9 @@ P.planAttack=function(team     ,o     ,est     ,group     ,tasks     ,why     ,s
     axis of advance and closer than the objective become an intermediate objective: fight through
     it, then carry on. */
  const picture=this.picture(team);
- const onAxis=picture.filter((r     )=>this.time-r.time<45&&dist(r,o)>30&&dist(r,from)<dist(o,from)&&segDist(r,from,o)<55);
+ /* (7.310) ...placed by something better than a round's crack (ai-picture.js PICTURE.crack): a crack points at the
+    round's line beside the man who heard it, so its guesses sat among our own sections, and the attack turned on them */
+ const onAxis=picture.filter((r     )=>r.how!=='crack'&&this.time-r.time<45&&dist(r,o)>30&&dist(r,from)<dist(o,from)&&segDist(r,from,o)<55);
  /* ...and an empty objective with the enemy covering it from a little way off is taken by
     dealing with whoever is covering it: walking onto it is walking into their fire. */
  /* ...and on a beach, from where it can see it (Beachhead 4.6). Anybody within a hundred metres used to count, whatever
@@ -607,7 +615,7 @@ P.planAttack=function(team     ,o     ,est     ,group     ,tasks     ,why     ,s
     Not everywhere: in a town the man in the house beside the objective covers the street up to it without seeing
     its middle, and asking only for a line to the objective walked a company past him (measured: a special-forces
     carry it left unsupported). */
- const covering=!onAxis.length&&!est.men?picture.filter((r     )=>this.time-r.time<45&&dist(r,o)>25&&dist(r,o)<COMPANY.coverBy&&(!this.landing||this.coversObjective(r,o))):[];
+ const covering=!onAxis.length&&!est.men?picture.filter((r     )=>r.how!=='crack'&&this.time-r.time<45&&dist(r,o)>25&&dist(r,o)<COMPANY.coverBy&&(!this.landing||this.coversObjective(r,o))):[];
  const focus=onAxis.length?onAxis:covering.length?[this.primaryContact(covering,o)].filter(Boolean):[];
  /* Once he has decided to deal with the enemy on the way first, he deals with it: the intermediate
     objective is kept until our men are on it with nobody seen there, or nothing has been heard of it
@@ -618,19 +626,25 @@ P.planAttack=function(team     ,o     ,est     ,group     ,tasks     ,why     ,s
   const fresh=picture.some((r     )=>dist(r,held)<25&&this.time-r.time<60);
   const ours=this.units.some((u     )=>u.alive&&u.team===team&&!u.vehicle&&dist(u,held)<10);
   const seenThere=picture.some((r     )=>dist(r,held)<18&&this.time-r.time<12);
-  if(!fresh||ours&&!seenThere)co.efforts[o.id].inter=null;
+  if(!fresh&&!this.attackUnderway(team,co.efforts[o.id])||ours&&!seenThere)co.efforts[o.id].inter=null;
  }
  const keep=co.efforts?.[o.id]?.inter;
+ /* (7.310) ...and while the attack on it is on its way, where it is aimed stays put until the enemy has gone further from
+    it than the flank the assault is going round by. It moved with every report of an enemy on the move: on a 1 km
+    skirmish (seed 5) the objective of the assault sections went [773,402], [572,416], [511,465], [626,444], [741,410],
+    [503,453] in 200 s, each with its own form-up point, and the sections turned about on each and never got nearer than
+    380 m. Within the flank, the assault finds them where they are (ai-section.js); past it, it is another attack. */
+ const sticky=keep&&this.attackUnderway(team,co.efforts[o.id])?COMPANY.flank:25;
  if(keep&&!focus.length){o={...o,x:keep.x,y:keep.y,name:keep.name};name=o.name;est=this.estimateNear(picture,keep,35);}
  else if(focus.length){
-  const mass=keep&&dist(keep,this.contactMass(focus)||keep)<25?keep:onAxis.length?this.contactMass(onAxis):this.contactMass(covering,focus[0],40);
+  const mass=keep&&dist(keep,this.contactMass(focus)||keep)<sticky?keep:onAxis.length?this.contactMass(onAxis):this.contactMass(covering,focus[0],40);
   if(mass){o={...o,x:mass.x,y:mass.y,name:'the enemy '+(onAxis.length?'on the way to ':'covering ')+name};name=o.name;est=this.estimateNear(picture,mass,35);
    const e=co.efforts[o.id]??={mode:'advance',roles:{},since:this.time,contactAt:-99};
    if(!e.inter||dist(e.inter,mass)>25)e.inter={x:mass.x,y:mass.y,name,at:this.time};}
  }
  const ratio=men/Math.max(.5,est.men+est.vehicles*5);
  let mode;
- if(!est.men&&!est.vehicles)mode=prior&&prior.mode!=='advance'&&this.time-prior.contactAt<COMPANY.forget?prior.mode:'advance';
+ if(!est.men&&!est.vehicles)mode=prior&&prior.mode!=='advance'&&(this.time-prior.contactAt<COMPANY.forget||this.attackUnderway(team,prior))?prior.mode:'advance';
  else{
   /* Against a position he believes is dug in he wants more: the old rule of thumb is three to one
      for a prepared defence. He attacked a campaign objective in its works at 1.3:1, and a company
@@ -701,6 +715,24 @@ P.planAttack=function(team     ,o     ,est     ,group     ,tasks     ,why     ,s
  for(const k in roles)tasks[k]=roles[k];
 };
 
+/* (7.310) Whether an attack he has launched is still on its way: a section he gave the assault is still on it, has men
+   standing and has neither failed nor finished, and the last word of the enemy there is not commitFor old. A minute
+   without a report used to make the objective "empty" again (forget), and he went back to an advance to contact: the
+   assault sections, out of sight of the enemy in the dead ground they had been sent through to form up, were told to
+   lead, overwatch or follow, and the attack began again from nothing when the next report came in. Measured on a 1 km
+   woodland skirmish (seed 3): a deliberate attack at 246 s, the intermediate objective dropped at 290 s, an advance
+   to contact again at 336 s; no section within 250 m of the enemy's position in ten minutes, and no assault. No report
+   is not news that the enemy has gone; the assault itself finds that out (ai-section.js: nobody there). */
+P.attackUnderway=function(team     ,e     ){
+ if(!e||e.mode!=='deliberate'||this.time-(e.contactAt??-99)>COMPANY.commitFor)return false;
+ for(const k in e.roles){
+  if(e.roles[k].type!=='ATTACK')continue;
+  const sec=this.sectionAI?.[k];
+  if(!sec||!sec.task||sec.task.type!=='ATTACK'||sec.phase==='failed'||sec.phase==='consolidate'||sec.status==='ASSAULT FAILED')continue;
+  if(this.units.some((u     )=>u.team===team&&u.squad===k&&u.alive&&!u.incapacitated))return true;
+ }
+ return false;
+};
 /* Whether a man where a report puts him could fire onto an objective: a line of sight from a crouching man there to
    a man in the middle of it, or anywhere near its edge. Read off the map, as a commander reads it. */
 P.coversObjective=function(r     ,o     ){

@@ -182,13 +182,27 @@
      smooth: passes of creep (the soil let down its slope a little each pass), which round the crests and the floors of
      the gullies, as the soil creeping down them does, and keep gullies some 20 m across */
   const FINE = { cell: 10, margin: 300, rounds: 6, match: 20, smooth: 8, march: false, dinf: true, inflow: true, rough: 4, roughL: 0.1, start: 15, fail: true,
-    crag: { on: true, period: 80, thick: 0.35, edge: 0.06, dip: 0.08, maskL: 0.9, mask: [0.47, 0.6], steep: [1.7, 2.8] } };
+    crag: { on: true, period: 80, thick: 0.35, edge: 0.06, dip: 0.08, maskL: 0.9, mask: [0.47, 0.6], steep: [1.7, 2.8],
+      cliff: { on: true, face: 0.2, ledge: 0.15, bend: 0.06, gate: [0.5, 0.9] } } };
   /* (Answering hills) crag: the rock that stands. In bedded rock (limestone, sandstone: EST, the country's rock is not
      known) a strong bed `thick` of every `period` metres of height stands as a cliff where it comes out on a hillside, its
      rest angle 60 to 70 degrees (`steep`, rise over run) where the broken rock and soil round it rest at 31 to 40; the beds
      tilted `dip` (rise over run) one way across the country, so a band crosses the slopes rather than ringing every hill;
      and only where the strong rock comes to the surface (`mask`: the share of the country over `maskL` km where it does).
      Rock does not creep, so the creep passes leave it as it stands. off: no crags, as before. */
+  /* (Rock bands) cliff: the strong bed as it stands. The fall gives a band's cells their 60 to 70 degrees, but a cell is
+     10 m and the bicubic between cells spread each band's 28 m of rise over 15 to 25 m as one even ramp of 45 to 65
+     degrees: a steep slope, where such a bed stands as a wall, the weak rock above it worn back to a ledge along its top
+     (EST, as scars and tiers of limestone and sandstone do). So within a band's heights, where its rock is strong, the
+     ground follows a profile P(t) over the band's run (t from 0 at its foot to 1 at its top, by height): the bottom `face`
+     of the run stands up to rf = ledge + (1 - ledge) / face times as steep as the ramp (4.4: some 75 to 80 degrees), the
+     rest is a ledge at `ledge` of it, the two joined over `bend` of the run (P' a smoothstep between them, so P is exact:
+     P(t) = ledge t + (rf - ledge) (t - J(t)), J the smoothstep's integral). The band's foot and top contours stay where
+     the fall put them. Only where the ground stands steeper than `gate` (rise over run, the steepest of a cell's 3 x 3): a
+     band crossing a gentle floor stays a low step there. With the cliff the rock creeps as the soil does: it skipped
+     the creep to keep its steepness, which the cliff now gives it, and each of its cells kept the height the fall gave it,
+     a metre or three either way from its neighbours, so a cliff keyed to them ran round each one, a line beaded with
+     knobs and pits 10 to 20 m across. Off: each band's even ramp, as in 7.275. */
   /* dinf: the water shared down its fall's own way (D-infinity), not all of it to one of the 8 neighbours (false): on a
      hillside whose fall is a little off a grid line, every cell sent its water to the same neighbour along it, and the
      valley that water cut ran straight along the grid. The faces round a cell, each (across or along, diagonal): */
@@ -204,7 +218,7 @@
   }
   W.landformFine = function (LF: any, x0: number, y0: number, S: number): any {
     if (!LF || !LF.z) return null;
-    const ckey = LF.at.sheet + ':' + LF.at.x + ':' + LF.at.y + ':' + LF.gw + ':' + LF.gh + ':' + x0 + ':' + y0 + ':' + S;
+    const ckey = LF.at.sheet + ':' + LF.at.x + ':' + LF.at.y + ':' + LF.gw + ':' + LF.gh + ':' + x0 + ':' + y0 + ':' + S + (FINE.crag.on && FINE.crag.cliff && FINE.crag.cliff.on ? ':cliff' : '');
     const hit = fineCache.get(ckey); if (hit) return hit;
     const t0 = Date.now(), CF = FINE.cell, M = FINE.margin;
     const ox = x0 - M, oy = y0 - M, gw = Math.ceil((S + 2 * M) / CF), gh = gw, N = gw * gh;
@@ -400,25 +414,64 @@
       const sq = blur(nq, gw, gh, FINE.match >> 1);
       for (let c = 0; c < N; c++) q[c] = clamp(sq[c], QMIN, QMAX);
     }
-    const zf = new Float32Array(N);
+    const zf = new Float32Array(N), cliffOn = !!(CR.on && CR.cliff && CR.cliff.on);
     for (let c = 0; c < N; c++) zf[c] = z[c];
     for (let pass = 0; pass < FINE.smooth; pass++) {
       const prev = Float32Array.from(zf);
       for (let j = 1; j < gh - 1; j++) for (let i = 1; i < gw - 1; i++) {
         const c = j * gw + i; if (!isNaN(fixedZ[c])) continue;
-        const cr = 0.4 * (1 - rk[c]);
+        const cr = 0.4 * (1 - (cliffOn ? 0 : rk[c]));
         zf[c] = prev[c] * (1 - cr) + (prev[c - 1] + prev[c + 1] + prev[c - gw] + prev[c + gw]) * cr / 4;
       }
     }
     let lo = Infinity, hi = -Infinity, smax = 0;
+    const sl3 = new Float32Array(N);
     for (let j = 1; j < gh - 1; j++) for (let i = 1; i < gw - 1; i++) {
       const c = j * gw + i, v = zf[c]; if (v < lo) lo = v; if (v > hi) hi = v;
       const s = Math.hypot(zf[c + 1] - zf[c - 1], zf[c + gw] - zf[c - gw]) / (2 * CF); if (s > smax) smax = s;
+      sl3[c] = s;
     }
+    /* (Rock bands) each cell's share of a cliff: its rock's strength (the mask) where the ground round it stands steeper
+       than the gate; read between cells, so a face fades out where the strong rock does */
+    const CL = CR.cliff, wcl = CR.on && CL && CL.on ? new Float32Array(N) : null;
+    let cells = 0;
+    if (wcl) for (let j = 1; j < gh - 1; j++) for (let i = 1; i < gw - 1; i++) {
+      const c = j * gw + i; if (!(cm[c] > 0)) continue;
+      let m = 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) m = Math.max(m, sl3[c + dj * gw + di]);
+      const g = clamp((m - CL.gate[0]) / (CL.gate[1] - CL.gate[0]), 0, 1);
+      wcl[c] = cm[c] * g * g * (3 - 2 * g); if (wcl[c] > 0) cells++;
+    }
+    /* the share read smooth between cells (its steps from cell to cell, read straight, drew each cell's edge as a crease) */
+    const wsm = wcl ? blur(Float64Array.from(wcl), gw, gh, 1) : null;
+    const T = CR.thick * CR.period, fF = CL ? CL.face : 0.2, rb = CL ? CL.ledge : 1, eB = CL ? CL.bend : 0.05, rf = rb + (1 - rb) / fF;
+    const dx0 = ox + CF / 2, dy0 = oy + CF / 2;
+    /* the band's profile: how far up the band (0 to 1) a point a share t across it stands */
+    const Pt = (t: number) => {
+      const a = fF - eB;
+      let J = 0; if (t >= fF + eB) J = t - fF; else if (t > a) { const u = (t - a) / (2 * eB); J = 2 * eB * u * u * u * (1 - u / 2); }
+      return rb * t + (rf - rb) * (t - J);
+    };
+    const cliffAt = (wx: number, wy: number, z: number) => {
+      const w = clamp(cubicOf(wsm, gw, gh, ox, oy, CF, wx, wy), 0, 1);
+      if (!(w > 1e-3)) return z;
+      const h = z + dipX * (wx - dx0) + dipY * (wy - dy0), b = ((h / CR.period) % 1 + 1) % 1;
+      if (b >= CR.thick) return z;
+      const t = b / CR.thick;
+      return z + w * T * (Pt(t) - t);
+    };
     const out = { cell: CF, gw, gh, ox, oy, z: zf,
-      hAt: (wx: number, wy: number) => cubicOf(zf, gw, gh, ox, oy, CF, wx, wy),
+      hAt: wcl ? (wx: number, wy: number) => cliffAt(wx, wy, cubicOf(zf, gw, gh, ox, oy, CF, wx, wy)) : (wx: number, wy: number) => cubicOf(zf, gw, gh, ox, oy, CF, wx, wy),
+      /* (Rock bands) the beds as the battle's drawing keys its rock to them: a world point's place in its beds is
+         h = z + dipX (wx - x0) + dipY (wy - y0), a band where h / period is within `thick` of a whole number. The
+         ground drawn keeps that place (the band's foot and top stay where they were), so height tells the parts of a
+         band apart: `band` its metres from foot to top, `brow` the height of its brow over its foot where it stands at
+         full strength, the middle of the face's turn into the ledge (T P(face): 23.3 of 28 m, the face still 70
+         degrees there, so a line drawn at that height lies on the steep and keeps still), the rest its ledge; no face
+         with the cliff off */
+      beds: CR.on ? { period: CR.period, thick: CR.thick, dipX, dipY, x0: dx0, y0: dy0, cliffCells: cells,
+        band: T, brow: wcl ? T * Pt(fF) : 0 } : null,
       coarseAt: (wx: number, wy: number) => cubicOf(LF.z, LF.gw, LF.gh, LF.ox, LF.oy, CELL, wx, wy),
-      stats: { lo, hi, fit: +fit.toFixed(2), steepest: +(Math.atan(smax) * 180 / Math.PI).toFixed(1), ms: Date.now() - t0 } };
+      stats: { lo, hi, fit: +fit.toFixed(2), steepest: +(Math.atan(smax) * 180 / Math.PI).toFixed(1), cliffCells: cells, ms: Date.now() - t0 } };
     fineCache.set(ckey, out); if (fineCache.size > 2) { const old = fineCache.keys().next().value; if (old !== undefined) fineCache.delete(old); }
     return out;
   };

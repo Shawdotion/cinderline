@@ -12,6 +12,110 @@
 (function(root){
 'use strict';
 const NOTES=root.CinderNotes=[
+ {edition:'7.311',title:'On the boom',date:'2026-12-07',lines:[
+  "The camera behind a vehicle now swings round it. Dragging used to turn the camera's head where it hung behind, so a quarter turn showed the field beside the car and a half turn the road behind it. Now the camera is on a boom from over the roof, and the drag takes it round the side, to the front and over the top, with the vehicle in the middle of the picture all the way.",
+  "The wheel brings it nearer or takes it further out. Its length suits the vehicle: about 6 m for a motorcycle, 9 m for a car, 13 m for a tank, far more for a lorry and trailer or a ship.",
+  "It stays out of walls and the ground. Swung towards a house beside you, it comes in and stops just short of the wall instead of going through.",
+  "It follows a turn a moment late, so you see the car swing. Left where you put it, it stays while the vehicle stands still and drifts back behind once it moves off.",
+  "Try it: look at a vehicle (I), B until it says behind the vehicle, and drag round it; or take a car on the circuit and drive past the pits."]},
+ {edition:'7.310',title:'Their wits',date:'2026-12-06',lines:[
+  "Enemy soldiers fire sooner at close quarters. In a house the first round now comes about 0.6 s after a man makes you out, where it took 1.5 s; in the open at 44 m, about 2 s where it took nearly 5.",
+  "A man in a rush or an assault stops for an armed enemy he can see within 20 m and fights him, instead of sprinting past him, and a section down to its last men fires between its moves.",
+  "Attacks hold together. A company no longer abandons an attack for want of fresh reports, or chases the guesses a passing round's crack makes, and its engineers go with their sections.",
+  "Riflemen shoot at a commander up in his hatch or a gunner at an open mount, and a round that reaches him wounds him. They no longer stand pulling the trigger at armour they cannot hurt.",
+  "Try it: drive a Kestrel with its commander up past an enemy section in the open, then again closed down."]},
+ {edition:'7.309',title:'In the smoke',date:'2026-12-06',lines:[
+  "Smoke and dust are lit by the street lamps, fires and flashes at night. They had only the moon and the sky's light, so a shell's dust in a lit street hung as a black curtain, and a muzzle flash or a live wire's arc inside it lit nothing but its own spark.",
+  "Now dust under a street lamp glows grey, a rifle fired in smoke lights the smoke round its muzzle, and an arc on a fallen line flashes the whole cloud. The light falls off with distance as it does on the ground, so the smoke next to a flash is brightest.",
+  "Try it: a night battle in a lit town, a shell on a power line or a firefight in smoke, seen from close by in the free camera."]},
+ {edition:'7.308',title:'Glass and windows',date:'2026-12-06',lines:[
+  "Windows are clear glass now. Looking straight in you see the room behind; at a slant the glass turns into a mirror of the sky, the street and the houses across the way, and the sun and the street lamps glint in it. The glass used to be dark and drawn into the walls, so windows looked bricked up.",
+  "Every floor of a house has its own light. A room upstairs by day is as dim as a room is, a few per cent of the light outside, where it used to be as bright as the street.",
+  "At night the flats and bedrooms upstairs have their own lights too, and a lit room lights only its own floor. A lamp downstairs used to light every room above it.",
+  "A light switched off, or a door opened, now changes the light of its own house only, without the pause it used to cost in a big town."],
+  try:"Start a skirmish at night with GROUND set to a grown American town and look along a street of houses from the free camera; then by day go up close to a window and move round it to watch the glass turn into a mirror."},
+
+ {edition:'7.307',title:'On the line',date:'2026-12-06',lines:[
+  "A tank's coaxial machine gun no longer fires out of the side or the back. It sits beside the main gun, so it now shoots only along the line the turret is pointing, at what is on that line.",
+  "Men beside or behind a tank are for the loader's or commander's gun on the roof, which turns on its own, or for the turret to come round to."],
+  try:"In the sandbox put a tank facing an enemy tank, with riflemen beside and behind it, and watch the coax fire only down the gun's line."},
+
+ {edition:'7.306',title:'Fine cliffs',date:'2026-12-06',lines:[
+  "Close to, the mountain cliffs are now drawn on ground a metre fine, not three: a cliff's edge against the sky is a clean line, and the step from face to ledge is sharp where it used to be a row of teeth.",
+  "Only the ground near you is drawn that fine. The nearest cliffs are drawn first, a few at a time, so turning to a new cliff may show it sharpen over a moment.",
+  "The grass and the snow stand on the cliff as it is drawn, and the dug ground (ditches, road beds, ploughed fields) is drawn at its full half metre close by."],
+  try:"On the atlas, start a battle on the pass between the Four Valleys and the Low Valley in February, take the free camera to the foot of a cliff, and look up at its edge."},
+
+ {edition:'7.305',title:'Live wires',date:'2026-12-06',lines:[
+  "A power line cut by a shell can hang from its pole, swinging in the wind, its end a man's height off the ground. Walk into it and it is live. In dry boots a man takes a few milliamps: his legs lock and he falls clear. In the rain his boots give way to it and it kills him.",
+  "A line arcing on the ground now lights the ground round it, blue-white and orange, in flashes that men see by and are dazzled by at night, and each crack is as loud as its arc is strong.",
+  "The black 400 V cables to the houses can be cut by a burst too. Near the transformer the cut draws so much current that the fuse blows at once and the street goes dark. Further out the fuse never sees it, and the cut ends lie live in the street.",
+  "Choosing the GRID's state in the setup no longer moves the power lines: the same battle lays the same lines, only in a better or worse state. A battle in the war is wired for the war's own towns and villages in it."],
+  try:"Start a skirmish at night at 1000 m, in the rain, and shell a power line in a street: watch the arcs light the houses, and see which ends hang from the poles."},
+
+ {edition:'7.304',title:'Rock bands',date:'2026-12-06',lines:[
+  "In the mountains the hard layers of rock now stand as cliffs: a wall some twenty metres high, a ledge along its top, then the next wall, stepping up the hillside the way bedded limestone and sandstone do. They used to be drawn as smooth, even ramps.",
+  "The cliffs are drawn in their own layers and cracks, with snow lying along the ledges and on the rock's steps in winter, and broken rock at their feet. Where a hard layer caps a hill, the hill now has a flat top over a cliff.",
+  "The ledges are gentle ground, so trees grow on them, and the hedges keep back from their edges."],
+  try:"On the atlas, start a battle on the pass between the Four Valleys and the Low Valley, once in February and once in August, and look along a hillside from the free camera."},
+
+ {edition:'7.303',title:'The grid',date:'2026-12-06',lines:[
+  "Power lines are laid the way a real network is built: the 11 kV line runs along the main roads to a few transformers, each placed among the houses it feeds and sized for them, and each feeds its own streets on low black cables. A fault now puts out only what it should: one street, the houses on one transformer, one branch of the line, or the whole district if nothing smaller can clear it.",
+  "The poles carry their hardware: cross-arms and insulators, stays where a line pulls, fuses that hang open when they blow, and transformers hung on their pole or standing on a platform between two. The wires sag between the poles and swing in a strong wind.",
+  "A line brought down by a shell lies where it fell. On wet grass it draws so much current that the line's protection switches it off at once. On a dry road, sand or frozen ground it draws too little for anything to notice, so it stays live, sparking now and then. Men who see it keep away. A man standing beside it in his boots feels nothing; one who lies down next to it, or on it, can be killed."],
+  try:"Start a skirmish at night at 1000 m and look along a street for a transformer on its platform. Then shell a power line: watch where the wires fall, whether the lights blink, and whether the wires on the ground spark."},
+
+ {edition:'7.302',title:"The country's name",date:'2026-12-06',lines:[
+  "A skirmish of 1000 m or more is fought over country, and now says so: the card on the right reads THE COUNTRY ROUND and the name of the biggest place in view, where it used to name a factory belt or a rail quarter that was never there.",
+  "The street lights and power lines follow the places you can see. A city's streets are lit lamp after lamp, a town's a little less, a village's on every other pole, and country with no village in it is dark. None of these towns has been fought over yet, so their lights are working when the battle begins.",
+  "The battle itself is unchanged: the same seed gives the same ground, men and weather as before."],
+  try:"Set the map to 1000 m or more and start a skirmish at night: read the card at the top right, then look at the town's streets."},
+
+ {edition:'7.301',title:'Bare slopes',date:'2026-12-06',lines:[
+  "Mountains are no longer strewn with grey boxes. Every patch of rough ground used to get six boulders wherever it lay, on cliffs too: the pass in the Four Valleys had over sixteen hundred of them.",
+  "What lies on a mountain now is rock that has fallen from its crags, each block where its fall ran out at the foot of the slope; in winter most of it is under the snow. Hedges and their banks stop where the ground is too steep to farm.",
+  "On a pass you may find an old position from the War of the Passes: two or three sangars of dry stone on a brow, open at the back, built where a man could see the way up. They are low now; twenty-three winters have brought part of every wall down."],
+  try:"On the atlas, start a summer battle on the pass between the Four Valleys and the Low Valley: look for blocks of rock at the foot of the crags, and for the old sangars on a brow."},
+
+ {edition:'7.300',title:'Both ears',date:'2026-12-06',lines:[
+  "The radio now plays both sides at once, one in each half of your head: our net on the left, theirs on the right. Two voices at once are two people in two places, and you can follow both, as a signaller does with a net in each ear. Honest, in the director, keeps to our own net.",
+  "Within its half, each station is where its man stands: one ahead of you, or under the middle of the view, a little off the middle; one off to the side, at your ear; a far one a little quieter. They move as he moves and as you turn the view.",
+  "It works on speakers as well as on headphones: the near side is louder, as the world's own sounds are panned, and on headphones the far ear also hears it a fraction of a millisecond later, as a real head does.",
+  "The SOUND settings (the gear by the level) have a new RADIO part: turn the two halves off for our own net only, in both ears, as before; swap which side is on the left; put a side's stations all at its middle, or wholly in one earphone; choose how much quieter a far station is; and set the radio's level, now kept between visits.",
+  "The names that hung under the top bar while men talked are gone: they covered the FULL, CLEAR and BARE buttons. Hover over the radio lamp beside the lights to see who is on the air."],
+  try:"Any battle with RADIO on (the top bar): in the first seconds every section reports, blue's on your left and red's on your right. Then open SOUND, RADIO, and try 'In its earphone only'."},
+
+ {edition:'7.299',title:'Edge to edge',date:'2026-12-06',lines:[
+  "Grass now reaches the edges of the screen. It had been cut short at the sides when you looked down or leaned, most of all on a slope and in the far field below you: looking down a steep hillside, a fifth of the grass in view was missing. It is all there now, and looking down takes about half the drawing it did.",
+  "Building waits until you ask. Looking at the ground no longer offers a sandbag wall, and an E pressed near the ground no longer marks one and spends the section's stores.",
+  "TAB opens the build menu: a sandbag wall, a hasty wall, a fighting position, a gun position, or a sandbag to fill. The number keys or the mouse wheel choose, E builds it where you look, and TAB puts the menu away. Once a work is marked, the menu moves on to filling its bags.",
+  "/ keeps the list of keys up at the bottom of the screen, and / again puts it away. The game remembers which you chose."],
+  try:"Take a man on a grassy hillside (F), look down the slope and lean with Q and E: the grass runs to the edges. Then TAB, choose with 1 to 5, and E on the ground a step ahead."},
+
+ {edition:'7.298',title:'The brief',date:'2026-12-06',lines:[
+  "The ? on the top bar opens a commander's brief written for the battle you are in, no longer the one written for the first street map, and it is given as orders are given: at the ground, a paragraph at a time.",
+  "It stands as a column at the left with the battle beside it, a headline for each paragraph: ground, situation, mission, execution, support, signals. → or Space goes on, ← goes back, or click a headline. The camera flies to what each paragraph is about and marks it on the ground: the map's edge and the wind, the enemy reports, the objectives, each section's route, the vehicles, the net.",
+  "The enemy is as your company commander knows him: only what has been seen or heard, each report drawn as wide as its error and fading as it ages. Click a section, an objective or a vehicle in the brief and the camera goes to it.",
+  "Open it again in the same battle and it begins with what has changed since you last looked: first contact, men down, objectives, new tasks, fire missions fired. → on the last paragraph, or Esc, returns the camera to where you had it, and the battle carries on if it was running.",
+  "The mission card gives the battle's real length (it said 9 minutes whatever the operation ran). The number keys 1 to 9 select the section cards in their places (3 did nothing in a generated battle). A section card no longer says \"Moving — moving\".",
+  "Two objectives never share a name. A hill is named by its height, and two hills of the same height were both \"HILL 30\"; now they are N. HILL 30 and S. HILL 30 (or W. and E.), on the map, in the brief and in the reports. On a skirmish of 1000 m or more the brief names the country you fight in, not a town district."],
+  try:"Any battle: press ? on the top bar at the start and step through with →. Close it, let the battle run to the first shots, and press ? again."},
+
+ {edition:'7.296',title:'On air',date:'2026-12-06',lines:[
+  "You now hear the battle through a camera by default, as in filmed clips: its microphone overloads on a close shot and its level dips after it. A new icon on the top bar, beside the sound gear, swaps it for a plain ear and back. The SOUND panel's check is the same switch.",
+  "The blue and red lights along the top are each squad's fire light. Beside each side's row there are now small lamps for what that side has: its radio, its aircraft, its drones (spotters, droppers, strike drones), its mortars and guns, its vehicles. A lamp is dim while none is up, lit while one is, flashes when one acts, wears a red ring when one is lost and is struck through when none is left.",
+  "Who is talking: the squad's light gets a green cap while it speaks, and the radio lamp's own detail lists who is on the air now, with callsign, name and net, the one your radio is playing marked.",
+  "Hover over a lamp for the detail. Click a drone lamp to look through its pilot's eyes, the vehicle lamp to look from the one that fired last, the radio lamp to look through the man talking."],
+  try:"Any skirmish with drones and fire support: the lamps light as the drones go up and the guns answer, and at the start every squad sends its report, so the radio lamp's list is at its longest."},
+
+ {edition:'7.295',title:'Same keys',date:'2026-12-06',lines:[
+  "The same keys wherever you step into somebody's place. F takes over and F gives back: a soldier, a vehicle's wheel, a ship's helm, and the helicopter or the fighter in the air viewer's films (P still works there too). E uses what your man looks at, within his reach: take it up, put it down, fit it, load it, ask.",
+  "Every prompt now looks the same: the key as a cap, what it does now in large letters, the state of things under it in grey, and the other keys in a row beneath. Lines of keys keep to the part of the view no panel covers, wrapping or moving up rather than running under one.",
+  "At the range, a table you look at but cannot reach shows a grey E and 'a step closer'. Before, the line offered E there and E did nothing.",
+  "Some labels on the screen (your man's name and rounds, the war map's towns, the night-vision marks) had never been drawn in the interface's font: they came out in a small plain one. They are now.",
+  "A ship's views are named as hers: her bridge wing, and astern of her."],
+  try:"At the range: take up a rifle with E, walk to a table and lay it down with E. At sea: look through a ship (I) and press F for her helm. In the air viewer's helicopter or fighter film, press F."},
+
  {edition:'7.294',title:'The flat map',date:'2026-12-03',lines:[
   "If the game had taken to opening on a flat, bare-looking map that crawled along at a fraction of real time, this is the fix. Your browser had remembered the 2D map, and every load opened on it with nothing on the screen to say so.",
   "Two things made it remember: the 2D/GL button, which kept whichever view you last picked, and, wrongly, a moment when the browser lost the 3D view because its graphics reset.",

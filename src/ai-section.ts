@@ -45,6 +45,7 @@ const DRILL={
  boundAt:170,              // a section this close to known enemy bounds rather than travels
  rushLeg:9,                // metres in one assault rush
  rushTime:5.5,             // seconds a rush lasts before that team goes down
+ loneDown:4,               // seconds a team on its own is down and firing between its legs (7.310, EST)
  assaultFrom:48,           // metres from the objective at which the final assault begins
  assemble:[55,75],         // metres from the objective of the assault position
  assembleWait:45,          // seconds the assault waits for its fire before going anyway
@@ -422,7 +423,13 @@ P.boundSlots=function(sec: any,teams: any,to: any,threat: any,opts: any){
  if(!b||b.to&&dist(b.to,to)>6){b=sec.bound={moving:'B',since:this.time-99,dest:null,to:{...to},held:{},legs:0,arrived:false};}
  const mover=b.moving==='A'?teams.A:teams.B,watcher=b.moving==='A'?teams.B:teams.A;
  if(!mover.length&&!watcher.length)return true;
- const moverIn=b.dest&&mover.every((u: any)=>u.slot&&dist(u,u.slot)<2.6);
+ /* (7.310) A team on its own. `[].every` is true, so a turn for a team with nobody in it ended as it began, and a section
+    down to one man (or a hasty attack's flankers) was sent off again at its next think: up and away every leg with a
+    second's pause, never down long enough to fire. With nobody else's fire over it, its turn down is a turn: down and
+    firing for loneDown seconds, then up for the next leg. With another's fire over it (opts.covered: the hasty attack's
+    fixing team) it goes on at once, leg after leg. */
+ const moverIn=b.dest&&(mover.length?mover.every((u: any)=>u.slot&&dist(u,u.slot)<2.6):
+  !!opts.covered||this.time-b.since>Math.min(DRILL.loneDown,opts.timeout||DRILL.boundTimeout));
  const pinned=mover.length&&mover.every((u: any)=>u.suppression>.75);
  if(!b.dest||moverIn||this.time-b.since>(opts.timeout||DRILL.boundTimeout)||pinned&&this.time-b.since>8){
   /* This bound is over. Whoever was moving is now down and watching from where they got to;
@@ -432,6 +439,7 @@ P.boundSlots=function(sec: any,teams: any,to: any,threat: any,opts: any){
    if(doneLeg&&b.lastLeg){b.arrived=true;}
    b.lastLeg=doneLeg;
    b.moving=b.moving==='A'?'B':'A';}
+  if(opts.covered&&!(b.moving==='A'?teams.A:teams.B).length)b.moving=b.moving==='A'?'B':'A';
   const nowMover=b.moving==='A'?teams.A:teams.B,nowWatch=b.moving==='A'?teams.B:teams.A;
   const base=nowWatch.length?centroid(nowWatch):c;
   /* A bound goes to the next cover, not to a fixed distance. Three lengths of leg are tried —
@@ -479,7 +487,7 @@ P.boundSlots=function(sec: any,teams: any,to: any,threat: any,opts: any){
   const p=u.boundTo||this.standable(b.dest);
   setSlot(u,{x:p.x,y:p.y,posture:'move',pace,fire:{mode:'free'},face,why:'Bounding forward: the other team has us covered'});
  }
- const overwatch=[];
+ const overwatch=[],alone=!(b.moving==='A'?teams.A:teams.B).length;
  for(const u of (b.moving==='A'?teams.B:teams.A)){
   let h=b.held[u.id]||{x:u.slot&&u.slot.posture!=='move'?u.slot.x:u.x,y:u.slot&&u.slot.posture!=='move'?u.slot.y:u.y};
   /* Covering means being able to see what you are covering (Honours 2.8). A team that went down
@@ -496,7 +504,7 @@ P.boundSlots=function(sec: any,teams: any,to: any,threat: any,opts: any){
    }
   }
   b.held[u.id]=h;overwatch.push(h);
-  setSlot(u,{x:h.x,y:h.y,posture:'fire',pace:'walk',fire,face,why:dist(u,h)>2?'Moving to where he can cover the other team from':'Down and covering the moving team'});
+  setSlot(u,{x:h.x,y:h.y,posture:'fire',pace:'walk',fire,face,why:alone?'Down and firing before the next leg':dist(u,h)>2?'Moving to where he can cover the other team from':'Down and covering the moving team'});
  }
  return false;
 };
@@ -971,7 +979,7 @@ P.hastyDrill=function(sec: any,men: any,teams: any,contact: any){
      the section's so that the task it was on is still there to resume. */
   h.sub??={key:sec.key,team:sec.team,bound:null,route:null,routeTo:null,routeAt:-99,threat:target};
   h.sub.threat=target;
-  const done=this.boundSlots(h.sub,{A:[],B:teams.B},h.flank,target,{leg:18});
+  const done=this.boundSlots(h.sub,{A:[],B:teams.B},h.flank,target,{leg:18,covered:true});
   for(const u of teams.B)if(u.slot)u.slot.why='Going round the flank';
   if(teams.B.every((u: any)=>dist(u,h.flank)<5)||done){h.phase='assault';h.at2=this.time;}
  }else if(h.phase==='assault'){

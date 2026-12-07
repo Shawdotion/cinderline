@@ -71,7 +71,7 @@
     const slot = o ? (o.kind === 'magnifier' ? 'magnifier' : 'optic') : rec.id;
     const ok = M && M.fits ? M.fits(g.weaponId, rec.id, slot === 'magnifier' ? (g.fit || {}).optic : null) : false;
     const G = Wn.CinderGuns && Wn.CinderGuns.model;
-    return ok ? 'E fit the ' + what + ' to the ' + nameOf(g.weaponId) + (G && G.holdOf ? ' (' + G.holdOf(g.weaponId, rec.id) + ')' : '') : 'The ' + what + ' does not go on the ' + nameOf(g.weaponId);
+    return ok ? '{E} fit the ' + what + ' to the ' + nameOf(g.weaponId) + (G && G.holdOf ? ' (' + G.holdOf(g.weaponId, rec.id) + ')' : '') : 'The ' + what + ' does not go on the ' + nameOf(g.weaponId);
   }
   const MINE                          = { gunTake: true, gunPut: true, magOut: true, magIn: true, charge: true, lock: true, check: true };
   let checkSaid      = null;
@@ -142,6 +142,8 @@
         if (lk && lk.top) {
           const at = s.rangeSpot(u, lk.L, W()[g.weaponId] && W()[g.weaponId].pistol ? 'pistol' : 'long');
           if (at) return say(s.playerGun(u, 'put', { at }));
+          /* (Same keys 7.295) a top he looks at beyond his reach: said, where E had done nothing at all */
+          return 'Out of his reach: a step closer to lay it down.';
         }
         return null;
       }
@@ -192,24 +194,27 @@
     const lk = looked(u);
     /* (The timer) */
     const TL = timerLooked(s, u);
-    if (TL) return 'Shot timer · ' + timerWords(s, TL).split('\n')[0] + (TL.state === 'run' ? ' · E stop' : TL.state === 'wait' ? ' · E stand down' : ' · E start · ↑↓ sensitivity ' + TL.sens + ' · ←→ echo ' + TL.echo.toFixed(2) + ' s');
+    /* (Same keys 7.295) keys.ts's words: what E does first, the state, the other keys */
+    if (TL) return (TL.state === 'run' ? '{E} stop' : TL.state === 'wait' ? '{E} stand down' : '{E} start') + ' · Shot timer · ' + timerWords(s, TL).split('\n')[0] + (TL.state === 'run' || TL.state === 'wait' ? '' : ' · {↑↓} sensitivity ' + TL.sens + ' · {←→} echo ' + TL.echo.toFixed(2) + ' s');
     if (!g) {
       if (lk && lk.it && lk.it.gun) {
         const G = lk.it.gun;
-        return 'E take up the ' + gunWords(G) + ' · ' + (G.mag ? 'a magazine in' : 'no magazine') + (G.open ? ', its bolt held open' : '');
+        return '{E} take up the ' + gunWords(G) + ' · ' + (G.mag ? 'a magazine in' : 'no magazine') + (G.open ? ', its bolt held open' : '');
       }
       if (lk && lk.it && lk.it.mag) return 'A magazine of the ' + nameOf(lk.it.mag.weaponId) + ': ' + lk.it.mag.n + ' rounds';
       if (lk && lk.it && lk.it.sight) return sightWords(lk.it.sight, null);
-      if (lk && lk.L && lk.L.o && lk.L.o === s.firingRange.counter && s.rangeAsk) return 'E the ammunition point: ask for magazines';
+      if (lk && lk.L && lk.L.o && lk.L.o === s.firingRange.counter && s.rangeAsk) return '{E} ask for magazines · the ammunition point';
       return null;
     }
     const state = (g.mag ? g.mag.n + (g.chamber ? '+1' : '') : g.chamber ? '0+1' : 'no magazine') + (g.open ? ' · bolt back' : '') + ' · ' + (g.safe ? 'SAFE' : g.auto ? 'AUTO' : 'SEMI');
     let first = '';
     if (lk && lk.it && lk.it.sight) first = sightWords(lk.it.sight, g) + ' · ';
-    else if (lk && lk.it && lk.it.mag && !g.mag) first = 'E load this magazine (' + lk.it.mag.n + ') · ';
-    else if (lk && lk.L && lk.L.o && lk.L.o === s.firingRange.counter && s.rangeAsk) first = 'E ask for magazines for it · ';
-    else if (lk && lk.top) first = 'E lay it down here · ';
-    return first + nameOf(g.weaponId) + ' ' + state + ' · R load · T mag off · Y make safe · U check · X safety · I look it over · ARROWS turrets';
+    else if (lk && lk.it && lk.it.mag && !g.mag) first = '{E} load this magazine (' + lk.it.mag.n + ') · ';
+    else if (lk && lk.L && lk.L.o && lk.L.o === s.firingRange.counter && s.rangeAsk) first = '{E} ask for magazines for it · ';
+    /* (Same keys 7.295) a top where E lays it (rangeSpot: within his reach), or one beyond it, its E greyed: the line had
+       said E lays it on any top his look met within 2.6 m, and E did nothing past 1.15 */
+    else if (lk && lk.top) first = s.rangeSpot(u, lk.L, W()[g.weaponId] && W()[g.weaponId].pistol ? 'pistol' : 'long') ? '{E} lay it down here · ' : '{E~} lay it down here · a step closer · ';
+    return first + nameOf(g.weaponId) + ' · ' + state + ' · {R} load · {T} mag off · {Y} make safe · {U} check · {X} safety · {I} look it over · {↑↓←→} turrets';
   }
 
   /* ---- the support hand where the act has it, and the frame of a gun between a bench and his hands --------------------- */

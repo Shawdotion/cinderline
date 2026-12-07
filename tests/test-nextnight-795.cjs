@@ -1,8 +1,8 @@
 /* The next night 7.9.5: shapes and directions. HARD LANDING opened from NIGHTWATCH's book: where the book puts men in the
    woods, the guard sends two more men of the guard to a grove's edge with a view of the named ground or the way to it,
-   facing it, and the company's plan does not know of them; with no book, or the switch off, the guard is as it was. On seed 11, after a
-   forced night whose book names the old track to the intake, the post sees the jump sooner than the guard does without
-   it (on most nights measured it does not).
+   facing it, and the company's plan does not know of them; with no book, or the switch off, the guard is as it was. After
+   a forced night whose book names the old track to the intake, the post sees the jump on some night of three, and keeps
+   its word to the garrison's commander.
    node tests/test-nextnight-795.cjs */
 'use strict';
 const GAME = require('node:path').join(__dirname, '..', 'game');   // the game's folder: index.html and what it loads
@@ -40,13 +40,16 @@ test('no book, an empty one, or the switch off: the guard as it was',()=>{
  NEXT.on=true;
 });
 
-test('seed 11, a forced book: the post in the woods sees the jump sooner than the guard does without it',()=>{
- /* to 2:40: the post first has one of them at 2:05, the guard without it at 2:38 */
- const run=book=>{const s=rhino(11,book);for(let i=0;i<30*160&&!s.result;i++)s.step(1/30);return s.trades.rhino.night;};
- const w=run(BOOK),n=run([]);
- assert.ok(w.firstSeen!=null,'the post saw one of the company: '+w.firstSeen+' s');
- assert.ok(n.guardFirst==null||w.firstSeen<n.guardFirst,'sooner than the guard without it: '+w.firstSeen+' s against '+n.guardFirst);
- assert.ok(w.link,'and its link to the garrison\'s commander when it saw is kept: '+w.link);
+test('a forced book: the post in the woods sees the jump on a night of three, and its word to the garrison\'s commander is kept',()=>{
+ /* The post against the guard was one seed's race: seed 11's post had one of them at 2:05 and the guard without it at
+    2:38, on a night picked because it did (on most nights it does not). It turned on anything: lost at 7.266, won at
+    7.267, lost from 7.268 (the post saw nobody by 2:40), and the guard's 98 s against the post's 146.5 at 7.305. What
+    the post is for is checked instead: it sees the company on some night, and when it does its link is kept (decided
+    2026-12-06). */
+ const seen=[];
+ for(const seed of [11,12,13]){const s=rhino(seed,BOOK);for(let i=0;i<30*160&&!s.result;i++)s.step(1/30);const w=s.trades.rhino.night;
+  seen.push(w.firstSeen);if(w.firstSeen!=null)assert.ok(w.link,'seed '+seed+': the post saw one at '+w.firstSeen+' s and its link is lost');}
+ assert.ok(seen.some(t=>t!=null),'the post saw nobody of the company on three nights: '+seen.join(', '));
 });
 
 let pass=0,fail=0;

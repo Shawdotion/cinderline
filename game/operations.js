@@ -1763,7 +1763,9 @@ P.aimPointFor=function(u     ,target     ){
  if(area&&Math.hypot(at.x-target.x,at.y-target.y)<AIM.coverReach)return{z:first.z,part:'cover'};
  return{z:null,why:Math.hypot(at.x-muzzle.x,at.y-muzzle.y)<AIM.muzzleClear?'muzzle':'covered'};
 };
-P.shoot=function(u     ,target     ){if(target.vehicle&&u.weapon!=='AT'&&!(this.canDefeat&&this.canDefeat(u,target)))return;
+/* (7.310) A rifle that cannot hurt a vehicle is not fired at it, unless one of its crew is out of its armour where he can
+   be shot (hatch-shot.js crewTarget): then the round is for him. */
+P.shoot=function(u     ,target     ){if(target.vehicle&&u.weapon!=='AT'&&!(this.canDefeat&&this.canDefeat(u,target))&&!(this.crewTarget&&this.crewTarget(u,target)))return;
  /* A man firing blind is not asking whether he has a shot: he cannot see (corners.js). */
  const aim=(this.blindAim&&this.blindAim(u,target))||this.aimPointFor(u,target);
  if(aim.z==null){u.cooldown=.3;if(!u.vehicle)u.intent=aim.why==='muzzle'?'No line of fire from where he is':'No clear shot: nothing of him showing';

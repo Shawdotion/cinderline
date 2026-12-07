@@ -19,7 +19,14 @@ const PICTURE={
  growFor:15,            // seconds over which a report's circle keeps growing
  unseen:1.15,           // a commander assumes more than he can see...
  unseenFloor:1,         // ...and at least one more than he can see, once he has seen anybody
- soundCluster:14        // metres within which firing heard is taken to be the same position
+ soundCluster:14,       // metres within which firing heard is taken to be the same position
+ /* (7.310) A man who went by a round's crack (ears.js) put the shooter where the crack seemed to come from, at a range
+    he guessed, 40-150 m: a crack points at the round's line beside him, not at the gun. He says how he knows it, and it
+    is weighed as that (EST; a heard report .35, a sighting .9), counted as nobody at that place, and never the place an
+    attack is aimed at (ai-company.js). On a 1 km skirmish (seed 5, 300-600 s) all 29 such reports on one side's
+    picture were more than 150 m from any enemy, each nearer its own men; of 61 placed by the report's loudness 23
+    were, and of 25 sightings none. */
+ crack:.15
 };
 S.pictureModel=PICTURE;
 
@@ -56,7 +63,7 @@ P.observationsOf=function(u     ){
  }
  const m=u.memory;
  if(m&&this.time-m.time<12&&(m.source!=='sight'||!out.some(r=>r.id===m.id))&&m.source!=='report'){
-  out.push({id:m.id??null,x:m.x,y:m.y,time:m.time,source:m.source,confidence:m.source==='sound'?.35:.8,
+  out.push({id:m.id??null,x:m.x,y:m.y,time:m.time,source:m.source,confidence:m.source==='sound'?(m.how==='crack'?PICTURE.crack:.35):.8,how:m.how||null,
    kind:m.id!=null?this.contactKind(this.entity(m.id)):'unknown',vehicle:!!m.vehicle,by:u.id,team:u.team});
  }
  return out;
@@ -189,7 +196,7 @@ P.estimateNear=function(reports     ,at     ,radius     ){
   newest=Math.max(newest,r.time);
   /* a crowd reported (z-percept.js) counts as many as its teller counted, once a crowd: the largest count of it */
   if(r.crowd!=null){crowds.set(r.crowd,Math.max(crowds.get(r.crowd)||0,r.n||1));continue;}
-  if(r.id==null){sounds.push(r);continue;}
+  if(r.id==null){if(r.how!=='crack')sounds.push(r);continue;}   // (7.310) a crack's guess is no place where anyone was heard
   if(r.vehicle){vehicles.add(r.id);continue;}
   if(!ids.has(r.id)){ids.add(r.id);sighted.push(r);if(r.kind==='MG')mg++;if(r.kind==='AT')at_++;}
  }
@@ -293,7 +300,7 @@ function viewOf(sim     ,holder     ,base     ,key     ){
   r.spread=spread;
   let best=null,bd=Infinity;
   for(const e of out){
-   if(e.by===r.by||(e.source==='sight')!==(r.source==='sight')||!!e.vehicle!==!!r.vehicle)continue;
+   if(e.by===r.by||(e.source==='sight')!==(r.source==='sight')||!!e.vehicle!==!!r.vehicle||(e.how==='crack')!==(r.how==='crack'))continue;
    const gate=Math.max(8,3*Math.max(e.spread||2,spread)),d=Math.hypot(e.x-r.x,e.y-r.y);
    if(d<=gate&&d<bd){bd=d;best=e;}
   }

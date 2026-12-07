@@ -209,14 +209,18 @@
     if (!CM.on || !c || !(severity > 0)) return r;
     const u = soldierOf(this, c);
     if (!u || u.dead || u.mounted !== v.id || !this.addWound) return r;
-    const T = c._out ? CM.region.out : CM.region.in;
-    let x = this.random(), region = T[T.length - 1][0];
-    for (const [k, w] of T) { x -= w; if (x <= 0) { region = k; break; } }
+    /* (7.310) a round that met him where he stood out of the armour (hatch-shot.js) wounds the part of him it met, by the
+       battle's rule for a round in a man (wounds.js: its energy times that part's share, over 900 J), and the wound is
+       its shooter's: no dice for the part, and not the lighter hurt of a blow taken inside the hull */
+    const struck = c._struck || null, T = c._out ? CM.region.out : CM.region.in;
+    let region = struck ? struck.part : T[T.length - 1][0];
+    if (!struck) { let x = this.random(); for (const [k, w] of T) { x -= w; if (x <= 0) { region = k; break; } } }
     c.woundsOnSoldier = true;
     CM.stats.wounds++;
     /* (the damage model has counted him wounded or killed already: his soldier's first wound is not counted again) */
     const cs = this.casualtyStats, w0 = cs ? cs.wounded : 0;
-    this.addWound(u, region, clamp(severity * 0.7, 0.1, 1.2), cause || 'hit in the vehicle', 0, null);
+    if (struck) this.addWound(u, region, severity, 'projectile', struck.energy, struck.owner ?? null);
+    else this.addWound(u, region, clamp(severity * 0.7, 0.1, 1.2), cause || 'hit in the vehicle', 0, null);
     if (cs) cs.wounded = w0;
     /* killed outright by the damage model: the man is dead in his seat (its numbers already counted him) */
     if (c.condition === 'Dead' && !u.dead) { u.dead = true; u.incapacitated = false; u.hp = 0; u.intent = 'Killed in the vehicle: ' + (cause || 'hit'); }
