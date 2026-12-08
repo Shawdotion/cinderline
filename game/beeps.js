@@ -175,6 +175,10 @@
       link: [1.5, 3],         // s: the other detectors of the house taking it up over the interconnect (EST)
       panel: 3,               // s: (Alarms) a fire alarm panel's answer before its sounders, all at once (EST)
       melt: 150,              // s at a fire's full intensity before the detectors over it are burnt out (EST)
+      /* (What sets it off 7.318) a fire alarm system holds its alarm until its panel is reset; with the mains gone it
+         sounds for the 30 minutes its standby battery must give (EN 54-4). Its beacons flash with the sounders: flashes a
+         second (EN 54-23 allows 0.5 to 2), the share of each lit, candela (EST, a wall beacon's 75) */
+      battery: 1800, beacon: [1, .1, 75],
     },
     /* a watch's hour chime: who has left it on (EST: the trained turn it off; a share of everyone forgets), and how far
        each man's watch is from the clock (EST: set by hand, a quartz gains or loses some seconds a month) */
@@ -186,7 +190,12 @@
     monitorRule: { within: 6, most: 6, medic: 3, react: 6, pause: 120 },
     /* (Alarms) an intruder alarm's day (h: open and closing, EST), its entry time and how long it sounds (s: EN 50131),
        and how long after the start a man is taken to have been inside already (s) */
-    intruder: { open: 7, close: 19, entry: 30, last: 900, settle: 5 },
+    intruder: { open: 7, close: 19, entry: 30, last: 900, settle: 5,
+      /* (What sets it off 7.318) how many times a set panel sounds before it leaves the zone out (EST 3, as installers
+         set a rearm count); a man's reach to the sounder inside and how long under it before he breaks it (m, s; EST);
+         the shop window whose breaking pressure stands for a building drawn without panes (m: wide, thick, high; EST);
+         the bell box's strobe: flashes a second, the share of each lit, candela (EST) */
+      trips: 3, reach: 2.5, react: 8, window: [1.5, .004, 1.2], strobe: [1, .1, 40] },
     /* (Alarms) a mine detector: its reach (m), the head a metre ahead swinging 0.6 m each way a sweep a second, its height
        over the mine, the metal's own reach r0 (anti-personnel, anti-tank), the faintest it sounds, the decades of signal
        its pitch spans, its pitch (Hz) at the faintest and over the mine; all EST */
@@ -468,7 +477,9 @@
   const SYS_RE = /office|school|factory|warehouse|station|shop|store|bank|hall|church|hotel|hospital/;
   /* (On battery) the fire alarm system a building has, read by its smoke and by its mains: a block of flats' low-frequency
      sounders, a public building's or a works' horns on a panel, or none (a house's own detectors) */
-  function fireSystemOf(b     )                { const use = String((b && (b.kind || b.use)) || ''); return /apartment|flat|block/.test(use) ? 'lowfreq' : SYS_RE.test(use) ? 'firehorn' : null; }
+  /* whether a building's mains is live (power.ts: its service node), or null where the battle has no network */
+  function mainsOf(sim     , b     )                 { const Pw = sim.power, n = Pw && b && b.service != null ? Pw.nodes[b.service] : null; return n ? !!n.live && !n.dead : null; }
+  function fireSystemOf(b     )                {const use = String((b && (b.kind || b.use)) || ''); return /apartment|flat|block/.test(use) ? 'lowfreq' : SYS_RE.test(use) ? 'firehorn' : null; }
   function smokeRead(sim     , dt        )       {
     const st = stateOf(sim), M = BEEP.smoke, D = BEEP.devices.smoke;
     if (!fits(sim, D)) return;
@@ -515,12 +526,20 @@
         /* (Alarms) a block of flats or a public building has a fire alarm system: its panel sounds every sounder at once
            and keeps them in step; a house's detectors are each its own, wired together */
         const sys = fireSystemOf(b) || 'smoke';
+        q.sys = sys;
         det.forEach((p     , i        ) => {
           const s = sounder(sim, 'smoke:b' + id + ':' + i, sys, { t: 'b', id, k: i });
           s.x = p.x; s.y = p.y; s.z = p.z; s.indoor = true;
           const late = sys !== 'smoke' ? M.panel : i === 0 ? 0 : M.link[0] + (M.link[1] - M.link[0]) * hh(idn(s.key), 211);
           s.on = false; start(sim, s, sim.time + late);
         });
+      } else if (q.on && q.sys && q.sys !== 'smoke') {
+        /* (What sets it off 7.318) a system's panel latches: its sounders go on after the smoke has thinned, until somebody
+           resets it (nobody in a battle does). With the mains off it runs on its standby battery, which gives the alarm
+           for 30 minutes (EN 54-4) and then is flat. A house's own detectors clear with the smoke, as before. */
+        const live = mainsOf(sim, b);
+        if (live === false) { if (q.offAt == null) q.offAt = sim.time; if (sim.time - q.offAt >= M.battery) { q.dead = true; for (const s of keys()) { s.dead = true; stop(s); } } }
+        else q.offAt = null;
       } else if (q.on && k < kAlarm / 2) { q.on = false; for (const s of keys()) stop(s); }
     }
   }
@@ -760,10 +779,19 @@
      before it was set (EST). The alarm tells whoever hears it that somebody has broken in there; it is din to a voice near
      it, and the infected come to it. */
   const INTR_RE = /office|school|factory|warehouse|station|shop|store|bank|garage|pub/;
+  /* (What sets it off 7.318) A panel needs its supply. One whose mains is already off as the battle begins has been on its
+     standby battery longer than that lasts (EN 50131-1 asks 12 hours of a grade 2 system; EST the mains went with the
+     fighting, days before) and is dead: read once, when the network has settled. Mains lost during the battle leaves it
+     on its battery, which outlasts the battle. */
   function guarded(sim     , b     )          {
-    return !!b && !b.ruined && !b.roofless && !b.arenaRoom && INTR_RE.test(String(b.kind || b.use || '')) && fits(sim, BEEP.devices.bellbox);
+    if (!b || b.ruined || b.roofless || b.arenaRoom || !INTR_RE.test(String(b.kind || b.use || '')) || !fits(sim, BEEP.devices.bellbox)) return false;
+    const st = stateOf(sim);
+    return !(st.flat && st.flat.has(b.id));
   }
   function closedNow(sim     )          { const h = sim.beepClock() / 3600, I = BEEP.intruder; return h < I.open || h >= I.close; }
+  /* Is its alarm set now? Where the town keeps the workplace's own hours and whether its keyholder armed it (town-live.ts:
+     b.alarmed), that; elsewhere by the clock, as before. */
+  function setNow(sim     , b     )          { return b && b.alarmed != null ? !!b.alarmed : closedNow(sim); }
   function wallPoint(b     , out        )      {
     const f = b.front || 's', w = (b.w || 8) / 2 + out, d = (b.d || 8) / 2 + out;
     return f === 'n' ? { x: b.x, y: b.y - d } : f === 'e' ? { x: b.x + w, y: b.y } : f === 'w' ? { x: b.x - w, y: b.y } : { x: b.x, y: b.y + d };
@@ -771,21 +799,28 @@
   function alarmSound(sim     , a     , now        )       {
     const st = stateOf(sim), I = BEEP.intruder, b = (sim.buildings || []).find((q     ) => q.id === a.id);
     if (!b) { a.stage = 'done'; return; }
-    a.stage = 'alarm'; a.t1 = now + I.last; BEEP.stats.intrusions = (BEEP.stats.intrusions || 0) + 1;
+    a.stage = 'alarm'; a.t1 = now + I.last; a.trips = (a.trips || 0) + 1; a.near = null; BEEP.stats.intrusions = (BEEP.stats.intrusions || 0) + 1;
     const kp = st.byKey.get('keypad:b' + b.id); if (kp) stop(kp);
     const gz = sim.heightAt ? sim.heightAt(b.x, b.y) || 0 : 0;
     const inn = sounder(sim, 'intruder:b' + b.id, 'intruder', { t: 'b', id: b.id });
     inn.x = b.x; inn.y = b.y; inn.z = gz + (b.ceiling || 2.8) - .3; inn.indoor = true; inn.team = a.team;
     const w = wallPoint(b, .15), bb = sounder(sim, 'bellbox:b' + b.id, 'bellbox', { t: 'b', id: b.id });
     bb.x = w.x; bb.y = w.y; bb.z = gz + Math.min(4.5, (b.ceiling || 2.8) + 1); bb.indoor = false; bb.team = a.team;
-    for (const s of [inn, bb]) { s.on = false; start(sim, s, now); s.until = a.t1; a.keys.push(s.key); }
+    /* its strobe, lit from the first alarm and left flashing after the sounders time out (the lamps, below) */
+    { const q = wallPoint(b, .4); a.strobe = { x: q.x, y: q.y, z: bb.z, t0: now }; }   // its lens stands proud of the wall
+    for (const s of [inn, bb]) { if (s.dead) continue; s.on = false; start(sim, s, now); s.until = a.t1; a.keys.push(s.key); }
   }
+  /* `by`: a man's side when a man set it off, or null (a burst's wave, a round through a window) */
   function alarmTrip(sim     , b     , team     , instant         )       {
     const st = stateOf(sim), I = BEEP.intruder, AL = st.alarms || (st.alarms = new Map()), now = sim.time;
     let a = AL.get(b.id);
-    if (a && a.stage !== 'entry') return;
-    if (!a) {
-      a = { id: b.id, stage: 'entry', t0: now, t1: now + I.entry, team, keys: [] }; AL.set(b.id, a);
+    /* (What sets it off 7.318) a panel that has sounded its time is set again, and sounds again for the next thing its
+       detectors see, I.trips times in all; then it leaves the zone out until its keyholder comes */
+    const fresh = !a || a.stage === 'set';
+    if (!fresh && a.stage !== 'entry') return;
+    if (fresh) {
+      if (!a) { a = { id: b.id, stage: 'set', t0: now, t1: now, team, keys: [], trips: 0, strobe: null, near: null }; AL.set(b.id, a); }
+      a.stage = 'entry'; a.t0 = now; a.t1 = now + I.entry; a.team = team; a.keys = [];
       if (!instant) {
         const w = wallPoint(b, -.6), s = sounder(sim, 'keypad:b' + b.id, 'keypad', { t: 'b', id: b.id });
         s.x = w.x; s.y = w.y; s.z = (sim.heightAt ? sim.heightAt(b.x, b.y) || 0 : 0) + 1.5; s.indoor = true; s.team = team;
@@ -797,26 +832,91 @@
   function intruderRead(sim     )       {
     const st = stateOf(sim), I = BEEP.intruder, now = sim.time;
     if (!fits(sim, BEEP.devices.bellbox) || !sim.buildingAt) return;
-    const IN = st.inB || (st.inB = new Map()), closed = closedNow(sim);
+    if (!st.flat && now >= I.settle) { st.flat = new Set(); for (const b of sim.buildings || []) if (mainsOf(sim, b) === false) st.flat.add(b.id); }
+    const IN = st.inB || (st.inB = new Map());
     for (const u of sim.units || []) {
       if (!u.alive || u.zombie || u.mech || u.isRow || u.editorRemoved) continue;
       const b = sim.indoors && sim.indoors(u) ? sim.buildingAt(u.x, u.y) : null, id = b ? b.id : null, was = IN.get(u.id);
       IN.set(u.id, id);
       if (id == null || was === undefined || was === id || now < I.settle) continue;
-      if (closed && guarded(sim, b)) alarmTrip(sim, b, u.team, false);
+      if (setNow(sim, b) && guarded(sim, b)) alarmTrip(sim, b, u.team, false);
     }
     if (st.alarms) for (const a of st.alarms.values()) {
+      if (a.stage === 'done' && !a.strobe) continue;
+      /* its building brought down: nothing of it is left to sound or to flash */
+      const b = (sim.buildings || []).find((q     ) => q.id === a.id);
+      if (!b || b.ruined || b.roofless) {
+        a.stage = 'done'; a.strobe = null;
+        for (const k of ['keypad:b', 'intruder:b', 'bellbox:b']) { const s = st.byKey.get(k + a.id); if (s) { stop(s); s.dead = true; } }
+        continue;
+      }
       if (a.stage === 'entry' && now >= a.t1) alarmSound(sim, a, now);
-      else if (a.stage === 'alarm' && now >= a.t1) { a.stage = 'done'; for (const k of a.keys) { const s = st.byKey.get(k); if (s) stop(s); } }
+      else if (a.stage === 'alarm' && now >= a.t1) {
+        a.stage = a.trips < I.trips ? 'set' : 'done';
+        for (const k of a.keys) { const s = st.byKey.get(k); if (s) stop(s); }
+      }
+      /* (What sets it off 7.318) a man who stays under the sounder inside breaks it: it is on the ceiling within his
+         reach, with no battery of its own, and a blow with a butt ends it (EST: within I.reach of it for I.react s).
+         The bell box is high on the wall outside with its own battery, and goes on to its time. */
+      if (a.stage === 'alarm') {
+        const inn = st.byKey.get('intruder:b' + a.id);
+        if (inn && inn.on && !inn.dead) {
+          let who      = null, best = I.reach;
+          for (const u of sim.units || []) {
+            if (!u.alive || u.zombie || u.mech || u.isRow || u.editorRemoved || u.vehicle) continue;
+            const d = Math.hypot(u.x - inn.x, u.y - inn.y);
+            if (d <= best) { best = d; who = u; }
+          }
+          if (!who) a.near = null;
+          else if (!a.near || a.near.id !== who.id) a.near = { id: who.id, since: now };
+          else if (now - a.near.since >= I.react) { stop(inn); inn.dead = true; a.brokenBy = who.id; BEEP.stats.silenced = (BEEP.stats.silenced || 0) + 1; }
+        }
+      }
     }
+  }
+  /* What a detector takes for a break-in besides a man: a door forced (breach.ts), and (What sets it off 7.318) its glass
+     breaking, by a round, a grenade or a burst's wave: the battle's own panes as they fall (operations.ts structureFell),
+     or, on a map drawn without panes, a burst whose wave on its nearest wall would break a shop window by the battle's
+     own law for a pane (ballistics.ts paneBreaks; the wave doubled face on, as breakPanes has it). No entry time. */
+  function buildingBy(sim     , x        , y        )      {
+    let b = sim.buildingAt ? sim.buildingAt(x, y) : null;
+    if (!b) for (const q of sim.buildings || []) if (inside(q, x, y, 1.2)) { b = q; break; }
+    return b;
   }
   const baseNoise = P.strongholdNoise;
   if (baseNoise) P.strongholdNoise = function (           n     ) {
     const r = baseNoise.apply(this, arguments       );
-    if (BEEP.on && n && n.kind === 'breach' && this.buildingAt && this.map && fits(this, BEEP.devices.bellbox) && closedNow(this)) {
-      let b = this.buildingAt(n.x, n.y);
-      if (!b) for (const q of this.buildings || []) if (inside(q, n.x, n.y, 1.2)) { b = q; break; }
-      if (guarded(this, b)) { const by = n.by != null ? (this.units || []).find((u     ) => u.id === n.by) : null; alarmTrip(this, b, by ? by.team : null, true); }
+    if (BEEP.on && n && n.kind === 'breach' && this.buildingAt && this.map && fits(this, BEEP.devices.bellbox)) {
+      const b = buildingBy(this, n.x, n.y);
+      if (b && setNow(this, b) && guarded(this, b)) { const by = n.by != null ? (this.units || []).find((u     ) => u.id === n.by) : null; alarmTrip(this, b, by ? by.team : null, true); }
+    }
+    return r;
+  };
+  const baseFell = P.structureFell;
+  if (baseFell) P.structureFell = function (           o     ) {
+    const r = baseFell.apply(this, arguments       );
+    if (BEEP.on && o && o.pane && this.map && this.time >= BEEP.intruder.settle && fits(this, BEEP.devices.bellbox)) {
+      const b = buildingBy(this, o.x, o.y);
+      if (b && setNow(this, b) && guarded(this, b)) alarmTrip(this, b, null, true);
+    }
+    return r;
+  };
+  const baseBlastB = P.blast;
+  if (baseBlastB) P.blast = function (           p     ) {
+    const r = baseBlastB.apply(this, arguments       );
+    const T = S.blastThrowModel;
+    if (BEEP.on && p && this.map && T && T.overpressure && T.charge && this.paneBreaks && fits(this, BEEP.devices.bellbox)) {
+      const st = stateOf(this), I = BEEP.intruder;
+      if (st.panes == null) st.panes = (this.objects || []).some((o     ) => o && o.pane);
+      if (!st.panes) {
+        const k = clamp(p.blastScale || 1, .15, 6), cw = DM.cbrt(T.charge.coefficient * DM.pow(Math.max(.1, k), T.charge.exponent));
+        const need = this.paneBreaks({ w: I.window[0], d: I.window[1], h: I.window[2], material: 'glass' }) / 2;
+        for (const b of this.buildings || []) {
+          const dx = Math.max(0, Math.abs(p.x - b.x) - (b.w || 8) / 2), dy = Math.max(0, Math.abs(p.y - b.y) - (b.d || 8) / 2), d = Math.max(.4, Math.hypot(dx, dy));
+          if (d > 400 * cw || T.overpressure(d / cw) < need) continue;
+          if (setNow(this, b) && guarded(this, b)) alarmTrip(this, b, null, true);
+        }
+      }
     }
     return r;
   };
@@ -1016,7 +1116,36 @@
     }
     return o;
   };
-  BEEP.math = { erb, aw, maf, bandOffset, integ, airAlpha, reachOf, levelAt, segsIn, dutyOf, eraOf, watchOf, inside, step, stateOf, spo2Of, eltStep, alarmTrip, closedNow, guarded,
+  /* THE LAMPS (What sets it off 7.318). What sounds an alarm is seen as well: the lamps a sounder's own device lights with
+     it, lit now, for whoever draws the battle (and for a test): [{x, y, z, cd, rgb, size, kind}], candela and the
+     lamp's own colour. Each family adds its own (BEEP.lampers: (sim, now, out)); a lamp is lit by the same clock its
+     sounder is driven by, so what is seen and what is heard keep step. Here: a bell box's strobe, lit from its first
+     alarm and left flashing after its sounder has timed out (EN 50131-4 stops the sounder, not the lamp); a fire alarm
+     system's beacons, all in step as their sounders are; a reversing vehicle's lamp beside its alarm. */
+  BEEP.lampers = []         ;
+  P.alarmLamps = function (         )        {
+    const out        = [];
+    if (!BEEP.on || !this.beeps) return out;
+    for (const f of BEEP.lampers) f(this, this.time, out);
+    return out;
+  };
+  BEEP.lampers.push((sim     , now        , out       ) => {
+    const st = sim.beeps, I = BEEP.intruder.strobe, F = BEEP.smoke.beacon;
+    if (st.alarms) for (const a of st.alarms.values()) {
+      const q = a.strobe;
+      if (q && ((now - q.t0) * I[0]) % 1 < I[1]) out.push({ x: q.x, y: q.y, z: q.z - .12, cd: I[2], rgb: [.35, .55, 1], size: .3, kind: 'strobe' });
+    }
+    if (st.smokeB) for (const [id, q] of st.smokeB) {
+      if (!q.on || q.dead || !q.sys || q.sys === 'smoke') continue;
+      for (let k = 0; k < q.n; k++) {
+        const s = st.byKey.get('smoke:b' + id + ':' + k);
+        if (s && s.on && !s.dead && now >= s.t0 && ((now - s.t0) * F[0]) % 1 < F[1]) out.push({ x: s.x, y: s.y, z: s.z - .1, cd: F[2], rgb: [1, .16, .1], size: .3, kind: 'beacon' });
+      }
+    }
+    if (BEEP.stats.backups) for (const s of st.list) if (s.kind === 'backup' && s.on && !s.dead) out.push({ x: s.x, y: s.y, z: s.z, cd: 300, rgb: [1, .97, .9], size: .22, kind: 'reverse' });
+  });
+
+  BEEP.math = { erb, aw, maf, bandOffset, integ, airAlpha, reachOf, levelAt, segsIn, dutyOf, eraOf, watchOf, inside, step, stateOf, spo2Of, eltStep, alarmTrip, closedNow, guarded, setNow, mainsOf,
     /* (Sounders aboard) for the families' readers */
     sounder, start, stop, unitOf, hh, idn, fits, ageOf, poseOf, seat, byIdOf, outL1, dirLoss,
     /* (On battery) */

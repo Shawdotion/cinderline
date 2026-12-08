@@ -79,8 +79,10 @@ test('a town\'s armed car struck by a round sounds for its own 25 to 30 s, its h
   s.blast({ x: c0.x, y: c0.y, z: .3, blastScale: 1 }); tick(s, .5);
   const on = near.filter((c) => c.until > s.time);
   console.log('  a burst\'s 1 kPa wave reaches ' + r1.toFixed(0) + ' m: ' + on.length + ' of the ' + near.filter((c) => c.armed).length + ' armed in it sound, ' + near.filter((c) => !c.armed && c.until > s.time).length + ' of the unarmed');
-  assert(on.length > 0 && on.length === near.filter((c) => c.armed && c.count < 10).length && on.every((c) => c.armed), 'the burst');
-  const c3 = cars.find((c) => c.armed && c.count === 0 && Math.hypot(c.x - c0.x, c.y - c0.y) > 2 * r1), m = s.units.find((q) => q.alive && q.team != null);
+  /* (What sets it off 7.318) every shock sensor in the 1 kPa wave; a factory alarm only where the wave on its glass passes RD.alarm.cabin */
+  const r2 = RD.math.zFor(RD.alarm.cabin) * Math.cbrt(W), dOf = (c) => Math.hypot(c.x - c0.x, c.y - c0.y);
+  assert(on.length > 0 && on.every((c) => c.armed && (c.siren || dOf(c) <= r2 * 1.01)) && near.filter((c) => c.armed && c.siren && c.count < 10).every((c) => c.until > s.time), 'the burst');
+  const c3 = cars.find((c) => c.armed && c.siren && c.count === 0 && Math.hypot(c.x - c0.x, c.y - c0.y) > 2 * r1), m = s.units.find((q) => q.alive && q.team != null);
   m._tv = { go: true, slot: c3.body.id * 64 + 2 }; s._tvS = s._tvS || { crossers: new Set() }; s._tvS.crossers.add(m.id);
   tick(s, .5); s._tvS.crossers.delete(m.id); m._tv = null;
   assert(c3.until > s.time && s.beeps.byKey.get(c3.key).team === m.team, 'a man over it told nothing');

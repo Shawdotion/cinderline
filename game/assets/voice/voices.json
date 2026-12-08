@@ -12,7 +12,11 @@
   "bm_fable",
   "bm_george",
   "bm_lewis",
-  "dima"
+  "dima",
+  "em_alex",
+  "im_nicola",
+  "pm_alex",
+  "thorsten"
  ],
  "rows": 510,
  "dims": 256,
@@ -26,6 +30,7 @@
   256
  ],
  "model": {
-  "dima": "ru"
+  "dima": "ru",
+  "thorsten": "de"
  }
 }

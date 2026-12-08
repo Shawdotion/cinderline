@@ -98,7 +98,10 @@ test('At night a slammed door is heard further than a drilled man\'s eased one',
     const s = field({ night: true, army, size: 900 }), v = mule(s, 450, 450);
     run(s, 1);
     const men = [man(s, 0, 449.8, 453, lvl), man(s, 0, 449.8, 447, lvl)], foes = [];
-    for (const R of [150, 300]) for (let k = 0; k < 8; k++) { const a = (k + 0.5) * Math.PI / 4; foes.push(man(s, 1, 450 + Math.cos(a) * R, 450 + Math.sin(a) * R, 0.5)); }
+    /* (7.322.1) listeners at 300 and 450 m, out of sight: at 150 m on a clear night a man makes out the Mule and the
+       men at her doors (9 of 16 did, on the commit before as well), and doorway.ts takes no door's sound over a sight
+       under 4 s old, so the ring at 150 m measured the eye, not the door. A slam carries about 890 m, an eased door 44 m. */
+    for (const R of [300, 450]) for (let k = 0; k < 8; k++) { const a = (k + 0.5) * Math.PI / 4; foes.push(man(s, 1, 450 + Math.cos(a) * R, 450 + Math.sin(a) * R, 0.5)); }
     run(s, 0.5); for (const f of foes) f.memory = null;
     s.mountUp(men.map((u) => u.id), v.id, {});
     const got = new Set(); let done = null;

@@ -177,6 +177,18 @@ P.supportStation=function(team     ,kind     ){
   x:s.battery.x,y:s.battery.y,callsign:ASSETS[kind].call};
 };
 
+/* (7.316) The man at the battery's set, whose voice its SHOT and SPLASH are in: one of its crew where its tubes stand on the
+   field (tubes.js), else its signaller at the gun line off the map, a man of the side made as aircrew are (aircrew.js
+   makeAside: his own name list, none of the battle's dice), the same man all battle. */
+function batteryMan(sim     ,team     ,kind     ){
+ const B=sim.standingBattery?sim.standingBattery(team,kind):null;
+ if(B)for(const T of B.tubes||[])for(const id of T.crew||[]){const u=sim.unitById(id);if(u&&u.alive&&!u.incapacitated)return u;}
+ const AC=(root       ).CinderAircrew,s=sim.support&&sim.support[team];
+ if(!AC||!AC.makeAside||!s)return null;
+ const men=s.men||(s.men={});
+ if(men[kind]===undefined)men[kind]=AC.makeAside(sim,team,'battery:'+team+':'+kind+':signaller')||null;
+ return men[kind];
+}
 P.transmitFireMission=function(mission     ,phase     ){
  if(!this.transmit)return;
  const observer=this.unitById(mission.observer);
@@ -201,7 +213,7 @@ P.transmitFireMission=function(mission     ,phase     ){
  // SHOT and SPLASH are the battery's words; everything else is the observer's.
  const battery=['shot','splash'].includes(phase);
  this.transmit({
-  from:battery?this.supportStation(mission.team,mission.kind):observer,
+  from:battery?this.supportStation(mission.team,mission.kind):observer,by:battery?batteryMan(this,mission.team,mission.kind):undefined,
   to:battery?observer:to,net:'SUPPORT:'+mission.team,type:'FIRE MISSION',
   quality:battery?.58:undefined,
   priority:phase==='splash'||phase==='inbound'?'flash':'priority',text});
@@ -364,12 +376,25 @@ P.launchAircraft=function(mission     ){
  this.log('AIR SUPPORT','Attack aircraft inbound on grid '+this.gridOf(mission.aim));
 };
 
+/* (7.316) The aircraft's words are its pilot's (aircrew.js talker: a jet's pilot, a gunship's), so the record has his
+   name and the page his voice in his army's tongue; and it answers by its own callsign, the one the observer calls it by
+   (passes.js obsCall). Every one had answered as TALON, in an American voice, whichever side it flew for. */
+function airCraftOf(sim     ,mission     ){
+ for(const p of sim.aircraft||[])if(p.mission===mission.id)return p;
+ for(const h of sim.rotors||[])if(h.warPass&&h.warPass.mission===mission.id)return h;
+ return null;
+}
 P.airCall=function(mission     ,line     ,priority     ){
  const observer=this.unitById(mission.observer);
  if(!observer?.alive||!observer.radio||(observer.radioBattery??1)<.1)return;
- this.transmit({from:this.supportStation(mission.team,'air'),to:observer,net:'AIR:'+mission.team,
-  channel:'aviation',quality:.82,type:'AIR SUPPORT',priority:priority||'priority',
-  text:`${this.callsign(observer)}, THIS IS TALON, ${line} OVER.`});
+ const craft=airCraftOf(this,mission),AC=(root       ).CinderAircrew;
+ const call=craft&&craft.callsign?String(craft.callsign).split(' ')[0].toUpperCase():'TALON';
+ const r=this.transmit({from:this.supportStation(mission.team,'air'),by:craft&&AC&&AC.talker?AC.talker(this,craft):null,
+  to:observer,net:'AIR:'+mission.team,channel:'aviation',quality:.82,type:'AIR SUPPORT',priority:priority||'priority',
+  text:`${this.callsign(observer)}, THIS IS ${call}, ${line} OVER.`});
+ /* the record is the aircraft's, under the callsign it gives (the panel's, the datalink's): the side's one air station
+    is only where its link comes from */
+ if(r)r.fromCall=call;
 };
 
 P.updateAircraft=function(dt     ){

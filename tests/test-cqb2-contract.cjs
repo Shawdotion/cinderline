@@ -86,7 +86,8 @@ test('shapes: the slot and the team state have every field from the start',()=>{
  const t=S.cqbtMake();for(const k of ['team','number','side','rank','carry','finger','selector','ahead','cue','heard','bracedUntil','handshake','contact'])assert(k in t,'u.cqbt.'+k);
  assert.notEqual(S.cqbtMake(),S.cqbtMake(),'a fresh record each time');
  assert.equal(S.cqbTeamStates.length,9);assert.equal(S.cqbTeamModes.length,5);assert.deepEqual(S.cqbTiers,['quiet','wary','clearing']);
- assert.deepEqual(S.cqbCallLevels,{normal:62,raised:68,loud:75,shouted:82});
+ /* (7.316) quiet, 56 dB: talk kept down between men a few metres apart (chatter.js) */
+ assert.deepEqual(S.cqbCallLevels,{normal:62,raised:68,loud:75,shouted:82,quiet:56});
 });
 
 test('events: unknown names refused; nobody listening puts nothing on the heap; a listener hears it at the step\'s end',()=>{

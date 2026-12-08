@@ -42,11 +42,14 @@ P.digits=function(n     ){
  const text=typeof n==='string'?n:String(Math.max(0,Math.round(n)));
  return text.split('').filter(c=>/\d/.test(c)).map(d=>DIGIT[+d]).join(' ');
 };
-/* A four-figure grid from a map position: hundreds of metres east, then north. Ten-metre
-   resolution on maps this size, which is the resolution the reports are worth. */
+/* A grid from a map position: tens of metres east, then north, the resolution the reports are worth. Four figures on
+   a map up to a kilometre across; (7.316) on a larger one as many as it needs, six to ten kilometres and eight beyond,
+   where four stopped at 990 m and every place past it read as 99. */
 P.gridOf=function(p     ){
- const e=clamp(Math.round(p.x/10),0,99),nth=clamp(Math.round((this.map.h-p.y)/10),0,99);
- return String(e).padStart(2,'0')+String(nth).padStart(2,'0');
+ const W=this.map.w||0,H=this.map.h||0,big=Math.max(W,H);
+ const n=big>1000?Math.max(3,String(Math.ceil(big/10)).length):2,top=Math.pow(10,n)-1;
+ const e=clamp(Math.round(p.x/10),0,top),nth=clamp(Math.round((H-p.y)/10),0,top);
+ return String(e).padStart(n,'0')+String(nth).padStart(n,'0');
 };
 
 /* Each army's own family on its net (Colours 4.4, colours.js), and HAWK and SHRIKE where there is none. */
@@ -122,20 +125,38 @@ P.transmit=function(spec     ){
   at=busy.until+.3;
  }
  this.netBusy[net]={until:at+seconds,rank};
- const person=(!from.station&&this.ensurePerson)?this.ensurePerson(from):null;
+ /* (7.316) A station's words are a man's where the battle has him at its set (spec.by, his person: an aircraft's pilot or
+    commander, aircrew.js; a battery's man, fire-support.js), so the record carries his name and voice, and the page says
+    them in his army's tongue (voice-live.js finds him by speakerOf). A station nobody speaks for is its callsign, as
+    before: until now every one was, so a Zarechye pilot checked in in an American voice. */
+ const byU=from.station&&spec.by&&this.unitById&&this.unitById(spec.by.id)===spec.by?spec.by:null;
+ const by=byU?(byU.person||(this.ensurePerson?this.ensurePerson(byU):null)):from.station&&spec.by&&spec.by.id!=null?spec.by:null;
+ if(by)noteSpeaker(this,by,from.team,byU?byU.id:null);
+ const person=by||((!from.station&&this.ensurePerson)?this.ensurePerson(from):null);
  const record={
   id:this.radioSerial++,time:at,net,team:from.team,
   from:from.id,fromName:person?person.name:String(from.id),fromCall:this.callsign(from),
   to:to?to.id:null,toCall:to?this.callsign(to):null,
   type:spec.type||'TRAFFIC',priority,text:spec.text,channel:spec.channel||(from.station&&String(from.id).endsWith(':air')?'aviation':'ground'),
   quality:link.quality,relay:!!link.relay,kind:link.kind,
-  stress:person?person.stress:0,seconds,
+  stress:by?(Number.isFinite(by.stress)?by.stress:0):person?person.stress:0,seconds,
   voiceId:person?person.id:String(from.id)
  };
  this.radioLog.push(record);
  if(this.radioLog.length>240)this.radioLog.shift();
  return record;
 };
+
+/* (7.316) Who spoke for a station, kept by the voice his records name (voiceId), with his side and, for a man of the field,
+   his unit: what the page needs to find his voice and tongue, as a man's are found from his unit. spec.by is a person or
+   a unit. */
+if(Array.isArray(S.battleShape))S.battleShape.push('_speakers');
+function noteSpeaker(sim     ,p     ,team     ,unit     ){
+ const M=sim._speakers||(sim._speakers=new Map());
+ M.set(String(p.id),{person:p,team,unit});
+ if(M.size>256)M.delete(M.keys().next().value);
+}
+P.speakerOf=function(id     ){const M=this._speakers;return M&&id!=null?M.get(String(id))||null:null;};
 
 /* ---- where traffic comes from ----------------------------------------------------------
 

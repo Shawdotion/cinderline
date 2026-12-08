@@ -354,11 +354,17 @@ P.sectionRoute=function(sec: any,from: any,to: any){
   const WM=S.mountainWayModel,planned=!route.length&&dist(from,to)>3&&WM&&WM.on===true&&WM.plan!==false&&this.waysPlanTurns?this.waysPlanTurns(proxy):null;
   sec.wayHow=route.length?(route.some((p: any)=>p.t===1)?'legs':'search'):planned&&planned.length?'plan':'line';
   if(planned&&planned.length){route=planned.map((p: any)=>({x:p.x,y:p.y}));WM.stats.linesAvoided++;}
+  else if(!route.length&&dist(from,to)>3&&this.footReach&&!this.footReach(from,to)){
+   /* (Pace 7.315) across water with no bridge or ford: no line through it (it put the section's places in a river 3 m
+      deep), only the place it stands; travelSlots holds it there */
+   route=[];sec.noWay={to:{x:to.x,y:to.y},at:this.time};
+  }
   else if(!route.length&&dist(from,to)>3){
    if(WM)WM.stats.lines++;
    const L=dist(from,to),n=Math.max(1,Math.ceil(L/12));route=[];
    for(let i=1;i<=n;i++){const k=i/n;route.push(this.standable({x:from.x+(to.x-from.x)*k,y:from.y+(to.y-from.y)*k}));}
   }
+  if(route.length&&sec.noWay&&dist(sec.noWay.to,to)<4)sec.noWay=null;   // a way found since (a bridge, a ford)
   sec.route=[{x:Math.round(from.x),y:Math.round(from.y)},...route];sec.routeTo={...to};sec.routeAt=this.time;
  }
  return sec.route;
@@ -371,6 +377,13 @@ P.travelSlots=function(sec: any,men: any,to: any,opts: any){
  opts=opts||{};
  const c=centroid(men);
  const route=this.sectionRoute(sec,c,to);
+ /* (Pace 7.315) No way there on foot (sectionRoute): the section does not stand at the water's edge with its places in
+    the river. It goes to ground where it is, facing the way it was sent, and says so (publishPlan), until its way
+    opens or its orders change. */
+ if(sec.noWay&&dist(sec.noWay.to,to)<4){
+  this.holdDrill(sec,men,sec.threat||{x:to.x,y:to.y,time:-99},'No way across to '+(sec.task&&sec.task.label||'the ordered position')+': holding');
+  sec.noWayHeld=this.time;return false;
+ }
  const file=opts.file||sec.routeCovered&&this.groundActive?.(sec.team);
  /* A section is led from its head, file or wedge: its middle is behind the leading man, and a point a
     lookahead beyond the middle is one the head has already reached — a section in file stood still. So
@@ -401,10 +414,18 @@ P.travelSlots=function(sec: any,men: any,to: any,opts: any){
  /* In file along a route planned through cover (ground-sense.js): a wedge four metres either side of
     a lane puts half the section up on the bank the lane was chosen to hide it behind. `file` is
     worked out above. */
+ /* (Pace 7.315) Travelling overwatch (opts.trail, metres): the deputy's fire team follows that far behind the
+    leader's, in its own wedge or file, close enough to cover it and far enough not to be caught in the same burst. */
+ const trail=opts.trail>0&&order.some((u: any)=>u.fireteam==='B')&&order.some((u: any)=>u.fireteam!=='B')?opts.trail:0;
+ const rankOf=new Map();
+ if(trail){let a=0,b=0;for(const u of order)rankOf.set(u,u.fireteam==='B'?b++:a++);}
  order.forEach((u,i)=>{
   let f,r;
+  const back=trail&&u.fireteam==='B'?trail:0;
+  if(trail)i=rankOf.get(u);
   if(file){f=-i*s*.8;r=(i%2?.6:-.6);}
   else{const rank=Math.ceil(i/2),side=i%2?-1:1;f=-rank*s*.7;r=i?side*rank*s*.8:0;}
+  f-=back;
   const p=this.standable({x:T.x+fx*f+rx*r,y:T.y+fy*f+ry*r});
   setSlot(u,{x:p.x,y:p.y,posture:'move',pace:opts.pace||'walk',fire:{mode:'free'},face:{x:T.x+fx*30,y:T.y+fy*30},
    stealth:!!opts.stealth,why:opts.why||'Moving in a wedge'});
@@ -948,15 +969,18 @@ P.moveDrill=function(sec: any,men: any,teams: any,contact: any,t: any){
     bounding, which is how to be found, until the section is fired on; then it is an ordinary move under fire. The
     same rule as a withdrawal the enemy has not found (withdrawDrill below). */
  const unseen=!!t.quiet&&!men.some((u: any)=>this.time-(u.shotAtAt??-99)<20||(u.suppression||0)>.15);
- const wantBound=!unseen&&!t.forced&&(t.bound==='always'||t.bound!=='never'&&near);
+ /* (Pace 7.315) How the section goes, when its orders leave it to the leader: from the chance of contact on the ground
+    ahead as he believes it and how long the task can wait (pace.ts), in place of bounding inside 170 m of a contact */
+ const how=!unseen&&!t.forced&&t.bound!=='always'&&t.bound!=='never'&&this.paceHow?this.paceHow(sec,men,contact,t,true,!!near):null;
+ const wantBound=!unseen&&!t.forced&&(t.bound==='always'||t.bound!=='never'&&(how?how.how==='bound':near));
  if(wantBound&&sec.drill!=='BOUND'){sec.drill='BOUND';sec.bound=null;}
  /* A move ordered not to bound — forced, or a dash out of a killing ground — is not turned into bounding
     by the contact drill putting the section back on its feet (Landfall 3.2). */
- if(!wantBound&&sec.drill==='BOUND'&&(unseen||t.forced||t.bound==='never'||!near&&this.time-(sec.boundSince||0)>20)){sec.drill='TRAVEL';}
+ if(!wantBound&&sec.drill==='BOUND'&&(unseen||t.forced||t.bound==='never'||(how?how.how!=='bound':!near&&this.time-(sec.boundSince||0)>20))){sec.drill='TRAVEL';}
  if(sec.drill==='BOUND'){sec.boundSince??=this.time;
   if(this.boundSlots(sec,teams,to,contact,{pace:t.pace==='sprint'?'sprint':'run'})){sec.done=true;}
   sec.status='BOUNDING';}
- else{if(this.travelSlots(sec,men,to,{pace:unseen?'slow':t.pace||'walk',stealth:unseen,spacing:this.stanceOf?this.stanceOf(sec.team).spacing:1,why:unseen?'Moving unseen: low and slow':'Moving to '+(t.label||'the ordered position')}))sec.done=true;
+ else{if(this.travelSlots(sec,men,to,{pace:unseen?'slow':t.pace||(how?how.pace:'walk'),trail:how&&how.gap||0,stealth:unseen,spacing:this.stanceOf?this.stanceOf(sec.team).spacing:1,why:unseen?'Moving unseen: low and slow':how?how.why.replace(/:.*/,'')+' to '+(t.label||'the ordered position'):'Moving to '+(t.label||'the ordered position')}))sec.done=true;
   sec.status=unseen?'MOVING UNSEEN':'MOVING';}
 };
 
@@ -1001,8 +1025,11 @@ P.supportDrill=function(sec: any,men: any,teams: any,contact: any,t: any){
  if(!sec.phase)sec.phase='moving';
  if(sec.phase==='moving'){
   if(sec.drill==='HOLD'&&sec.halted){sec.halted=false;sec.drill='BOUND';}
-  const near=contact&&dist(contact,c)<DRILL.boundAt;
-  const arrived=near?this.boundSlots(sec,teams,at,contact):this.travelSlots(sec,men,at,{why:'Moving to the fire position'});
+  /* (Pace 7.315) the leader's judgement (pace.ts), as for a move */
+  const held=!!contact&&dist(contact,c)<DRILL.boundAt;
+  const how=this.paceHow?this.paceHow(sec,men,contact,t,true,held):null;
+  const near=how?how.how==='bound':held;
+  const arrived=near?this.boundSlots(sec,teams,at,contact):this.travelSlots(sec,men,at,{why:how?how.why.replace(/:.*/,'')+' to the fire position':'Moving to the fire position',pace:how?how.pace:undefined,trail:how&&how.gap||0});
   if(!near&&sec.drill!=='TRAVEL')sec.drill='TRAVEL';
   if(near)sec.drill='BOUND';
   if(arrived||dist(c,at)<6){sec.phase='firing';sec.firingSince=this.time;sec.drill='SUPPORT';}
@@ -1205,7 +1232,8 @@ P.defendDrill=function(sec: any,men: any,contact: any,t: any,stance: any,quiet: 
 P.reserveDrill=function(sec: any,men: any,teams: any,contact: any,t: any){
  const c=centroid(men);
  if(!sec.done){
-  if(this.travelSlots(sec,men,t.at,{why:'Moving into reserve'})||dist(c,t.at)<6)sec.done=true;
+  const how=this.paceHow?this.paceHow(sec,men,contact,t,false):null;   // (Pace 7.315) a reserve does not bound
+  if(this.travelSlots(sec,men,t.at,{why:how?how.why.replace(/:.*/,'')+' into reserve':'Moving into reserve',pace:how?how.pace:undefined,trail:how&&how.gap||0})||dist(c,t.at)<6)sec.done=true;
   sec.drill='TRAVEL';sec.status='MOVING TO RESERVE';return;
  }
  sec.drill='RESERVE';
@@ -1314,6 +1342,7 @@ P.withdrawDrill=function(sec: any,men: any,teams: any,contact: any,t: any){
    files that ask "is this section withdrawing". Same shape the old plan record had. */
 P.publishPlan=function(sec: any,men: any,contact: any,pressure: any){
  const t=sec.task;
+ if(sec.noWayHeld===this.time)sec.status='NO WAY';   // (Pace 7.315) held short of water it cannot cross
  const node=this.commandNet?.squads?.[sec.key];
  const squad=(this.squads||[]).find((s: any)=>s.key===sec.key);
  /* What the section is doing, in the planner's vocabulary: the task it is carrying out, and for

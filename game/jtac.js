@@ -289,6 +289,7 @@ function sawLight(sim     ,u     ,L     ,p     ,d     ){
 function station(sim     ,h     ){
  const J=sim.jtac,s=J.stations[h.id]||(J.stations[h.id]={station:true,id:h.id+':air',callsign:h.callsign||h.label||'AIRCRAFT',team:h.team,alive:true});
  s.alive=rotorLive(h)&&crewIn(h)||h.state==='WAITING';
+ (J.craftOf||(J.craftOf=new Map())).set(s.id,h);
  return s;
 }
 /* Words on the air net: when the transmission starts and ends. A net busy with something as important waits; dropped
@@ -296,7 +297,9 @@ function station(sim     ,h     ){
 function tx(sim     ,from     ,text     ,opts      ){
  const o=opts||{};
  if(!sim.transmit){const w=text.trim().split(/\s+/).length,s=clamp(w*.38+.55,.8,9);return{at:sim.time,end:sim.time+s};}
- const rec=sim.transmit({from,to:o.to||null,net:o.net||'AIR:'+from.team,type:o.type||'AIR',priority:o.priority||'priority',text,channel:o.net?undefined:'aviation'});
+ /* (7.316) an aircraft's words in the voice of the man who talks for it (aircrew.js talker), not a nobody's */
+ const AC=(globalThis       ).CinderAircrew,h=from.station&&sim.jtac&&sim.jtac.craftOf?sim.jtac.craftOf.get(from.id):null;
+ const rec=sim.transmit({from,by:h&&AC&&AC.talker?AC.talker(sim,h):undefined,to:o.to||null,net:o.net||'AIR:'+from.team,type:o.type||'AIR',priority:o.priority||'priority',text,channel:o.net?undefined:'aviation'});
  if(!rec)return null;
  return{at:rec.time,end:rec.time+rec.seconds};
 }

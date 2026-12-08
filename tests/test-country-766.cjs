@@ -83,4 +83,18 @@ test('Roads bend as roads do, not in eighths of a circle',()=>{
    let d=Math.abs(b-a);if(d>Math.PI)d=2*Math.PI-d;worst=Math.max(worst,d*180/Math.PI);}}
  assert(worst>0&&worst<25,'a road turns '+worst.toFixed(1)+' degrees at one corner');
 });
+
+test('Twelve kilometres: the war ground lays the whole window\'s relief, more bumps than one call takes as arguments',()=>{
+ /* the window of a 12 km skirmish, made as country-scale.js makes it. Its bumps grow with its area, and spread into one
+    push they overflowed the stack (a call's arguments stop near 125,000) and the setup with it. A whole 12 km setup is
+    not run here: as yet it needs more memory than Node's default heap. */
+ const war=W.skirmishWorld(2,null),c=W.skirmishWindow(war,12000);
+ const L=W.localeFor(war,{id:'skirmish',x:c.x,y:c.y,attacker:0,kind:'meeting',place:c.name||'the country',sides:[{units:[]},{units:[]}]},{size:12000});
+ assert(L.relief.length>125000,'only '+L.relief.length+' bumps on 12 km, fewer than a call takes: this no longer checks it');
+ const t=raise(360,2),n0=t.relief.length;
+ S.compactLayouts.war.ground(t,{},{relief:L.relief,groves:[],roads:[],rivers:[],houses:[],structures:[],sectors:[],bases:[]});
+ assert.equal(t.relief.length-n0,L.relief.length,'not every bump laid');
+ const last=t.relief[t.relief.length-1],was=L.relief[L.relief.length-1];
+ assert(t.relief[n0]!==L.relief[0]&&last.x===was.x&&last.y===was.y&&last.h===was.h,'the bumps are not laid as copies, in order');
+});
 console.log(n+' checks passed');

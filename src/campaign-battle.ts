@@ -151,6 +151,10 @@ P.setup=function(){
   if(!p)continue;
   p.campaignId=record.id;
   p.name=record.name;
+  /* (8 Dec 2026) and his own dice (heart, voice and the rest, keyed by nameKey ?? name) with it: the name this battle's
+     made-up man was dealt (factions.ts keeps it as nameKey while the roll of names is on) is not his, and kept, it gave him
+     another heart and voice in every battle */
+  p.nameKey=undefined;
   /* ...and the rest of what his people call him is his record's, not this battle's draw (Colours 4.4). */
   for(const k of (S.personExtras||[]))if(record[k]!==undefined)p[k]=record[k];else delete p[k];
   /* His face is his, not this battle's (campaign.js portraitKey). */

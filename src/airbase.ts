@@ -1558,7 +1558,9 @@
     try { return baseUpdateAircraft.apply(this, arguments as any); }
     finally { this.aircraft = mine.concat(this.aircraft || []); }
   };
-  /* What a walker goes round (places.js placeNav): an aircraft standing on its stand or its pad. */
+  /* What a walker goes round (places.js placeNav): a jet standing on its stand. (A helicopter is not here: the place takes
+     her body from the battle itself, rotors.ts bodyBoxes, the parts that stop a man's steps. Her box here, 0.42 of her
+     length and 3 m wide, was laid before her stabilator was a part (7.229) and stopped 1.2 m short of it.) */
   P.placeHulls = function (this: any) {
     const AIR = this.airbase, out: number[][] = [];
     if (!AIR) return out;
@@ -1567,11 +1569,6 @@
       const c = Math.abs(Math.cos(p.angle)), s = Math.abs(Math.sin(p.angle)), hl = p.len / 2, hw = p.span / 2;
       out.push([p.x, p.y, c * hl + s * 1.3, s * hl + c * 1.3]);                                  /* the fuselage */
       out.push([p.x - Math.cos(p.angle) * 1.2, p.y - Math.sin(p.angle) * 1.2, c * 2.2 + s * hw, s * 2.2 + c * hw]);   /* the wing */
-    }
-    for (const h of AIR.helos) {
-      if (h.state !== 'PARKED' && h.state !== 'LANDED' && h.state !== 'STARTING' && h.state !== 'STOPPING') continue;
-      const c = Math.abs(Math.cos(h.angle)), s = Math.abs(Math.sin(h.angle)), hl = (h.type.len || 15) * .42;
-      out.push([h.x - Math.cos(h.angle) * 2, h.y - Math.sin(h.angle) * 2, c * hl + s * 1.5, s * hl + c * 1.5]);
     }
     return out;
   };
@@ -1687,7 +1684,11 @@
     return seat < 2 ? [round(p, L * .9 + 2, side * .4), round(p, -L * .9, side), round(p, 4.4, side)] : [round(p, -L * .9, -2.6), round(p, 1.4, -2.6)];
   }
   const servicePoint = (sim: any, p: any) => p.base.kind === 'jet' ? { x: standX(p.base.standK) + 13, y: AB.apron.standY + 8, angle: N } : { x: p.x, y: 548, angle: E };
-  const hosePoint = (p: any) => p.base.kind === 'jet' ? { x: p.x + 5.5, y: p.y + 4.5, face: W } : { x: p.x + 2.6, y: p.y + 6, face: N };
+  /* (a helicopter's in her own frame: 2.6 m aft and 6 m out on her left, where her refuelling point is (EST), facing her
+     side. It was a fixed 2.6 east and 6 south of her middle, right for her as she stands at the start of the day, nose
+     west; home from a sortie she sits on her pad the way she landed, and facing -113 degrees that point was under her
+     tail boom, where the refueller stood re-asking his way to a spot his feet could not reach) */
+  const hosePoint = (p: any) => p.base.kind === 'jet' ? { x: p.x + 5.5, y: p.y + 4.5, face: W } : { ...round(p, -2.6, 6), face: p.angle + Math.PI / 2 };
 
   /* Who is who: the men of each kind by their number, each aircraft's crew and its chief, the vehicles. */
   function muster(sim: any, AIR: any) {

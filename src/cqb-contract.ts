@@ -148,7 +148,8 @@ S.cqbMeasureRow=function(){return{t:0,team:0,b:-1,r:-1,cells:0,unknown:0,contami
 
 /* ---- 4. calls (§5.10) -------------------------------------------------------------------------------------------------
    Levels at 1 m by vocal effort (ANSI S3.5-1997 [verify]), aligned with sound-level.js's shout key; the drill's words. */
-S.cqbCallLevels={normal:62,raised:68,loud:75,shouted:82};
+S.cqbCallLevels={normal:62,raised:68,loud:75,shouted:82,
+ quiet:56};   // (7.316) talk kept down between men a few metres apart (chatter.js), Pearsons et al.'s casual voice (EST)
 S.cqbCallWords=['UP','GO','SHORT ROOM','CLEAR','ROOM CLEAR','DOOR LEFT','DOOR RIGHT','HALLWAY','COMING IN','COME IN','COMING OUT','COME OUT',
  'MAN DOWN','RELOADING','GUN DOWN','FRAG OUT','BANG OUT','GRENADE','STATUS','MOVE','LAST MAN','COMING THROUGH','BUILDING CLEAR','STACKED',
  'POLICE','SHOW ME YOUR HANDS','I\'M ARMED! I\'VE CALLED THE POLICE','WHO\'S THERE'];

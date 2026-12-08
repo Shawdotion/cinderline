@@ -1787,8 +1787,55 @@ P.shoot=function(u: any,target: any){if(target.vehicle&&u.weapon!=='AT'&&!(this.
   if(u.weapon==='AT')u.intent='Rocket launched: relocating after shot';}};
 P.blast=function(p: any){coreBlast.call(this,p);this.rebuildSpatial();};
 P.command=function(ids: any,kind: any,p: any){coreCommand.call(this,ids,kind,p);};
-P.resolveObjectives=function(dt: any){for(const p of this.sectors){const counts=[0,0];for(const u of this.units)if(u.alive&&dist(u,p)<S.sectorRadius)counts[u.team]++;if(counts[0]&&!counts[1])p.control=clamp(p.control+dt/12,-1,1);else if(counts[1]&&!counts[0])p.control=clamp(p.control-dt/12,-1,1);p.contested=counts[0]>0&&counts[1]>0;if(p.control>=1)p.owner=0;if(p.control<=-1)p.owner=1;if(p.owner>=0&&!p.contested)this.sectorScore[p.owner]+=dt*p.weight;}
- this.capture=this.sectorScore[0]/360;const counts=[this.units.filter((u: any)=>u.alive&&!u.team).length,this.units.filter((u: any)=>u.alive&&u.team).length];if(!counts[0])this.result='DEFEAT';else if(!counts[1])this.result='VICTORY';else if(Math.max(...this.sectorScore)>=360||this.time>=this.operationLimit){this.result=this.sectorScore[0]>this.sectorScore[1]?'VICTORY':this.sectorScore[0]<this.sectorScore[1]?'DEFEAT':'DRAW';}if(this.result)this.endReason=!Math.min(...counts)?'Force eliminated':this.time>=this.operationLimit?'Operation time limit':'Sector control victory';
+/* (Held ground 7.312) GROUND SCORES ONLY WHILE THE OTHER SIDE CANNOT FIGHT FOR IT, AND A SKIRMISH HAS NO CLOCK WIN
+   (decided 2026-12-07). The count gave a point a second to the side that owned a sector with nobody of the other side on
+   it, and ended the battle at 360. On the 1 km skirmishes that ended seeds 5, 8 and 3 at 634, 668 and 682 s, before
+   either side had made an assault, on ground the other side could see and shoot across: owning ground is not holding it.
+   Now a held sector scores only while no able man and no crewed gun of the other side has it within his weapon's reach
+   with a clear line to it (the battle's own ray, from his eye to a man's height over its middle; a pane does not stop
+   fire, so the ray is the line of sight's). In a skirmish the total ends nothing: a force gone, a force broken (the
+   reorganisation's break-off), or the time limit, where the points decide. Other modes keep their counts as they were.
+   Each sector is asked again every second, staggered, the nearest of them first; the first clear line ends the asking. */
+S.sectorHoldModel=S.sectorHoldModel||{on:true,modes:['skirmish'],every:1,at:1,stats:{asks:0,rays:0,reached:0}};
+P.sectorHoldApplies=function(){const H=S.sectorHoldModel;return!!(H&&H.on===true&&H.modes.includes(this.mode));};
+/* Who of side `foe` can fight for sector p: the nearest able man or crewed gun with p in his weapon's reach and a clear
+   line to it, as {id, vehicle, x, y, d}, or null. A man is able on his feet with a firearm (not down, taken, given up or
+   aboard); a vehicle while it stands, by its gun's reach, with one of its crew at his post. */
+P.sectorReach=function(p: any,foe: number){
+ const H=S.sectorHoldModel,c: any[]=[];
+ for(const u of this.units){
+  if(u.team!==foe||!u.alive||u.incapacitated||u.editorRemoved||u.vehicle||u.zombie||u.civilian||u.surrendered||u.pw||u.noFirearm||!u.weapon||u.weapon==='UNARMED')continue;
+  const d=dist(u,p);if(d>3000)continue;
+  const w=this.weaponSpec(u,'range');if(w&&d<=w.range)c.push({u,d,veh:false});
+ }
+ for(const v of this.vehicles||[]){
+  if(v.team!==foe||v.editorRemoved||v.departed||v.destroyed||v.knockedOut||v.sunk||v.alive===false||!(v.hp>0)||!v.weaponId)continue;
+  if(Array.isArray(v.crew)&&v.crew.length&&!v.crew.some((m: any)=>this.crewAble?this.crewAble(m):!!m))continue;
+  const d=dist(v,p),w=this.weaponSpec(v,'range');if(w&&d<=w.range)c.push({u:v,d,veh:true});
+ }
+ if(!c.length)return null;
+ c.sort((a,b)=>a.d-b.d);
+ const to={x:p.x,y:p.y,z:(this.heightAt?this.heightAt(p.x,p.y):0)+H.at},eye={x:0,y:0,z:0};
+ for(const k of c){
+  H.stats.rays++;this.eyeAt(k.u,eye);
+  if(!this.ray||!this.ray(eye,to))return{id:k.u.id,vehicle:k.veh,x:k.u.x,y:k.u.y,d:Math.round(k.d)};
+ }
+ return null;
+};
+/* The answer for sector p, kept a second (`every`): a new owner is asked at once; the first asks are staggered across
+   the sectors so that they do not all fall in one step. */
+P.sectorReachedBy=function(p: any,i: number,n: number){
+ const H=S.sectorHoldModel,now=this.time;
+ if(p.reachOwner===p.owner&&p.reachNext!=null&&now<p.reachNext)return p.reached;
+ const first=p.reachNext==null;
+ p.reachOwner=p.owner;p.reachNext=now+H.every*(first?(i+1)/Math.max(1,n):1);H.stats.asks++;
+ p.reached=this.sectorReach(p,1-p.owner);if(p.reached)H.stats.reached++;
+ return p.reached;
+};
+/* (Held ground 7.312) p.scored says whether the count scored the sector this step, for a clock laid over it to read
+   (machines-mind.ts). */
+P.resolveObjectives=function(dt: any){const hold=this.sectorHoldApplies(),n=this.sectors.length;let i=0;for(const p of this.sectors){const counts=[0,0];for(const u of this.units)if(u.alive&&dist(u,p)<S.sectorRadius)counts[u.team]++;if(counts[0]&&!counts[1])p.control=clamp(p.control+dt/12,-1,1);else if(counts[1]&&!counts[0])p.control=clamp(p.control-dt/12,-1,1);p.contested=counts[0]>0&&counts[1]>0;if(p.control>=1)p.owner=0;if(p.control<=-1)p.owner=1;p.scored=false;if(p.owner>=0&&!p.contested&&!(hold&&this.sectorReachedBy(p,i,n))){this.sectorScore[p.owner]+=dt*p.weight;p.scored=true;}if(!(p.owner>=0)||p.contested||!hold){p.reached=null;p.reachOwner=null;}i++;}
+ this.capture=this.sectorScore[0]/360;const counts=[this.units.filter((u: any)=>u.alive&&!u.team).length,this.units.filter((u: any)=>u.alive&&u.team).length];if(!counts[0])this.result='DEFEAT';else if(!counts[1])this.result='VICTORY';else if(!hold&&Math.max(...this.sectorScore)>=360||this.time>=this.operationLimit){this.result=this.sectorScore[0]>this.sectorScore[1]?'VICTORY':this.sectorScore[0]<this.sectorScore[1]?'DEFEAT':'DRAW';}if(this.result)this.endReason=!Math.min(...counts)?'Force eliminated':this.time>=this.operationLimit?'Operation time limit':'Sector control victory';
 };
 // Retain the core integrator but replace the former fixed-map commander wrapper.
 P.step=function(dt: any){if(this.result)return;this.planAt??=0;if(this.time>=this.planAt){const forced=this.planAt===0;this.planAt=this.time+3;this.planSquads(forced);}

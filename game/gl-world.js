@@ -718,6 +718,14 @@ function buildObject0(o     ,P     ,tallPass     ,cutH     ){
   /* (By hand 7.37.9) a door opened is not a door destroyed: no rubble in the doorway (the door-swing layer draws the
      leaf where it has swung to); a leaf broken in still leaves its wreck */
   if(o.leaf&&o.leafOpen)return;
+  /* (What sets it off 7.318) a parked car broken up is a car's wreck, not a wall's rubble: its floor pan and sills, the
+     crushed cabin and the bonnet's end, dark (darker burnt). Not solid, as any broken thing. */
+  if(o.fixture==='car'&&o.carBody){
+   const dark=col(o.burnt?'#211f1e':'#3f4341'),top=col(o.burnt?'#2c2927':'#4d5250'),ax=o.w>=o.d,L=ax?o.w:o.d,Wd=ax?o.d:o.w;
+   const bx=(u        ,v        ,z0        ,l        ,w        ,h        )=>{const x=o.x+(ax?u:v),y=o.y+(ax?v:u),hx=(ax?l:w)/2,hy=(ax?w:l)/2;meshBox(x-hx,y-hy,z0,x+hx,y+hy,z0+h,top,dark,matWord(0),matWord(0),0,0,0);};
+   bx(0,0,0,L*.96,Wd*.94,.34);bx(-L*.06,Wd*.03,.34,L*.46,Wd*.84,.3);bx(L*.33,-Wd*.02,.34,L*.26,Wd*.88,.16);
+   return;
+  }
   // Rubble: the six low boxes and pale tops winter.js drew for a destroyed structure. Not solid: draped on the ground.
   const wreck=col(P.wreck||'#85888b'),wtop=col(P.wreckTop||'#ebeff4');
   for(let i=0;i<6;i++){
@@ -753,7 +761,7 @@ function buildObject0(o     ,P     ,tallPass     ,cutH     ){
     meshLevel(p,C.shadePacked(top,p.shade),C.shadePacked(leaf,p.shade),M0,M0);
    }else if(p.paint==='steel'){
     // Steel: containers, wrecks, machinery. Painted metal, darker than timber, no plank lines.
-    const paint=col(o.fixture==='container'?['#6c7a78','#7b6f5f','#5f6e7e'][o.id%3]:o.fixture==='car'?'#5b5e5d':P.steel||'#6e777b');
+    const paint=col(o.fixture==='container'?['#6c7a78','#7b6f5f','#5f6e7e'][o.id%3]:o.fixture==='car'?(o.burnt?'#2a2725':'#5b5e5d'):P.steel||'#6e777b');
     meshLevel(p,C.shadePacked(paint,p.shadeTop||1),paint,M0,M0);
    }else if(o.fabric&&FABRIC[o.fabric]){
     /* (The Old Coast 7.0, K: coast-raise.js) a raised window's fabric: limewashed cob, oak, the hedge bank's earth */
@@ -857,7 +865,7 @@ function buildLooked(o     ,P     ,tall     ,cutH     ,LK     ){
     const leaf=C.shadePacked(col(P.hedge||'#5d6b4c'),.55),top=C.shadePacked(col(P.hedge||'#5d6b4c'),.78),m=matWord(0,0,0,fl);
     meshLevel(p,C.shadePacked(top,p.shade),C.shadePacked(leaf,p.shade),m,m);
    }else if(p.paint==='steel'){
-    const paint=col(o.fixture==='container'?['#6c7a78','#7b6f5f','#5f6e7e'][o.id%3]:o.fixture==='car'?'#5b5e5d':P.steel||'#6e777b'),m=matWord(5,0,0,fl);
+    const paint=col(o.fixture==='container'?['#6c7a78','#7b6f5f','#5f6e7e'][o.id%3]:o.fixture==='car'?(o.burnt?'#2a2725':'#5b5e5d'):P.steel||'#6e777b'),m=matWord(5,0,0,fl);
     meshLevel(p,C.shadePacked(paint,p.shadeTop||1),paint,m,m);
    }else if(o.fabric&&FABRIC[o.fabric]){
     const c=col(FABRIC[o.fabric]);
@@ -1765,7 +1773,7 @@ function staticSignature(){
     the whole field built again */
  let n=0;for(const o of sim.objects)if(!o.thing&&!o.drawnBy&&!o.pane)n++;
  let h=(n*7919+(sim.operationSeed|0))|0;
- for(const o of sim.objects)if(!o.thing&&!o.drawnBy&&!o.pane)h=(Math.imul(h,31)+(o.hp>0?1:2)+(o.editorRemoved?4:0)+(o.wreck?8:0)+Math.round(o.x*10)*3+Math.round(o.y*10)*5+Math.round(o.w*10)*7+Math.round(o.d*10)*17+Math.round((o.yaw||0)*1000)*19+Math.round(o.h*10)*11+Math.round((o.z||0)*10)*13)|0;
+ for(const o of sim.objects)if(!o.thing&&!o.drawnBy&&!o.pane)h=(Math.imul(h,31)+(o.hp>0?1:2)+(o.editorRemoved?4:0)+(o.wreck?8:0)+(o.burnt?16:0)+Math.round(o.x*10)*3+Math.round(o.y*10)*5+Math.round(o.w*10)*7+Math.round(o.d*10)*17+Math.round((o.yaw||0)*1000)*19+Math.round(o.h*10)*11+Math.round((o.z||0)*10)*13)|0;
  /* The leaves: a bush flattened or a crown stripped by a blast changes what is drawn (trees.js). */
  /* ...and a felled tree joins the static scene once it has finished falling. */
  let down=0;if(sim.trees)for(const t of sim.trees)if(t.felled&&!treeFalling(t))down++;
@@ -2063,7 +2071,7 @@ function sqHash(s     ){
  let h=(L.length*7919)|0;
  for(let k=0;k<L.length;k++){const o=O[L[k]];
   if(o.pane)continue;   // (Glass and windows) drawn each frame, not baked: a pane broken builds nothing again
-  h=(Math.imul(h,31)+(o.hp>0?1:2)+(o.editorRemoved?4:0)+(o.wreck?8:0)+Math.round(o.x*10)*3+Math.round(o.y*10)*5+Math.round(o.w*10)*7+Math.round(o.d*10)*17+Math.round((o.yaw||0)*1000)*19+Math.round(o.h*10)*11+Math.round((o.z||0)*10)*13)|0;}
+  h=(Math.imul(h,31)+(o.hp>0?1:2)+(o.editorRemoved?4:0)+(o.wreck?8:0)+(o.burnt?16:0)+Math.round(o.x*10)*3+Math.round(o.y*10)*5+Math.round(o.w*10)*7+Math.round(o.d*10)*17+Math.round((o.yaw||0)*1000)*19+Math.round(o.h*10)*11+Math.round((o.z||0)*10)*13)|0;}
  const Tl=S.trees [s],T=sim.trees,F=sim.foliage;
  if(T)for(let k=0;k<Tl.length;k++){const t=T[Tl[k]];
   if(t.removed)h=(Math.imul(h,31)+29)|0;
@@ -2294,7 +2302,7 @@ const farThing=(o     )=>!o.roofSlab&&!o.slab&&!treeishO(o)&&((o.h||0)>=2.5||Mat
 /* ...drawn as one box in the colour of what it is made of, its top a little lighter */
 function farBox(o     ,P     ){return o.yaw?turned(o,()=>farBox0(o,P)):farBox0(o,P);}
 function farBox0(o     ,P     ){
- const b=boxFor(o),hex=o.material==='hedge'?(P.hedge||'#5d6b4c'):o.fixture==='container'?['#6c7a78','#7b6f5f','#5f6e7e'][o.id%3]:o.fixture==='car'?'#5b5e5d':
+ const b=boxFor(o),hex=o.material==='hedge'?(P.hedge||'#5d6b4c'):o.fixture==='container'?['#6c7a78','#7b6f5f','#5f6e7e'][o.id%3]:o.fixture==='car'?(o.burnt?'#2a2725':'#5b5e5d'):
   o.material==='timber'?(P.timber||'#8d8068'):o.material==='steel'?(P.steel||'#6e777b'):o.material==='sand'?'#9b9c94':(P.masonry&&P.masonry[0])||'#8d9297';
  const c=col(hex),M0=matWord(0);
  /* (Slabs in the sky) level, from the foot of the battle's own box for it (b.z is a height above the sea, the ground under
@@ -4970,6 +4978,9 @@ function lights(){
    const a=dA(v),ca=Math.cos(a),sa=Math.sin(a),half=(v.w||4)/2,x=dX(v)+ca*half,y=dY(v)+sa*half,bike=!!(v._ch&&v._ch.bike);
    pushBeam(x,y,hAt(x,y)+(bike?.75:.68),bike?LM.bike:LM.car,1,.95,.86,ca*.9995,sa*.9995,-.03,LM.reach);
   }}
+ /* (What sets it off 7.318) the lamps of what is sounding an alarm (beeps.ts alarmLamps: a car's indicators, a bell box's
+    strobe, a fire alarm's beacons, a reversing lamp), each its own candela and colour, lit by its sounder's own clock */
+ if(typeof sim.alarmLamps==='function')for(const l of sim.alarmLamps())pushLight(l.x,l.y,l.z,l.cd,l.rgb[0],l.rgb[1],l.rgb[2],0,true);
  for(const f of sim.fires||[]){
   const flick=.82+.18*Math.sin(sim.time*9+f.x)*Math.sin(sim.time*5.3+f.y);
   pushLight(f.x,f.y,(f.z||0)+Math.max(1,(f.r||1)*.8),800*(f.intensity||0)*Math.max(1,(f.r||1)*(f.r||1))*flick,1,.62,.3,0);
@@ -6668,12 +6679,13 @@ function braceOf(u     ){
    out of his reach, they come back down the slope toward him until he reaches it: scramblePose). Going down he sits back over his heels, his hands down beside and behind him. With his axe out
    (steep.ts u.climbKit.axeOut), his right hand is on its head and its spike in the snow: ahead of him and a little uphill,
    plunged a quarter of its length, when he scrambles; beside and ahead of his right foot when he walks (the cane position).
-   Where its shaft goes into the snow is kept for the axe's drawing (AXE_SPIKE). Null where none of it is. */
+   Where its shaft goes into the snow is kept for the axe's drawing (AXE_SPIKE). (7.320) On one hand (steep.ts u._foot.one),
+   his left alone goes to the slope; his right stays on his rifle. Null where none of it is. */
 const SCR     ={lean:0,side:0,sink:0,back:0,hands:new Float64Array(6),plane:[0,0],slide:[0,0]},AXE_SPIKE=new WeakMap              ();
 function scrambleOf(u     ,x        ,y        ,f        ,gp        ){
  const SMm=CinderSim.Simulation.steepModel;
  if(!SMm||SMm.on!==true)return null;
- const hands=!!(CinderSim.Simulation.footHands&&CinderSim.Simulation.footHands(u)),ck=u.climbKit,axe=!!(ck&&ck.axeOut);
+ const hands=!!(CinderSim.Simulation.footHands&&CinderSim.Simulation.footHands(u)),ck=u.climbKit,axe=!!(ck&&ck.axeOut),one=!!(u._foot&&u._foot.one);
  if(!hands&&!axe)return null;
  /* (Right-handed) forward, and his left (sin f, -cos f); the ground's rise a metre east and south, and up its fall line */
  const Fx=Math.cos(f),Fy=Math.sin(f),Lx=Fy,Ly=-Fx;
@@ -6687,11 +6699,11 @@ function scrambleOf(u     ,x        ,y        ,f        ,gp        ){
  if(hands){
   if(gr<-.15&&gr<-.2*tan){
    SCR.lean=-.35*Math.min(1,tan);SCR.sink=.28;SCR.back=.1;
-   for(const sd of PM1){const d=.22+.08*sd*swing;put(sd>0?0:3,x-Fx*d+Lx*sd*.3,y-Fy*d+Ly*sd*.3,.04);}
+   for(const sd of PM1){if(one&&sd<0)continue;const d=.22+.08*sd*swing;put(sd>0?0:3,x-Fx*d+Lx*sd*.3,y-Fy*d+Ly*sd*.3,.04);}
   }else{
    const across=Math.max(0,Math.min(1,1-Math.abs(gr)/Math.max(.05,tan))),A=Math.min(1.15,Math.atan(tan)+.1);
    SCR.lean=A*Math.max(0,ux*Fx+uy*Fy);SCR.side=A*(ux*Lx+uy*Ly);SCR.sink=.1+.08*Math.min(1,tan);SCR.back=.06;
-   for(const sd of PM1){const d=.5+.12*sd*swing;put(sd>0?0:3,x+Fx*d+Lx*sd*.24+ux*.3*across,y+Fy*d+Ly*sd*.24+uy*.3*across,.04);}
+   for(const sd of PM1){if(one&&sd<0)continue;const d=.5+.12*sd*swing;put(sd>0?0:3,x+Fx*d+Lx*sd*.24+ux*.3*across,y+Fy*d+Ly*sd*.24+uy*.3*across,.04);}
   }
  }
  if(axe){
@@ -12723,7 +12735,7 @@ function glEffects(){
    glFireball(e);
   }
  }
- glFire();glBlast();glFlares();glPower();glGunSmoke();
+ glFire();glBlast();glFlares();glPower();glAlarmLamps();glGunSmoke();
  glThrown();
  if(window.CinderGore)window.CinderGore.submit(API);
 }
@@ -12822,6 +12834,17 @@ function glGunSmoke(){
    hangs from the poles either side. A room with a bulb burning in it shows at its windows. */
 const PWC={pole:col('#4a4038'),arm:col('#3a3632'),wire:col('#20252a'),can:col('#59625c'),canDead:col('#2b2b28'),
  head:col('#3d4448'),headLit:col('#fff4dc'),flood:col('#2f3538'),genset:col('#56604a'),exhaust:col('#2a2a2a')};
+/* (What sets it off 7.318) the lamps of what is sounding an alarm, seen: each a small bright core and its halo, in its own
+   colour (the light they throw is in lights()) */
+function glAlarmLamps(){
+ if(typeof sim.alarmLamps!=='function')return;
+ for(const l of sim.alarmLamps()){
+  if(!inView(l.x,l.y,6))continue;
+  const r=Math.round(l.rgb[0]*255),g=Math.round(l.rgb[1]*255),b=Math.round(l.rgb[2]*255),hex='#'+((1<<24)|(r<<16)|(g<<8)|b).toString(16).slice(1);
+  glowParticle(l.x,l.y,l.z,l.size*2.4,C.packColour(hex,.5),1);
+  glowParticle(l.x,l.y,l.z,l.size,C.packColour(hex,.95),1);
+ }
+}
 function glPower(){
  if(!shown('power'))return;
  const Pw=sim.power;if(!Pw)return;

@@ -53,7 +53,10 @@
                languages) or kokoro-ru's ('ru': the same network taught Russian, zaakirio/kokoro-ru, OpenRAIL: 29 h of
                Russian speech, its man dima), chosen by his first tongue (voice.model, voice-live.js); a throat other
                than the first is loaded the first time one of its men speaks, and until it is ready the first says his
-               lines, as before. Every knob acts the same in both: the graphs are the same network.
+               lines, as before. Every knob acts the same in both: the graphs are the same network. (7.322) And
+               Thorsten-Voice/Kokoro's ('de': the network taught German on the Thorsten-Voice recordings, Apache-2.0,
+               its man thorsten), for the men whose first tongue is German: its graphs are Kokoro's own with the
+               fine-tuned numbers put in their places (tools/voice/de-throat.py), quantised as Kokoro's were.
    The pitch moves the model's own curve before the decoder makes the sound, so the voice is made at that pitch with
    its own throat (nothing is pitch-shifted after). Nothing here reads the battle: the page sends the voice and the
    moment, and the same line, voice, moment and take give the same samples. */
@@ -68,23 +71,35 @@ const CALIBRATE='Copy, standing by. Two minutes out, on the north side of the ro
 /* (2 Dec) The throats: where each model's three graphs are, and the line its natural pitch is read on (in its language) */
 VM.models={
  en:{name:'en',dir:'',state:'off',ready:false,sessions:null,calibrate:CALIBRATE},
- ru:{name:'ru',dir:'ru/',state:'off',ready:false,sessions:null,calibrate:'П+онял, жд+у. Две мин+уты, на с+еверной сторон+е дор+оги.'}
+ ru:{name:'ru',dir:'ru/',state:'off',ready:false,sessions:null,calibrate:'П+онял, жд+у. Две мин+уты, на с+еверной сторон+е дор+оги.'},
+ /* (7.322) Thorsten-Voice/Kokoro: the network taught German */
+ de:{name:'de',dir:'de/',state:'off',ready:false,sessions:null,calibrate:'‹Ver·standen, ich warte. Zwo Min+uten, auf der Nord=seite der Straße.›'}
 };
 
 /* The moment's figures (EST unless said), shown on the whiteboard of the edition. */
 const K     =VM.K={
  pitch:{effort:.45,arousal:5,held:.3},
  range:{loose:.35,held:.2},
- pace:{loose:.2,held:.06,effort:.003},
+ /* (7.322) each tune's haste: the men of a set (Kokoro's British men, its Spanish, Italian and Portuguese, and the one man
+    each of kokoro-ru and Thorsten-Voice/Kokoro) make the same sounds in this share of the time Kokoro's American men take
+    (geometric means, the men weighted as they are drawn; tools/voice/throat-pace.cjs, the plan's durations over 6 to 12
+    lines in English and the throat's own language, 8 Dec). His speed is multiplied by it (VM.paceOf), so pace 1 is the
+    same haste for every people, a set's men keep their spread about it, and his own pace, his English (VT.prosody) and
+    his tongue's tune are on top. */
+ pace:{loose:.2,held:.06,effort:.003,bases:{bm_daniel:1.083,bm_fable:1.083,bm_george:1.083,bm_lewis:1.083,dima:.936,
+  em_alex:.863,im_nicola:.863,pm_alex:.863,thorsten:.906}},
  pauses:{loose:.5,held:.1},
  tilt:{effort:.28,arousal:1.5,from:500,to:4500},
  tremor:{hz:5.5,st:.6},
  rasp:{from:15,span:15,am:.45,jitter:.03,hoarse:.3},
  /* his tract over the voice's (above): the base voices' tracts as a share of an average man's, measured 2 Dec against
     Peterson and Barney's men (tools/voice/tract-lpc.py --hvd); dima carried across on the Russian sentences (.80 to .93 by
-    which of Kokoro's men carries it). The ratio held to these bounds, past which the decoder is asked too much. */
+    which of Kokoro's men carries it). (7.322) Kokoro's Spanish, Italian and Portuguese men measured the same way 8 Dec
+    (Kokoro's twelve again within .02 of the figures here); thorsten carried across on German sentences (.92 to 1.10).
+    The ratio held to these bounds, past which the decoder is asked too much. */
  tract:{on:true,lo:.85,hi:1.25,bases:{am_adam:.974,am_echo:.904,am_eric:.952,am_fenrir:.857,am_liam:.990,am_michael:1.002,
-  am_onyx:1.012,am_puck:.836,bm_daniel:1.015,bm_fable:.868,bm_george:.999,bm_lewis:.951,dima:.869}},  // dB of effort where it begins, dB to the full; the swing; the wander; a hoarse man's at rest
+  am_onyx:1.012,am_puck:.836,bm_daniel:1.015,bm_fable:.868,bm_george:.999,bm_lewis:.951,dima:.869,
+  em_alex:1.015,im_nicola:1.072,pm_alex:.981,thorsten:.997}},  // dB of effort where it begins, dB to the full; the swing; the wander; a hoarse man's at rest
  breath:{group:3.5,want:.7,inhale:[.42,.14],release:.07,onset:.05,level:-27,breathy:9,winded:10},
  lead:{base:.2,perWord:.025,most:.5,urgent:.35},
  /* (In the hull 7.286) a drilled call said as quickly as the battle has it said, up to so many times his own pace (EST:
@@ -313,6 +328,12 @@ VM.tractOf=function(V     ){
  let w=0,L=0;for(const [n,x] of V.timbre||[]){const b=T.bases[n];if(b>0){L+=x*b;w+=x;}}
  return w>0?clamp(V.tract/(L/w),T.lo,T.hi):1;
 };
+/* (7.322) His tune's own haste taken out (K.pace.bases): 1 for Kokoro's American men and a tune not measured. */
+VM.paceOf=function(V     ){
+ const B=K.pace.bases;let w=0,L=0;
+ for(const [n,x] of V&&V.prosody||[])if(x>0){L+=x*Math.log(B[n]||1);w+=x;}
+ return w>0?Math.exp(L/w):1;
+};
 /* Stretched a times longer: every frequency in it down by a (four-point Hermite between the samples). Squeezed (a < 1)
    every frequency goes up, so what would go past the top of the band is cleared first, or it would fold back down. */
 function stretch(y              ,a        ){
@@ -384,6 +405,7 @@ VM.render=async function(text        ,voice     ,moment     ,opt     ){
  const want=VM.models[voice.model]||VM.models.en,M=want.ready?want:(VM.loadModel(want.name),VM.models.en);
  const V=M.name!=='en'&&voice.models&&voice.models[M.name]?{...voice,...voice.models[M.name]}:voice;
  const natural=await VM.naturalHz(V,M),kn=VM.knobs(V,moment,natural),ms={plan:0,curves:0,decode:0,post:0},tr=VM.tractOf(V);
+ kn.speed*=VM.paceOf(V);                                                    // (7.322) his tune's own haste out
  const parts                =[],words       =[],breaths       =[],voiced          =[];let at=0,F=0;
  const P=pieces(text,voice.tongue,M.name);
  /* (In the hull 7.286) opt.secs: how long the battle has his words take (a drilled call, crew-intercom.js secsOf). He

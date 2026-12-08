@@ -261,16 +261,33 @@ if(baseCall)P.cqbCall=function(u: any,word: any){
    (which read that log) never hear a frame. Everything else is the base's own: the message the command model delivers
    (ai-net.js) goes as it went, the caller gets the record as it did, and a net the frames have kept busy is busy as it
    was, so a frame knows no more and no less than before; only where the record is filed changes. */
+/* (7.316) What a frame's message is on the datalink. The command model gives it a man's words (comms.ts); the link
+   carries fields: who to whom, then the message without the voice procedure, numbers as numbers. Kept beside the
+   words (r.data), which the battle's own readers of the record still read; the page shows and sends this. */
+const NUMW: any={ZERO:0,ONE:1,TWO:2,THREE:3,FOUR:4,FIVE:5,SIX:6,SEVEN:7,EIGHT:8,NINE:9,NINER:9,TEN:10,ELEVEN:11,TWELVE:12};
+const DIGW='(?:ZERO|ONE|TWO|THREE|FOUR|FIVE|SIX|SEVEN|EIGHT|NINER?)';
+function dataForm(t: string){
+ let s=String(t||'').trim(),m,head='';
+ if((m=s.match(/^(.+?), THIS IS (.+?), (.*)$/))){head=m[2]+' > '+m[1]+': ';s=m[3];}
+ else if((m=s.match(/^ALL STATIONS (.+?), (.*)$/))){head=m[1]+' > ALL: ';s=m[2];}
+ s=s.replace(/[,.\s]*\b(OVER|OUT)\.?$/,'').replace(/\bROGER, WILCO\b/,'ACK').replace(/\bSITREP\b/,'STATUS')
+  .replace(/\bAMMUNITION\b/g,'AMMO').replace(/\bNO CONTACT\b/g,'NO TRACKS').replace(/\bACKNOWLEDGE\b/g,'ACK REQ')
+  .replace(/\b(ZERO|ONE|TWO|THREE|FOUR|FIVE|SIX|SEVEN|EIGHT|NINE|TEN|ELEVEN|TWELVE) EFFECTIVE\b/g,(_: string,w: string)=>NUMW[w]+' UP')
+  .replace(new RegExp('\\bGRID ('+DIGW+'(?: '+DIGW+')*)','g'),(_: string,d: string)=>'GRID '+d.split(' ').map((w: string)=>NUMW[w]).join(''));
+ return head+s.replace(/[.\s]+$/,'').replace(/\s+/g,' ')+'.';
+}
+/* (7.316) Nor do its batteries or its aircraft: a station of a side the works fields (fire-support.js, jtac.js) is on its
+   datalink as a frame is, where it had talked on the radio in a man's voice. */
 const baseTransmit=P.transmit;
 if(baseTransmit)P.transmit=function(spec: any){
  const from=spec&&spec.from;
- if(!from||!from.mech||!on(this)||!Array.isArray(this.radioLog))return baseTransmit.apply(this,arguments);
+ if(!from||!(from.mech||from.station&&machineSide(this,from.team))||!on(this)||!Array.isArray(this.radioLog))return baseTransmit.apply(this,arguments);
  const log=this.radioLog;
  this.radioLog=[];
  let r;
  try{r=baseTransmit.apply(this,arguments);}finally{this.radioLog=log;}
  if(r){
-  r.channel='datalink';r.datalink=true;
+  r.channel='datalink';r.datalink=true;r.data=dataForm(r.text);
   const N=sideOf(this,from.team),D=mindOf(this).stats.datalink;
   N.datalink.push(r);if(N.datalink.length>120)N.datalink.shift();
   D[r.type]=(D[r.type]||0)+1;
@@ -377,7 +394,7 @@ if(baseResolve)P.resolveObjectives=function(dt: any){
  for(const p of this.sectors||[]){
   if(!(p.owner>=0))continue;
   const why=groundState(this,p,p.owner,true),w=dt*(+p.weight||0);if(!why||!(w>0))continue;
-  held.push({p,o:p.owner,w,c:p.contested,why});p.contested=null;this.sectorScore[p.owner]-=w;
+  held.push({p,o:p.owner,w,c:p.contested,why});p.contested=null;p.scored=null;this.sectorScore[p.owner]-=w;
  }
  if(!held.length)return baseResolve.apply(this,arguments);
  try{return baseResolve.apply(this,arguments);}
@@ -385,7 +402,10 @@ if(baseResolve)P.resolveObjectives=function(dt: any){
   const St=mindOf(this).stats;
   for(const x of held){
    const ran=x.p.contested!==null;if(!ran)x.p.contested=x.c;
-   if(!ran||x.p.contested||x.p.owner!==x.o)this.sectorScore[x.o]+=x.w;
+   /* (Held ground 7.312) the count says whether it scored the sector (p.scored, operations.ts): it may now pass over a
+      held one that the other side can fight for. A count that does not say is read as before. */
+   const added=ran&&(x.p.scored!=null?x.p.scored===true:!x.p.contested&&x.p.owner===x.o);
+   if(!added)this.sectorScore[x.o]+=x.w;
    else(x.why==='empty'?St.idleScore:St.firedScore)[x.o]+=x.w;
   }
  }
@@ -1032,5 +1052,16 @@ P.mindPicture=function(team: any){
   downed:[...N.downed.values()].map(e=>({id:e.id,x:e.x,y:e.y,state:e.state,near:e.near})),
   assign:[...N.assign.entries()].map(([f,a])=>({frame:f,target:a.id})),killers:[...N.killers.keys()],fixes:N.fixes.slice(),
   datalink:N.datalink.slice(-12).map((r: any)=>({time:r.time,from:r.from,type:r.type,text:r.text}))};
+};
+/* (7.316) What the datalink carried since a time, chosen as the net's traffic is (comms.ts radioTraffic: 'all', a team,
+   a net or a unit): for the page, which hears a side's frames as the data bursts they send and shows each decoded. */
+P.datalinkTraffic=function(scope: any,since: any){
+ if(!this._mind)return[];
+ const from=since===undefined?-Infinity:since,id=typeof scope==='string'&&scope.startsWith('unit:')?Number(scope.slice(5)):null,out: any[]=[];
+ for(const N of this._mind.sides.values())for(const r of N.datalink){
+  if(r.time>this.time||r.time<=from)continue;
+  if(scope===undefined||scope==='all'||(typeof scope==='number'?r.team===scope:id!=null?r.from===id||r.to===id:r.net===scope))out.push(r);
+ }
+ return out.sort((a,b)=>a.time-b.time);
 };
 })(typeof globalThis!=='undefined'?globalThis:this);

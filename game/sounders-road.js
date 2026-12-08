@@ -190,6 +190,10 @@
        (6.3.2.3.1: 2 +/- 1 Hz, on as long as off; EST its own rate within 1.8 to 2.2); a shock sensor's stages, kPa on the
        panels (EST); a report's peak at a metre over its average (sound-level.js shortReport) */
     alarm: { siren: .35, cycle: [25, 30], most: 10, pulse: 2, tone: 5, warn: .2, full: 1, chirps: 4, chirpEvery: .125, rearm: 3,
+      /* (What sets it off 7.318) the wave on the glass a factory alarm's cabin sensor answers (kPa, EST); the share of sirens with
+         their own battery (EST); the share of its block's hp under which a car has no 12 V (EST); a siren's lamp flasher (Hz, in
+         UN R116 6.3.3's 2 +/- 1) and an indicator's candela (EST, in UN R6's range); a burning car's horn shorting (s, EST) */
+      cabin: 2, backup: .5, supply: .5, flash: 1.5, lamp: 300, short: { after: [40, 120], last: [20, 90] },
       tones: ['whoop', 'hilo', 'yelp', 'mgun', 'phaser', 'wail'], cell: 32 },
     /* the cab: a chime's 8 s at a stand; hazards 1.5 s after a crash; a flasher's own rate (UN R48: 90 +/- 30 a minute;
        EST 85 at its makers' middle), on as long as off; the cab's shell with a door open, dB (EST) */
@@ -205,7 +209,7 @@
     air: { cutIn: 100, cutOut: 125, warn: 60, clear: 65, build: .6, at: 92.5, leak: 1 / 60, full: 1 / 13, servo: 1 / 25, accessory: 70, draw: 3, start: 120, stood: [40, 120] },
     /* the tender's siren: under this speed its driver yelps (m/s), and no change of mode sooner than this (s) (EST) */
     tender: { slow: 8, dwell: 3 },
-    stats: { presses: 0, airBlasts: 0, alarms: 0, chirps: 0, chimes: 0, relayTicks: 0, parkOn: 0, lowAir: 0, tenderRuns: 0, quieted: 0 },
+    stats: { presses: 0, airBlasts: 0, alarms: 0, chirps: 0, chimes: 0, relayTicks: 0, parkOn: 0, lowAir: 0, tenderRuns: 0, quieted: 0, cut: 0, carFires: 0, shorts: 0 },
     trace: null       ,      // a test's list: every press, [t, class, id, why, kind, s long, device, temper]
   };
 
@@ -452,7 +456,13 @@
       const x = body.x, y = body.y, k = M.idn(key) ^ (sim.seed | 0);
       const car      = { key, body, eng, x, y, z: (sim.heightAt ? sim.heightAt(x, y) || 0 : 0) + .55, yaw: eng ? DM.atan2(eng.y - y, eng.x - x) : 0,
         armed, siren: M.hh(k, 6551) < A.siren, rate: 1 + .1 * (M.hh(k, 6553) * 2 - 1), len: A.cycle[0] + (A.cycle[1] - A.cycle[0]) * M.hh(k, 6557),
-        hp: (body.hp || 0) + (eng ? eng.hp || 0 : 0), count: 0, until: -1, upTo: 0, t0: 0, kick: 0, by: null, warnAt: -1e9, dead: false };
+        hpB: body.hp || 0, hpE: eng ? eng.hp || 0 : 0, eng0: eng ? eng.hp || 0 : 0, count: 0, until: -1, upTo: 0, t0: 0, kick: 0, by: null, warnAt: -1e9, dead: false,
+        /* (What sets it off 7.318) a siren with its own battery; its supply cut; its fire and the horn's short in it (each car its own);
+           the body's long axis and half sizes, for its lamps */
+        backup: M.hh(k, 6563) < A.backup, cut: false, gone: false, fireAt: null, shortAfter: A.short.after[0] + (A.short.after[1] - A.short.after[0]) * M.hh(k, 6569),
+        shortLast: A.short.last[0] + (A.short.last[1] - A.short.last[0]) * M.hh(k, 6571), shortTo: null, shortUp: 0, shortN: 0, asSiren: false, why: null, last: null,
+        ux: 1, uy: 0, hl: 2, hw: .7 };
+      { const along = (body.w || 0) >= (body.d || 0), a = (body.yaw || 0) + (along ? 0 : Math.PI / 2); car.ux = DM.cos(a); car.uy = DM.sin(a); car.hl = Math.max(body.w || 4, body.d || 4) / 2 - .06; car.hw = Math.max(.3, Math.min(body.w || 1.7, body.d || 1.7) / 2 - .2); }
       out.push(car); byObj.set(body.id, car); if (eng) byObj.set(eng.id, car);
       const g = Math.floor(x / A.cell) + ',' + Math.floor(y / A.cell);
       (grid.get(g) || grid.set(g, []).get(g)).push(car);
@@ -484,10 +494,21 @@
       for (const c of L) { const d = Math.hypot(c.x - x, c.y - y); if (d <= r) f(c, d); }
     }
   }
-  /* a jolt felt: 1 a knock (an aftermarket sensor's first stage), 2 a blow; by a man (his side) or not */
-  function kick(c     , stage        , by     , now        )       {
+  /* a jolt felt: 1 a knock (an aftermarket sensor's first stage), 2 a blow; by a man (his side) or not.
+     (What sets it off 7.318) WHAT EACH KIND FEELS. An aftermarket alarm has a shock sensor on the body, and anything that
+     shakes the car is felt: a round, a wave, a report close by, a man climbing over. A factory alarm has none. It watches
+     its doors, bonnet and boot and the air in the cabin (an ultrasonic sensor), and UN R116 6.3.1.2.1 has it stay silent
+     for a blow of up to 4.5 J on the body or the glass: so it sounds for a round through the body (the cabin opened), for
+     a wave strong enough to break or bow the glass (EST A.cabin kPa on it), and for a fire inside, and not for a report,
+     a knock, a round into the engine bay or a man going over the bonnet. `cause`: 'body', 'block', 'wave' (with its kPa),
+     'report', 'man', 'fire', 'cut' (its supply cut: a siren with its own battery sounds for that). */
+  function kick(c     , stage        , by     , now        , cause        , kPa         )       {
     if (!c.armed || c.dead || stage <= 0) return;
-    if (stage > c.kick || (stage === c.kick && by != null)) { c.kick = stage; c.by = by; c.kickAt = now; }
+    if (!c.siren) {
+      if (cause === 'wave') { if (!((kPa || 0) >= ROAD.alarm.cabin)) return; stage = 2; }
+      else if (cause !== 'body' && cause !== 'fire') return;
+    }
+    if (stage > c.kick || (stage === c.kick && by != null)) { c.kick = stage; c.by = by; c.kickAt = now; c.why = cause; }
   }
   /* What a burst's wave puts on the panels: the battle's own overpressure law (blast-throw.js, Kinney and Graham) at the
      car, for the burst's charge; the distances where it falls to the two stages, found once */
@@ -505,7 +526,7 @@
     const k = clamp(p.blastScale || 1, .15, 6), W = T.charge.coefficient * Math.pow(Math.max(.1, k), T.charge.exponent), cw = Math.cbrt(W), A = ROAD.alarm;
     carsNear(R, p.x, p.y, zFor(A.warn) * cw, (c     , d        ) => {
       const Ps = T.overpressure(Math.max(.4, d) / cw);
-      kick(c, Ps >= A.full ? 2 : Ps >= A.warn ? 1 : 0, null, sim.time);
+      kick(c, Ps >= A.full ? 2 : Ps >= A.warn ? 1 : 0, null, sim.time, 'wave', Ps);
     });
   }
   /* What a report close by puts on them: its peak at a metre (sound-level.js: the report's tenth-of-a-second level and
@@ -519,7 +540,7 @@
     const Lw = 20 * log10(ROAD.alarm.warn * 1000 / 20e-6), Lf = 20 * log10(ROAD.alarm.full * 1000 / 20e-6);
     const r = Math.pow(10, (peak - Lw) / 20);
     if (!(r > .5)) return;
-    carsNear(R, p.x, p.y, Math.min(r, 400), (c     , d        ) => { const L = peak - 20 * log10(Math.max(.5, d)); kick(c, L >= Lf ? 2 : L >= Lw ? 1 : 0, null, sim.time); });
+    carsNear(R, p.x, p.y, Math.min(r, 400), (c     , d        ) => { const L = peak - 20 * log10(Math.max(.5, d)); kick(c, L >= Lf ? 2 : L >= Lw ? 1 : 0, null, sim.time, 'report'); });
   }
   const baseBlast = P.blast, baseSound = P.sound;
   if (baseBlast) P.blast = function (           p     ) { const r = baseBlast.apply(this, arguments       ); blastFelt(this, p); return r; };
@@ -528,6 +549,12 @@
     if (type === 'rifle' || type === 'mg' || type === 'cannon') shotFelt(this, type, p);
     return r;
   };
+  /* its alarm's sounder off, and its 12 V with it when `dead` */
+  function hush(st     , c     , dead         )       {
+    const s = st.byKey.get(c.key);
+    if (s) { M.stop(s); if (dead) s.dead = true; }
+    c.until = -1; if (dead) c.dead = true;
+  }
   function alarmsRead(sim     , dt        , ta        , now        )       {
     const R = roadOf(sim), cars = carsOf(sim, R), A = ROAD.alarm, Dh = BEEP.devices.alarmHorn, Ds = BEEP.devices.alarmSiren;
     if (!cars.length) return;
@@ -540,23 +567,53 @@
         const u = U.get(id), tv = u && u._tv;
         if (!tv || !tv.go || tv.slot == null) continue;
         const c = R.byObj.get(Math.floor(tv.slot / 64));
-        if (c) kick(c, 2, u.team != null ? u.team : null, now);
+        if (c) kick(c, 2, u.team != null ? u.team : null, now, 'man');
       }
     }
     for (const c of cars) {
+      if (c.gone) continue;
+      /* (What sets it off 7.318) WHAT ENDS IT, besides its own 25 to 30 s and its ten times. The car broken up: nothing
+         left to sound. */
+      if (!(c.body.hp > 0)) { c.gone = true; hush(st, c, true); const h = st.byKey.get(c.key + ':short'); if (h) { M.stop(h); h.dead = true; } continue; }
+      /* ITS 12 V GONE. The battery and the fuse box are in the engine bay, beside the block: with the block shot to
+         under A.supply of what it was (EST), the car has no supply. A factory alarm and its horn are dead with it. An
+         aftermarket siren with its own battery (EST A.backup of them) takes the cut for a thief's and sounds, on its own
+         cell, with no lamps. */
+      if (c.eng && !c.cut && (c.eng.hp || 0) < c.eng0 * A.supply) {
+        c.cut = true; ROAD.stats.cut++;
+        if (c.armed && !c.dead && c.siren && c.backup) kick(c, 2, null, now, 'cut'); else hush(st, c, true);
+      }
+      /* THE CAR ON FIRE (fire.ts: a car burns as a car). The heat and smoke in the cabin set an armed alarm off at once.
+         Then the loom's insulation burns through, the horn's feed shorts to live and the horn sounds by itself, armed or
+         not, in fits as the wires touch and part (a known thing of car fires; EST from A.short.after s into the fire, for
+         A.short.last s, each car its own), until the battery or the wire is gone; after that the car has no supply. */
+      if (c.body.burning) {
+        if (c.fireAt == null) { c.fireAt = now; ROAD.stats.carFires++; kick(c, 2, null, now, 'fire'); }
+        if (!c.cut && okH && now - c.fireAt >= c.shortAfter) {
+          if (c.shortTo == null) { c.shortTo = now + c.shortLast; c.shortUp = now + BEEP.every; c.shortN = 0; hush(st, c, true); ROAD.stats.shorts++; }
+          const h = M.sounder(sim, c.key + ':short', 'alarmHorn', { t: 'car', id: c.key });
+          h.x = c.x; h.y = c.y; h.z = c.z; h.yaw = c.yaw; h.indoor = false; h.team = null;
+          const to = Math.min(c.shortTo, now + 2 * BEEP.every), k = M.idn(c.key);
+          while (c.shortUp < to) {
+            const len = Math.min(c.shortTo - c.shortUp, .5 + 2.5 * M.hh(k, 6601 + c.shortN)), gap = .18 * M.hh(k, 7603 + c.shortN) * M.hh(k, 8609 + c.shortN);
+            h.ev.push([c.shortUp, +len.toFixed(3), h.f, h.f * (Dh.pair || 1), null, 0]); c.shortUp += len + gap; c.shortN++;
+          }
+          if (now >= c.shortTo) c.cut = true;
+        }
+      }
       if (!c.armed || c.dead) continue;
-      const hp = (c.body.hp || 0) + (c.eng ? c.eng.hp || 0 : 0);
-      if (!(c.body.hp > 0)) { c.dead = true; const s = st.byKey.get(c.key); if (s) { M.stop(s); s.dead = true; } continue; }
-      /* a round in its body or its block (ballistics.js takes the hp of the thing it strikes) */
-      if (hp < c.hp - 1e-9) kick(c, 2, null, now);
-      c.hp = hp;
+      /* a round in its body, or in its block (ballistics.js takes the hp of the thing it strikes) */
+      const hb = c.body.hp || 0, he = c.eng ? c.eng.hp || 0 : 0;
+      if (hb < c.hpB - 1e-9) kick(c, 2, null, now, 'body');
+      if (he < c.hpE - 1e-9) kick(c, 2, null, now, 'block');
+      c.hpB = hb; c.hpE = he;
       const siren = c.siren && okS, D = siren ? Ds : Dh;
       if (!siren && !okH) { c.kick = 0; continue; }
       const sounding = c.until > now;
       if (c.kick && !sounding) {
         if (c.kick >= 2 && c.count < A.most) {
           /* a cycle: 25 to 30 s of it (its own), from now (a horn's pulses set down a tick ahead, a siren's loop at once) */
-          c.count++; c.t0 = siren ? now : now + BEEP.every; c.until = c.t0 + c.len; c.upTo = c.t0; ROAD.stats.alarms++;
+          c.count++; c.t0 = siren ? now : now + BEEP.every; c.until = c.t0 + c.len; c.upTo = c.t0; c.asSiren = siren; c.last = c.why; ROAD.stats.alarms++;
           const s = M.sounder(sim, c.key, siren ? 'alarmSiren' : 'alarmHorn', { t: 'car', id: c.key });
           s.x = c.x; s.y = c.y; s.z = c.z; s.yaw = c.yaw; s.indoor = false; s.team = c.by;
           if (siren) { s.mode = A.tones[0]; s.on = false; M.start(sim, s, c.t0); }
@@ -584,6 +641,24 @@
       } else if (s.on) M.stop(s);
     }
   }
+  /* (What sets it off 7.318) THE LAMPS. An alarm is seen as it is heard (UN R116 6.3.3: an optical alarm by the direction
+     indicators, 2 +/- 1 Hz, on as long as off). A factory alarm's four indicators are lit with each pulse of its horn, by
+     the same relay; an aftermarket one flashes them from its own flasher (EST A.flash a second, the unit's own rate) and
+     blinks them with each warning chirp. They take the car's own supply: none with its 12 V gone, a siren on its own cell
+     sounding dark. Amber, a 21 W bulb behind its lens (EST A.lamp cd; UN R6 has an indicator between 50 and 1000). */
+  BEEP.lampers.push((sim     , now        , out       ) => {
+    const R = sim.beeps && sim.beeps.road, A = ROAD.alarm;
+    if (!ROAD.on || !R || !R.cars) return;
+    for (const c of R.cars) {
+      if (!c.armed || c.cut || c.gone) continue;
+      let lit = false;
+      if (c.until > now && now >= c.t0 && !c.dead) { const T = 1 / ((c.asSiren ? A.flash : A.pulse) * c.rate); lit = (now - c.t0) % T < T / 2; }
+      else { const t = now - c.warnAt - BEEP.every; lit = c.siren && t >= 0 && t < A.chirps * A.chirpEvery && t % A.chirpEvery < .06; }
+      if (!lit) continue;
+      for (const e of [-1, 1]) for (const s of [-1, 1])
+        out.push({ x: c.x + c.ux * e * c.hl - c.uy * s * c.hw, y: c.y + c.uy * e * c.hl + c.ux * s * c.hw, z: c.z + .15, cd: A.lamp, rgb: [1, .62, .12], size: .2, kind: 'indicator' });
+    }
+  });
   BEEP.readers.push({ name: 'road.alarms', when: (sim     ) => !!((sim.townCars && sim.townCars.length) || (sim.objects && sim.objects.length)), read: alarmsRead });
 
   /* ---- the cab ------------------------------------------------------------------------------------------------- */

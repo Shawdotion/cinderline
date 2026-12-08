@@ -2460,7 +2460,164 @@
    only on the move. Its line is asked of the battle's own ray, and the camera stands 0.35 m short of the first thing on
    it: in no building, as the fixed point never was; stopped short in 3.3 %. Cars on the circuit and the proving ground,
    bikes, rigs, trains and ships the same. test-onboom-7311.cjs. UPDATE-ONBOOM-7311.md. */
-const EDITION='7.311';
+/* Engines heard 7.312 — a man hears a running engine as he hears a sounder's tone (ears.ts, S.engineEarModel): its
+   firing note from its revs (sound-level.ts engineNow; chassis.ts its idle and governed revs) and three harmonics over
+   it, each 4 dB under the last, at the level the battle's one way carries it to him, against the din and the wind in
+   his ear's band at that pitch, the threshold of hearing, what is over his ears and his deafness. Heard, it is placed
+   as a report is (its bearing spread half as much again, its range give or take 45 %), turns his eyes to it and goes
+   into his section's picture as a vehicle heard. The levels at a metre are one table (sound-level.ts engines) that the
+   page's voice of a vehicle reads too (vehicle-voice.ts). At night an idling carrier 120 m behind a man is heard in
+   0.5 s and turned to in 0.9 s; off, never. By day in the 1 km skirmishes no engine was heard at all (38,933 to 68,217
+   pairs asked): why is open. Held ground (operations.ts S.sectorHoldModel): in a skirmish a held sector scores only
+   while no able man and no crewed gun of the other side has it within his weapon's reach and a clear line to it, and
+   no total ends the battle (a force gone, a force broken, or the time limit, where the points decide). The old count
+   ended three 1 km skirmishes at 634 to 668 s, before either side had attacked; two of them now ended when a side broke
+   (849 and 1012 s). Off, each as before. test-engines-7312.cjs. UPDATE-ENGINES-7312.md. */
+/* Frame of mind 7.313 — every man reads, four times a second, the time he feels he has before what is in front of him
+   can hurt him (frame-of-mind.ts, the engine system 'mind.frame'): rounds coming in; each of the four nearest armed men
+   he knows of, by how soon and how likely that man could put a round on him (the quick plan's Fitts aim from where the
+   man faces, a fight's spread against his own body's box, less behind cover, less again if the man has not fired); one
+   he has just lost; the infected coming at him. A pulse past 115 overstates it, three times at 175. His record says it:
+   unhurried (8 s and more), steady, quick, hasty, frantic. With it he presses when the picture stops improving faster
+   than his time runs out (ln P(t) - lambda t greatest: the calm model's settle and the swing dying away, against the
+   time he feels, his own impatience 1.5 (1-k)^2 and a moving man going 0.2-0.8/s), and a man nobody has found, with
+   time and no order to fire, waits for a shot worth giving his place away for (0.3 times his discipline; the patient
+   quirk's die is gone). A lying man's first round at a standing one, the median share of its spread on him: a
+   rifleman at 150 m 64 to 91 %, a marksman at 300 m 18 to 45 %, at 450 m 8 to 23 %, half a second to a second later
+   (450 m: 1.67 to 2.57 s); at 10 and 44 m and in a house's rooms (0.47 s) nothing changes. Off, it fights the old
+   battle to the bit (a 420 s skirmish, cb3386b2). 7.312 is left to the engines heard, not finished.
+   test-mind-7313.cjs. UPDATE-MIND-7313.md. */
+/* What he expects 7.314 — what a man has seen, heard and been told of an enemy he can no longer see is kept as beliefs
+   (his own sightings and sounds, a mate's call, his section's contact, his brief), each a place, how sure the word was
+   and when it was true, where before it was forgotten in 10 to 20 s: since then the enemy may have gone anywhere within
+   1.4 m/s of it, the odds he is still there halve every 120 s and the word itself every 300 s. How soon each could reach
+   him is the frame of mind's own rate, averaged over where the enemy may be (twenty rings in ln x), and it joins the
+   time he feels he has, sets his carry (under 6 s the high ready, under 90 s the low) and, when nothing else claims
+   them, sends his eyes to the place, with a glance over his shoulder at one behind him. Told of a rifleman 30 m behind
+   who stands up again 20 or 60 s later, men made him out within 10 s 16 times in 20 against 8. Off, it fights 7.313's
+   battle to the bit (a 420 s skirmish, db40dda5). test-expect-7314.cjs. UPDATE-EXPECT-7314.md. */
+/* Pace 7.315 — how a section moves and how fast, and a vehicle's speed, from the danger its leader believes is on the
+   ground ahead (What he expects 7.314) and how long its task can wait (pace.ts). A section had walked in a wedge until
+   an enemy seen in the last 30 s came within 170 m and then bounded, whatever it had been told and however much its
+   task mattered, and a vehicle drove at its class's pace. Now, over the next minute's ground on its route, its leader
+   weighs each way (a wedge, travelling overwatch with one fire team 30 m behind, bounds; the first two at a walk or,
+   with the breath, at a run) by the harm it risks, e x sum(lambda dt), over his boldness, against the time it takes
+   over the time the task can wait (the mission's clock, a race for the place, mates under fire, else an hour) and the
+   breath a run costs. He decides when something tells him to, keeps a way until another is better by a twentieth,
+   answers worse news at once and better news after a minute, and bounds in contact until a minute has passed with no
+   enemy within 170 m: on a 1 km skirmish the first build changed ways 22 times and undid 13 within 30 s; now 9, none.
+   A section on the move keeps to its slowest man (locomotion.ts u._vCap): first man to last, a median 66 to 22 m.
+   A crew creeps, keeps its fighting pace or drives fast by the same weighing, and once hit drives fast. No section is
+   sent at ground over water it cannot cross (ways.ts footReach), and one with no way there holds: NO WAY. Off, with
+   the side's picture off too, 7.314's battle to the bit (a 420 s skirmish, a41cf990). test-pace-7315.cjs.
+   UPDATE-PACE-7315.md. */
+/* What the side knows 7.316 — the side's picture (side-picture.ts): a brief for every mission (higher's look from above
+   an hour before the start, through the battle's own line of sight and leaves), the last patrol's word, and every
+   report that reaches the company commander said on the company net to all stations, each turned into the beliefs of
+   every man told it (expectation.ts), so a man or section placed at any moment starts from what its side knows. Our men
+   who knew of a first contact 10 s after the company had it: 30 % before, 100 % now (1 km skirmish, seeds 3 and 1).
+   The brief is said on the net at the start in the side's own language; the Foundry's frames talk on a datalink, a
+   modem's burst (radio-voice.ts). What men say to each other (chatter.ts): the register they speak in (x = h + 0.7 q),
+   got him, that was close, the head check (answered only by men the question or their name reached, asked once the
+   section has stopped firing), ammunition, gripes, the shush, each as loud as the listener needs over the background
+   where he stands (cqb-calls.ts byPlace). Haute-Grève, the coalition's French shore: French names, English with French
+   sounds, French between mates. Grids as long as the map needs. An aircraft's and a battery's words are a man's of its
+   own side (comms.ts by: aircrew.ts's pilot, a battery's man), said in his army's tongue on the page, the air net's own
+   words in Russian (voice-tongue.ts AIR), the Foundry's on its datalink; every one had been the default American voice,
+   and the battle is untouched (539818a7, 32fe404c with it and without). Off, with the picture and the talk off, the battle is
+   as with neither loaded (9cb70763, 4e68aa3a). test-side-7316.cjs. UPDATE-SIDE-7316.md. */
+/* Across the ditch 7.317 — men no longer crawl along the banks of ditches (steep.ts). On a woodland battle the roadside
+   and drainage ditches are cut 0.75 to 0.85 m deep, their banks a metre wide at 21 to 28 degrees, past the 20 at which a
+   man reads his footing, and men walked their ways along them for minutes at the footing's slowest step (0.12 m/s, 7 %
+   of a walk; Pace 7.315 took it for a wire belt). Three things held them. Where no way up or down kept his footing, the
+   walker's track (Footing 7.282) read 'none' as a grade of nought and laid its legs along the contour, so he paced the
+   bank to and fro; now there is no track that way and he goes straight, on his hands if he must. The route's steep
+   price (The way 7.287) was kept per 2 m square and read at whichever point the search asked first, so a ditch's floor
+   was priced as a bank and its bank as the field, and routes ran along the bank; now it is kept per metre, the search's
+   own step. And a man on ground below his dare was held in every direction, the step back down to the floor a metre
+   away included; now a step onto better footing, or off the steep, is never held. On the woodland battle (seed 2,
+   600 s): man-seconds on banks 12,354 to 2,413, stays over a minute 69 to 0, the longest 484 to 49 s (a man in
+   contact at a fire position). Off (S.steepModel.track.straight, route.cell 2, getOff), 7.316's battle to the bit (a
+   300 s woodland battle, 69252d88). test-ditch-7317.cjs. UPDATE-DITCH-7317.md. */
+/* What sets it off 7.318 — a second pass on the alarms: what each one feels, what ends it, and the lamps that go with it;
+   and a parked car burns as a car. A factory car alarm has no shock sensor (UN R116 6.3.1.2.1 has it silent for a 4.5 J
+   blow): it sounds for a round through the body, a wave of 2 kPa on its glass or a fire inside, not for a report, a man
+   over the bonnet or a round in the engine bay; an aftermarket siren's shock sensor feels them all, as before. Ten bursts
+   beside the town's parked cars set off 142 alarms before and 63 now (98 factory alarms to 19, the 44 sirens all still).
+   A car whose block is shot to under half has no 12 V: its alarm and horn are dead, and a siren with its own battery
+   sounds for the cut, dark. A sounding car's indicators flash with its horn (sounders-road.ts; beeps.ts alarmLamps, drawn
+   and lit by gl-world.ts), a bell box's strobe flashes on after its sounder has timed out, a fire alarm system's beacons
+   flash in step. A parked car has its own fire row (fire.ts: ignite .22, 480 s, spread 1.1): alight, an armed alarm sounds
+   at once, 40 to 120 s in the horn's feed shorts and the horn sounds by itself in fits for 20 to 90 s, then nothing; it
+   stands burnt out, not rubble. An intruder alarm is set by the town's own record of its keyholder (town-live.ts
+   b.alarmed) where there is one, is dead where the mains was off before the battle, is set off by its glass breaking
+   (the battle's panes as they fall, or the pane law on a map without them), sounds three times in all, and a man who
+   stays 8 s under the sounder inside breaks it while the bell box goes on. A fire alarm system holds its alarm after the
+   smoke has gone, 30 minutes on its battery with the mains off (EN 54-4). test-setoff-7318.cjs.
+*/
+/* From the bank 7.319 — men at their fire positions on a ditch's bank fire from it: standing still a man stands on the
+   step he took, and where that will not hold him he lies on the bank; in a fight, sent a way his feet will not take, he
+   crawls; his rifle comes off his back as soon as he has his feet or is down (src/steep.ts, src/hands.ts). Footing
+   7.282 read a still man as if he were about to step at its slowest pace, so on a 21 to 28 degree bank (beyond SM.from,
+   20) every man at his fire position went on his hands and slung his rifle, and hands.ts dropped him from the list that
+   takes it up again, so it stayed on his back after his feet held him or he lay down, until he next tried to fire.
+   PLANTED: still, the grip of the step he stands on (its ground's mean and his own draw for that step) against
+   tan(theta_s) standing across the slope. LYING: a body on the slope (blast-throw.ts onSlope), dress grip and toes and
+   forearms dug in (digOf) against the push, margin mu + dig sqrt(1 + f^2) / (M g) - f. On the woodland battle (seed 2),
+   six 60 s branches of one battle from 240 to 540 s, switches off then on: rounds from banks 216 to 314 (183 to 222 in
+   contact), man-seconds in contact on banks with the rifle on the back 725 to 531, on the hands 1,415 to 1,009, lying
+   462 to 678. Off (S.steepModel.planted, takeUp, lie.on false), 7.318's battle on seed 2 by these measures; on seeds 3
+   and 4, where nobody in contact needed his hands on a bank, on and off are the same by them. test-bank-7319.cjs.
+   UPDATE-BANK-7319.md. */
+/* Let it hang 7.320 — over a bank a man no longer slings his rifle onto his back: where one hand on the ground keeps his
+   footing his rifle stays in the other, and where both must go down for no more than 3 m of steep way ahead (EST) it is
+   let go onto its sling in front (hands.ts 'let', 0.23 s) and taken up by a regrip (0.55 s); onto his back (1.0 s, and
+   1.45 s to unsling) only for a longer climb (src/steep.ts, src/hands.ts, src/gl-world.ts). One hand bears half what both
+   do in the footing law's hand term (EST), and on the woodland battle's meadow banks it almost never does (3 of 32,784
+   ways), so what acts there is the rifle hanging. Six 60 s branches of one battle (seed 2, 7.319 on): in contact on
+   banks, rifle on the back 315 to 104 man-seconds, hanging 53 to 244, not in his hands 368 to 348 (the scramble, not the
+   sling, is most of that); no rifle newly slung. A man over the roadside ditch has it back in his hands 0.6 s after his
+   feet hold him (1.5 s). Off (S.steepModel.grip.on false): 7.319. test-hang-7320.cjs. UPDATE-HANG-7320.md. */
+/* What a slip costs 7.321 — the footing law (Footing 7.282) kept three sigmas on every bank, calm or under fire, and on
+   damp meadow its own grass edge was 12 degrees, under its 20-degree floor, so every bank of the woodland battle wanted
+   both hands (32,171 of 32,280 ways). Two changes in src/steep.ts. KICKED IN: a boot's end is driven into soft ground and
+   stands on a wedge of it (Wong's soils, the same pairs the wheels sink by): on a 22-degree damp bank the heel goes 30 mm
+   in going down and the step under the sole is 17 degrees, not 22. WHAT A SLIP COSTS: the margin is the one that costs
+   him least a metre, a slip's price (what a slide down the fall line would do to him, read by THE SLIDE's hold and the
+   battle's fall law, plus the seconds it loses) against the seconds a careful pace costs, in Pace 7.315's currency, its
+   worth set by what his section's task stands to lose and by what he feels (Frame of mind 7.313); his way of going (feet,
+   one hand, both) by the same reckoning. Damp banks: calm his feet keep 2.6 sigmas (feet 6,612, one hand 14,415, both
+   11,253), under fire 1.9 (27,199 / 4,869 / 212); dry ones 3.2 and 2.4; above a crag 4.6. Six 60 s branches (seed 2):
+   going over banks 1,535 to 705 man-seconds for 179 and 177 m, hands down 1,599 to 565, in contact with the rifle not in
+   hand 561 to 89; slips 4 to 32, none hurt. Routes are priced as before. Off (S.steepModel.kick.on, cost.on false): 7.320.
+   test-slip-7321.cjs. UPDATE-SLIP-7321.md. */
+/* Among their own 7.322 — Kleiland's men serve together: in every twelve of a side's rifle sections one is a Kleiland
+   section, nine in ten of its men from Kleiland and the rest posted in from the other coasts (src/peoples.ts, the
+   names' draw only: a man's dice are his name's as before, and the battle runs the same with the sections and without).
+   Out loud among themselves its men say their shouts, drills, calls, cries, chatter and oaths in German, read by the
+   game's own German reader (src/voice-tongue.ts) and said by a German throat (Thorsten-Voice/Kokoro, carried into
+   Kokoro's three graphs); on the net, and from a posted man, the Compact's English. The men of Haute-Grève and the
+   valleys take a tune and half their sound from Kokoro's Spanish, Italian and Portuguese men. Each set of tunes is
+   brought to the American men's haste on the same sounds (K.pace.bases: British 1.083, Romance .863, Thorsten .906,
+   Dima .936). Over 24 seeds 11 Kleiland sections, 62 Kleiland men all in them, 10 posted in; in a fight (seed 2, 1000
+   m) BRAVO's 23 lines out loud, none German before and all 23 after. Off (S.peoples.kleiland.on false): 7.321.
+   test-among-7322.cjs. UPDATE-AMONG-7322.md. */
+/* 7.322.1, mends found while 7.312 to 7.322 were finished. (1) A helicopter's body on the place's route grid as the
+   mover tests it (src/rotors.ts RT.bodyBoxes, src/places.ts hullsIn, placeNav, placeFollow; src/airbase.ts): the
+   airbase's old box for her stopped short of her stabilator, so HAWK 5-1's crewman stood under it from 166 s and she
+   never flew; aboard 172 s now, pad landings 0 to 2 in 1400 s. (2) The war ground lays a 12 km window's relief (166,056
+   bumps) in a loop, not one call (src/war-battle.ts): it broke at about 10.4 km. (3) A man's helmet, his heart's
+   thresholds and beat, his headset and an AEW crewman's dice by the name they were dealt under (nameKey), as his
+   talent, heart and body are (src/helmets.ts, current.ts, rhythm.ts, headset.ts, aew-crew.ts): with the roll of names
+   on, not one of roll-721's 54 men kept his ten dice before, all 54 now. A record's man (a place's, a campaign's, the
+   battalion's) is keyed by his record's name, nameKey cleared at the rename (src/places.ts, campaign-battle.ts,
+   battalion.ts): the same key with the roll on and off for 94 of 551 men of the base before, 551 now. (4) coverDownAt
+   declared with the men's fields (src/soldier-shape.ts): it split their layouts. (5) A section put out of a vehicle
+   while still getting in: the men walking over are stood down (src/embark.ts endLift, not a dropped lift) and a man in
+   the door comes back out once seated (src/boarding.ts outAgain, src/doorway.ts finishIn); on contact during boarding,
+   10 s on, 1 man aboard alone and 2 still walking to it before, none now. Five tests' set-ups brought up to the battle
+   (faceon-7375, hisset-7289, factions-43, listener-7218, mountup-7150). test-mends-73221.cjs. UPDATE-MENDS-73221.md. */
+const EDITION='7.322.1';
 window.CINDERLINE_EDITION=EDITION;
 function show(folder: any){
  /* The interface shell (ui-shell.js) draws its own brand in the header; the page's original one is

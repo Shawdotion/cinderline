@@ -81,6 +81,8 @@
   const bearing = (dx        , dy        ) => wrap2(DM.atan2(dx, -dy));
   function hash(s        )         { let n = 2166136261; for (let i = 0; i < s.length; i++) { n ^= s.charCodeAt(i); n = Math.imul(n, 16777619); } return n >>> 0; }
   const h01 = (s        ) => hash(s) / 4294967296;
+  /* the name a man's dice were dealt under (6.3.3's nameKey) where he has a person, else his station's call */
+  const dealtName = (p     , call        )         => p ? String(p.nameKey ?? p.name) : call;
 
   const M = Sim.aewCrewModel || (Sim.aewCrewModel = {});
   if (M.on === undefined) M.on = true;
@@ -199,15 +201,19 @@
         }
       }
       const name = person ? person.name : st.call;
+      /* (8 Dec 2026) his own dice below by the name they were dealt under (nameKey, as his talent and heart are), not the one
+         he is called by: with the roll of names on (7.21) the two differ, and the roll gave the same man another stint,
+         another bearing for his headset and another moment to speak */
+      const dealt = dealtName(person, st.call);
       /* his stint in the seat so far (s), by his name: up to an hour (EST) */
-      const stint = h01(w.id + ':' + name + ':stint') * M.stint;
+      const stint = h01(w.id + ':' + dealt + ':stint') * M.stint;
       /* (At the consoles 7.106) where his hands rest at his set (the trackball under the right hand of a man who watches the
          picture, else the desk); how long he bears his headset before he settles it, and how far into that he is now (his
          own, by his name); when he last spoke */
-      const cupTol = lerp(M.wear, h01(w.id + ':' + name + ':wear'));
+      const cupTol = lerp(M.wear, h01(w.id + ':' + dealt + ':wear'));
       return { key: st.key, call: st.call, role: st.role, st, person, unit: unit ? unit.id : null, unitId: unit ? unit.id : null, name, rng: { rng: FL.seedOf(sim, 'aewcrew:' + w.id + ':' + st.key) },
-        seatAt: t - stint, busy: 0, task: null, cell: 0, next: t + 12 + h01(name + ':first') * 2, look: null, talking: false, said: 0, heard: 0,
-        rest: st.watch ? { R: 'ball', L: 'deskL' } : { R: 'deskR', L: 'deskL' }, cupTol, cupAt: t - h01(w.id + ':' + name + ':cup') * cupTol, lastSaid: t - h01(name + ':said') * M.micQuiet,
+        seatAt: t - stint, busy: 0, task: null, cell: 0, next: t + 12 + h01(dealt + ':first') * 2, look: null, talking: false, said: 0, heard: 0,
+        rest: st.watch ? { R: 'ball', L: 'deskL' } : { R: 'deskR', L: 'deskL' }, cupTol, cupAt: t - h01(w.id + ':' + dealt + ':cup') * cupTol, lastSaid: t - h01(dealt + ':said') * M.micQuiet,
         cursor: null, taskTo: null, nets: [], netNext: t + 5, warned: new Map(), radio: null };
     });
     /* (Aboard the Stork 7.104) and a rider: an officer of the battle's own side flying with the crew to see their picture
@@ -414,7 +420,8 @@
     /* a radio call keyed: said on the net when his switch is down (comms.js: the battle's own traffic) */
     if (c.radio && c.radio.at != null && t >= c.radio.at) {
       const r = c.radio; c.radio = null;
-      const rec = sim.transmit ? sim.transmit({ from: stationOfAir(w), to: null, net: 'AEW CONTROL:' + w.id, text: r.text, priority: 'priority', type: 'AIR', quality: .9 }) : null;
+      /* (7.316) by: the man at the console keys it, so the page says it in his voice and his army's tongue (comms.js) */
+      const rec = sim.transmit ? sim.transmit({ from: stationOfAir(w), by: u || c.person || undefined, to: null, net: 'AEW CONTROL:' + w.id, text: r.text, priority: 'priority', type: 'AIR', quality: .9 }) : null;
       if (rec) { rec.fromName = c.name; rec.voiceId = c.person ? c.person.id : rec.voiceId; }
       c.lastSaid = t + r.secs; c.talking = true; c.talkUntil = t + r.secs;
       return;
@@ -538,7 +545,7 @@
     if (blinking.length && u() < M.draw) cell = blinking[Math.floor(u() * blinking.length)][1];
     else {
       cell = (c.cell + 1) % N;
-      if (quirk(c, 'scan-drift') && cell % M.bins === (hash(c.name) & 1 ? 0 : M.bins - 1) && u() < .3) cell = (cell + 1) % N;
+      if (quirk(c, 'scan-drift') && cell % M.bins === (hash(dealtName(c.person, c.call)) & 1 ? 0 : M.bins - 1) && u() < .3) cell = (cell + 1) % N;
     }
     c.cell = cell; c.look = { cell, at: t };
     for (const [S, k] of fresh) {

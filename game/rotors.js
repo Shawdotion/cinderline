@@ -1830,6 +1830,24 @@
     return false;
   }
   RT.inBody = inBody;
+  /* The same body as boxes for a route-finder to go round: each part inBody would stop a man at, and the tail rotor's
+     ground while it cuts, as [middle x, middle y, heading, half-length, half-breadth] in the battle's frame. Taken from
+     the same parts and the same rules as inBody, so a way found clear of these is a way the man's own steps allow: the
+     airbase's walkers were routed by a box of their own (7.23), the stabilator stood outside it (7.229), and a crewman
+     sent under the tail stood against it all day. */
+  RT.bodyBoxes = function (sim     , h     )             {
+    const out             = [];
+    if (SOLID.on !== true || !h || h.state === 'GONE' || !h.type) return out;
+    const lo = h.h || 0, B = bodyOf(h.type), tg = tailGround(h.type), a = h.angle || 0, c = DM.cos(a), s = DM.sin(a);
+    const cuts = !!tg && lo + tg.foot < 3 && !(h.parts && h.parts.tailRotor && h.parts.tailRotor.lost) && spinOf(sim, h) > .05;
+    const box = (x0        , x1        , y0        , y1        ) => {
+      const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+      out.push([h.x + mx * c - my * s, h.y + mx * s + my * c, a, (x1 - x0) / 2, (y1 - y0) / 2]);
+    };
+    if (lo < SOLID.head) for (const p of B.parts) if (!(lo + p[4] >= SOLID.head || lo + p[5] <= 0)) box(p[0], p[1], p[2], p[3]);
+    if (cuts) { const q = tg .box; box(q[0], q[1], q[2], q[3]); }
+    return out;
+  };
   {
     const vb = P.blockedByVehicle;
     if (vb) {

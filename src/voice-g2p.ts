@@ -448,7 +448,7 @@ G.key=function(text: string){
 };
 /* the words of a line that no list has and that will not part into words it has: what the network is to read */
 G.unknown=function(text: string){
- text=String(text).replace(/[⁅⁆]/g,' ').replace(/\S*\p{Script=Cyrillic}\S*/gu,' ');
+ text=String(text).replace(/‹[^›]*›?/g,' ').replace(/[⁅⁆]/g,' ').replace(/\S*\p{Script=Cyrillic}\S*/gu,' ');   // (7.322) German is read by its own rules
  const miss=new Set<string>(),keep=G.fallback;
  G.fallback=function(tk: any): [any,any]{
   if(G.compound(tk.text)[0]==null){const k=G.key(tk.text);if(k&&!G.learnt.has(k))miss.add(k);}
@@ -553,7 +553,7 @@ G.encode=function(ps: string){
    accent, a line in Russian or Ukrainian read by its letters. */
 G.say=function(text: string,opt?: any){
  const VT=root.CinderVoiceTongue,tg=opt&&opt.tongue;
- const r=VT&&(tg||/\p{Script=Cyrillic}/u.test(text))?VT.tokens(text,tg,G,opt&&opt.model):G.phonemize(text,opt);
+ const r=VT&&(tg||/[\p{Script=Cyrillic}‹]/u.test(text))?VT.tokens(text,tg,G,opt&&opt.model):G.phonemize(text,opt);
  const raw=r.tokens.map((t: any)=>(t.ph||'')+t.ws).join(''),lead=raw.length-raw.trimStart().length,ps=raw.trim();
  const ids=[0],at=new Int32Array(ps.length+1);
  for(let i=0;i<ps.length;i++){at[i]=ids.length;const id=G.vocab[ps[i]];if(id!=null)ids.push(id);}

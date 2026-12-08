@@ -331,6 +331,14 @@ P.dismountOccupants=function(v: any,reason: any){
     return got;
    }});
  }
+ /* (7.322.1) A man of theirs halfway in through a door when the order comes finishes the step he is on and comes back
+    out behind them (doorway.ts finishIn reads outAgain). Before, he sat down in the seat his section had just been
+    ordered out of and stayed there: test-conduct-19's bench, a man in seat 1 two seconds after the last got out. */
+ const theirs=new Set(out.map((u: any)=>u.squad));
+ if(v.riding&&v.riding.squad)theirs.add(v.riding.squad);
+ if(v.lift&&v.lift.squad)theirs.add(v.lift.squad);
+ for(const w of this.units)
+  if(w.alive&&w.board&&w.board.vid===v.id&&w.board.dir==='in'&&theirs.has(w.squad))w.board.outAgain=reason||'Debussing';
  if(!entries.length)return out;
  this.queueEgress(v,entries,{reason:reason||'Debussing'});
  this.log('DISMOUNT',entries.length+' men getting out of the '+((this.vehicleClass?.(v)||{}).name||'vehicle')+

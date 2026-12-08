@@ -66,7 +66,10 @@ const fnv=(s: string)=>{let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCo
 const unit=(h: number)=>((h>>>0)%1000003)/1000003;
 /* a standard normal from two hashed uniforms (Box-Muller), so a threshold has the log-normal spread the data show */
 const gauss=(h: number)=>{const a=Math.max(1e-6,unit(h)),b=unit(Math.imul(h,2654435761)^0x9e3779b9);return Math.sqrt(-2*Math.log(a))*Math.cos(2*Math.PI*b);};
-function nameOf(sim: any,u: any){const p=sim.ensurePerson?sim.ensurePerson(u):null;return(p&&p.name)||String(u.id);}
+/* (8 Dec 2026) by the name his dice were dealt under (6.3.3's nameKey, as his heart's rate, his body and his talent are), not
+   the name he is called by: with the roll of names on (7.21) the two differ, and thresholds drawn on the called name gave
+   the same man another heart under the roll (in roll-721's battle not one man of 54 kept his) */
+function nameOf(sim: any,u: any){const p=sim.ensurePerson?sim.ensurePerson(u):null;return(p&&(p.nameKey??p.name))||String(u.id);}
 function bodyK(sim: any,u: any){
  const b=sim.bodyOf?sim.bodyOf(u):null,L=b&&b.stature||1.75,m=b&&b.mass||80;
  return{R:(L/1.75)*(L/1.75)/(m/80),chest:clamp((m/80)/(L/1.75),.6,1.5),neck:.38*Math.sqrt(clamp((m/(L*L))/24,.6,1.8))};

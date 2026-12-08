@@ -56,6 +56,22 @@ const SND     ={
   /* A running generator (Stage 2, W2; power.js): a portable set is rated at 70-80 dB(A) at 7 m by its makers, about
      87-97 at a metre, taken as 90; a forces' tactical set at about 79 dB(A) at 7 m (a 10 kW MEP-803A), 96 (EST). */
   generator:90,fieldGenerator:96},
+ /* (Engines heard 7.312) A running engine a metre off, by the vehicle's class: dB idling and working, and its firing
+    strokes a turn of the crank (a four-stroke fires each cylinder every other turn, a two-stroke every turn, so a radial's
+    odd count gives a half), which with its revs make its note, the pitch it is heard by (ears.ts). The levels were the
+    player's ear's own (vehicle-voice.ts DT, EST; the soundscape's where it had one) and live here now, one table: the page
+    plays them and the men hear by them. The strokes are vehicle-voice.ts's engines' cylinders and cycles. A road vehicle
+    with no row of its own is given one as vehicle-voice.ts gives it a voice: wheeled as the gun truck, tracked over 40 t
+    as the tank, else as the carrier (engineRow). */
+ engines:{
+  tank:{dB:[100,108],fire:6},carrier:{dB:[96,104],fire:6},recce:{dB:[94,101],fire:3},utility:{dB:[86,94],fire:4},
+  guntruck:{dB:[86,94],fire:3},patrolcar:{dB:[78,92],fire:4},lorry:{dB:[90,98],fire:3},truck:{dB:[90,98],fire:3},
+  lowloader:{dB:[94,102],fire:4},saker:{dB:[100,108],fire:4.5},terrapin:{dB:[98,106],fire:3.5},snapper:{dB:[98,106],fire:3.5},
+  caiman:{dB:[98,106],fire:4},otter:{dB:[96,104],fire:3},sportbike:{dB:[86,106],fire:2},trailbike:{dB:[84,100],fire:.5},
+  lcvp:{dB:[94,104],fire:6},lca:{dB:[90,100],fire:4},lct:{dB:[98,108],fire:6},rhib:{dB:[88,100],fire:6},usv:{dB:[86,98],fire:3}},
+ /* revs where the battle runs no engine of its own for the vehicle (a landing craft, a class waiting for its running gear,
+    the chassis off): from idle to governed by its speed over its top speed (EST: a diesel's band) */
+ engineRpm:[650,2600],
  background:{day:55,dusk:48,night:40},
  /* The wheat 7.30.2: open country is quieter than a street. Rural background levels are commonly put at 35-45 dB(A)
     by day and 25-35 at night (EST, as recalled; the town's figures above are its own EST). Taken where the ground has
@@ -183,6 +199,42 @@ P.soundLevelAt=function(L1     ,x     ,y     ,hx     ,hy     ){
 /* ---- what a sound is -------------------------------------------------------------------------------------------- */
 /* A sound() of the battle as a level at a metre: {kind, L1, indoor}, or null for what does not carry (a reload, a
    footstep the men's own ears deal with). */
+/* (Engines heard 7.312) The row of the table above that a vehicle's engine is: a landing craft's by its type, a convoy's
+   lorry's by its class or its length, a battle vehicle's by its class; null for what has no engine heard here yet (a
+   trailer has none; a rail car and a ship have engines of their own, not yet in this table). */
+P.engineRow=function(v     ){
+ const E=SND.engines;
+ if(!v)return null;
+ if(v.landingCraft)return E[v.spec&&v.spec.key]||E.lcvp;
+ if(!v.vehicle)return E[v.truckClass]||(v.w>7?E.lowloader:E.truck);
+ const k=v.vehicleClass,c=(S.vehicleClasses||{})[k];
+ if(E[k])return E[k];
+ if(!c||c.trailer||c.rail||c.ship)return null;
+ return c.wheeled?E.guntruck:E[(c.mass||10)>40?'tank':'carrier'];
+};
+/* A vehicle's engine as it runs now: {L1, f, row}, L1 its level a metre off (dB) and f its note (Hz: its revs a second
+   times its strokes a turn), or null when it is not running. The battle's own engine where the vehicle is a body
+   (chassis.ts v.chd: its revs and throttle; none for a body with no engine, nor while nobody is at its controls);
+   otherwise running while it is whole and, if a battle vehicle, driven, its revs and throttle by its speed (EST). From
+   idle to working as the player's ear has it (vehicle-voice.ts levelOf):
+
+       L1 = a + (b - a) clamp(0.55 throttle + 0.45 x, 0, 1),   x = (rpm - idle) / (governed - idle)   */
+P.engineNow=function(v     ){
+ if(!v||v.editorRemoved||v.departed||v.destroyed||v.knockedOut||v.sunk||v.alive===false||v.hp<=0)return null;
+ if(v.systems&&v.systems.engine<=0||v.derelict&&v.derelict.mode==='stalled')return null;
+ const row=this.engineRow(v);if(!row)return null;
+ const a=row.dB[0],b=row.dB[1],B=S.chassisModel&&S.chassisModel.on===true?v._ch:null;
+ let rpm=0,th=0,x=0;
+ if(B){
+  const D=v.chd;if(!D||!(D.rpm>0))return null;
+  rpm=D.rpm;th=clamp(D.throttle||0,0,1);x=D.max>D.idle?clamp((rpm-D.idle)/(D.max-D.idle),0,1):0;
+ }else{
+  if(v.vehicle&&this.vehicleDriven&&!this.vehicleDriven(v))return null;
+  const c=v.vehicle?(S.vehicleClasses||{})[v.vehicleClass]:null,top=c&&c.speed>0?c.speed:4;
+  x=th=clamp(Math.abs(v.speedNow||0)/top,0,1);rpm=SND.engineRpm[0]+(SND.engineRpm[1]-SND.engineRpm[0])*x;
+ }
+ return{L1:a+(b-a)*clamp(.55*th+.45*x,0,1),f:rpm*row.fire/60,row};
+};
 P.soundSourceLevel=function(type     ,p     ){
  if(!p)return null;
  const indoor=!!(p.indoor!=null?p.indoor:this.indoors&&this.indoors(p));

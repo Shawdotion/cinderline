@@ -218,29 +218,43 @@ test('Each army is its own men, names, weapons and kit',()=>{
  assert(m.units.filter(u=>u.team===1&&!u.zombie&&!u.vehicle).every(u=>u.armour&&u.armour.plate),'a Coalition man without plates');
  assert(new Set(mm.filter(u=>u.weapon==='RIFLE').map(u=>u.weaponId)).size>1,'every militiaman with the same rifle');
 });
-test('Plates stop the rifle rounds that find them; a .338 goes through; fragments mostly stop; off is off',()=>{
+test('Plates stop the rifle rounds that find them; a .338 goes through; fragments stop where his armour is; off is off',()=>{
  const s=battle(['coalition','federation']);
  const man=()=>{const u=s.newInfantry(0,'RIFLE','ARM',{x:60,y:60});u.angle=0;u.facing=0;return u;};
- const shoot=(u,energy,kind,region)=>{const before=u.wounds.length;const p={kind:kind||'bullet',energy,mass:.004,vx:-900,vy:0,vz:0,hitRegion:region||'chest',owner:null,x:u.x+.2,y:u.y,z:1.3};
+ /* (Carriers 7.179) a round meets what is where it went in (body-armour.ts layerAt), not a share of hits on the dice: these
+    come square into the front of his chest's box, each at a point spread evenly over it (the test's own stream), or at its
+    middle (mid), where his plate is. A fixed point 1.3 m up missed the box on this ground (0.48 m) and was drawn. A fragment
+    is one its burst counted: explosions.ts puts only those through a man's patches, and his armour meets no other. */
+ let q=11;const rnd=()=>{q=(Math.imul(q,1664525)+1013904223)>>>0;return q/4294967296;};
+ const shoot=(u,energy,kind,region,mid)=>{const before=u.wounds.length,b=s.bodyVolumes(u).find(v=>v.region===(region||'chest'));
+  const p={kind:kind||'bullet',counted:true,energy,mass:.004,vx:-900,vy:0,vz:0,hitRegion:region||'chest',owner:null,
+   x:b.x+b.w/2,y:b.y+(mid?0:(rnd()-.5)*b.d),z:b.z+(mid?.6:rnd())*b.h};
   s.applyProjectileHit(u,p);return{stopped:!!p.stoppedBy,through:!p.stoppedBy&&u.wounds.length>before,p};};
- let rifle=0,heavy=0,frag=0,N=300;
+ let rifle=0,heavy=0,frag=0,soft=0,softRifle=0,N=300;
  for(let i=0;i<N;i++){
-  if(shoot(man(),1500).stopped)rifle++;
+  const r=shoot(man(),1500);if(r.stopped)rifle++;if(r.p.stoppedBy==='soft')softRifle++;
   if(shoot(man(),6700).stopped)heavy++;
-  if(shoot(man(),300,'fragment').stopped)frag++;
+  const f=shoot(man(),300,'fragment');if(f.stopped)frag++;if(f.p.stoppedBy==='soft')soft++;
  }
- assert(rifle/N>.5&&rifle/N<.85,'plates stopped '+(rifle/N*100).toFixed(0)+'% of frontal chest hits by a 5.56');
+ /* the plate's outline is some 37% of the front of his chest's box (Carriers 7.179; the rest is his stomach under its foot,
+    his collarbones over its top, his armpits beside it), and a 5.56 that finds it is stopped */
+ assert(rifle/N>.25&&rifle/N<.5,'plates stopped '+(rifle/N*100).toFixed(0)+'% of frontal chest hits by a 5.56');
  assert.equal(heavy,0,'a .338 was stopped by a plate rated below it');
- assert(frag/N>.85,'only '+(frag/N*100).toFixed(0)+'% of fragments to the chest stopped');
+ /* fragments stop wherever his armour is: on the plate, and in the soft armour round it, which a rifle round at rifle speed
+    goes through */
+ assert(soft>N*.05&&softRifle===0,(frag/N*100).toFixed(0)+'% of fragments to the chest stopped, '+soft+' of them by the soft armour; '+softRifle+' rifle rounds stopped by it');
+ /* (Helmets 7.265) the shell stops what strikes it over its rim, not a share on the dice (cover .55 was): from in front, the
+    upper part of his head over his brow, some two fifths of the box's front (38 to 41% over two streams), and not his face */
  let helmet=0;for(let i=0;i<N;i++)if(shoot(man(),300,'fragment','brain').stopped)helmet++;
- assert(helmet/N>.35&&helmet/N<.75,'helmets stopped '+(helmet/N*100).toFixed(0)+'% of fragments to the head');
+ assert(helmet/N>.2&&helmet/N<.65,'helmets stopped '+(helmet/N*100).toFixed(0)+'% of fragments to the head');
  S.settings.bodyArmour='off';
  let off=0;for(let i=0;i<60;i++)if(shoot(man(),1500).stopped)off++;
  delete S.settings.bodyArmour;
  assert.equal(off,0,'armour switched off still stopped rounds');
- /* A stopped round goes no further, and the man it hit is winded, not wounded, most of the time. */
- const u=man();let r;do{r=shoot(u,1200);}while(!r.stopped);
- assert(r.p.energy<1&&r.p.life<=0,'a round stopped by a plate went on');
+ /* A stopped round goes no further, and the man it hit is winded, not wounded, most of the time. (At his plate's middle: shot
+    again and again until one found it, a man killed by those that missed it could stop none, and the loop would not end.) */
+ const u=man(),r=shoot(u,1200,'bullet','chest',true);
+ assert(r.stopped&&r.p.energy<1&&r.p.life<=0,'a round stopped by a plate went on');
  assert(u.armourStops>=1&&u.suppression>.4,'a man hit on his plate did not know it');
 });
 test('Each army\'s commanders pull the same levers their own way',()=>{

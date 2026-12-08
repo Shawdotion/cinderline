@@ -29,7 +29,10 @@ const FP=S.cqbFlowParams||(S.cqbFlowParams={});
 const part=(p     )=>S.cqb2Part('cqbFlowModel',p);
 Object.assign(FP,{calls:{range:30,perWord:.3,pause:.2,exclusion:{from:145,to:175,dB:20},margin:{drill:0,other:6},
  impulse:.15,maskShare:.5,maskBelow:6,reportsKeep:2.5,ring:8,radio:['ROOM CLEAR','BUILDING CLEAR','MAN DOWN'],
- err:{base:1.5,per:.15},playerRing:12}});
+ err:{base:1.5,per:.15},playerRing:12,
+ /* (7.316) heard against the background where the listener stands (sound-level.js: the town's 55 dB by day, the
+    country's 40, 30 at night); it was the town's everywhere, so a word in a field carried as if in a street */
+ byPlace:true}});
 if(S.soldierShape)S.soldierShape.fields.push('cqbt','_vCap','_aimAskAt','_layFrom');
 
 /* The drill's words, longest first, so "ROOM CLEAR" is not read as "CLEAR". */
@@ -68,7 +71,8 @@ P.cqbCall=function(u     ,word     ,opts     ){
  T.voiceUntil=t0+air;
  const call={id:(this._cqbCallN=(this._cqbCallN||0)+1),by:u.id,team:u.team,text,word:key,drill:DRILL.has(key),effort,L1,
   x:u.x,y:u.y,indoor:!!this.indoors?.(u),t0,t1:t0+air,sec:opts.sec?opts.sec.key:u.squad,heard:[],level:L1,at:t0+air,
-  oath:opts.oath||null};   // (2 Dec) an outburst (oaths.js): why, how many, which
+  oath:opts.oath||null,    // (2 Dec) an outburst (oaths.js): why, how many, which
+  chatter:opts.chatter||null};   // (7.316) men's own talk (chatter.js): what kind, in what register, to whom
  (this._cqbQ||(this._cqbQ=[])).push(call);
  this.cqbEmit?.('cqb:call',u.id,{w:key,effort,t:Math.round(t0*10)/10});
  /* The living spine hears it as a voice (the infected, the town's households), as it hears a shout. */
@@ -104,7 +108,7 @@ P.cqbCallLevelAt=function(call     ,v     ){
 /* What he needs to register it, dB: background, his ears, his arousal, and the margin. */
 P.cqbCallThreshold=function(v     ,call     ){
  const C=FP.calls;
- let T=this.soundBackground?this.soundBackground():55;
+ let T=this.soundBackground?(C.byPlace?this.soundBackground(v.x,v.y):this.soundBackground()):55;
  T+=(v.ear&&+v.ear.shift)||0;
  const bpm=this.arousalBpm?this.arousalBpm(v):(v.bpm||0),X=C.exclusion;
  T+=clamp((bpm-X.from)/(X.to-X.from),0,1)*X.dB;

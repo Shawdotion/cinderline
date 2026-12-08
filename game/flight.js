@@ -1133,7 +1133,34 @@
     if (g && !((F.nac          ) >= 0)) F.nac = h.nacelle >= 0 ? h.nacelle : convertAt(S, C            , Math.hypot(ux, uy));
     const nac = g ? F.nac           : Math.PI / 2;
     const V = Math.hypot(ux, uy, uz), dq = .5 * r * (g ? fOf(S, nac) : S.f) * V;
-    const Tx = m * ax + dq * ux, Ty = m * ay + dq * uy, Tz = Math.max(.2 * m * G, m * (az + G) + dq * uz);
+    let Tx = m * ax + dq * ux, Ty = m * ay + dq * uy, Tz = Math.max(.2 * m * G, m * (az + G) + dq * uz);
+    /* ---- what the engines give: his height first. Asked more than the engines can turn the rotor to give, he does not
+       point the disc for all of it and let the height take what is left (an H-60 out of the airbase at 15 m, nose down for
+       speed at full power, rolled into a 35 degree turn and a climb together and sank into the field at 6 m/s). He keeps
+       the thrust that holds his height (or lets him down, if down is what he wants), and the rest he asks for, the climb
+       and the speed and the turn alike, he takes a share k of: the largest the power has, found by halving (ten halvings,
+       a thousandth of it). The power is reckoned along the disc as it will sit: at speed it rides some degrees ahead of the
+       airframe (its flapping, a1 and b1, holding the nose against the tailplane), which he feels in the stick, and which
+       puts more of the thrust into the speed and so more of the power into the thrust's own work; reckoned along the
+       airframe instead, the H-60 above came out 270 kW inside her engines while they were at their limit. A drill
+       spending the rotor's own speed, a gun's pitch, and a tilt-rotor's crew (its wing carries part of it, tiltTrim)
+       take what they ask, as before. */
+    if (!g && cmd.pitch == null && !cmd.spend) {
+      const Pa = powerAvail(S, h, r), vA     = [ux, uy, uz], zp = F.zr, op = F.om > 0 ? F.om : 1;
+      const A0 = axes(F.yaw, F.th, F.ph), D0 = discTilt(A0.U, A0, F, S);
+      const lx = D0[0] - A0.U[0], ly = D0[1] - A0.U[1], lz = D0[2] - A0.U[2];
+      const Tz0 = Math.min(Tz, m * G + dq * uz), Tz1 = Tz;
+      const pw = (k        ) => {
+        const X = k * Tx, Y = k * Ty, Z = Tz0 + k * (Tz1 - Tz0), M = Math.hypot(X, Y, Z);
+        const ex = X / M + lx, ey = Y / M + ly, ez = Z / M + lz, l = Math.hypot(ex, ey, ez);
+        return powerFor(S, M, [ex / l, ey / l, ez / l], vA, r, zp, op);
+      };
+      if (pw(1) > Pa) {
+        let lo = 0, hi = 1;
+        for (let i = 0; i < 10; i++) { const mid = (lo + hi) / 2; if (pw(mid) <= Pa) lo = mid; else hi = mid; }
+        Tx *= lo; Ty *= lo; Tz = Tz0 + lo * (Tz1 - Tz0);
+      }
+    }
     /* ---- the attitude that points it there: the thrust's direction, read in the frame of the nose */
     const Tm = Math.hypot(Tx, Ty, Tz), cy = DM.cos(F.yaw), sy = DM.sin(F.yaw);
     const nf = (Tx * cy + Ty * sy) / Tm, nr = (-Tx * sy + Ty * cy) / Tm, nz = Tz / Tm;

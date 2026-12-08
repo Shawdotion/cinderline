@@ -192,9 +192,12 @@
     att: { visor: true, boom: true }, device: null, chin: '4pt', kg: 1.45, nvgKg: 0, top: G.top, front: G.front + .02, back: G.back, half: G.half, key: 'flight|1|paint|visor.boom|-|4pt' }; })();
 
   /* a number from 0 to 1 for him and a word, the same every time (his own share of his army's issue: not the battle's dice,
-     so the battle's draws are as they were) */
+     so the battle's draws are as they were). Keyed by the name his dice were dealt under (nameKey, as his heart, body and
+     talent are), not the name he is called by: with the roll of names on (7.21) those differ, and a helmet drawn on the
+     called name gave the same man another head, another helmet and another load, so the roll moved him. */
   function own(u     , salt        ) {
-    let h = 2166136261 >>> 0; const s = salt + ':' + (u && u.id != null ? u.id : 0) + ':' + (u && u.person && u.person.name || '');
+    const p = u && u.person;
+    let h = 2166136261 >>> 0; const s = salt + ':' + (u && u.id != null ? u.id : 0) + ':' + (p && (p.nameKey ?? p.name) || '');
     for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
     h ^= h >>> 15; h = Math.imul(h, 2246822507) >>> 0; h ^= h >>> 13;
     return (h >>> 0) / 4294967296;

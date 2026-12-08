@@ -89,7 +89,9 @@
     if (!h) return 0;
     return h * DM.exp(-(sim.time - (u._stHt || 0)) / ST.habit.tau);
   }
-  if (S.soldierShape) S.soldierShape.fields.push('_stG', '_stB', '_stX', '_stXt');
+  /* every field this file hangs on a man, declared where men are made (soldier-shape.ts), so they keep one layout; the
+     first startle of a battle split them until 7.315 (test-layout-7402) */
+  if (S.soldierShape) S.soldierShape.fields.push('_stG', '_stB', '_stX', '_stXt', 'startle', '_blinkFrom', '_blinkUntil', '_stH', '_stHt', '_stSide');
   function fnv(s        )         { let h = 2166136261 >>> 0; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
   const personOf = (sim     , u     ) => u.person || (sim.ensurePerson ? sim.ensurePerson(u) : null);
   /* (2 Dec) his own sensitivity: from his name, a lognormal about 1 (most men near or under it, a long tail of jumpy ones) */

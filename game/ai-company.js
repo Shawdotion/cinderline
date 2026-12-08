@@ -504,7 +504,13 @@ P.planSeize=function(team     ,mission     ,free     ,picture     ,tasks     ,wh
  const co=this.companyNode(team);
  const objectives=mission.objectives||[];
  const held=objectives.filter((o     )=>o.owner===team);
- const unheld=objectives.filter((o     )=>o.owner!==team);
+ /* (Pace 7.315) Ground none of his men can walk to (water with no bridge or ford between, ways.ts footReach) is not
+    ground to send them at on foot: a commander has his map. On a woodland skirmish (3 km, seed 1) the Harta, 34 m wide
+    and 3.2 m deep with nothing across it, kept one side on a strip 200 m wide; its sections were sent at objectives
+    over it and stood on the bank for twenty minutes. */
+ const across=objectives.filter((o     )=>o.owner!==team&&this.footReach&&!this.footReach(centre,o));
+ const unheld=objectives.filter((o     )=>o.owner!==team&&!across.includes(o));
+ if(across.length)why.push('No way across to '+across.map((o     )=>o.name||'an objective').join(', ')+' on foot');
  let pool=free.slice();
  const assign=(q     ,t     )=>{tasks[q.key]=t;pool=pool.filter((x     )=>x!==q);};
  const nearest=(list     ,p     )=>list.slice().sort((a     ,b     )=>dist(a.at,p)-dist(b.at,p))[0];

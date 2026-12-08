@@ -28,7 +28,12 @@ test('In a plasma round each side\'s radio man logs the other side\'s bursts nea
 
 test('Steel near the loop bends the bearing: its worst errors among the steel barriers are larger than among the pillars', () => {
   const a = [], b = [];
-  for (const seed of [3, 11]) { const p = round('pillars', seed), q = round('steel', seed); for (let i = 0; i < 30 * 80; i++) { if (!p.result) p.step(1 / 30); if (!q.result) q.step(1 / 30); } a.push(...errs(p)); b.push(...errs(q)); }
+  /* over eight rounds of each, not two. The steel's own pull where the radio man takes his bearings is a degree or two
+     (listener.ts measured(): seven or eight pieces within 25 m), less than his ear's own error (2 degrees and more), and he
+     logs whole degrees, so two rounds' 25 or so bursts each did not settle the worst tenth: on either seed alone the steel's
+     was no worse than the pillars', and on 8 Dec 2026 a change to the men's hearts (which plasma strokes test) moved the
+     pair from 4 against 3 to 3 against 3. Over eight rounds it was 6 against 4 before that change and 5 against 3 after. */
+  for (const seed of [1, 2, 3, 4, 5, 6, 7, 11]) { const p = round('pillars', seed), q = round('steel', seed); for (let i = 0; i < 30 * 80; i++) { if (!p.result) p.step(1 / 30); if (!q.result) q.step(1 / 30); } a.push(...errs(p)); b.push(...errs(q)); }
   console.log('  error, median and worst tenth: pillars ' + med(a) + ' / ' + p90(a) + ' deg over ' + a.length + ' bursts, steel ' + med(b) + ' / ' + p90(b) + ' deg over ' + b.length);
   assert(a.length && b.length, 'no bursts logged');
   assert(p90(b) > p90(a), 'the steel did not bend the bearings');

@@ -197,7 +197,12 @@ if(OUT){
  }});
  if(HAS('cryTell'))OUT.watch('cryTell',{after(s     ,a     ,r     ,_     ,threw     ){
   const u=a[0];if(threw||!r||!u)return;
-  try{const L=line(s,u,{kind:'CASUALTY',said:'MAN DOWN!',effort:'shouted',flash:true});count('world','CASUALTY');push(s,L);}catch(e){warn('a man down',e);}
+  try{const L     =line(s,u,{kind:'CASUALTY',said:'MAN DOWN!',effort:'shouted',flash:true});
+   /* (7.316) off the book, the mate by name ("KOTEL'S HIT!"): his register (chatter.js), the man he saw go down */
+   const v=a[1],p=v&&v.person,name=p&&(p.alias||String(p.name||'').trim().split(/\s+/).pop());
+   if(name&&typeof s.netRegister==='function'){const reg=s.netRegister(u);
+    if(reg.level!=='book')L.chatter={kind:'down',k:'down'+L.id,level:reg.level,name,mild:s.oathReserve?s.oathReserve(u)>.75:false};}
+   count('world','CASUALTY');push(s,L);}catch(e){warn('a man down',e);}
  }});
  if(HAS('meleeShout'))OUT.watch('meleeShout',{
   before(){MELEE++;},
@@ -238,11 +243,14 @@ function tookCall(s     ,u     ,c     ,opts     ){
  /* (2 Dec) an outburst (oaths.js) is said in his own tongue; any other call to a mate not looking his way starts with
     the mate's name */
  L.oath=c.oath||null;
- if(!L.oath&&!L.drill&&!L.flash)L.hey=heyOf(s,u,c.text);
+ /* (7.316) men's own talk (chatter.js), said in his tongue; only what he says to one man starts with that man's name */
+ L.chatter=c.chatter||null;
+ if(!L.oath&&!L.drill&&!L.flash&&(!L.chatter||TO_ONE.has(L.chatter.kind)))L.hey=heyOf(s,u,c.text);
  count('world',mates?'MATES':'CALL');
  push(s,L);
  CALLREC=null;
 }
+const TO_ONE=new Set(['gripe','gripeAnswer','closeAnswer','shush']);
 /* (2 Dec) the mate he calls by name first (oaths.js heyFor: the nearest of his section's, not looking his way and
    not firing), and not the same mate again while he has his eye (20 s) */
 const HEYS=new Map();
@@ -271,8 +279,9 @@ function tookShout(s     ,sec     ,u     ,text     ,priority     ,rec     ){
    the copy went face to face. */
 VO.takes=function(r     ){
  if(!VO.on||!r)return false;
- /* a frame's traffic on the net is data on the datalink, not words: the headset has nothing to say for it */
- if(frameOf(typeof sim!=='undefined'?sim:null,r.from)){VO.stats.frames=(VO.stats.frames||0)+1;return true;}
+ /* a frame's traffic on the net is data on the datalink, not words: the headset has nothing to say for it. (7.316) The
+    datalink's own record is the headset's, heard as the modem's burst it is (radio-voice.ts renderBurst). */
+ if(!r.datalink&&frameOf(typeof sim!=='undefined'?sim:null,r.from)){VO.stats.frames=(VO.stats.frames||0)+1;return true;}
  const v=VERDICT.get(r);
  if(v==='world'||v==='transcript'||v==='pending'){VO.stats.refused++;return true;}
  if(v==='net')return false;
@@ -507,7 +516,7 @@ function voice(L     ,now0     ){
  VO.stats.heard++;
  let src=sourceNow();L.take=L.id%3;L.src=src;
  /* the old voice's samples do not depend on his effort (it is given as it plays), so one render serves them all */
- const key=src+'|'+L.voice+'|'+(src==='old'?'':Math.round(L.e))+'|'+L.take+'|'+L.text+(L.oath?'|oath '+L.oath.k:'')+(L.hey?'|hey '+L.hey.id:'');
+ const key=src+'|'+L.voice+'|'+(src==='old'?'':Math.round(L.e))+'|'+L.take+'|'+L.text+(L.oath?'|oath '+L.oath.k:'')+(L.chatter?'|chat '+L.chatter.k:'')+(L.hey?'|hey '+L.hey.id:'');
  const go=(r     )=>{
   if(!r||!r.data||!r.data.length)return;
   /* a line the worker was slow with, by the battle's clock: one said a second and a half ago is not started now */
@@ -521,7 +530,7 @@ function voice(L     ,now0     ){
  /* (Spoken 7.279) the live voice: his own, in his moment, said in its worker; the old voice if it cannot */
  if(src==='live'){
   const LV=root.CinderVoiceLive,u=s.unitById?s.unitById(L.by):null,who=LV.who(s,u,L.voice),m=LV.momentOf(s,u,{effort:L.e});
-  const sd=L.oath&&LV.oaths?LV.oaths(L.oath,who):LV.said?LV.said(L.text,who):{text:L.text,voice:who};
+  const sd=L.oath&&LV.oaths?LV.oaths(L.oath,who):L.chatter&&LV.chatter&&LV.chatter(L.chatter,who,s)||(LV.said?LV.said(L.text,who,0,false,true):{text:L.text,voice:who});   // (7.322) out loud
   if(L.hey&&LV.hey&&src==='live')sd.text=LV.hey(L.hey,who)+' '+sd.text;
   /* (In the hull 7.286) made by when it is still wanted (go, below: F.stale of the battle's time after he said it), on
      the wall clock at the battle's pace, or dropped unmade */

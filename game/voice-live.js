@@ -42,8 +42,12 @@ const F     ={
   tractBody:.35,tractSd:.05},                          // his tract: a third of his height's share, 5 % his own (below)
  bases:{am_michael:3,am_fenrir:3,am_puck:3,am_echo:2,am_eric:2,am_liam:2,am_onyx:2,am_adam:1},
  basesGB:{bm_george:3,bm_lewis:3,bm_daniel:2,bm_fable:2},   // (2 Dec) Kokoro's British men: the men taught British, or born to it
- throats:{ru:'ru',uk:'ru'},                           // (2 Dec) a first tongue's model (voice-model.js models); the rest Kokoro's own
- ruBases:['dima'],                                    // the base voices kokoro-ru knows (its one man)
+ throats:{ru:'ru',uk:'ru',de:'de'},                   // (2 Dec) a first tongue's model (voice-model.js models); the rest Kokoro's own
+ throatBases:{ru:'dima',de:'thorsten'},               // the base voice each of those models knows (its one man)
+ /* (7.322) Kokoro's Spanish, Italian and Portuguese men: the sound and tune of a Romance tongue, for the men of
+    Haute-Grève and the valleys (no French man is in Kokoro); one of them with one of his English bases for his sound */
+ basesRomance:{em_alex:1,im_nicola:1,pm_alex:1},
+ romance:{fr:1,rm:1},
  heart:{from:90,to:175},                              // a minute: heart.js zones "working" and "tunnel vision"
  stress:{stress:.8,fire:.4},                          // where no heart: arousal from his stress and the fire on him
  breath:{from:350,top:1.3,spent:.7},                  // W metabolic: an easy walk's; the share of CP that leaves no breath; the store's share
@@ -86,17 +90,25 @@ VL.voiceOf=function(name     ,body      ){
   tract:clamp((1+F.voice.tractBody*((body&&body.stature>0?body.stature:F.voice.stature)/F.voice.stature-1))*(1+F.voice.tractSd*normal(r)),.85,1.18)};
 };
 /* (2 Dec) HIS THROAT (voice-model.js models), from his tongue: a man whose first tongue is Russian or Ukrainian is said by
-   kokoro-ru, its one man's sound and tune (his own pitch, pace, pauses, range and hoarseness still his); a man taught his
-   English British, or born to it, by Kokoro's British men, drawn as the American are (his own by his name); everyone
-   else as before. A man of kokoro-ru keeps his Kokoro blend for the lines said before it has loaded. */
+   kokoro-ru, its one man's sound and tune (his own pitch, pace, pauses, range and hoarseness still his); (7.322) a man
+   whose first tongue is German by Thorsten-Voice/Kokoro, its one man's, the same way; a man taught his English British,
+   or born to it, by Kokoro's British men, drawn as the American are (his own by his name); a man of Haute-Grève or the
+   valleys by a Romance man of Kokoro's; everyone else as before. A man of another throat keeps his Kokoro blend for the
+   lines said before it has loaded. */
 VL.fit=function(v     ){
  const t=v&&v.tongue;if(!t)return v;
  if(t.base==='gb'||t.region==='sco'||t.region==='nbe'){
   const r=rng(hash(v.key+':gb')),a=draw(r,undefined,F.basesGB),b=draw(r,a,F.basesGB),w=.3+.4*r();
   v.timbre=[[a,w],[b,1-w]];v.prosody=[[draw(r,undefined,F.basesGB),1]];
  }
- const m=F.throats[t.l1];
- if(m){v.model=m;v.models={[m]:{timbre:[[F.ruBases[0],1]],prosody:[[F.ruBases[0],1]]}};}
+ /* (7.322) a man of Haute-Grève or the valleys: a Romance man's sound half or more of his (with one of the English
+    bases he had), and a Romance man's tune */
+ if(F.romance[t.l1]){
+  const r=rng(hash(v.key+':romance')),a=draw(r,undefined,F.basesRomance),w=.5+.3*r();
+  v.timbre=[[a,w],[v.timbre[0][0],1-w]];v.prosody=[[draw(r,undefined,F.basesRomance),1]];
+ }
+ const m=F.throats[t.l1],b=F.throatBases[m];
+ if(m&&b){v.model=m;v.models={[m]:{timbre:[[b,1]],prosody:[[b,1]]}};}
  return v;
 };
 /* The man behind a unit, a person or a bare key: his voice, and his tongue. */
@@ -106,8 +118,21 @@ VL.who=function(s     ,u     ,fallback      ){
  v.tongue=VL.tongueOf(s,u,v.key);
  return VL.fit(v);
 };
+/* (7.316) A man the battle has as a person and a side but not as a unit on the field (aircrew.js, a battery's signaller
+   off the map, comms.js speakerOf): his voice keyed by his name as any man's (nameKey: the name his dice were dealt
+   under), his body from his person as aircrew's is drawn, his tongue from his people and his army's net. */
+VL.ofPerson=function(s     ,p     ,team     ){
+ const AC=(root       ).CinderAircrew,VT=root.CinderVoiceTongue;
+ let body     =null,army     =null;
+ try{body=AC&&AC.bodyOf&&s?AC.bodyOf(s,team,p):null;}catch(e){}
+ try{army=s&&s.factionKey?s.factionKey(team):null;}catch(e){}
+ const v=VL.voiceOf(p.nameKey??p.name??p.id,body);
+ v.tongue=VT?VT.of(p,army,v.key):null;
+ return VL.fit(v);
+};
 /* HIS TONGUE (voice-tongue.js): the language his army's net speaks and the English his people taught him. A station
-   with no man behind it (an aircraft's, a battery's) speaks as a western man until its crew speaks for it. */
+   with no man behind it speaks as a western man (since 7.316 an aircraft's crew and a battery's man speak for theirs:
+   VL.ofPerson). */
 VL.tongueOf=function(s     ,u     ,key     ){
  const VT=root.CinderVoiceTongue;if(!VT)return null;
  const p=u&&(u.person||(s&&s.ensurePerson&&!u.vehicle?s.ensurePerson(u):null));
@@ -116,11 +141,12 @@ VL.tongueOf=function(s     ,u     ,key     ){
  return VT.of(p,army,key);
 };
 /* What he says in his tongue: the line in his net's language where it has one (the transcript stays English), and
-   his pace, pauses and tune for the language he says it in. */
-VL.said=function(text        ,voice     ){
+   his pace, pauses and tune for the language he says it in. (7.322) aloud: said out loud, where a section with a
+   language of its own hears its own (VT.say). */
+VL.said=function(text        ,voice     ,loose         ,air          ,aloud          ){
  const VT=root.CinderVoiceTongue,t=voice&&voice.tongue;
  if(!VT||!t)return{text,voice,own:false};
- const said=VT.say(text,t),k=VT.prosody(t,said.own);
+ const said=VT.say(text,t,loose,air,aloud),k=VT.prosody(t,said.own);
  return{text:said.text,own:said.own,voice:{...voice,pace:(voice.pace||1)*k.pace,pauses:(voice.pauses||1)*k.pauses,range:(voice.range||1)*k.range}};
 };
 
@@ -128,6 +154,18 @@ VL.said=function(text        ,voice     ){
 VL.oaths=function(oath     ,voice     ){
  const VT=root.CinderVoiceTongue,t=voice&&voice.tongue;
  return{text:VT&&VT.oaths?VT.oaths(t,oath,voice&&voice.key):'Shit!',own:true,voice};
+};
+/* (7.316) What he says to his mates (chatter.js), in his tongue: in his own first language to a mate who shares it (the
+   mate's tongue found as his own is), else his net's. Null when the book has nothing for it. */
+VL.chatter=function(c     ,voice     ,s      ){
+ const VT=root.CinderVoiceTongue,t=voice&&voice.tongue;
+ if(!VT||!VT.chatter||!c)return null;
+ let to     =null;
+ try{const v=c.to!=null&&s&&s.unitById?s.unitById(c.to):null;if(v&&v.person&&!v.vehicle)to=VL.tongueOf(s,v,v.person.nameKey??v.person.name);}catch(e){}
+ const r=VT.chatter(t,c,voice&&voice.key,{to});
+ if(!r)return null;
+ const k=VT.prosody(t,r.own);
+ return{text:r.text,own:r.own,voice:{...voice,pace:(voice.pace||1)*k.pace,pauses:(voice.pauses||1)*k.pauses,range:(voice.range||1)*k.range}};
 };
 /* (2 Dec) To get a mate's eye (oaths.js heyFor): his word for it and the mate's name, in the line's language. */
 VL.hey=function(h     ,voice     ){
@@ -281,13 +319,30 @@ VL.drop=function(pr     ){if(pr&&pr.id&&worker&&waiting.has(pr.id))worker.postMe
    (p.nameKey, else p.name). Until this edition the net keyed him by the name on the record, so a man his army had
    renamed (a Federation soldier's Russian name over the list name he was dealt under) shouted in one voice and spoke
    on the radio in another. */
+const PREV=new Map();
 VL.lineOf=function(s     ,text        ,opt     ){
  const u=opt.from!=null&&s&&s.unitById?s.unitById(opt.from):null,man=u&&!u.vehicle?u:null;
- const voice0=man?VL.who(s,man,opt.name||opt.id||'default'):VL.voiceOf(opt.name||(u&&u.person&&u.person.name)||opt.id||'default',u&&u.physique);
- if(!man){voice0.tongue=VL.tongueOf(s,u,voice0.key);VL.fit(voice0);}
- const said=VL.said(text,voice0),voice=said.voice;
- /* (2 Dec) a frightened man swears through it (oaths.js oathPast: his drive past his rung) */
+ /* (7.316) a station's words in the voice of the man who spoke for it (comms.js speakerOf): a man of the field as any man
+    is found, from his unit; aircrew, or a battery's signaller off the map, from his person and his side */
+ const sp=!man&&s&&typeof s.speakerOf==='function'?s.speakerOf(opt.id):null;
+ const spU=sp&&sp.unit!=null&&s.unitById?s.unitById(sp.unit):null;
+ const voice0=man?VL.who(s,man,opt.name||opt.id||'default'):spU?VL.who(s,spU,opt.name||opt.id):sp?VL.ofPerson(s,sp.person,sp.team):
+  VL.voiceOf(opt.name||(u&&u.person&&u.person.name)||opt.id||'default',u&&u.physique);
+ if(!man&&!sp){voice0.tongue=VL.tongueOf(s,u,voice0.key);VL.fit(voice0);}
  const VT=root.CinderVoiceTongue;
+ /* (7.316) said off the book as he is pressed (chatter.js netRegister, voice-tongue.js VT.loosen): his last contact's grid
+    kept, so the same one again is STILL THERE */
+ let text1=text,loose=0;
+ if(man&&s&&typeof s.netRegister==='function'&&VT&&VT.loosen&&opt.channel!=='datalink'){
+  try{
+   const P0=PREV.get(man.id),lo=VT.loosen(text,voice0.tongue,s.netRegister(man),{key:voice0.key,take:opt.take,prev:P0,fire:(man.suppression||0)>.4,t:s.time});
+   text1=lo.text;loose=lo.slang||0;
+   const g=/\bCONTACT\b/.test(text)?(text.match(/\bGRID ([A-Z ]+?)[.,]/)||[])[1]||null:null;
+   if(g&&(!P0||P0.t!==s.time)){PREV.set(man.id,{grid:g,t:s.time});if(PREV.size>512)PREV.delete(PREV.keys().next().value);}
+  }catch(e){}
+ }
+ const said=VL.said(text1,voice0,loose,opt.channel==='aviation'),voice=said.voice;
+ /* (2 Dec) a frightened man swears through it (oaths.js oathPast: his drive past his rung) */
  if(u&&s&&typeof s.oathPast==='function'&&VT&&VT.pepper){try{const o=s.oathPast(u,'net');if(o.x>=0)said.text=VT.pepper(voice0.tongue,said.text,o.x,voice0.key,opt.take,o.mild);}catch(e){}}
  const m=VL.momentOf(s,u,{stress:opt.stress,arousal:opt.arousal});
  const R=VL.radioOf(s,u,opt);

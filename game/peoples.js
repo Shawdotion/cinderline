@@ -4,8 +4,9 @@
    a man the way its history has taught it to, and the way it does it says where he is from before he says a word:
 
      THE COMPACT       six coasts in one battalion — Scots and Northumbrians, Dutch and Frisians, Danes and
-                       Norwegians, Flemings and men from the German coast. A man is named as his own coast names
-                       people, so a Frisian first name comes with a Frisian surname; his card says which coast.
+                       Norwegians, Flemings, men from the German coast and (7.316) from the French. A man is named as
+                       his own coast names people, so a Frisian first name comes with a Frisian surname; his card says
+                       which coast.
      ZARECHYE          a first name, a patronymic from his father's, and a surname. A company is raised from one
                        district and keeps its name, so the men of a section are zemlyaki — from the same streets —
                        but for the odd man posted in from elsewhere.
@@ -49,6 +50,8 @@ function unique(make     ,ctx     ){
 }
 
 /* ---- the Compact: six coasts --------------------------------------------------------------------------------- */
+/* (7.316) the French shore's share among the coasts (EST: a little of it, as of Duinhoek and Kleiland) */
+const FRENCH     ={on:true,w:.07};
 const COASTS     ={
  scots:{w:.17,coast:'the Aird',
   FIRST:['Callum','Euan','Fraser','Angus','Ross','Lachlan','Hamish','Struan','Murray','Graeme','Alistair','Ruaridh','Finlay','Gregor',
@@ -87,14 +90,48 @@ const COASTS     ={
  german:{w:.09,coast:'Kleiland',
   FIRST:['Hauke','Jannik','Fiete','Momme','Hinnerk','Keno','Tjark','Henning','Malte','Bendix','Lasse','Ocke','Thees','Brar','Jan-Ole'],
   LAST:['Brodersen','Petersen','Paulsen','Hansen','Carstensen','Martens','Jacobsen','Nissen','Feddersen','Ketelsen','Boysen',
-   'Ingwersen','Thiessen','Lorenzen','Hinrichsen']}
+   'Ingwersen','Thiessen','Lorenzen','Hinrichsen']},
+ /* (7.316) Haute-Grève: a little of the French shore at the sea's southern end, by Duinhoek, as Kleiland is a little of the
+    German. Its men speak the coalition's English with their own French in it (voice-tongue.js). Not on the lists as they
+    were (S.namesModel off): the run a man's dice are dealt under draws as it always did, so his talent, his heart and
+    his body are the ones he had (factions.js nameKey), and only the name he is shown may be French. Off
+    (S.peoples.french.on false), the Compact is named as it was. */
+ french:{get w(){return NM.on&&FRENCH.on?FRENCH.w:0;},coast:'Haute-Grève',
+  FIRST:['Maxime','Thomas','Nicolas','Julien','Romain','Florian','Quentin','Mathieu','Guillaume','Antoine','Benoît','Jérémy',
+   'Sébastien','Yannick','Loïc','Bastien','Clément','Valentin','Kévin','Anthony','Ludovic','Cédric','Grégory','Dylan'],
+  LAST:['Lefebvre','Leroy','Lemaire','Leclercq','Delattre','Caron','Vasseur','Delmotte','Lebas','Wallet','Carpentier','Prévost',
+   'Delannoy','Lebrun','Hamel','Lecoq','Poulain','Lecomte','Masson','Dufour','Fontaine','Quesnel','Letellier','Lemonnier']}
 };
+/* (7.322) The Kleiland sections. Kleiland's men serve together, as the national companies of a mixed formation do (the
+   German and Dutch battalions of one corps, the German company of a multinational battlegroup): one rifle section in each
+   twelve of a side's sections is Kleiland's. Inside it the men speak their own German, and to everyone else the Compact's
+   English (voice-tongue.js). Which of the twelve is fixed by the battle's seed and the twelve's place in the order of
+   battle (sim.squads, a side's foot sections in the order they were raised); a man of it is from Kleiland but for the
+   one in ten posted in from another coast, and no other section, and no crew, has a man from Kleiland. Drawn with the
+   shown name only (S.namesModel on): the dice are dealt under the name the lists as they were give him, as before. Off
+   (S.peoples.kleiland.on false), the coasts fall across the sections as they did. */
+const KLEILAND     ={on:true,every:12,posted:.1};
+/* the coasts but Kleiland, each weight read as it stands (the French shore's is a getter) */
+const NOT_KLEILAND     ={};
+for(const k in COASTS)if(k!=='german')Object.defineProperty(NOT_KLEILAND,k,{get:()=>COASTS[k],enumerable:true});
+/* His section's place: true in a Kleiland section, false in another of the side's foot sections, null where there is no rule
+   (no section, a crew, a battle with no order of battle) */
+function kleilandOf(sim     ,u     ){
+ if(!KLEILAND.on||!sim||!u||u.squad==null||u.vehicle||u.crewOf!=null||!Array.isArray(sim.squads))return null;
+ const foot=sim.squads.filter((q     )=>q&&q.team===u.team&&!q.vehicleCrew&&q.aircrewOf==null);
+ const i=foot.findIndex((q     )=>q.key===u.squad);if(i<0)return null;
+ const n=Math.floor(i/KLEILAND.every),slot=hash((sim.operationSeed??sim.diceSeed??sim.seed??1)+':kleiland:'+u.team+':'+n)%KLEILAND.every;
+ return i%KLEILAND.every===slot;
+}
 POOLS.northsea={
  FIRST:Object.values     (COASTS).flatMap(c=>c.FIRST),LAST:Object.values     (COASTS).flatMap(c=>c.LAST),coasts:COASTS,
  make(r     ,ctx     ){
+  const u=ctx&&ctx.u,a=NM.on?kleilandOf(ctx&&ctx.sim,u):null,crew=NM.on&&KLEILAND.on&&!!u&&(!!u.vehicle||u.crewOf!=null);
   return unique(()=>{
-   const k=weighted(COASTS,r),C=COASTS[k];
-   return{name:pickOf(C.FIRST,r)+' '+pickOf(C.LAST,r),coast:C.coast,people:'northsea'};
+   const k=a?(r()<KLEILAND.posted?weighted(NOT_KLEILAND,r):'german'):a===false||crew?weighted(NOT_KLEILAND,r):weighted(COASTS,r),C=COASTS[k];
+   const got     ={name:pickOf(C.FIRST,r)+' '+pickOf(C.LAST,r),coast:C.coast,people:'northsea'};
+   if(a)got.sectionCoast='Kleiland';
+   return got;
   },ctx);
  }
 };
@@ -250,7 +287,8 @@ POOLS.contractors={
   if(MORE.valleys){attach(VALLEY_GIVEN,MORE.valleys.GIVEN,false,NM.given);VALLEY_GIVEN.lead=MORE.valleys.lead;}
  }
 }
-S.peoples={coasts:COASTS,districts:DISTRICTS,houses:HOUSES,callsigns:CALLSIGNS,patronymic};
+S.peoples={coasts:COASTS,districts:DISTRICTS,houses:HOUSES,callsigns:CALLSIGNS,patronymic,french:FRENCH,kleiland:KLEILAND,kleilandOf};
 /* What a person can carry beyond his name, for anything that copies a man from a roll onto the field. */
-S.personExtras=['alias','aliasMeaning','house','houseMeaning','houseLost','coast','patronymic','hometown','people','postedFrom','origin'];
+S.personExtras=['alias','aliasMeaning','house','houseMeaning','houseLost','coast','patronymic','hometown','people','postedFrom','origin',
+ 'sectionCoast'];
 })(typeof globalThis!=='undefined'?globalThis:this);

@@ -410,8 +410,10 @@ P.shoot=function(u: any,target: any){
    u.intent='Holding fire: beyond the range he trusts';
    return;
   }
-  const patience=this.quirk(u,'patient');
-  if(patience>.5&&target.posture==='prone'&&d>reach&&this.random()<patience*.25){
+  /* (Frame of mind 7.313) with the frame of mind on, the patient kind wants a better shot before he gives his place away
+     (frame-of-mind.ts pressPlan): the die thrown here is not thrown */
+  const patience=this.quirk(u,'patient'),MIND=S.mindModel;
+  if(!(MIND&&MIND.on===true)&&patience>.5&&target.posture==='prone'&&d>reach&&this.random()<patience*.25){
    u.intent='Waiting for a better presentation';
    return;
   }

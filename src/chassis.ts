@@ -727,7 +727,8 @@
     v.cht = b.tracks ? [b.tracks[0].travel, b.tracks[1].travel] : null;
     /* (piece 3) for a driver's readout: speed over the ground along its nose (km/h), the gear (R, N, 1...), the engine */
     if (b.eng) {
-      const E = b.eng, R = b.R, D = v.chd || (v.chd = { kmh: 0, gear: 'N', rpm: 0, throttle: 0 });
+      /* (Engines heard 7.312) and its idle and governed revs, so that whoever hears it knows where in its range it runs */
+      const E = b.eng, R = b.R, D = v.chd || (v.chd = { kmh: 0, gear: 'N', rpm: 0, throttle: 0, idle: E.P.idle, max: E.P.max });
       D.kmh = (b.vx * R[0] + b.vy * R[3] + b.vz * R[6]) * 3.6; D.gear = E.gear > 0 ? String(E.gear) : E.gear < 0 ? 'R' : 'N';
       D.rpm = E.w / RPM; D.throttle = E.th;
     }

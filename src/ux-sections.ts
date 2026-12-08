@@ -34,8 +34,13 @@ function doing(key: any,sec: any,men: any,node: any){
  if(!t)return status||'Awaiting orders';
  /* a status that only repeats the task ("Moving — moving") says nothing more, so it is left off */
  const task=TASK[t.type]||cap(t.type);
- return task+(status&&status.toLowerCase()!==task.toLowerCase()?' — '+status.toLowerCase():'');
+ const pc=pace(sec),way=pc&&(pc.how==='overwatch'||pc.pace==='run')?(pc.how==='overwatch'?'in overwatch':'')+
+  (pc.pace==='run'?(pc.how==='overwatch'?', ':'')+'at a run':''):'';
+ const parts=[status&&status.toLowerCase()!==task.toLowerCase()?status.toLowerCase():'',way].filter(Boolean);
+ return task+(parts.length?' — '+parts.join(', '):'');
 }
+/* (Pace 7.315) How its leader is moving it and why (pace.ts), while it is on the move to its task */
+function pace(sec: any){return sec&&sec.pace&&sec.task&&sec.pace.task===sec.task.id&&sec.drill==='TRAVEL'?sec.pace:null;}
 function why(sec: any,node: any){
  const t=taskOf(sec,node);
  if(!t)return 'No task';
@@ -125,7 +130,7 @@ function update(){
   flag('.sx-ammo',low,low>=Math.ceil(men.length/2)?'AMMO LOW':low+' LOW AMMO',low>=Math.ceil(men.length/2)?'bad':'warn');
   flag('.sx-net',lost?1:0,'NO COMMS','bad');
   card.classList.toggle('sx-trouble',r.trouble);card.classList.toggle('sx-busy',!r.trouble&&r.busy);
-  card.title=[key+' — '+doing(key,sec,men,node),why(sec,node),
+  card.title=[key+' — '+doing(key,sec,men,node),why(sec,node),pace(sec)?pace(sec).why:'',
    leader?(leader.alive?'Led by '+(leader.person?.name||'section commander')+(node.link&&node.link!=='lost'?' · on the net ('+node.link+')':' · not on the net'):'Leader down'):'',
    (()=>{const t=taskOf(sec,node);return t&&t.by==='player'&&t.holdUntil?'Handed back to its commander in '+Math.max(0,Math.ceil(t.holdUntil-sim.time))+' s':'';})()].filter(Boolean).join('\n');
  }

@@ -453,6 +453,76 @@ function plannerOf(sim: any,W: any){
 }
 const PDIRS=[[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,Math.SQRT2],[1,-1,Math.SQRT2],[-1,1,Math.SQRT2],[-1,-1,Math.SQRT2]];
 function planCentre(Pl: any,W: any,I: any,J: any){const h=(Pl.m-1)/2;return{x:(I*Pl.m+h)*W.cell,y:(J*Pl.m+h)*W.cell};}
+/* ---- where a man can walk to (Pace 7.315) ---------------------------------------------------------------------- */
+/* A field with water on it: a river (waters.ts) or the sea (landing.ts). */
+const hasWater=(sim: any)=>!!(S.waterModel&&sim.waterDepth&&(sim._chanIndex||sim.seaDepth));
+/* A plan cell is shut by water when the water at its middle is deeper than a man can stand in (waters.ts,
+   S.waterModel.stand, 1.25 m), except where a river's own crossings are (its bridges and fords, waters.ts): the cells
+   round a bridge's span and across a ford's width are open whatever is under them, for the metre legs to find the deck
+   or the shallows. Read at a cell's middle and joined only side to side (below), a river at least a cell wide is a
+   wall; a test that let a cell through when any of five points in it was dry let the flood across the Harta (34 m
+   wide, at 16 m cells) by the cells on its banks. Water does not move, so each cell is asked once and kept (1 dry, 2
+   too deep). */
+function wetPrepare(sim: any,Pl: any,W: any){
+ if(Pl.wet)return;
+ Pl.wet=new Uint8Array(Pl.PN);
+ for(const ch of sim.channels||[]){
+  for(const b of ch.bridges||[])if(b&&Number.isFinite(b.x+b.y))dryDisc(Pl,W,b.x,b.y,(b.length||(ch.width||20)+10)/2+Pl.C/2);
+  for(const f of ch.fords||[])if(f&&Number.isFinite(f.x+f.y))dryDisc(Pl,W,f.x,f.y,(ch.width||20)/2+Pl.C);
+ }
+}
+function dryDisc(Pl: any,W: any,x: number,y: number,r: number){
+ const c=planAt(Pl,W,{x,y}),cI=c%Pl.pnx,cJ=(c-cI)/Pl.pnx,n=Math.ceil(r/Pl.C)+1;
+ for(let J=Math.max(0,cJ-n);J<=Math.min(Pl.pny-1,cJ+n);J++)for(let I=Math.max(0,cI-n);I<=Math.min(Pl.pnx-1,cI+n);I++){
+  const p=planCentre(Pl,W,I,J);if(Math.hypot(p.x-x,p.y-y)<=r)Pl.wet[J*Pl.pnx+I]=1;
+ }
+}
+function wetCell(sim: any,Pl: any,W: any,q: number,I: number,J: number){
+ let w=Pl.wet[q];
+ if(!w){const p=planCentre(Pl,W,I,J);w=Pl.wet[q]=sim.waterDepth(p.x,p.y)>S.waterModel.stand?2:1;}
+ return w===2;
+}
+/* Every piece of ground a man can walk to without going deeper than he can stand, numbered: one flood over the plan's
+   cells, once (water does not move), each bank of a river with no crossing its own number, the banks of one that is
+   bridged or forded the same. Wet cells are -1. */
+function footRegions(sim: any){
+ const W=store(sim),Pl=plannerOf(sim,W);
+ if(Pl.region)return Pl;
+ const t0=now(),PN=Pl.PN,pnx=Pl.pnx,pny=Pl.pny,R=Pl.region=new Int32Array(PN);
+ if(!hasWater(sim)){R.fill(1);Pl.regions=1;return Pl;}
+ wetPrepare(sim,Pl,W);
+ const stack=new Int32Array(PN);
+ let n=0;
+ for(let s0=0;s0<PN;s0++){
+  if(R[s0])continue;
+  const sI=s0%pnx,sJ=(s0-sI)/pnx;
+  if(wetCell(sim,Pl,W,s0,sI,sJ)){R[s0]=-1;continue;}
+  let top=0;stack[top++]=s0;R[s0]=++n;
+  while(top){
+   const k=stack[--top],I=k%pnx,J=(k-I)/pnx;
+   for(let d=0;d<4;d++){             // side to side only: a diagonal step would slip between two wet cells
+    const a=I+PDIRS[d][0],b=J+PDIRS[d][1];
+    if(a<0||b<0||a>=pnx||b>=pny)continue;
+    const q=b*pnx+a;
+    if(R[q])continue;
+    if(wetCell(sim,Pl,W,q,a,b)){R[q]=-1;continue;}
+    R[q]=n;stack[top++]=q;
+   }
+  }
+ }
+ Pl.regions=n;WAYS.stats.regionMs=now()-t0;
+ return Pl;
+}
+const planAt=(Pl: any,W: any,p: any)=>{let I=Math.floor(Math.round(p.x/W.cell)/Pl.m),J=Math.floor(Math.round(p.y/W.cell)/Pl.m);
+ if(I<0)I=0;else if(I>=Pl.pnx)I=Pl.pnx-1;if(J<0)J=0;else if(J>=Pl.pny)J=Pl.pny-1;return J*Pl.pnx+I;};
+/* The piece of ground a man at p stands on (0 in water too deep to stand in), and whether a man can walk from a to b. A
+   point in deep water says nothing either way, so it is let through: its own route will find out. */
+P.footRegion=function(p: any){const Pl=footRegions(this),r=Pl.region[planAt(Pl,store(this),p)];return r>0?r:0;};
+P.footReach=function(a: any,b: any){
+ if(!hasWater(this))return true;
+ const ra=this.footRegion(a),rb=this.footRegion(b);
+ return !ra||!rb||ra===rb;
+};
 P.waysPlan=function(team: any,from: any,to: any,weight: any,holderKey: any,hard: any){
  const t0=now(),W=store(this);
  if(!W.laid)groundSync(this,W);
@@ -463,6 +533,11 @@ P.waysPlan=function(team: any,from: any,to: any,weight: any,holderKey: any,hard:
  const exposure=(I: any,J: any)=>{let e=0;for(let dj=0;dj<m;dj++){const j=J*m+dj;if(j>=ny)break;for(let di=0;di<m;di++){const i=I*m+di;if(i>=nx)break;
   let v=danger[j*nx+i];if(eyes.length){seenAt(W,eyes,i,j,r);v+=r.S;}if(v>e)e=v;}}return e<cap?e:cap;};
  const open=(I: any,J: any)=>{const p=planCentre(Pl,W,I,J),k=cellOf(W,p.x,p.y);return top[k]-ground[k]<.3;};
+ /* (Pace 7.315) Water deeper than a man can stand in is shut to the plan, as it is to his own steps (wetCell below). A
+    plan across a woodland pond 3.3 m deep laid its turning points in it, and a section whose places were all under
+    water stood on the bank saying it was moving, for five minutes and more. */
+ const wets=hasWater(this);
+ if(wets)wetPrepare(this,Pl,W);
  const gen=++Pl.gen,g=Pl.g,par=Pl.par,stamp=Pl.stamp,done=Pl.done;
  if(gen>=0xfffffff0){stamp.fill(0);done.fill(0);Pl.gen=1;}
  let hk=Pl.hk,hf=Pl.hf,hn=0;
@@ -470,6 +545,9 @@ P.waysPlan=function(team: any,from: any,to: any,weight: any,holderKey: any,hard:
   let i=hn++;while(i){const q=(i-1)>>1;if(hf[q]<=f)break;hk[i]=hk[q];hf[i]=hf[q];i=q;}hk[i]=k;hf[i]=f;};
  const pop=()=>{const k=hk[0];hn--;if(hn){const lk=hk[hn],lf=hf[hn];let i=0;while(i*2+1<hn){let j=i*2+1;if(j+1<hn&&hf[j+1]<hf[j])j++;if(hf[j]>=lf)break;hk[i]=hk[j];hf[i]=hf[j];i=j;}hk[i]=lk;hf[i]=lf;}return k;};
  const s=at(from),goal=at(to),sI=s%pnx,sJ=(s-sI)/pnx,gI=goal%pnx,gJ=(goal-gI)/pnx;
+ /* (Pace 7.315) across water with no bridge or ford between: no plan, at once, rather than a search of the whole
+    corridor that cannot end at the goal */
+ if(wets&&!this.footReach(from,to)){WAYS.stats.planShut=(WAYS.stats.planShut|0)+1;return null;}
  /* (The way 7.287) the ground, priced for the asker by the battle's own route layers along each step (way.ts
     S.wayGroundOf), and the rest of the way guessed at the going rate of the country between; a plan for a bare point, or
     with the model off, prices what is seen and the walls alone, as it did */
@@ -497,6 +575,7 @@ P.waysPlan=function(team: any,from: any,to: any,weight: any,holderKey: any,hard:
       leg could not get through. */
    const isOpen=q===goal||open(a,b);
    if(!isOpen&&hard)continue;
+   if(wets&&q!==goal&&wetCell(this,Pl,W,q,a,b))continue;
    let cost=g[k]+C*dir[2]*(1+wt*exposure(a,b))+(isOpen?0:C*8);
    if(gw)cost+=gw.edge(k,d,C,(I*m+hc)*cw,(J*m+hc)*cw,(a*m+hc)*cw,(b*m+hc)*cw,dir[0],dir[1]);
    if(stamp[q]!==gen||cost<g[q]){stamp[q]=gen;g[q]=cost;par[q]=k;push(q,cost+rate*C*Math.hypot(a-gI,b-gJ));}

@@ -66,7 +66,7 @@ const ARMIES: any={
    ['The Whistle','the Insurance','its claims office pays for every window it breaks, by the pane.'],
    ['The Fifth','the lantern men','in goggles you see their infrared strobes before you see them.']
   ],
-  from:'Six small, rich, cold coastal states round a shallow northern sea, all of them losing ground to it: the Aird and Fenmark on the Isles, Nederwaard and Terpelân on the mainland\'s shore, Klitmark and Brattland across the water, and a little of Duinhoek and Kleiland. Too few people to spend, and too much money to need to.',
+  from:'Six small, rich, cold coastal states round a shallow northern sea, all of them losing ground to it: the Aird and Fenmark on the Isles, Nederwaard and Terpelân on the mainland\'s shore, Klitmark and Brattland across the water, and a little of Duinhoek, Haute-Grève and Kleiland. Too few people to spend, and too much money to need to.',
   history:[
    'In the flood years the six pooled what was left of their armies into one professional force and wrote it a treaty, signed on a disused gas platform over the Mor Bank — the only ground none of them owned. They named the Compact for Morland, the plain that joined their coasts until the sea came in: the sea is doing it again, and they mean to be one country before it finishes.',
    'It came to the Vir under the Corridor Guarantee. Half the Compact\'s winter fuel comes up the river by rail to the coast, and Zarechye closing the corridor would be a winter without heat on six coasts. It is the first war the Compact has fought on someone else\'s ground, and its six parliaments count every man.'
@@ -78,7 +78,7 @@ const ARMIES: any={
    'A wounded man is out before the next bound, and it breaks off sooner than most when the count rises.'
   ],
   code:{name:'The Sixth Schedule',text:'The annex to the treaty, carried by every fencible on a card in his left breast pocket: every surrender is accepted; every prisoner is fed, listed by name within the hour, and the list sent across through the Commission. Zarechye\'s conscripts know the card exists.'},
-  naming:'A man of the Compact is named as his own coast names people: men of the Aird and of Fenmark, of Nederwaard and Terpelân, of Klitmark and Brattland, and a few from Duinhoek and Kleiland, in one battalion. Orders are given in English; the swearing is in six languages.',
+  naming:'A man of the Compact is named as his own coast names people: men of the Aird and of Fenmark, of Nederwaard and Terpelân, of Klitmark and Brattland, and a few from Duinhoek, Haute-Grève and Kleiland, in one battalion. Orders are given in English; the swearing is in seven languages. Kleiland\'s men serve together, a section of them in each company, and inside it they speak German.',
   units:{regiments:['the Gat Fencibles','the Fathoms','the Aird Regiment','the Skerry Rifles','the Fenmark Regiment','the Holm Fencibles'],
    note:'Its regiments are named for the sea areas of the Grey Sea\'s shipping forecast, which its coasts share.',
    battalion:(r: any,n: any)=>['1st','2nd','3rd'][n%3]+' Battalion, '+r,company:(i: any)=>'ABCD'[i%4]+' Company',section:(i: any)=>(i+1)+' Section'},

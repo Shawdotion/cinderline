@@ -190,7 +190,7 @@ W.roadNet=function(map     ){
   let seg=null;
   for(const {r,rev} of parts){const cs=rev?r.cells.slice().reverse():r.cells;
    if(!seg||seg.rank!==r.rank){if(seg)ways.push(seg);seg={rank:r.rank,cells:cs.slice(),runs:[r.id]};}
-   else{seg.cells.push(...cs.slice(1));seg.runs.push(r.id);}}
+   else{for(let i=1;i<cs.length;i++)seg.cells.push(cs[i]);seg.runs.push(r.id);}}   /* (a cell at a time: a run grows with the map) */
   if(seg)ways.push(seg);
  };
  for(const r of runs)if(!done.has(r.id))chain(r);
@@ -1070,7 +1070,9 @@ if(SIM){
    /* The ground of a window of the world laid into the battle from its locale. (The country at scale: a skirmish of a
       kilometre and more is laid as a window of a world of its own with this as well, country-scale.ts.) */
    ground(sim     ,a     ,L     ){
-    sim.relief.push(...L.relief.map((r     )=>({...r})));
+    /* one bump at a time, not spread into a single push: every argument of a call goes on the stack, and the bumps
+       grow with the window's area (some 166,000 on twelve kilometres, where Node's stack holds about 125,000) */
+    for(const r of L.relief)sim.relief.push({...r});
     /* (The world 7.20: the world's lattice is some twenty-eight bumps over every point, so its sum is worked out once
        at every metre and read back, as Pristan's lattice is: a height is then four numbers. The metres are the world's
        whole metres, the window's corner being on one, so two windows read the same nodes.) */

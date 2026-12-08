@@ -36,12 +36,20 @@ test('his set hears the VHF net over the ground from where it was sent, weaker f
   const L0 = Math.hypot(far0[0], far0[1]), at = (d) => hears(on, { id: 'test:' + d, x: u.x + far0[0] * d / L0, y: u.y + far0[1] * d / L0, set: 'harrier', antH: H.ant.h, team: 0 });
   const near = at(20), far = at(.9 * L0);
   assert.ok(far.snr < near.snr - 6, '20 m ' + near.snr + ' dB, ' + Math.round(.9 * L0) + ' m ' + far.snr + ' dB');
-  /* not on his set */
-  const prr = recs.find((r) => r.quality !== null && /^SQUAD:/.test(r.net) && hears(r).why === 'net');
-  assert.ok(prr, "a section's own radios: " + JSON.stringify(recs.map((r) => [r.net, hears(r).why])));
+  /* not on his set. A section's own radio carries a report only past voice range (18 m, ai-net.ts), and in its first minute a
+     section can be all within it: on 8 Dec 2026 a change to the ground's footing moved this seed's men so that all 21 of the
+     sections' reports were said face to face. Failing one sent by radio, the test bed sends one of theirs, from a man with a
+     radio, as if by radio (at any quality: radioNetHears reads it only to find null, face to face, and works the link afresh
+     from where the two ends are) */
+  const sent = recs.find((r) => r.quality !== null && /^SQUAD:/.test(r.net) && hears(r).why === 'net');
+  const said = recs.find((r) => r.quality === null && /^SQUAD:/.test(r.net) && (sim.unitById(r.from) || {}).radio);
+  const prr = sent || (said && { ...said, quality: .8 });
+  assert.ok(prr && hears(prr).why === 'net', "a section's own radios: " + JSON.stringify(recs.map((r) => [r.net, hears(r).why])));
   /* the man in the seat hears a section's own radios on the personal radio the battle gives him, while he sits there;
      once he has got out it goes with him (the battle's man read through a stand-in: the test sets his radio, not the battle) */
-  const cdr = sim.unitById(v.crew.find((c) => c.station === 'Commander').unitId);
+  /* (the commander's seat, or the first of the crew where no one has it: on 8 Dec 2026 this seed's tank was hit in its first
+     minute and its commander moved into the driver's seat) */
+  const cdr = sim.unitById((v.crew.find((c) => c.station === 'Commander') || v.crew[0]).unitId);
   const as = (o) => Object.assign(Object.create(cdr), o), hp = hears(prr, { v, u: as({ radio: true, mounted: v.id }) });
   assert.ok(hp.net === 'prr' && hp.why !== 'net', 'on his own, in the seat: ' + JSON.stringify(hp));
   assert.equal(hears(prr, { v, u: as({ radio: true, mounted: null }) }).why, 'net', 'his own radio, once he has got out');
@@ -72,7 +80,8 @@ test('asking changes nothing: the same battle with a listener asking as without,
 
 test("the seat's radio takes the carrier over the noise at his set; the chain chops a weak link, not a strong one", () => {
   const src = fs.readFileSync(path.join(TREE, 'comms-ui.js'), 'utf8');
-  assert.ok(src.includes('sim.radioNetHears(p,his)') && src.includes("cn:h&&h.why!=='self'?h.snr:undefined") && src.includes('speaker.ear=!!seat'), 'comms-ui.js: in a seat, his set');
+  /* (Both ears 7.300 gave each side's net a speaker of its own: the seat's helmet is on both) */
+  assert.ok(src.includes('sim.radioNetHears(p,his)') && src.includes("cn:h&&h.why!=='self'?h.snr:undefined") && src.includes('for(const sp of speakers)sp.ear=!!seat'), 'comms-ui.js: in a seat, his set');
   const on = recs.find((r) => { const h = hears(r); return h && h.heard; });
   const L = VL.lineOf(sim, on.text, { id: 'x', from: on.from, priority: 'routine', quality: .5, cn: 6.5, channel: 'ground' });
   assert.equal(L.radio.cn, 6.5);

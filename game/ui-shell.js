@@ -516,10 +516,13 @@ setInterval(()=>{
  /* The card's length line was written once at load ("9 minute operation", the first battlefield's limit) and never
     again, while a generated skirmish runs a limit of its own (1200 s on a 1 km map). Where the line is still the sector
     fight's words, its minutes are the battle's (The brief 7.298); a mode that writes a line of its own is left alone. */
+ /* (Held ground 7.312) and where ground scores only out of the other side's fire and no total ends it (operations.ts
+    sectorHoldModel), the line says so in place of the total */
  const len=q('.objective-title small');
  if(len&&isFinite(sim.operationLimit)&&sim.operationLimit>0){
-  const m=/^(\d[\d,]* control points · )\d+( minute operation)$/.exec(len.textContent||'');
-  if(m){const said=m[1]+Math.round(sim.operationLimit/60)+m[2];if(len.textContent!==said)len.textContent=said;}
+  const HELD='Scores while out of enemy fire',m=new RegExp('^(\\d[\\d,]* control points|'+HELD+') · \\d+ minute operation$').exec(len.textContent||'');
+  if(m){const head=sim.sectorHoldApplies&&sim.sectorHoldApplies()?HELD:m[1]===HELD?'360 control points':m[1];
+   const said=head+' · '+Math.round(sim.operationLimit/60)+' minute operation';if(len.textContent!==said)len.textContent=said;}
  }
  const reports=q('#reports');reports.replaceChildren();
  for(const event of sim.events.slice(0,3)){const row=document.createElement('div');row.className='report';const title=document.createElement('b'),time=document.createElement('time'),text=document.createElement('p');title.textContent=event.title;time.textContent=Math.floor(event.time/60)+':'+String(Math.floor(event.time%60)).padStart(2,'0');text.textContent=event.body;row.append(title,time,text);reports.append(row);}

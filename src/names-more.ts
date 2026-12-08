@@ -105,7 +105,17 @@ root.CinderNamesMore={
    LAST:['Jensen','Clausen','Christiansen','Andresen','Johannsen','Jürgensen','Thomsen','Lassen','Matthiesen','Knudsen','Behrens',
     'Harms','Janssen','Eggers','Steffens','Sievers','Albers','Wessels','Dierks','Claussen','Asmussen','Bahnsen','Detlefsen',
     'Erichsen','Friedrichsen','Godbersen','Harksen','Hennings','Iwersen','Lützen','Momsen','Nahnsen','Nommensen','Ohlsen','Otzen',
-    'Rickmers','Sönksen','Tadsen','Volquardsen','Wögens','Lührs','Meinen','Oltmanns','Poppinga','Reents','Siebels','Tammen','Ubben']}
+    'Rickmers','Sönksen','Tadsen','Volquardsen','Wögens','Lührs','Meinen','Oltmanns','Poppinga','Reents','Siebels','Tammen','Ubben']},
+  /* (7.316) Haute-Grève: the north of France's shore, Picard and Flemish names among the French ones */
+  french:{
+   FIRST:['Alexandre','Hugo','Lucas','Théo','Pierre','Vincent','Olivier','Damien','Arnaud','Laurent','Frédéric','Aurélien',
+    'Baptiste','Corentin','Jordan','Mickaël','Rémi','Thibault','Jean-Baptiste','Gaëtan','Killian','Yohann','Erwan','Tanguy',
+    'Fabien','Jonathan','Steven','Teddy'],
+   LAST:['Martin','Bernard','Dubois','Petit','Durand','Lefèvre','Dupont','Duval','Lemoine','Leblanc','Fournier','Marchand',
+    'Boulanger','Dumont','Lefort','Deschamps','Dupuis','Bouchez','Courtois','Cuvelier','Delpierre','Duhamel','Flament','Gosselin',
+    'Lagache','Lecat','Lemaître','Lenglet','Leroux','Lesage','Leuliette','Margollé','Pruvost','Ricquier','Sauvage','Thuillier',
+    'Verdière','Wimet','Anquetil','Hébert','Lepetit','Toutain','Lemarchand','Vauquelin','Postel','Lethuillier','Dewaele',
+    'Vandenbussche','Decool','Facon','Haudiquet','Lhomme','Noël','Obert']}
  },
  valleys:{
   /* A man of the valleys is often given two names, the first of them one of a few (Gian Duri, Jon Peider): `lead`. */

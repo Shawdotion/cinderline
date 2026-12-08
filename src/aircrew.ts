@@ -18,8 +18,9 @@
    while he is made), so no man of the ground has his name moved by a pilot's: the battle under the aircraft is the battle
    it was. Nothing here draws the battle's dice.
 
-   Read by pilot-look.ts (how each man looks about: his own scan) and ejection.ts (the man who comes out of the seat is this
-   man). S.aircrewModel.on is the switch. */
+   Read by pilot-look.ts (how each man looks about: his own scan), ejection.ts (the man who comes out of the seat is this
+   man) and the air nets (7.316: talker, the man whose voice an aircraft's calls are in: fire-support.ts, jtac.ts).
+   S.aircrewModel.on is the switch. */
 (function (root: any) {
   'use strict';
   const CS = root.CinderSim;
@@ -35,6 +36,13 @@
   /* the factions' names-taken sets, swapped for the aircrew's own while a man is made */
   const SETS = ['_namesTaken', '_callsignsTaken', '_namesTakenWas', '_callsignsTakenWas'];
   function make(sim: any, team: number, key: string): any {
+    const p = makeAside(sim, team, key);
+    if (p) school(p);
+    return p;
+  }
+  /* (7.316) A man of the side who is not on the field, made as aircrew are (his own name list, none of the battle's dice)
+     but not schooled as one: a battery's signaller at a gun line off the map (fire-support.ts). */
+  function makeAside(sim: any, team: number, key: string): any {
     if (!sim.makePerson) return null;
     const A = sim._aircrewNames || (sim._aircrewNames = {}), keep: any = {}, had: any = {};
     for (const k of SETS) { had[k] = Object.prototype.hasOwnProperty.call(sim, k); keep[k] = sim[k]; sim[k] = A[k] || (A[k] = new Set()); }
@@ -46,7 +54,6 @@
       sim._makingFor = was;
       for (const k of SETS) { if (had[k]) sim[k] = keep[k]; else delete sim[k]; }
     }
-    if (p) school(p);
     return p;
   }
   /* The aviator's schooling: trades.js's aircrew, each skill and trait about the trade's by his own dice (as tradeDress
@@ -100,6 +107,19 @@
     }
   }
   P.aircrewPeople = function () { if (AC.on) people(this); };
+  /* (7.316) The man who talks for an aircraft on the radio (comms.js: a station's words are his): the first of its crew in
+     seat order who commands or flies it and is not out (a gunship's pilot, a transport's commander), else a jet's pilot.
+     Made now if the battle has not come to him yet (a jet launched this step checks in before the next step's start makes
+     its pilot), by the same rule and in the same order as ever. */
+  function talker(sim: any, craft: any): any {
+    if (!AC.on || !craft) return null;
+    const find = () => {
+      const crew = craft.crew && sim.rotors && sim.rotors.includes(craft) ? craft.crew : null;
+      const i = crew ? crew.findIndex((c: any) => c && !c.out && (c.role === 'commander' || c.role === 'pilot')) : 0;
+      return personOf(sim, craft, i >= 0 ? i : 0);
+    };
+    return find() || (people(sim), find());
+  }
   /* his body, from his person alone, as every man's is drawn (physique.js): his army's population */
   function bodyOf(sim: any, team: number, p: any): any {
     if (!p || !S.bodyOfPerson) return null;
@@ -113,5 +133,5 @@
     when: (sim: any) => AC.on && !!((sim.rotors && sim.rotors.length) || (sim.aircraft && sim.aircraft.length)),
     run(sim: any) { people(sim); },
   });
-  root.CinderAircrew = { personOf, bodyOf, make, school, people, FLYING };
+  root.CinderAircrew = { personOf, bodyOf, make, makeAside, school, people, talker, FLYING };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

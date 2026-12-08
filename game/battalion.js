@@ -349,6 +349,9 @@
   function personOn(sim     , u     , p     )       {
     const per = sim.ensurePerson ? sim.ensurePerson(u) : null; if (!per) return;
     per.name = p.name; per.portraitKey = p.portraitKey; per.campaignId = null; per.decision = p.task || ''; per.state = 'Settled';
+    /* (8 Dec 2026) his own dice (heart, voice and the rest, keyed by nameKey ?? name) with his name, as a campaign's man's
+       (campaign-battle.ts): not the name this battle's made-up man was dealt under the roll of names */
+    per.nameKey = undefined;
     for (const x of S.personExtras || []) if (p[x] !== undefined) per[x] = p[x]; else delete per[x];
     per.serviceMonths = p.serviceMonths;
     per.experience = p.serviceMonths < 9 ? 'Recruit' : p.serviceMonths < 30 ? 'Regular' : p.serviceMonths < 60 ? 'Experienced' : 'Veteran';

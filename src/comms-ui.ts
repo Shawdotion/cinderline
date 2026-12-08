@@ -127,12 +127,12 @@ function qualityBar(r: any){
 
 function rowHTML(r: any){
  const t=Math.floor(r.time);
- const link=r.quality===null?'VOICE':r.relay?'RELAY':'RADIO';
+ const link=r.datalink?'DATA':r.quality===null?'VOICE':r.relay?'RELAY':'RADIO';
  return'<div class="comms-row '+r.priority+(r.team?' red':'')+'" data-id="'+r.id+'">'+
   '<time>'+String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')+'</time>'+
   '<div><span class="call">'+r.fromCall+'</span> '+
   '<span class="meta">'+r.type+' · '+link+qualityBar(r)+'</span>'+
-  '<span class="text">'+r.text+'</span></div></div>';
+  '<span class="text">'+(r.datalink&&r.data||r.text)+'</span></div></div>';
 }
 
 /* The net has its own audio chain, and does not pass through the weapon player's master bus.
@@ -253,11 +253,17 @@ function saying(){
 }
 window.CinderRadio={enqueue,get listening(){return listening&&audioOn;},stop(){stopAll();pending.length=0;SAID.length=0;},setListening,saying};
 
+/* (7.316) The net's traffic and, where a side fields frames, its datalink's (machines-mind.ts datalinkTraffic): shown
+   decoded in the transcript, heard as the modem bursts they are (radio-voice.ts renderBurst). */
+function traffic(scope: any,since: any){
+ const a=sim.radioTraffic(scope,since),d=sim.datalinkTraffic?sim.datalinkTraffic(scope,since):[];
+ return d.length?a.concat(d).sort((x: any,y: any)=>x.time-y.time):a;
+}
 function pollTranscript(){
  if(panel.classList.contains('hidden')||panel.classList.contains('ui-dismissed'))return;
  if(!sim.radioTraffic)return;
  rebuildScopes();
- const fresh=sim.radioTraffic(scopeArgument(),lastSeen);
+ const fresh=traffic(scopeArgument(),lastSeen);
  if(fresh.length){
   lastSeen=Math.max(lastSeen,...fresh.map((r: any)=>r.time));
   for(const r of fresh){
@@ -283,7 +289,7 @@ function pollVoice(){
  const DUI=(window as any).CinderDirectorUI,honest=!!(DUI&&DUI.UI&&DUI.UI.honest);
  const two=splitOn(),scope=panel.classList.contains('hidden')||panel.classList.contains('ui-dismissed')?(honest||!two?0:'all'):scopeArgument();
  if(heardUpTo===-Infinity)heardUpTo=sim.time-1;
- const fresh=warActive?[]:sim.radioTraffic(scope,heardUpTo);
+ const fresh=warActive?[]:traffic(scope,heardUpTo);
  if(fresh.length)heardUpTo=Math.max(heardUpTo,...fresh.map((r: any)=>r.time));
  for(const r of fresh)if(sim.time-r.time<8)enqueue(r);
  /* At most one transmission is synthesised per poll. Rendering is 40-60 ms of main thread
@@ -323,15 +329,15 @@ function pollVoice(){
  // Speak it only while it is still current. A transmission that has been overtaken is
  // transcript, not traffic.
  const side=laneOf(pick.team);
- const played=speakers[side].say(pick.text,{
+ const played=speakers[side].say(pick.datalink&&pick.data||pick.text,{
   id:pick.voiceId,name:pick.fromName,from:pick.from,priority:pick.priority,take:pick.id%3,
   quality:q,relay,cn:h&&h.why!=='self'?h.snr:undefined,stress:pick.stress,maxWait:1,channel:pick.channel,
-  gain:pick.priority==='flash'?1:pick.priority==='priority'?.95:.88,
+  gain:pick.datalink?.6:pick.priority==='flash'?1:pick.priority==='priority'?.95:.88,
   /* (Both ears 7.300) his side's half, where he stands (radio-ears.js; a seat's helmet keeps it in both ears) */
   place:two?{team:pick.team,from:pick.from}:undefined,rec:pick
  });
  if(h)hisLog({id:pick.id,t:sim.time,said:pick.time,from:pick.from,net:pick.net,set:h.net,why:h.why||'heard',snr:h.snr,readable:h.readable,relay,played:!!played,text:pick.text});
- if(played){signal.textContent=(q===null?'VOICE':relay?'RELAY '+Math.round(q*100)+'%':'RADIO '+Math.round(q*100)+'%')+' · '+pick.fromCall+(seat||!two?'':ears().sideOf(pick.team)<0?' · LEFT':' · RIGHT');
+ if(played){signal.textContent=(pick.datalink?'DATA':q===null?'VOICE':relay?'RELAY '+Math.round(q*100)+'%':'RADIO '+Math.round(q*100)+'%')+' · '+pick.fromCall+(seat||!two?'':ears().sideOf(pick.team)<0?' · LEFT':' · RIGHT');
   SAID.push({rec:pick,out:played});if(SAID.length>6)SAID.shift();}
 }
 /* (His set 7.289) what the seat's set made of the net: the lines not heard, by why, and each line it took (for the measures) */

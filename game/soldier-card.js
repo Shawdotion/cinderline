@@ -79,6 +79,7 @@ function fromUnit(unit     ){
   army:unit.faction||(window.sim&&sim.factionKey?sim.factionKey(unit.team):null),
   rankTitle:window.sim&&sim.rankTitle?sim.rankTitle({team:unit.team,rank:unit.rank||(unit.isCommander?'SGT':null)}):null,
   alias:person?.alias,aliasMeaning:person?.aliasMeaning,house:person?.house,houseMeaning:person?.houseMeaning,houseLost:person?.houseLost,coast:person?.coast,patronymic:person?.patronymic,hometown:person?.hometown,postedFrom:person?.postedFrom,
+  sectionCoast:person?.sectionCoast,
   commander:!!unit.isCommander,
   campaignId:person?.campaignId||null,
   state:unit.dead?'Killed':unit.pw?('Prisoner — '+String(unit.pw.state).toLowerCase())
@@ -143,7 +144,7 @@ function fromCampaign(id     ){
   rank:officer?officer.rank:null,
   army:campaign.factions?campaign.factions[0]:null,
   rankTitle:officer&&window.CinderSim&&CinderSim.Simulation.rankTitleFor?CinderSim.Simulation.rankTitleFor(campaign.factions?campaign.factions[0]:'coalition',officer.rank):null,
-  alias:man.alias,aliasMeaning:man.aliasMeaning,house:man.house,houseMeaning:man.houseMeaning,houseLost:man.houseLost,coast:man.coast,patronymic:man.patronymic,hometown:man.hometown,
+  alias:man.alias,aliasMeaning:man.aliasMeaning,house:man.house,houseMeaning:man.houseMeaning,houseLost:man.houseLost,coast:man.coast,patronymic:man.patronymic,hometown:man.hometown,sectionCoast:man.sectionCoast,
   commander:!!(section&&section.commander===id),
   state:man.state==='FIT'?'Fit for duty'
    :man.state==='WOUNDED'?(man.invalided?'Invalided out — will not return'
@@ -272,6 +273,33 @@ function heartBlock(view     ){
  wrap.append(facts(rows));
  return wrap;
 }
+/* (Frame of mind 7.313) the time he feels he has before what is in front of him can hurt him (frame-of-mind.js), why, and
+   what he did with it at his last round: how long he held for the picture, or that he is waiting for a better shot. */
+function mindBlock(view     ){
+ const u=view.unit;
+ if(!u||!window.sim||!sim.mindReport)return null;
+ const r=sim.mindReport(u);
+ if(!r)return null;
+ const secs=(t     )=>!(t<60)?'all the time he wants':t<1?Math.round(t*100)/100+' s':t<10?(Math.round(t*10)/10)+' s':Math.round(t)+' s';
+ const rows       =[['Feels he has',secs(r.T)+' · '+r.word],['Why',r.why]];
+ if(r.amp>1.05)rows.push(['His pulse','makes it feel '+Math.round(r.amp*10)/10+' times as pressing']);
+ /* (What he expects 7.314) the most pressing of the enemy out of sight he believes in (expectation.js), and what it does */
+ const x=r.expect;
+ if(x&&x.why){
+  rows.push(['Expects',x.why+(x.n>1?' (and '+(x.n-1)+' more)':'')]);
+  const carry=({high:'weapon at the high ready',low:'weapon at the low ready',patrol:'weapon carried easy'}       )[x.carry];
+  const does=[x.looking?'watching for it':'',carry||''].filter(Boolean).join(' · ');
+  if(does)rows.push(['',does]);
+ }
+ rows.push(['How he presses',r.own>.5?'snatches his shots':r.own>.15?'holds a held shot a little':'waits for the picture when he can']);
+ const p=r.press;
+ if(p){
+  if(p.wait)rows.push(['His last round','not fired: waiting for a better shot (wants '+Math.round(p.want*100)+'% of rounds on him, has '+Math.round(p.pBest*100)+'%)']);
+  else if(p.hold>.02)rows.push(['His last round','held '+Math.round(p.hold*100)/100+' s for the picture: '+Math.round(p.p0*100)+'% to '+Math.round(p.p1*100)+'% of rounds on him']);
+  else rows.push(['His last round','pressed at once: '+Math.round(p.p0*100)+'% of rounds on him']);
+ }
+ return facts(rows);
+}
 /* His rifle, as it is: a stoppage and how long he has been at it, the barrel, the grit. */
 function weaponState(view     ){
  const u=view.unit;
@@ -331,6 +359,8 @@ function renderInto(view     ){
  const people=view.alias?'Callsign '+view.alias+' — “'+view.aliasMeaning+'”':
   view.house?'Of the house '+view.house+', '+view.houseMeaning+(view.houseLost?' — in the Low Valley, on the other side of the line':''):
   view.patronymic?view.name.split(' ')[0]+' '+view.patronymic+(view.hometown?' · from '+view.hometown:''):
+  /* (7.322) a man of a Kleiland section: its section, and whether he was posted into it from another coast */
+  view.coast&&view.sectionCoast?'From '+view.coast+(view.coast===view.sectionCoast?' · the '+view.sectionCoast+' section':' · posted to the '+view.sectionCoast+' section'):
   view.coast?'From '+view.coast:
   view.postedFrom?'Posted to the exercise enemy from '+(({northsea:'the Compact',slavic:'Zarechye',valleys:'the Fifth',basin:'the Whistle'}       )[view.postedFrom]||'elsewhere'):null;
  if(people)title.append(el('p','sc-people',people));
@@ -388,6 +418,8 @@ function renderInto(view     ){
   body.append(s);
   const hb=heartBlock(view);
   if(hb){const hs=section('Heart');hs.append(hb);body.append(hs);}
+  const mb=mindBlock(view);
+  if(mb){const ms=section('Frame of mind');ms.append(mb);body.append(ms);}
 
   const done=section('This operation');
   const t=view.tally||{};

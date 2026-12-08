@@ -463,6 +463,11 @@ P.handsPlan=function(u: any,act: any,arg: any){
   else st.push(step('mount',motor(m,at,'grip').T,'gun','gun',[at,'hold']));
   return finish(m,st,rtOf(m));
  }
+ /* (7.320) LET IT HANG: his hands off it and the rifle down onto its sling in front of him, for a bank's scramble on
+    both hands (steep.ts handsDown); taken up again by a regrip. The sling's own first step. */
+ if(act==='let'){
+  return finish(m,[step('let',HM.let,['grip','grip'],['grip','side'],['hold','hang'],{held:{long:'hang'}})],rtOf(m));
+ }
  if(act==='sling'){
   const lift=motor(m,'hang','over',HM.tol.sling);
   return finish(m,[
@@ -834,7 +839,7 @@ P.handsStart=function(u: any,act: any,arg: any){
  if(act!=='take'){
   u.switchUntil=h.T1;u.cooldown=Math.max(u.cooldown||0,h.T1-this.time);u.aimTarget=null;u.burstRemaining=0;
   u.intent=act==='switch'?(arg==='secondary'?'Drawing his pistol':'Back to his '+(u.primaryWeapon&&isTube(u.primaryWeapon.weapon,u.primaryWeapon.weaponId)?'launcher':'rifle')):
-   act==='sling'?'Slinging his rifle to lift':act==='unsling'?'Taking his rifle off his back':KIT_INTENT[act]||'Taking up his rifle';
+   act==='sling'?'Slinging his rifle to lift':act==='let'?'Letting his rifle hang to climb':act==='unsling'?'Taking his rifle off his back':KIT_INTENT[act]||'Taking up his rifle';
  }
  if(AI.on===true&&KIT_ACTS[act])h.said=u.intent;
  return h.T1-this.time;
@@ -990,8 +995,14 @@ function away(sim: any,A: any){
      has something to shoot (handsGate), not because his hands are free */
   if(H.long==='back'&&S.snowGait&&S.snowGait(u)==='ski')continue;
   /* (Footing 7.282) nor does a man scrambling with his hands on the ground, or with his ice axe in his hand (steep.ts): it
-     comes up when he has his feet, or when the axe is away */
-  if(H.long==='back'&&S.footHands&&(S.footHands(u)||u.climbKit&&u.climbKit.axeOut))continue;
+     comes up when he has his feet, or when the axe is away.
+     (7.319) He stays on this list until then (steep.ts S.steepModel.takeUp). Dropped from it, as 7.282 had him, his rifle
+     stayed on his back once his feet held him or he lay down, until he next tried to shoot: on a woodland battle men lying
+     at their fire positions on a ditch's bank, the enemy reported in front of them, never took it up. */
+  if(H.long==='back'&&S.footHands&&(S.footHands(u)||u.climbKit&&u.climbKit.axeOut)){if(S.steepModel&&S.steepModel.takeUp===true)A[w++]=u;continue;}
+  /* (7.320) nor a rifle let hang for a bank's scramble on both hands (steep.ts S.steepModel.grip): up by a regrip when
+     his feet hold him */
+  if(H.long==='hang'&&S.footHands&&S.footHands(u)&&S.steepModel&&S.steepModel.grip&&S.steepModel.grip.on===true){A[w++]=u;continue;}
   const K=u.kit;
   if(kitOn()){
    if(K&&(K.hand||K.longDown!=null||K.tubeStowed||H.long==='none'))continue;

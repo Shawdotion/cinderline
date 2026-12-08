@@ -57,7 +57,8 @@ const TAU=Math.PI*2,G9=9.81,C=343,clamp=(v: any,a: any,b: any)=>Math.max(a,Math.
    resonance in Hz); its gearbox ('auto' with a torque converter stalling at `stall` of governed, 'manual' with a clutch
    gap of `clutch` s at each change, 'marine' a propeller or jet, 'fixed' a constant-speed set); its gears as the road
    speed at governed revs (km/h here, m/s below); what it runs on; its level at a metre idling and working (dB: the
-   soundscape's own where it had one); where the engine sits along the hull (a share of the length, forward positive)
+   soundscape's own where it had one; a vehicle's or a boat's is the battle's, sound-level.ts, read in below the table);
+   where the engine sits along the hull (a share of the length, forward positive)
    and how high its exhaust is. The named analogues are the published bands of real engines of the type, not
    measurements; everything marked EST is a modelling choice in the band. A class the battle has and this table does not
    is given a drivetrain from its mass and its running gear. */
@@ -95,31 +96,31 @@ const ENG: any={
  merlin66:{kind:'petrol',stroke:4,cyl:12,idle:600,gov:3000,kW:1170,turbo:1,pipe:300,prop:{g:.477,blades:4,D:3.28}}
 };
 const DT: any={
- tank:{eng:'v12diesel',box:'auto',stall:.7,gears:kmh([17,30,45,68]),rev:kmh([17,30]),run:'tracks',dB:[100,108],deck:-.34,z:1.7},
- carrier:{eng:'v6two',box:'auto',stall:.72,gears:kmh([22,40,64]),rev:kmh([16]),run:'tracks',dB:[96,104],deck:.3,z:1.6},
- recce:{eng:'i6diesel',box:'auto',stall:.7,gears:kmh([14,25,40,57,80]),rev:kmh([14]),run:'tracks',dB:[94,101],deck:.32,z:1.6},
- utility:{eng:'v8diesel',box:'auto',stall:.6,gears:kmh([46,78,115,153]),rev:kmh([40]),run:'tyres',dB:[86,94],deck:.36,z:1.1},
- guntruck:{eng:'i6truck',box:'auto',stall:.62,gears:kmh([22,38,59,85,113]),rev:kmh([20]),run:'tyres',dB:[86,94],deck:.34,z:1.1},
- patrolcar:{eng:'v8petrol',box:'auto',stall:.42,gears:kmh([57,102,157,210,274,346]),rev:kmh([45]),run:'tyres',dB:[78,92],deck:.36,z:.6},
- lorry:{eng:'i6lorry',box:'manual',clutch:.7,gears:kmh([13,21,33,53,85]),rev:kmh([12]),run:'tyres',dB:[90,98],deck:.4,z:2.6},
- truck:{eng:'i6lorry',box:'manual',clutch:.7,gears:kmh([13,21,33,53,85]),rev:kmh([12]),run:'tyres',dB:[90,98],deck:.4,z:2.6,mass:7},
- lowloader:{eng:'v8lorry',box:'manual',clutch:.8,gears:kmh([9,14,22,34,53,81]),rev:kmh([8]),run:'tyres',dB:[94,102],deck:.42,z:3,mass:20},
- saker:{eng:'r975',box:'manual',clutch:1,gears:kmh([7,13,21,31,40]),rev:kmh([6]),run:'tracks',dB:[100,108],deck:-.34,z:1.8},
- terrapin:{eng:'w670',box:'manual',clutch:1,gears:kmh([6,10.5,16.5,24,32]),rev:kmh([5]),run:'tracks',swim:'tracks',dB:[98,106],deck:.2,z:2},
- snapper:{eng:'w670',box:'manual',clutch:1,gears:kmh([6,10.5,16.5,24,32]),rev:kmh([5]),run:'tracks',swim:'tracks',dB:[98,106],deck:-.3,z:2},
- caiman:{eng:'v8aav',box:'auto',stall:.68,gears:kmh([18,33,50,73]),rev:kmh([15]),run:'tracks',swim:'jets',dB:[98,106],deck:.3,z:2.2},
- otter:{eng:'i6acv',box:'auto',stall:.65,gears:kmh([12,19,29,41,58,76,105]),rev:kmh([12]),run:'tyres',swim:'props',dB:[96,104],deck:.3,z:2},
+ tank:{eng:'v12diesel',box:'auto',stall:.7,gears:kmh([17,30,45,68]),rev:kmh([17,30]),run:'tracks',deck:-.34,z:1.7},
+ carrier:{eng:'v6two',box:'auto',stall:.72,gears:kmh([22,40,64]),rev:kmh([16]),run:'tracks',deck:.3,z:1.6},
+ recce:{eng:'i6diesel',box:'auto',stall:.7,gears:kmh([14,25,40,57,80]),rev:kmh([14]),run:'tracks',deck:.32,z:1.6},
+ utility:{eng:'v8diesel',box:'auto',stall:.6,gears:kmh([46,78,115,153]),rev:kmh([40]),run:'tyres',deck:.36,z:1.1},
+ guntruck:{eng:'i6truck',box:'auto',stall:.62,gears:kmh([22,38,59,85,113]),rev:kmh([20]),run:'tyres',deck:.34,z:1.1},
+ patrolcar:{eng:'v8petrol',box:'auto',stall:.42,gears:kmh([57,102,157,210,274,346]),rev:kmh([45]),run:'tyres',deck:.36,z:.6},
+ lorry:{eng:'i6lorry',box:'manual',clutch:.7,gears:kmh([13,21,33,53,85]),rev:kmh([12]),run:'tyres',deck:.4,z:2.6},
+ truck:{eng:'i6lorry',box:'manual',clutch:.7,gears:kmh([13,21,33,53,85]),rev:kmh([12]),run:'tyres',deck:.4,z:2.6,mass:7},
+ lowloader:{eng:'v8lorry',box:'manual',clutch:.8,gears:kmh([9,14,22,34,53,81]),rev:kmh([8]),run:'tyres',deck:.42,z:3,mass:20},
+ saker:{eng:'r975',box:'manual',clutch:1,gears:kmh([7,13,21,31,40]),rev:kmh([6]),run:'tracks',deck:-.34,z:1.8},
+ terrapin:{eng:'w670',box:'manual',clutch:1,gears:kmh([6,10.5,16.5,24,32]),rev:kmh([5]),run:'tracks',swim:'tracks',deck:.2,z:2},
+ snapper:{eng:'w670',box:'manual',clutch:1,gears:kmh([6,10.5,16.5,24,32]),rev:kmh([5]),run:'tracks',swim:'tracks',deck:-.3,z:2},
+ caiman:{eng:'v8aav',box:'auto',stall:.68,gears:kmh([18,33,50,73]),rev:kmh([15]),run:'tracks',swim:'jets',deck:.3,z:2.2},
+ otter:{eng:'i6acv',box:'auto',stall:.65,gears:kmh([12,19,29,41,58,76,105]),rev:kmh([12]),run:'tyres',swim:'props',deck:.3,z:2},
  /* (the bikes) battle:1, its engine the battle's: what is heard is the chassis's revs, gear and throttle (v.chd); the gears
     here (road speed at its top revs: bikes.ts's ratios on a 0.3 m tyre) only for a battle that has none. Levels at a
     metre: a road-legal four idling and flat out, a single's thump (EST) */
- sportbike:{eng:'i4sport',box:'manual',clutch:.25,gears:kmh([141,179,215,250,283,306]),rev:kmh([12]),run:'tyres',dB:[86,106],deck:.05,z:.35,battle:1},
- trailbike:{eng:'single',box:'manual',clutch:.3,gears:kmh([67,98,128,159,189]),rev:kmh([10]),run:'tyres',dB:[84,100],deck:.08,z:.75,battle:1},
+ sportbike:{eng:'i4sport',box:'manual',clutch:.25,gears:kmh([141,179,215,250,283,306]),rev:kmh([12]),run:'tyres',deck:.05,z:.35,battle:1},
+ trailbike:{eng:'single',box:'manual',clutch:.3,gears:kmh([67,98,128,159,189]),rev:kmh([10]),run:'tyres',deck:.08,z:.75,battle:1},
  /* the landing's craft (seaborne.js), by kind; the first beach's craft are LCVPs */
- lcvp:{eng:'gm671',box:'marine',vmax:4.6,dB:[94,104],deck:-.38,z:1.6},
- lca:{eng:'v8marine',box:'marine',vmax:3.8,twin:.007,dB:[90,100],deck:-.38,z:1.4},
- lct:{eng:'v12marine',box:'marine',vmax:3.4,twin:.005,dB:[98,108],deck:-.42,z:3},
- rhib:{eng:'outboard',box:'marine',vmax:11,twin:.009,dB:[88,100],deck:-.45,z:.8},
- usv:{eng:'i6marine',box:'marine',vmax:14,dB:[86,98],deck:-.4,z:.9},
+ lcvp:{eng:'gm671',box:'marine',vmax:4.6,deck:-.38,z:1.6},
+ lca:{eng:'v8marine',box:'marine',vmax:3.8,twin:.007,deck:-.38,z:1.4},
+ lct:{eng:'v12marine',box:'marine',vmax:3.4,twin:.005,deck:-.42,z:3},
+ rhib:{eng:'outboard',box:'marine',vmax:11,twin:.009,deck:-.45,z:.8},
+ usv:{eng:'i6marine',box:'marine',vmax:14,deck:-.4,z:.9},
  lcac:{turbine:{whine:3600,roar:900,bpf:64,idle:.58},box:'marine',vmax:17,dB:[112,122],deck:-.3,z:3.5},
  /* aircraft: one voice each. (The air aloft 7.38) rtype: the rotor's own figures for its spectrum (sound-air.ts), the
     battle's own types where rotors.ts flies them (an H-60's four blades at 258 rpm and its tail's four at 1190; a Mi-8's
@@ -147,6 +148,10 @@ const DT: any={
  'spitfire-lf9-fly':{eng:'merlin66',box:'prop',dB:[95,135],air:1,gutin:1}
 };
 for(const k in DT){const d=DT[k];d.key=k;if(d.eng)d.E=ENG[d.eng];}
+/* (Engines heard 7.312) the levels at a metre of the vehicles and boats are the battle's, one table that the men's ears
+   hear by too (sound-level.ts SND.engines); the worker, which renders and sets no level, has none */
+{const EL=root.CinderSim&&root.CinderSim.Simulation&&root.CinderSim.Simulation.soundLevelModel&&root.CinderSim.Simulation.soundLevelModel.engines;
+ if(EL)for(const k in EL)if(DT[k])DT[k].dB=EL[k].dB;}
 /* Rolling resistance by what it runs on and the ground (EST, in the published bands): tracks lose more on a road than
    tyres do and less in mud; μ_t is the share of the weight a track resists sliding sideways with. */
 const CRR: any={tracks:{hard:.04,floor:.04,gravel:.05,dry:.06,grass:.07,rubble:.08,snow:.09,sand:.12,mud:.15,water:.15},

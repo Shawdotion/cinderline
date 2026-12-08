@@ -53,7 +53,9 @@ if(S.soldierShape)S.soldierShape.fields.push('_beat','_beatAt','rhythm','aed','a
 const fnv=(s: string)=>{let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;};
 const unit=(h: number)=>((h>>>0)%1000003)/1000003;
 const gauss=(h: number)=>{const a=Math.max(1e-6,unit(h)),b=unit(Math.imul(h,2654435761)^0x9e3779b9);return Math.sqrt(-2*Math.log(a))*Math.cos(2*Math.PI*b);};
-const nameOf=(sim: any,u: any)=>{const p=sim.ensurePerson?sim.ensurePerson(u):null;return(p&&p.name)||String(u.id);};
+/* (8 Dec 2026) his name is the one his dice were dealt under (nameKey), as for his current thresholds (current.ts): the roll
+   of names (7.21) changes what he is called, not where his beat starts or how long his heart and brain last without flow */
+const nameOf=(sim: any,u: any)=>{const p=sim.ensurePerson?sim.ensurePerson(u):null;return(p&&(p.nameKey??p.name))||String(u.id);};
 P.beatSeed=function(u: any){return unit(fnv(nameOf(this,u)+'|beat'));};
 
 /* The phase of his beat at time t, from the phase heart.ts left at _beatAt. */

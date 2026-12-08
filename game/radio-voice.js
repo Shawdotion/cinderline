@@ -467,12 +467,14 @@ function radioChannel(input     ,opt     ){
  const n=input.length+pre+post;
  const out=new Float32Array(n);
  for(let i=0;i<input.length;i++)out[pre+i]=input[i];
+ /* (7.316) a datalink's modem feeds the set's data port, past the speech processing: no compander, no clipper */
+ const data=opt.channel==='datalink';
 
  /* Companding: a radio's limiter drags quiet parts up so that consonants survive. This is
     most of why radio voice sounds the way it does, far more than the bandwidth does. */
  const attack=Math.exp(-1/(sr*.002)),release=Math.exp(-1/(sr*.12));
  let env=0;
- for(let i=0;i<n;i++){
+ for(let i=0;i<(data?0:n);i++){
   const a=Math.abs(out[i]);
   env=a>env?a+(env-a)*attack:a+(env-a)*release;
   const gain=env>.002?Math.min(9,.38/env):1;
@@ -490,7 +492,7 @@ function radioChannel(input     ,opt     ){
 
  // Transmit clipping.
  const drive=1.6+(1-quality)*2.4;
- for(let i=0;i<n;i++)out[i]=Math.tanh(out[i]*drive)/Math.tanh(drive);
+ if(!data)for(let i=0;i<n;i++)out[i]=Math.tanh(out[i]*drive)/Math.tanh(drive);
  /* Splatter filter. A speech clipper generates products across the whole spectrum, and every
     real transmitter puts a filter after it, because those products are what would otherwise
     land in the adjacent channel. Without it the clipper hands back the low end the passband
@@ -573,10 +575,72 @@ function biquad(b     ,c     ,passes     ){
  return b;
 }
 
-/* One complete transmission: the man, what he said, and the link it came over. */
+/* ------------------------------------------------------------------ the datalink (7.316)
+
+   The Foundry's frames talk over a datalink, not a voice net (machines-mind.ts), and what a set tuned to it puts out is
+   a modem's burst. A serial-tone modem of the kind data nets use (MIL-STD-188-110's family): 8-PSK on an 1800 Hz
+   carrier at 2400 symbols a second, each symbol a raised-cosine pulse, so the burst keeps inside the voice channel. It
+   opens with a preamble, a known run of 32 symbols said fifteen times in each of three segments (the far modem's
+   lock), whose repeat 75 times a second gives it a rough pitch; then frames of 32 data symbols and 16 known probe
+   symbols (the far modem's measure of the channel), whose repeat 50 times a second is the rattle in the buzz. The
+   data are the message's own bytes, rate-half coded (the K=7 code such modems use) and scrambled, so a long tasking is
+   a long burst and no two sound alike. Each set's oscillator is a few hertz off and its phase wanders, as a real
+   one's does. */
+const BURST={baud:2400,fc:1800,rolloff:.35,probe:16,data:32,pre:32,preReps:45,tail:96};
+/* the raised-cosine pulse, x in symbols from its centre */
+function rcPulse(x        ,b        ){
+ if(Math.abs(x)<1e-9)return 1;
+ const sinc=Math.sin(Math.PI*x)/(Math.PI*x),d=1-(2*b*x)*(2*b*x);
+ return Math.abs(d)<1e-6?sinc*Math.PI/4:sinc*Math.cos(Math.PI*b*x)/d;
+}
+function renderBurst(text     ,opt     ){
+ const sr=opt.sampleRate||16000,B=BURST,rnd=mulberry32(hash(String(opt.id||'')+'|'+text));
+ /* the message's bits, coded at rate one half (K=7, generators 133 and 171 octal), three to a symbol */
+ const bytes=Array.from(String(text)).map((c        )=>c.charCodeAt(0)&255),bits          =[];
+ let reg=0;
+ const par=(v        )=>{v^=v>>4;v^=v>>2;v^=v>>1;return v&1;};
+ for(const by of bytes)for(let k=7;k>=0;k--){reg=((reg<<1)|((by>>k)&1))&127;bits.push(par(reg&0o133),par(reg&0o171));}
+ for(let k=0;k<12;k++){reg=(reg<<1)&127;bits.push(par(reg&0o133),par(reg&0o171));}   // flushed to zero
+ /* the scrambler: a 12-stage shift register, three of its bits added to each symbol (so the probes, zeros scrambled,
+    are known to the far end and still spread over the band) */
+ let lf=0xBAD;
+ const scr=()=>{let v=0;for(let k=0;k<3;k++){const fb=((lf>>11)^(lf>>5)^(lf>>3)^lf)&1;lf=((lf<<1)|fb)&0xFFF;v=(v<<1)|fb;}return v;};
+ const GRAY=[0,1,3,2,7,6,4,5],syms          =[];
+ /* the preamble: one run of 32 symbols, each segment the run fifteen times over */
+ const run          =[];for(let k=0;k<B.pre;k++)run.push(scr());
+ for(let k=0;k<B.preReps;k++)syms.push(...run);
+ let d=0;
+ while(d<bits.length){
+  for(let k=0;k<B.data;k++,d+=3){const tri=(bits[d]||0)<<2|(bits[d+1]||0)<<1|(bits[d+2]||0);syms.push((GRAY[tri]+scr())&7);}
+  for(let k=0;k<B.probe;k++)syms.push(scr());
+ }
+ for(let k=0;k<B.tail;k++)syms.push(scr());            // the end of message: known symbols while the far end flushes
+ /* the burst itself: each symbol a pulse on the carrier, the set's offset and wander on the phase */
+ const sps=sr/B.baud,n=Math.ceil((syms.length+4)*sps),out=new Float32Array(n);
+ const off=(rnd()*2-1)*7,span=5;
+ let ph=rnd()*TAU,wander=0;
+ for(let i=0;i<n;i++){
+  const ts=i/sps-2,k0=Math.floor(ts);
+  let re=0,im=0;
+  for(let k=k0-span;k<=k0+span;k++){
+   if(k<0||k>=syms.length)continue;
+   const p=rcPulse(ts-k,B.rolloff),a=syms[k]*Math.PI/4;
+   re+=p*Math.cos(a);im+=p*Math.sin(a);
+  }
+  wander+=(rnd()*2-1)*.004;wander*=.9995;
+  ph+=TAU*(B.fc+off)/sr;
+  out[i]=re*Math.cos(ph+wander)-im*Math.sin(ph+wander);
+ }
+ /* the transmitter coming up and going down (a few milliseconds' ramp, not a click of the modem's own) */
+ const ramp=Math.round(sr*.006);
+ for(let i=0;i<ramp&&i<n;i++){const g=i/ramp;out[i]*=g;out[n-1-i]*=g;}
+ return norm(out,.5);
+}
+
+/* One complete transmission: the man, what he said, and the link it came over. (7.316) A datalink's is a modem's burst. */
 function renderTransmission(text     ,opt     ){
  opt=opt||{};
- const speech=renderSpeech(text,opt);
+ const speech=opt.channel==='datalink'?renderBurst(text,opt):renderSpeech(text,opt);
  if(opt.quality===null)return speech;                 // face to face: no radio at all
  return radioChannel(speech,{sampleRate:opt.sampleRate,quality:opt.quality,
   relay:opt.relay,seed:hash(text),click:opt.click,channel:opt.channel});
@@ -618,7 +682,7 @@ class Speaker{
  say(text     ,opt     ){
   opt=opt||{};
   const LV=root.CinderVoiceLive;
-  if(LV&&LV.ready&&opt.live!==false)return LV.speak(this,text,opt);
+  if(LV&&LV.ready&&opt.live!==false&&opt.channel!=='datalink')return LV.speak(this,text,opt);   // a burst is no man's voice
   const now=this.ctx.currentTime;
   const at=Math.max(now+.02,this.playingUntil+.12);
   // Traffic that would have to wait longer than this is stale by the time it is heard.
@@ -645,7 +709,7 @@ class Speaker{
 }
 
 const API={PH,LEX,phonemes,wordPhones,spell,voiceFor,buildFrames,renderSpeech,radioChannel,
- renderTransmission,Speaker,hash};
+ renderTransmission,renderBurst,BURST,Speaker,hash};
 root.CinderRadioVoice=API;
 if(typeof module!=='undefined'&&module.exports)module.exports=API;
 })(typeof globalThis!=='undefined'?globalThis:this);

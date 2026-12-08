@@ -502,6 +502,11 @@ P.stepTransportAI=function(){
    const contact=this.liftContact(v);
    if(contact||dist(v,v.riding.goal)<(S.aiConduct?.debusAt??26)){
     this.debus(v.id,contact?'Contact: everybody out':'Debussing short of the objective');
+    /* (7.322.1) The lift is ended with its riders stood down (endLift), not dropped: a man still walking over to get in
+       kept his mountTarget, and climbed into the vehicle his section had just been put out of and sat there (on
+       contact, too). test-conduct-19's bench found it: one man aboard when the order came, and another in seat 1 two
+       seconds after he got out. */
+    this.endLift(v,contact?'Contact: on foot':'The section is out: on foot');
     v.riding=null;v.lift=null;v.path=[];
     continue;
    }

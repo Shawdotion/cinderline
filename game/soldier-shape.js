@@ -64,6 +64,9 @@ shape.fields.push(...`
 for(const f of 'coast coastLeave carry _coRoute'.split(' '))if(!shape.fields.includes(f))shape.fields.push(f);
 /* Asked once 7.9.1 (reorganisation.js): when a man crossing to his new section may next be given a route to it. */
 if(!shape.fields.includes('rejoinRouteAt'))shape.fields.push('rejoinRouteAt');
+/* When he last went down behind cover (ai-soldier.ts, read by hands.ts): stamped the first time he does, so a man who
+   had not yet done so had a layout of his own (test-layout-7402, found 2026-12-08). */
+if(!shape.fields.includes('coverDownAt'))shape.fields.push('coverDownAt');
 /* By stream, for the test that each new man carries every one of them as a field of his own (test-frame-61.cjs). */
 shape.reserved61={
  move:'_vx _vy _ph _pw _lcap _lcapAt _lx _ly _ax _ay _gait _stride _strideHz _locoPower _V _Vkey _placedAt _slotV'.split(' '),

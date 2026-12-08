@@ -178,6 +178,85 @@
     }
     return place(this, v, heardDir(this, v, bearing(v, u), echo), d * DM.exp(gauss(this) * EAR.loudErr), 'report', u);
   };
+  /* ---- (Engines heard 7.312) an engine ----------------------------------------------------------------------------------
+     A man hears a running engine as he hears a sounder's tone (beeps.ts toneThreshold): its note, the firing rate its
+     revs give (sound-level.ts engineNow), and three harmonics over it, each 4 dB under the last (vehicle-voice.ts's own
+     rule for the note inside a hull), at the level the battle's one way carries it to him (eventLevelAt: the spreading,
+     the air, the buildings, a shell between), against what he needs of a long tone of that pitch where he stands: the
+     place's din and the wind at his ear in his ear's band at that pitch, the threshold of hearing there, what is in or
+     over his ears, deafness. The note he hears best is the one it is heard by. Heard, it is placed as a report alone is:
+     its direction by his ears, spread half as much again (EST: a steady low note has no onset to fix on), its range by its
+     loudness, give or take 45%; a vehicle's sound in his memory (how 'engine'), which turns his eyes to it (senses.ts, a
+     startle) and goes into his section's picture as a vehicle heard (ai-picture.ts observationsOf). He listens every half
+     second; the loudest engine over its threshold is the one he places, and one he goes on hearing he places again every
+     four seconds (EST). Never one of his own side's or a civilian's, one he sees, one nobody is running, nor over a
+     sight of the enemy or a report heard in the last three seconds. Until now no engine was heard at all: a man facing
+     away from a carrier 150 m off never turned to it (Their wits 7.310). Off (S.engineEarModel.on), as before. */
+  const ENG = S.engineEarModel = S.engineEarModel || {
+    on: true, listen: .5, every: 4, harmonics: 4, step: 4, widen: 1.5, fresh: 3,
+    /* bounds that only save work, never decide: no man needs less than 10 dB of any engine's note (the quietest ear in
+       the quietest country), and none needs less of a note than 20 dB under what he needs of one at 200 Hz (his band's
+       din falls and the threshold of hearing drops by less than that up to the fourth harmonic of a governed tank) */
+    floor: 10, slack: 20,
+    stats: { passes: 0, pairs: 0, heard: 0, placed: 0 },
+    tally: null                               ,   // the measures and tests: each engine placed
+  };
+  if (S.soldierShape && S.soldierShape.fields) S.soldierShape.fields.push('_engHeard');
+  /* the engines running now, each {o, team, x, y, L1, f, R}: R the farthest any man could hear it (the floor) */
+  function running(sim     ) {
+    const out        = [];
+    const take = (o     ) => {
+      if (!o || o.civilian || o.team == null) return;
+      const e = sim.engineNow(o);
+      if (e) out.push({ o, team: o.team, x: o.x, y: o.y, L1: e.L1, f: e.f, R: S.soundReach ? S.soundReach(e.L1, 0, ENG.floor) : 5000 });
+    };
+    for (const o of sim.vehicles || []) take(o);
+    for (const o of sim.transports || []) if (!o.air) take(o);
+    return out;
+  }
+  function hearEngines(sim     ) {
+    ENG.stats.passes++;
+    const src = running(sim);
+    if (!src.length) return;
+    const now = sim.time;
+    for (const v of sim.units) {
+      if (!v.alive || v.zombie || v.pw || v.civilian || v.vehicle || v.isRow) continue;
+      const m = v.memory;
+      if (m && now - m.time < ENG.fresh && (m.source === 'sight' || m.source === 'sound' && m.how !== 'engine')) continue;
+      let best      = null, bestBy = 0, bound = NaN, inside      = null;
+      for (let i = 0; i < src.length; i++) {
+        const s = src[i];
+        if (s.team === v.team) continue;
+        const dx = s.x - v.x, dy = s.y - v.y, r = Math.sqrt(dx * dx + dy * dy);
+        if (r > s.R || v.seen && v.seen.includes(s.o.id)) continue;
+        if (bound !== bound) bound = sim.toneThreshold(v, 200, 1) - ENG.slack;
+        if (S.receivedLevel(s.L1, r, 0) < bound) continue;                     // with no buildings in the way, and still short
+        ENG.stats.pairs++;
+        if (inside === null) inside = !!(sim.indoors && sim.indoors(v));
+        const L = sim.eventLevelAt({ L1: s.L1, x: s.x, y: s.y, indoor: false }, v.x, v.y, inside);
+        let by = -Infinity;
+        for (let k = 1; k <= ENG.harmonics; k++) { const d = L - ENG.step * (k - 1) - sim.toneThreshold(v, k * s.f, 1); if (d > by) by = d; }
+        if (by >= 0 && (!best || by > bestBy)) { best = s; bestBy = by; }
+      }
+      if (!best) continue;
+      ENG.stats.heard++;
+      const h = v._engHeard;
+      if (h && h.id === best.o.id && now - h.t < ENG.every) continue;
+      v._engHeard = { id: best.o.id, t: now };
+      const r = Math.sqrt((best.x - v.x) * (best.x - v.x) + (best.y - v.y) * (best.y - v.y));
+      const mm      = place(sim, v, heardDir(sim, v, bearing(v, best), ENG.widen), r * DM.exp(gauss(sim) * EAR.loudErr), 'engine', best);
+      mm.vehicle = true;
+      ENG.stats.placed++;
+      if (ENG.tally) ENG.tally({ t: now, v: v.id, o: best.o.id, cls: best.o.vehicleClass || best.o.truckClass || null, r, by: bestBy, L1: best.L1, f: best.f, x: mm.x, y: mm.y, tx: best.x, ty: best.y, vx: v.x, vy: v.y });
+    }
+  }
+  if (root.CinderEngine) root.CinderEngine.system({
+    name: 'ears.engines',
+    reads: ['units.position', 'units.facing', 'units.head', 'vehicles.engine'], writes: ['units.memory'],
+    phase: 'end', every: ENG.listen, after: ['ears.report'],
+    when: (sim     ) => ENG.on === true && !!sim.toneThreshold && !!sim.engineNow && !!((sim.vehicles && sim.vehicles.length) || (sim.transports && sim.transports.length)),
+    run(sim     ) { hearEngines(sim); },
+  });
   S.earCrackOf = crackOf;   // for the tests: where a round's crack is heard from, and the gap to its report
   if (typeof module !== 'undefined') module.exports = EAR;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -171,7 +171,7 @@
     const n = (s.sectors || []).length;
     const title = String(o.title || '').trim() || (n ? 'Capture and hold ' + count(n, 'sector') : 'Win the engagement');
     const limit = isFinite(s.operationLimit) && s.operationLimit > 0 ? Math.round(s.operationLimit / 60) : null;
-    const said = String(o.small || '').trim(), sector = /^(\d[\d,]* control points · )\d+( minute operation)$/.exec(said);
+    const said = String(o.small || '').trim(), sector = /^(\d[\d,]* control points · |Scores while out of enemy fire · )\d+( minute operation)$/.exec(said);   // (Held ground 7.312) ui-shell.ts's words where ground scores only out of fire
     const terms = sector && limit ? sector[1] + limit + sector[2] : said || (limit ? limit + ' minute operation' : '');
     const men = standing(s, US), vehicles = ourVehicles(s);
     const seats = vehicles.reduce((a: number, v: any) => a + (v.seats || 0), 0);

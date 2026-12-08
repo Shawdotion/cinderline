@@ -50,8 +50,16 @@ MATERIAL.earth={ignite:.008,fuel:20,spread:.2};
 MATERIAL.default=CM.DEFAULT.fire;
 MATERIAL.tree=CM.row('wood').fireTimber;
 MATERIAL.canvas=CM.row('canvas').fire;
+/* (What sets it off 7.318) A parked car is not a block of steel: petrol in a thin tank, its lines, tyres, trim and seats.
+   A shell's burst on it lights it more readily than bare timber (EST .22: the tank or a line torn beside the flash); it
+   burns some eight minutes at its height of the twenty or thirty a car fire lasts (EST 480 s; a car's peak of 4 to 8 MW
+   is this model's intensity 1 and more); and it passes the fire to the car beside it, as car parks burn (EST 1.1).
+   Burnt out, it has nothing left to burn. */
+MATERIAL.car={ignite:.22,fuel:480,spread:1.1};
+MATERIAL.burnt={ignite:0,fuel:0,spread:0};
 
 const FIRE={
+ carsBurnt:0,                // (What sets it off 7.318) parked cars burnt out, counted
  /* Ignition. A burst has to be both big enough and lucky enough. These are deliberately low:
     a fire is meant to be a thing that happens occasionally and then dominates that part of the
     battlefield, not a thing that happens to every building that gets shelled. */
@@ -86,7 +94,7 @@ function damp(sim     ){
  const choice=SETTING[S.settings?.fires]??SETTING.rare;
  return weather*choice;
 }
-function material(o     ){if(o&&(o.fixture==='tree'||o.fixture==='log'||o.fixture==='stump'))return MATERIAL.tree;return MATERIAL[o&&o.material]||MATERIAL.default;}
+function material(o     ){if(o&&o.carBody&&o.fixture==='car')return o.burnt&&!o.burning?MATERIAL.burnt:MATERIAL.car;if(o&&(o.fixture==='tree'||o.fixture==='log'||o.fixture==='stump'))return MATERIAL.tree;return MATERIAL[o&&o.material]||MATERIAL.default;}
 
 /* ---- starting one -------------------------------------------------------------------------- */
 
@@ -218,7 +226,10 @@ P.updateFires=function(dt     ){
   out.push(f);
 
   // What it is standing in comes down.
-  if(f.object&&f.object.hp>0){
+  /* (What sets it off 7.318) a car does not burn down to rubble: its shell stands, burnt out (drawn so, gl-world.ts),
+     and is the cover it was */
+  if(f.object&&f.object.carBody&&f.object.fixture==='car'){if(f.intensity>.5&&!f.object.burnt){f.object.burnt=true;FIRE.carsBurnt=(FIRE.carsBurnt||0)+1;}}
+  else if(f.object&&f.object.hp>0){
    f.object.hp-=dt*FIRE.structure*f.intensity;
    if(f.object.hp<=0){
     f.object.hp=0;

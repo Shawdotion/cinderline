@@ -305,7 +305,9 @@
       const at = q.state === 'there' && !!kind && !!Q.kinds[kind] && (kind !== 'console' || !!(q.want && q.want.room && Q.rooms[q.want.room]) || !!(PL.stations || []).some((s     ) => s.kind === 'console' && s.busy === q.pid && Q.rooms[s.room]));
       let st = WEARING.get(u);
       if (!at) { if (st && st.on) { u.headgear = st.was; st.on = false; } continue; }
-      if (!st) { const key = String(q.pid ?? q.unit) + ':' + (u.person && u.person.name || u.id); const tol = Q.wear[0] + (Q.wear[1] - Q.wear[0]) * hashS(key + ':wear'); st = { tol, at: t - hashS(key + ':cup') * tol, was: u.headgear ?? null, on: false, net: null }; WEARING.set(u, st); }
+      /* (his own by the name his dice were dealt under, nameKey, since 8 Dec 2026: by the name he is called, the roll of names
+         gave the same man another bearing for his headset) */
+      if (!st) { const key = String(q.pid ?? q.unit) + ':' + (u.person && (u.person.nameKey ?? u.person.name) || u.id); const tol = Q.wear[0] + (Q.wear[1] - Q.wear[0]) * hashS(key + ':wear'); st = { tol, at: t - hashS(key + ':cup') * tol, was: u.headgear ?? null, on: false, net: null }; WEARING.set(u, st); }
       if (!st.on) { st.was = u.headgear ?? null; st.on = true; u.headgear = 'headset'; if (!W.includes(u)) W.push(u); }
       /* where his hands rest: on the desk at a console he sits at; at his sides at a position he stands at */
       st.rest = kind === 'console' ? REST_DESK : REST_STAND;

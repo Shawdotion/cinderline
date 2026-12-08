@@ -867,6 +867,9 @@
     if (W.st) { u.intent = 'Aboard'; return; }
     const ok = sim.takeSeat ? sim.takeSeat(v, u, W.seat) : false;
     if (!ok) { u.intent = 'No seat left: staying on foot'; u.mountTarget = null; return; }
+    /* (7.322.1) his section was ordered out while he climbed in (boarding.ts dismountOccupants): in his seat, he turns
+       round and gets out by the door like the rest, one at a time behind them */
+    if (W.outAgain && sim.dismountOccupants) { sim.dismountOccupants(v, W.outAgain); return; }
     rampUpIfDone(sim, v);
     if (sim.log) sim.log('EMBUS', (u.person && u.person.name || 'A rifleman') + ' aboard the ' + ((sim.vehicleClass ? sim.vehicleClass(v) : {}).name || 'vehicle') + '.');
   }

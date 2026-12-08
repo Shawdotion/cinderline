@@ -57,6 +57,9 @@ const PLACE     ={
  /* A man who cannot find his way after this many tries is put where he was going: a route-finder that
     cannot see the way through a door is not a reason for a clerk to stand in the corridor all day. */
  lost:3,
+ /* A walker held still on his way (under d metres in t seconds) with something solid across his next leg asks for his
+    way again (placeFollow). Four seconds: longer than a man takes to step round another in a doorway. */
+ held:{d:.3,t:4},
  /* (the airbase 7.23: the field's forty-eight are on the base's roll too) */
  maxPeople:190,
  /* Metres of height a second on a stair (EST: about two treads a second): the tower's cab is reached in the time its
@@ -780,7 +783,11 @@ P.placeSetup=function(){
  PL.people=people.map((p     ,i     )=>{
   const u=mine[i];
   const per=this.ensurePerson?this.ensurePerson(u):null;
-  if(per){per.name=p.name;if(p.portraitKey)per.portraitKey=p.portraitKey;else if(p.campaignId&&C&&C.portraitKey){const man=null;void man;}
+  /* (8 Dec 2026) He is the place's man, so his own dice (heart, voice and the rest, keyed by nameKey ?? name) go with the
+     name the place knows him by, as his face and talent go with his portrait key. The name this battle's made-up man was
+     dealt (factions.ts keeps it as nameKey while the roll of names is on) is not his: kept, it gave him that man's heart
+     and voice, another in every battle, and with the roll off his own. */
+  if(per){per.name=p.name;per.nameKey=undefined;if(p.portraitKey)per.portraitKey=p.portraitKey;else if(p.campaignId&&C&&C.portraitKey){const man=null;void man;}
    per.campaignId=p.campaignId||null;per.decision=p.task||'';per.state='Settled';}
   u.placePid=p.pid;u.campaignId=p.campaignId||undefined;
   u.manual=true;u.roe='hold';u.path=[];u.goal=null;u.posture='stand';u.stanceOrder='stand';u.pace='walk';
@@ -788,7 +795,7 @@ P.placeSetup=function(){
   const armed=p.kind==='sentry'||p.kind==='hqguard'||p.kind==='airguard';
   u.routine={pose:'walk',unarmed:!armed,dress:p.kind==='patient'?'ward':armed?null:S.airbaseDress&&S.airbaseDress[p.kind]||'barracks',face:0};
   u.fatigue=Math.min(.6,(p.fatigue||0)*.8);
-  return{...p,unit:u.id,state:'new',station:null,goal:null,want:null,wantKey:'',nextThink:0,tries:0,route:null,ri:0,pathRef:null,errand:null,
+  return{...p,unit:u.id,state:'new',station:null,goal:null,want:null,wantKey:'',nextThink:0,tries:0,held:null,reroutes:0,route:null,ri:0,pathRef:null,errand:null,
    seed:hash(p.pid+':'+(spec.seed||0)),nightDuty:false};
  });
  /* Who keeps the night watch, a different man each night. */
@@ -1271,10 +1278,20 @@ function precinctAt(sim     ,q     ){
 }
 S.placePrecinctAt=precinctAt;
 /* The hulls a walker goes round: the vehicles, and whatever else the place says is parked (P.placeHulls: an aircraft on
-   its stand, src/airbase.ts). [x, y, half-extent east-west, half-extent north-south]. */
+   its stand, src/airbase.ts). [x, y, half-extent east-west, half-extent north-south], and for a box that is turned
+   (a helicopter's parts) what it belongs to, its heading and its own half-length and half-breadth after those. */
 function hullsIn(sim     ,pr     ){
  const out       =[];
- const add=(x     ,y     ,ex     ,ey     )=>{if(x+ex>pr.x0-1&&x-ex<pr.x1+1&&y+ey>pr.y0-1&&y-ey<pr.y1+1)out.push([x,y,ex,ey]);};
+ const add=(x     ,y     ,ex     ,ey     ,turned      )=>{if(x+ex>pr.x0-1&&x-ex<pr.x1+1&&y+ey>pr.y0-1&&y-ey<pr.y1+1)out.push(turned?[x,y,ex,ey,...turned]:[x,y,ex,ey]);};
+ /* A helicopter is the battle's own body (rotors.ts bodyOf: the parts its rounds strike that reach below a man's head,
+    and its tail rotor's ground while it turns), each part a box turned with her heading, grown by the vehicles' third
+    of a metre. A man's steps are stopped by exactly these parts; a box of the place's own, guessed from her length
+    (7.23), left her stabilator out, and a crewman routed under her tail stood against it from the walk-out on. */
+ const RB=S.rotorModel&&S.rotorModel.bodyBoxes;
+ if(RB)for(const h of sim.rotors||[])for(const b of RB(sim,h)){
+  const c=Math.abs(CinderDMath.cos(b[2])),sn=Math.abs(CinderDMath.sin(b[2])),hl=b[3]+.35,hw=b[4]+.35;
+  add(b[0],b[1],c*hl+sn*hw,sn*hl+c*hw,[h,b[2],hl,hw]);
+ }
  for(const v of sim.vehicles||[]){
   if(v.editorRemoved||v.departed)continue;
   const c=CinderDMath.cos(v.angle||0),sn=CinderDMath.sin(v.angle||0),hw=(v.w||4)/2,hd=(v.d||2)/2;
@@ -1285,7 +1302,7 @@ function hullsIn(sim     ,pr     ){
  if(sim.placeHulls)for(const h of sim.placeHulls())add(h[0],h[1],h[2],h[3]);
  return out;
 }
-function hullKey(H     ){let k='';for(const h of H)k+=Math.round(h[0])+','+Math.round(h[1])+','+Math.round(h[2]*2)+','+Math.round(h[3]*2)+';';return k;}
+function hullKey(H     ){let k='';for(const h of H)k+=Math.round(h[0])+','+Math.round(h[1])+','+Math.round(h[2]*2)+','+Math.round(h[3]*2)+(h.length>4?','+Math.round(h[5]*20):'')+';';return k;}
 /* (the cable 7.24) A walk on open ground: straight, and round the corners of any hull that lies across the line (a
    tender on the runway, the jet it has come to). A fireman whose cab door was on the far side of his own tender walked
    into its side and stood there. Each hull is its box, a little out from it; a line that crosses one is bent round the
@@ -1296,7 +1313,16 @@ function openPath(sim     ,u     ,goal     ){
  /* two boxes a hull: the one a line must not cross (the hull and a hand's breadth), and the wider one whose corners
     he goes round by. A man hugging a hull's side is inside the wider one and must still be sent round the hull:
     judged by the wider box alone he was "inside it", was given the straight line, and stood against the side. */
- const boxes=hullsIn(sim,near).map(h=>({c:[h[0]-h[2]+.25,h[1]-h[3]+.25,h[0]+h[2]-.25,h[1]+h[3]-.25],o:[h[0]-h[2]-.5,h[1]-h[3]-.5,h[0]+h[2]+.5,h[1]+h[3]+.5]}));
+ /* (a helicopter's parts are one box here, the square round them all: a line bent round her cabin onto the corner of her
+    tail boom's box is no way round her) */
+ const one=new Map         (),hulls       =[];
+ for(const h of hullsIn(sim,near)){
+  if(h.length<=4){hulls.push(h);continue;}
+  const b=one.get(h[4]),x0=h[0]-h[2],y0=h[1]-h[3],x1=h[0]+h[2],y1=h[1]+h[3];
+  if(!b)one.set(h[4],[x0,y0,x1,y1]);else{b[0]=Math.min(b[0],x0);b[1]=Math.min(b[1],y0);b[2]=Math.max(b[2],x1);b[3]=Math.max(b[3],y1);}
+ }
+ for(const b of one.values())hulls.push([(b[0]+b[2])/2,(b[1]+b[3])/2,(b[2]-b[0])/2,(b[3]-b[1])/2]);
+ const boxes=hulls.map(h=>({c:[h[0]-h[2]+.25,h[1]-h[3]+.25,h[0]+h[2]-.25,h[1]+h[3]-.25],o:[h[0]-h[2]-.5,h[1]-h[3]-.5,h[0]+h[2]+.5,h[1]+h[3]+.5]}));
  /* does the line from a to b pass through the box (its inside, not its edge)? */
  const cuts=(a     ,b     ,B     )=>{
   let t0=0,t1=1;const dx=b.x-a.x,dy=b.y-a.y;
@@ -1358,7 +1384,17 @@ P.placeNav=function(pr     ){
  if(N.key!==key){
   N.key=key;N.free.set(N.fixed);
   const mark=navMark(N,N.free,r);
-  for(const h of hulls)mark(h[0]-h[2],h[1]-h[3],h[0]+h[2],h[1]+h[3]);
+  for(const h of hulls){
+   if(h.length<=4){mark(h[0]-h[2],h[1]-h[3],h[0]+h[2],h[1]+h[3]);continue;}
+   /* a turned box: the cells of its square whose middles lie within it and a man's clearance, in its own frame */
+   const res=N.res,W=N.W,c=CinderDMath.cos(h[5]),sn=CinderDMath.sin(h[5]),hl=h[6]+r,hw=h[7]+r;
+   const i0=Math.max(0,Math.ceil((h[0]-h[2]-r-N.x0)/res-1e-6)),i1=Math.min(W-1,Math.floor((h[0]+h[2]+r-N.x0)/res+1e-6));
+   const j0=Math.max(0,Math.ceil((h[1]-h[3]-r-N.y0)/res-1e-6)),j1=Math.min(N.H-1,Math.floor((h[1]+h[3]+r-N.y0)/res+1e-6));
+   for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
+    const dx=N.x0+i*res-h[0],dy=N.y0+j*res-h[1];
+    if(Math.abs(dx*c+dy*sn)<=hl+1e-6&&Math.abs(-dx*sn+dy*c)<=hw+1e-6)N.free[j*W+i]=0;
+   }
+  }
  }
  return N;
 };
@@ -1546,6 +1582,22 @@ P.placeFollow=function(p     ,dt     ){
  }
  /* Somebody else's idea of where he should go — a section closing up, a man sent for ammunition — is not his. */
  if(p.pathRef&&p.pathRef.length&&u.path!==p.pathRef)u.path=p.pathRef;
+ /* A way is found on the ground as it was when he asked, and the ground changes: a bowser is driven up and stopped across
+    it by the man who then gets down to walk it. A man held still on his way (PLACE.held: under d metres in t seconds)
+    whose next leg something solid now stands across (placeClear, his own steps' test: walls, vehicles, an aircraft's
+    body, never another man, so a man waiting behind others in a door is not moved by it) asks for his way again from
+    where he stands. His tries start again, as the battalion's own held men's do (battalion.ts): a way that has changed
+    is not a way he has failed to find, and is no reason to put him where he was going. (Until this only a man with no
+    way left asked again: the refueller who drove HAWK 5-1's bowser to her stood against its tank all afternoon.) The
+    battalion's men are its own business: it watches them by the same rule. */
+ if(u.path&&u.path.length&&!p.bn){
+  const H=PLACE.held,m=p.held;
+  if(!m||this.time-m.seen>1||Math.hypot(u.x-m.x,u.y-m.y)>H.d)p.held={x:u.x,y:u.y,t:this.time,seen:this.time};
+  else{
+   m.seen=this.time;
+   if(this.time-m.t>H.t){m.t=this.time;if(!this.placeClear(u,u.path[0])){u.path=[];p.pathRef=null;p.tries=0;p.routeAt=0;p.reroutes++;}}
+  }
+ }else p.held=null;
  if(!u.path||!u.path.length)this.placeRoute(p);
  if(u.path&&u.path.length){const q=u.path[0];u.head=CinderDMath.atan2(q.y-u.y,q.x-u.x);}
 };
@@ -1740,7 +1792,8 @@ P.placeYou=function(rec     ,at     ,face     ){
  const r=rec||{};
  const per=this.ensurePerson?this.ensurePerson(u):null;
  if(per){
-  if(r.name)per.name=r.name;
+  /* (his own dice with his own name, not the made-up man's he was made as: see the place's people above) */
+  if(r.name){per.name=r.name;per.nameKey=undefined;}
   per.portraitKey='you:'+(r.seed>>>0);per.rank=r.rank||per.rank;per.decision='';per.state='Settled';
   if(u.physique!==undefined)u.physique=undefined;   // a body drawn before his name was his would not be his
  }

@@ -324,6 +324,7 @@ P.expectedSpread=function(u     ,target     ){
 /* The share of rounds aimed at the middle of a box w wide and h high that land in it from d metres, the error
    spread evenly over ±s radians each way — as sim.js draws it. */
 const shareIn=(w     ,h     ,s     ,d     )=>{const e=2*s*d;return Math.min(1,w/Math.max(e,1e-6))*Math.min(1,h/Math.max(e,1e-6));};
+S.shareIn=shareIn;// (Frame of mind 7.313) the same share for a man weighing his own round (frame-of-mind.ts)
 P.headShotBetter=function(u     ,target     ){
  if(!target||!target.zombie||target.dead||u.zombie||u.vehicle||u.mountShooter)return false;
  const spec=this.weaponSpec?this.weaponSpec(u):null,energy=spec&&spec.energy||0;
