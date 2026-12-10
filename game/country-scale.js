@@ -74,6 +74,46 @@
     return war;
   };
 
+  /* (The road out 7.323) A city's edge, as a window of the world: the junction where a place's own road meets the
+     motorway, and the square of side `size` laid so that the place is at one side of it and the junction well inside.
+     The side is the map edge nearest the way from the junction to the place (the window is square to the world, so the
+     place is north, south, east or west of the fight). Along that way the window starts CS.cityEdge.fringe metres inside
+     the place's edge, so its last streets are in it; across it, the window is centred halfway between the junction and
+     the place, so the road out runs down its middle. Chosen among the motorway's junctions: a city's before a town's or
+     a works', one whose place and junction both fit in the window with CS.cityEdge.behind metres behind the junction
+     before one that does not, then the nearest to the world's middle. A junction too far from its place to fit has the
+     window laid from the junction instead (the place is then beyond the edge, and what comes from it comes in there).
+     Everything returned is in the world's metres; LAYOUTS.country hands it on in the window's (sim.countryWorld.edge). */
+  CS.cityEdge = CS.cityEdge || { fringe: 400, behind: 500 };
+  W.cityEdgeOf = function (map     , size        )      {
+    const M = W.motorwayOf ? W.motorwayOf(map) : null;
+    if (!M || !M.junctions || !M.junctions.length) return null;
+    const CE = CS.cityEdge, half = size / 2;
+    let best      = null;
+    for (const J of M.junctions) {
+      const t = map.towns.find((q     ) => q.name === J.place);
+      if (!t) continue;
+      const dx = t.x - J.x, dy = t.y - J.y, ns = Math.abs(dy) >= Math.abs(dx);
+      const side = ns ? (dy < 0 ? 'north' : 'south') : (dx < 0 ? 'west' : 'east');
+      /* along the way: from the place's edge to the junction, measured square to the window's side */
+      const gap = (ns ? Math.abs(dy) : Math.abs(dx)) - t.radius;
+      const fits = gap > 0 && CE.fringe + gap + CE.behind <= size;
+      const rank = (t.kind === 'city' ? 0 : 2) + (fits ? 0 : 1), off = Math.abs(J.x - map.w / 2);
+      if (best && (rank > best.rank || rank === best.rank && off >= best.off)) continue;
+      /* towards the place along the side's own axis: -1 north or west, +1 south or east */
+      const sgn = side === 'north' || side === 'west' ? -1 : 1;
+      /* the window's edge on the place's side, along the axis: inside the place by the fringe where it fits, else as far
+         towards the place as leaves `behind` at the junction's back */
+      const jAx = ns ? J.y : J.x, tAx = ns ? t.y : t.x;
+      const edgeAx = fits ? tAx - sgn * (t.radius - CE.fringe) : jAx + sgn * (size - CE.behind);
+      const cAx = edgeAx - sgn * half, cLat = ((ns ? J.x : J.y) + (ns ? t.x : t.y)) / 2;
+      best = { rank, off, side, city: t.name, kind: t.kind, fits,
+        x: clamp(ns ? cLat : cAx, half, map.w - half), y: clamp(ns ? cAx : cLat, half, map.h - half),
+        junction: { x: J.x, y: J.y }, place: { x: t.x, y: t.y, r: t.radius } };
+    }
+    return best;
+  };
+
   /* Where in that world the fight is: the square of side `size` with the most of the world's places in its field (a
      place counts if its centre is inside the square, CS.margin of the side in from its west and east edges and CS.rim
      from its north and south; the objectives keep CS.rimShare of the side from those, below). The squares tried are each place's own and the one halfway between every two places
@@ -99,6 +139,12 @@
     if (want === 'ring' && W.ringsOf) {
       const Rg = W.ringsOf(map)[0];
       if (Rg) return { x: clamp(Rg.centre.x, half, map.w - half), y: clamp(Rg.centre.y, half, map.h - half), score: 0, name: Rg.city + ' ring' };
+    }
+    /* (The road out 7.323) at a city's edge (settings.groundPlace 'cityedge'): the window that holds the near fringe of a
+       city, the country its road crosses on the way out, and the junction where that road meets the motorway */
+    if (want === 'cityedge') {
+      const E = W.cityEdgeOf(map, size);
+      if (E) return { x: E.x, y: E.y, score: 0, name: E.city, edge: E };
     }
     if (want === 'motorway' && W.motorwayOf) {
       const M = W.motorwayOf(map);
@@ -271,6 +317,11 @@
       const L = W.localeFor(war, e, { size, year });
       LAYOUTS.war.ground(sim, a, L);
       sim.countryWorld = { seed: war.seed, size: war.size, x0: L.x0, y0: L.y0, place: c.name, score: c.score, at: war.at || null, places: placesOf(L) };
+      /* (The road out 7.323) a city's edge, in the window's own metres */
+      if (c.edge) {
+        const E = c.edge, w = (p     ) => ({ x: p.x - L.x0, y: p.y - L.y0 });
+        sim.countryWorld.edge = { side: E.side, city: E.city, kind: E.kind, fits: E.fits, junction: w(E.junction), place: { ...w(E.place), r: E.place.r } };
+      }
       named(sim, c.name);
       return { sectors: objectives(sim, L, war, size), bases: [CS.edge, size - CS.edge] };
     }

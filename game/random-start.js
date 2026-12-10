@@ -329,7 +329,7 @@ armourAllowed();
 const FIELDS=[['mode','#gameMode'],['scenario','#scenario'],['compactLayout','#compactLayout'],
  ['squads','#forceSize'],['airborneHeld','#airborneHeld'],['mapSize','#mapSize'],['armour','#armour'],
  ['transport','#transport'],['vehicleLoadout','#vehicleLoadout'],['obstacles','#obstacles'],['fireSupport','#fireSupport'],
- ['timeOfDay','#timeOfDay'],['factionBlue','#factionBlue'],['factionRed','#factionRed'],['drones','#drones'],
+ ['timeOfDay','#timeOfDay'],['factionBlue','#factionBlue'],['factionRed','#factionRed'],['drones','#drones'],['halters','#halters'],
  ['squadsBlue','#squadsBlue'],['squadsRed','#squadsRed'],['foundryFrames','#foundryFrames'],['foundryYear','#foundryYear']];
 let writing=false;
 function write(d     ){

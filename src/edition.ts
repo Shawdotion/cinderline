@@ -2617,7 +2617,175 @@
    the door comes back out once seated (src/boarding.ts outAgain, src/doorway.ts finishIn); on contact during boarding,
    10 s on, 1 man aboard alone and 2 still walking to it before, none now. Five tests' set-ups brought up to the battle
    (faceon-7375, hisset-7289, factions-43, listener-7218, mountup-7150). test-mends-73221.cjs. UPDATE-MENDS-73221.md. */
-const EDITION='7.322.1';
+/* Heard twice 7.325 — a section's enemy is a man seen, or a place two of its men heard (src/ai-picture.ts). Reported
+   2026-12-08: men firing behind them off the map, or out to the side among their own, mostly at the start, worse in
+   smoke. The ears were right to be wrong now and then (7.134: front for back 2% times |cos|, 16% stunned; a crack's
+   guess 40 to 150 m along the round's line); the section's enemy was the nearest fresh report, so one man's reversed
+   hearing, clamped to the edge near him, beat the real fire's reports from 150 m off and the drill laid its area fire
+   there (seed 3, 180 m: 510 of the first 580 rounds on the edge). Now a heard place counts when another man's report
+   lies within K1's gate, max(8 m, 3 max spread), spread 4 m + 13% of range; a crack's guess never does. With nothing
+   firmer the section faces the nearest one-man place (`once`) and holds its fire on it (P.firmFire: the fire plan and
+   the sandbag reflex); a support drill's marks, the company's intermediate objective and base of fire, and the covering
+   fire for a pinned man are laid on firm reports only (P.firmReport). A place judged past the edge is brought back
+   along its bearing (src/ears.ts onGround) and its judged distance kept (beyond). Ten skirmishes, 180 to 400 m: area
+   rounds laid where no enemy could be 1,221 of 2,784 (43.9%) before, 20 of 1,345 (1.5%) after, none behind every
+   enemy or on the edge; with smoke between 65.3% before, 0 of 210 after; within 25 m of an enemy 17.1% to 34.9%.
+   Off (S.heardTwiceModel.on false): as before, to the bit. test-heardtwice-7325.cjs. UPDATE-HEARDTWICE-7325.md. */
+/* Stars 7.326 — the sky over a battle is the real one, and what it does to the radios, a compass, a satellite receiver and
+   the grid is in those systems. THE SKY (src/stars.ts, src/stars-fx.ts, scripts/make-stars.cjs): 42,307 stars from the
+   Hipparcos and Yale catalogues, each a place (direction, distance, motion), stood in the sky by the battle's own place
+   and clock and drawn by one law of the eye (its light through the air against the sky behind it and the glare beside
+   it), with the planets, the Milky Way, the zodiacal light and the airglow; the Moon a ball lit by the Sun (place,
+   phase, libration, earthshine, its glare); eclipses of both when they fall, the light on the battle following. The
+   one-light night sky had drawn black since it was made (its table underflowed as half-floats). THE AURORA
+   (src/aurora.ts) stands where the ionosphere's oval is. METEORS (src/meteors.ts) are the world's own: counted from
+   whole-number arithmetic by square and slot, so every watcher and radio has the same ones; 85 an hour on the
+   Perseids' night against 12 on an autumn dawn and 0.9 on a spring evening. THE EQUIPMENT: a meteor's trail is a
+   path in radio.ts link() (175 dB over no trail at 800 km on 45 MHz; a whip still cannot read it); the Galaxy's noise
+   rises and falls with the sky overhead (-0.8 to +0.7 dB at Vir); the Sun's radio noise and its flares' bursts are in
+   the noise (ionosphere.ts sunRadio: 22 dB on a Kestrel at 45 MHz in the two years' greatest) and in a satellite
+   link's (7 dB off C/N0 in the greatest at L band); the sky wave runs above 30 MHz where the ends are far (sporadic
+   E carries 45 MHz 1500 km on a July afternoon, nothing twelve hours on); an eclipse takes its share of the Sun from
+   the D, E and F layers (foE 3.41 to 2.02 MHz at totality, the D layer's absorption 0.93 to 0.21, a 3.6 MHz path
+   23 dB the stronger); the F layer's irregularities fade a satellite's signal (ionosphere.ts scint: to -14 dB under
+   an equatorial evening's plume, the same fade a kilometre east ten seconds on); a storm's own field is on the main
+   field (wmm.ts storm: a compass swings 1.3 degrees at Vir and 3.6 at 60 N in a Kp 8.7), its electric field along
+   the ground (geoE: 2.5 V/km at 60 N) puts the grid out beyond the map (power-grid.ts, the engine system
+   grid.storm), and not at Vir. THE LAMPS (src/sky-glow.ts): the battle's own lamps, fires and flares and the atlas's
+   towns light the air over them, scattered once by the battle's own air, and a star is lost in that glow by the same
+   law that loses it in moonlight: in a lit town of 140,000 the eye finds stars to 5.25 overhead for 5.99, to 3.97
+   under snow, 5.94 with the district's network down. A town is the battle's own streets written large (cut-off street
+   lamps, the game's own ground), and its grid goes out in a storm by the battle's own law asked at its own place.
+   test-stars-7326.cjs. UPDATE-STARS-7326.md. */
+/* Keyed 7.327: the green cap over a light on the Pulse is the voice of whoever is talking under it, and every man has
+   his jacket. THE CAP (src/director.ts capStep, airLevelOf): faint and thin while a switch is down and nothing is
+   said, brighter and thicker with each syllable, by the net's own account of a transmission (src/comms.ts
+   Simulation.airLevel: the air time's lead and tail are his switch, each word its syllables, a gap after it and a
+   longer one at a comma or stop, as loud as his effort and less even the harder he is pressed, counted from the
+   record so every machine has the same); for the line in the player's ears, by the sound itself (src/radio-voice.ts
+   levelTrack, src/comms-ui.ts CinderRadio.level). The radio's own lamp wears the cap of its side's loudest.
+   THE JACKET (src/gl-world.ts factionDress): the Whistle's own jackets were packed by map(col), which handed each
+   one's place in the list on as its alpha, so the first was packed with none: one man in six of those in their own
+   jacket was drawn with no trunk, shoulders or upper arms. test-keyed-7327.cjs. UPDATE-KEYED-7327.md. */
+/* The halter 7.330: the works takes men. A small ducted quadrotor (src/halter.ts; 1.35 kg, four 85 mm rotors, flown by
+   the battle's own rotor physics, src/drone-flight.ts, with a thrust of 4.5 weights and a 1.8 kW cell) crosses at 350 m,
+   falls on a man with its rotors all but stopped and stops itself on his head; what it reaches of his skull is what his
+   helmet's shell leaves (src/helmets.ts covers), and from that, how still he was held and his own will and heart comes
+   what he is in a minute and a half: the works' man (Simulation.changeSide, a living man's change of side, new to the
+   battle), broken, dead, or held and wanted. A man's hands and a mate's are the answer to it (his chin strap, the
+   helmet off with the halter on it). A man it has taken walks back to his section calling a mate by name and fires
+   from among them; his section takes him for theirs until he fires, and learns. The Foundry sends them in packs from
+   its year four on (halter.field; the setting `halters`). S.halterModel.on false: 7.329. test-halter-7330.cjs.
+   UPDATE-HALTER-7330.md. */
+/* Shot at 7.331: the halter's open ends (src/halter.ts). A round now meets the thing itself: four rotor ducts and a
+   spine as marks in the round's own loop (collisionCandidates), placed where the halter is when the round gets there;
+   a duct costs it a rotor (it falls, or on a head stays working and cannot fly), the spine kills it. The men fire on
+   one they have heard or seen, with the battle's own shot and a lead by their marksmanship (no man fired at one
+   before). "The halters turn men" goes over the radio where a man has a set that hears the net (the section's, then
+   the command net) and by mouth from there. The works sends its nearest to carry a man it holds off its edge of the
+   field with the battle's own carry. On a lying man it is drawn on his drawn head (gl-world.ts headDrawn), not stood on
+   its end at his crown. The set-up screen has HALTERS (ui-shell.ts), which writes the setting. test-shotat-7331.cjs.
+   UPDATE-SHOTAT-7331.md. */
+/* Town lights 7.332: the light a town was missing, as lamps of the battle (src/power.ts, src/brands.ts,
+   src/town-kinds.ts, src/traffic.ts, src/sky-glow.ts, src/gl-core.ts, src/gl-world.ts). One lamp law (lampCandela):
+   a lantern by its build (a flat glass, a bowl, a deep bowl: 0, 5 and 16 % of its light over its level), a flood, a lit
+   board, a bulb, a shop's ceiling fittings. Clear glass passes the lamps' light on the ground map, and a shop's front
+   room is cast as its parts (its fittings and its panes), lit by its workplace's own hours, with a lit board over its
+   door (brands.ts: houses, families and trades by land and tongue; the Green Bean in every land, in its words). A
+   yard's flood hangs on a wall with open ground that is not the street front; a drawn lamp post is a lamp on the
+   network (yardLights). A vehicle drives on a dipped beam with a cut-off (beamCd): a civilian's car and a driven
+   patrol car, no army's. The sky's sum counts all of it, and a far town of the atlas is the battle's own town of its
+   class, hour by hour, by a census of its streets (scripts/make-townlight.cjs writes game/town-light-data.js).
+   POWER.town, POWER.paneClear, S.brandModel.on and S.townDisplayModel.on false, TR.lamps.dip 0 and
+   CinderSkyGlow.model.census false: 7.331. test-townlights-7332.cjs. UPDATE-TOWNLIGHTS-7332.md. */
+/* Its voice 7.333: what a halter sounds like (src/halter-sound.ts, src/halter-audio.ts). In the air it was the other
+   drones' loop played faster; it is now its own four rotors (HalterRotors: each blade's load dipping as it crosses the
+   duct's arm and struts, a train of pulses through the duct's and frame's fixed resonances, the air off the blades,
+   the motors, the air over it as it falls), run by the page's worklet from the class's own text and delayed by its
+   range, so the Doppler shift is the delay's own. Its loudness goes as the cube of its rotors' speed (30 dB for ten
+   times the thrust), for the page and for the men's ears alike (DR.kinds.halter.range; its hush by the same law). On
+   a head: it lands, its legs close, a strap goes, an arm to the neck, arms reach, a burr at each place on bone and a
+   screw at each that is not, it lets go, is torn off, is broken, each from the battle's event; the men in earshot
+   look, and the burr wears on them (halter.heard). The works knows its own: the side whose halter is on a man does
+   not fire on him (S.halterOwn). S.halterModel.voice.on false: 7.332. test-voice-7333.cjs. UPDATE-VOICE-7333.md. */
+/* A core of its own 7.334: a watched battle may be fought on a core of its own (src/ghost.ts, src/ghost-relay.ts,
+   src/ghost-thread.ts; the worker and its link, src/battle-worker.ts and src/battle-link.ts). The worker fights it a
+   few steps ahead of the page and paced by it; the page keeps a ghost of the same battle, made from the same seed and
+   never stepped, and lays on it each step's differences in everything the page reads, so all it draws is the battle's
+   own. The calls the page watches at the outlet are told to it after each step; an order runs on the ghost, so its
+   answer is at once, and goes to the worker with what it changed; a man, a wheel or a stick stays with a battle fought
+   on the page, and the page says so. A step's differences cost the worker 5.86 ms for 183 men (15.43 as brought over
+   from 7.67): what the drawing does not read goes a tenth or a second late, each man on his own phase. Found on the
+   way: the worker was given the dice's state for its seed; a list's carried entries went a step late; two men shared a
+   record on the ghost; a craft was laid as a point; each battle named its tasks on from the battle before it in the
+   page (now from t1). 906 men: the page drew 1.5 to 2.0 frames a second fought on the page, 84 to 133 with the
+   battle on its own core. The speed beside the clock is over the last ten seconds and counts a frame's wait on the
+   battle (game.ts): it had read up to five times too fast. BATTLE THREAD in the setup: By its size (the default: its
+   own core from 300 men), This page, Its own. S.threadModel.auto false: 7.333. test-owncore-7334.cjs.
+   UPDATE-OWNCORE-7334.md. */
+/* Each at its own pace 7.335: each of a man's fields goes from a battle on its own core to the page's ghost as often
+   as the page needs it (src/ghost.ts). What the drawing reads goes every step, all of it together, so the picture is
+   always one step of the battle; what the page reads otherwise every tenth of a second; what it never reads once a
+   second (GH.unread, 415 fields: read in no frame of three views of sk360, 4 s and 45 s in, and named by none of the
+   page's scripts). The diff cannot know a field changed without looking at it, and a look costs the same either way,
+   so a field's pace follows what the page does with it, not how often it changes. A man cost the diff 193 looks a step
+   in sk360 (183 men, a 60th of a second a step), now 143; at 906 men (a 30th) 289, now 176. Found measuring: 17
+   fields the page reads every frame for most men went a tenth late (his weapon's raise, his brace and strain, his
+   perch, his kit), and now go every step; and a man's posture, laid on the ghost, ran there the wish it stands for: a
+   man going down to prone, passing through a crouch, was left wanting the crouch on the ghost (not in the picture,
+   which draws his stance from his body's height). A man's accessors (posture, angle) are no longer sent; the fields
+   behind them are, every step (_angle among them, his heading before he has a trunk). S.ghostModel.unread [] sends
+   every field the drawing does not read a tenth again, as 7.334 did. test-pace-7335.cjs. UPDATE-PACE-7335.md. */
+/* From life 7.336: men move as men do, and a fight is seen, felt and heard. A change of posture follows a recorded man
+   making it (from-life.ts, from-life-data.ts: down onto a knee, up, down flat, up to the knee), at his own times when
+   nothing presses him (2.03, 1.30, 2.07, 2.63 s) and at the quickest when something does (locomotion.ts
+   LOCO.post.ease); a man's whole pose is carried between the battle's steps (pose-carry.ts). A fighter stands in a
+   fighting stance and his feet are placed, off the other man's and his own (fighter.ts); he measures to the other's
+   front, keeps going in once he goes, lets a man coming on come onto his blow, and faces him (melee-men.ts,
+   senses.ts); nobody starts a radio call in a fight (hands.ts). In the drawn body one man gives way: his head and chest
+   lean back and his knees turn, so no limb goes through another (body.ts MO.keep). A landed blow carries its push, its
+   place and what covered the part, the head kicks on its neck, the blow that puts a man out sends him down, and its
+   sound is made from the blow (melee-contact.ts, melee-figure.ts, fight-voice.ts). A walker goes round a man lying in
+   his way where there is room and steps over him where there is none; a carried man is off the ground; a dragged man
+   trails from the hands (locomotion.ts LOCO.fallen, men-balance.ts, medical.ts EVAC.rope). Fist duels, eight seeds:
+   pictures with a limb 4 cm or more into the other man 28.6 to 1.3 %, into himself 59.6 to 1.4 %; apart at the middle
+   0.70 to 1.01 m; fifteen weapons, three seeds each, fights to an end 35 to 45 of 45. Hostage carries, seeds 21 to 32:
+   11 of 11 out (median 20 s), 6 of 10 (57 s) with the first way round, now 10 of 10 (24 s). test-fromlife-7336.cjs.
+   UPDATE-FROMLIFE-7336.md. */
+/* Own pace 7.337: a man's pace is his own (locomotion.ts LOCO.own). Every man at a walk had cruised at one speed, 1.7
+   m/s times his pace and the ground, to the hundredth for as long as nothing slowed him, and a section's close-up held
+   every man ahead of its rear man to the rear man's speed exactly (pace.ts), so a file walked as one machine: in a 300 s
+   woodland battle (seed 1) 8.1 % of the seconds two men of a section walked within half a per cent of each other, for
+   up to 19 s on end. Now his own pace goes as the root of his leg (one Froude number) and a habit kept with who he is
+   (log-normal, 5 %, EST); it wanders round that, pulled back over 5 s (an Ornstein-Uhlenbeck drift, 3 %, EST); and a
+   man ahead eases off from his own pace, not to the rear man's. Lockstep 8.1 to 2.6 % (seed 2: 3.2 to 2.9), longest
+   19 to 5 s; the seconds a man held one speed 47 to 21 %; a section's spread 33 to 35 m (seed 2: 26 to 33). LOCO.own.on
+   false: as 7.335. test-ownpace-7337.cjs. UPDATE-OWNPACE-7337.md. */
+/* Into the hill 7.338: a motorway held deeper than a cutting goes is bored (motorway.ts MW.tunnel). A world motorway
+   is designed on the coarse country and held to 4 per cent, so through mountains its level lay up to 714 m under the
+   ground, and every metre of it was laid as a cutting at 1 in 2: in the page's 906-man battle at the Low Valley fort
+   the whole battle was dug out, up to 379 m deep, and the camp road, graded on the uncut country, was left standing
+   as a column 190 m high with walls of rock. A lorry put down across its edge, two wheels on the top and two at the
+   foot, was let out of the ground at 654 m/s, spun to NaN, and hullmen.ts meet() handed the NaN to the men near it; by
+   2.63 s every man of 906 had lost his place. Now a stretch deeper than 40 m under the country (its fine bake where
+   the battle has one) is in a tunnel and not laid; daylight under 300 m between two bores is bored with them. Two
+   places that passed it on are robust: meet() skips a hull that is not finite and never puts a man at NaN, and a body
+   is set down only where every wheel lies within twice its travel of the plane through them (chassis.ts CH.setDown;
+   otherwise the nearest place that fits within 40 m, clear of walls and hulls; failing that, on its highest wheels,
+   left to fall). And a designed road's earthworks reach out until the slope meets the country (battlefield.ts
+   designOf): on a sidehill a 300 m cutting's edge had stood as an 85 m face. Deepest under the country 379 to 4 m;
+   the lorry's wheels 183-274 to 270-271 m; NaN men at 2.63 s to none in 10 s. MW.tunnel.depth 0 and
+   CH.setDown.on false: as 7.337. test-intothehill-7338.cjs. UPDATE-INTOTHEHILL-7338.md. */
+/* One layout again 7.339: nine fields a man was given as the battle went are declared where he is made
+   (soldier-shape.ts): his watch's chime (beeps.ts) and a base's life, bed, kit, crew, tubes and resupply (camp.ts,
+   life.ts, tubes.ts, ammunition.ts). Undeclared, they split the 906 men of the page's battle at the Low Valley fort into
+   8 layouts by 1.5 s (one side's watches alone 408 and 404), and every read of a man's field met more layouts than the
+   engine keeps apart. One layout now; the same to the bit (digest 388a614b over 150 steps). In node the step 115 to
+   101 ms and its diff for the page 23.6 to 17.1 ms (five runs each); in the page the step 64.3 to 58.1 ms over battle
+   seconds 2 to 10.6 (five runs each). Found measuring the battle on its own core: over the same battle seconds
+   the worker's step costs what the page's does, and the core's lower speed at 906 men is its diff, built in line with
+   each step. test-layout-7402.cjs now fights a battle with a base. test-onelayout-7339.cjs. UPDATE-ONELAYOUT-7339.md. */
+const EDITION='7.339';
 window.CINDERLINE_EDITION=EDITION;
 function show(folder: any){
  /* The interface shell (ui-shell.js) draws its own brand in the header; the page's original one is

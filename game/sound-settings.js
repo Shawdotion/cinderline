@@ -41,7 +41,8 @@ volume.parentNode.insertBefore(btn,volume.nextSibling);
    them; it is the panel's own check (SS.prefs.hearAs), so either shows what the other set. Drawn as small line pictures
    in the button's own colour, so the night pass and the hover colour reach them as they reach the text buttons. */
 const HEAR_SVG     ={
- camera:'<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><rect x="1.2" y="4.6" width="9.4" height="6.8" rx="1.2"/><path d="M10.6 7.2l4.2-2.3v6.2l-4.2-2.3z"/><circle cx="4" cy="6.9" r=".7" fill="currentColor" stroke="none"/></svg>',
+ /* (2026-12-08) a microphone, not a camera: what is heard is the camera's microphone, and a microphone says so */
+ camera:'<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5.6" y="1.4" width="4.8" height="8" rx="2.4"/><path d="M3.4 7.6a4.6 4.6 0 0 0 9.2 0"/><path d="M8 12.2v2.4M5.6 14.6h4.8"/></svg>',
  ear:'<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M4.4 6.3a3.8 3.8 0 1 1 7.6 0c0 2.1-1.7 2.7-2.5 3.8-.7 1-.6 2.3-1.7 3.1a2.1 2.1 0 0 1-3.1-.9"/><path d="M6.7 6.5a1.5 1.5 0 0 1 3 0c0 1-.9 1.3-1.4 1.9"/></svg>'};
 const hear=document.createElement('button');
 hear.id='hearBtn';hear.type='button';

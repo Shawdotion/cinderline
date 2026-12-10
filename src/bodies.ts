@@ -181,7 +181,12 @@ P.flinch=function(u: any,region: any,severity: any){
  const push=dv*seconds+stumble;
  const dir=imp&&(imp.x||imp.y)?imp:{x:CinderDMath.cos(u.angle||0),y:CinderDMath.sin(u.angle||0)};
  const nx=u.x+dir.x*push,ny=u.y+dir.y*push;
- if(!this.blocked(nx,ny,.23)){u.x=nx;u.y=ny;}
+ /* (From life 7.336) a wound that comes with its blow (woundWith: a fist, a blade, a bite, a thing that struck him, the ground
+    he was thrown onto) has given its push where it happened, to his balance (men-balance.ts: a sway, a stagger or a
+    fall, along the blow). It is not given again here, where there is no blow to go by and he was moved 12 to 14 cm at
+    once along his own facing: for a man facing the one who struck him, toward the fist. */
+ const pushed=!!(this._woundCtx&&S.menBalanceModel&&S.menBalanceModel.on&&this.manImpulse);
+ if(!pushed&&!this.blocked(nx,ny,.23)){u.x=nx;u.y=ny;}
  u.flinchLean={x:dir.x,y:dir.y,amount:clamp(severity*.8+dv,0,1)};
 };
 

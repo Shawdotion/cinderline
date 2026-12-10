@@ -68,7 +68,17 @@
        EST); a car's pair `car` candela on their line and a motorcycle's one lamp `bike`, by the battle's beam law (power.js
        torchLux: all of it on the line, none 20 degrees off it), out to `reach` m (EST: dipped beams, 15,000 to 30,000 cd
        at their hot spot). The battle's light at a point (luxAt), so every eye that reads it sees by them. */
-    lamps: { on: true, below: 400, car: 30000, bike: 15000, reach: 90 },
+    lamps: { on: true, below: 400, car: 30000, bike: 15000, reach: 90, z: 0.68, zBike: 0.75, dip: 0.01, fall: 6, stray: 0.02, strayFall: 10 },
+    /* (Town lights 7.332) THE DIPPED BEAM UP AND DOWN (beamCd). Sideways it is the battle's beam law, as it was. A
+       dipped beam is cut off above: its top edge leaves the lamp (`z` m over the road, a motorcycle's `zBike`) falling
+       `dip` (1 in 100, the usual aim), so it meets the road z / dip = 68 m ahead and lights no road past that. Under
+       the edge it fades toward the road at the machine's own nose, to 1/e every `fall` degrees down (EST). Over the
+       edge only `stray` of the hot spot's candela leaves the lamp (EST: the type approval's limit over the cut-off,
+       625 cd, against a hot spot of 30,000), less with height, to 1/e every `strayFall` degrees (EST): what an
+       oncoming driver has in his eyes, and what goes to the sky. The pair's light by this law comes to 1,479 lm, 44
+       of it over the level: in the band of a real pair's light on the road (measured: the edition's notes). The light at a place on
+       the road (lampLux) is this law at the road's own level there, taken flat from the machine: on a man's feet, or
+       on a man lying in the lane; a standing man is lit from the feet up as he nears. */
     /* (The ride 7.86) THE ROAD AS IT IS: on a wet road, a snowy one, an icy one, a driver wants less speed (of what he wants
        on a dry road), leaves a longer gap (of his time gap) and brakes more gently (of how hard he likes to; EST, in the
        band of the published falls in free speed and rises in headway); and in any weather no faster than he can stop
@@ -827,13 +837,49 @@
     run(sim     , dt        ) { sim.trafficStep(dt); },
   });
   /* ---- the lamps (The ride 7.86) -------------------------------------------------------------------------------------- */
-  function lampsStep(sim     , T     )       {
+  /* (Town lights 7.332) WHO DRIVES ON HIS LAMPS: one rule for every machine of the battle, not the stream's cars only.
+     Under `below` lux of the sky's own light a civilian's machine with someone in it does (lighting-up time; a crashed
+     one too: its hazards are the look's); a patrol car does while it is driven (parked at a scene it stands on its
+     lightbar, police-cars.ts). An army's machine does not: in a battle its drivers keep light discipline (convoy
+     markers and night sights, which are not lamps to see by), so the armour and the lorries of both sides drive
+     dark. A wreck's lamps are out. */
+  function lampsOn(v     )          {
+    if (v.destroyed || v.hp <= 0) return false;
+    if (v.civilian) return !!((v.crew && v.crew.length) || (v.occupants && v.occupants.length));
+    if (v.police && typeof v.police === 'object') return !v.police.parked && !!(v.occupants && v.occupants.length);
+    return false;
+  }
+  function lampsStep(sim     , T      )       {
     const L = TR.lamps, dark = !!(L && L.on && sim.ambientLux && sim.ambientLux() < L.below);
     const list = sim._lamps || (sim._lamps = []);
     list.length = 0;
-    for (const c of T.cars) { const v = c.v; v.lamps = dark && !v.destroyed && !(v.hp <= 0); if (v.lamps) list.push(v); }
+    for (const v of sim.vehicles || []) { v.lamps = dark && lampsOn(v); if (v.lamps) list.push(v); }
   }
-  /* the light of the lamps at p: each lamp at its machine's nose, along its heading, by the beam law */
+  /* where there is no stream to do it (trafficStep), the same rule on its own */
+  if (root.CinderEngine) root.CinderEngine.system({
+    name: 'vehicle lamps',
+    reads: ['vehicles', 'light'], writes: ['vehicles'],
+    phase: 'end', after: ['chassis'],
+    when: (sim     ) => TR.on && !(sim.motorway && stateOf(sim) !== null) && !!(sim.vehicles && sim.vehicles.length),
+    run(sim     ) { lampsStep(sim); },
+  });
+  /* what a dipped pair of I0 candela, heading (ca, sa), sends along a unit vector (candela): the beam law sideways
+     (all of it on the line, none 20 degrees off it), the cut-off and the fall under it up and down (TR.lamps) */
+  function beamCd(I0        , ca        , sa        , ux        , uy        , uz        )         {
+    const L = TR.lamps, h = Math.sqrt(ux * ux + uy * uy);
+    if (h < 1e-6) return 0;
+    const c = (ux * ca + uy * sa) / h;
+    if (c < 0.94) return 0;
+    const K = 180 / Math.PI, e = DM.atan2(uz, h) * K, ec = -DM.atan(L.dip) * K;
+    return I0 * (c - 0.94) / 0.06 * (e > ec ? L.stray * DM.exp(-(e - ec) / L.strayFall) : DM.exp(-(ec - e) / L.fall));
+  }
+  /* a lit machine's pair as one lamp: at its nose, so high over the road, its hot spot's candela, its heading */
+  function lampOf(v     )      {
+    const L = TR.lamps, a = v.angle || 0, ca = DM.cos(a), sa = DM.sin(a), half = (v.w || 4) / 2, bike = !!(v._ch && v._ch.bike);
+    return { x: v.x + ca * half, y: v.y + sa * half, z: bike ? L.zBike : L.z, I: bike ? L.bike : L.car, ca, sa };
+  }
+  /* the light of the lamps at p: each lamp at its machine's nose, along its heading, by the beam's law at the road's
+     level there (Town lights 7.332: flat, the cut-off and all; before, the cone alone, as far as `reach`) */
   function lampLux(sim     , p     )         {
     const L = TR.lamps, R2 = L.reach * L.reach;
     let E = 0;
@@ -843,7 +889,9 @@
       if (d2 > R2 || d2 < 0.04) continue;
       const d = Math.sqrt(d2), c = (dx * ca + dy * sa) / d;
       if (c < 0.94) continue;
-      E += (v._ch && v._ch.bike ? L.bike : L.car) * (c - 0.94) / 0.06 / (d2 + 1);
+      const bike = !!(v._ch && v._ch.bike), I0 = bike ? L.bike : L.car;
+      if (L.dip > 0) { const z = bike ? L.zBike : L.z, r = Math.sqrt(d2 + z * z); E += beamCd(I0, ca, sa, dx / r, dy / r, -z / r) / (d2 + 1); }
+      else E += I0 * (c - 0.94) / 0.06 / (d2 + 1);
     }
     return E;
   }
@@ -856,5 +904,5 @@
   if (localBefore) P.hasLocalLight = function (         )          { return localBefore.apply(this, arguments) || !!(this._lamps && this._lamps.length); };
   /* (The race 7.91) a loop's stream laid now, not at the first step (race.ts lays its grid into it, and clears the grid's room) */
   const layLoop = (sim     )      => { const T = stateOf(sim); if (T && !T.laid) loopLay(sim, T); return T; };
-  S.traffic = { model: TR, idm, laneOff, at, project, stateOf, adopt, lampLux, steady, along, wrapQ, gone, layLoop };
+  S.traffic = { model: TR, idm, laneOff, at, project, stateOf, adopt, lampLux, lampsOn, lampOf, beamCd, steady, along, wrapQ, gone, layLoop };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

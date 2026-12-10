@@ -11,6 +11,8 @@
          tech ('cut'|'thrust'|'swing'|'punch'|'butt'|'stamp'|'grab'|'frame'|'strip'|'shove'|'haul'|'bite'|'retain'|
          'snatch'|'fire'|'pickup'|'flee') | null, obj (S.meleeObjects key) | null, part, side ('L'|'R') | null,
          mech ('cut'|'stab'|'blunt'|'bite'|'grip'|'pull'|'fall') | null, E (J at the part), depth (m), F (N),
+         J (N s, the push a landed blow gave him), z (m, how high it met him), cover (what lay over the part) | null
+         (From life 7.336: a blow's sound is made from these, melee-audio.js),
          out ('miss'|'blocked'|'parried'|'glanced'|'landed'|'stuck'|'snapped'|'held'|'stripped'|'fell'|'bit'|'skin held'|
          'down'|'killed'|'dropped'|'freed'|'taken'|'turned') | null, x, y, why (the mind's reason, a short word) | null}
    this.meleeLog = {events: [ev], scenes: [{id, opened, closed, who: [ids], x, y, events: [indices]}], seq, base}
@@ -67,7 +69,7 @@ P.meleeEvent=function(ev     ){
  if(this._mlPend){this._mlPend.push(ev);return null;}
  const e={t:ev.t??this.time,kind:ev.kind,a:ev.a??null,b:ev.b??null,scene:null,tech:ev.tech??null,obj:ev.obj??null,
   part:ev.part??null,side:ev.side??null,mech:ev.mech??null,E:ev.E??null,depth:ev.depth??null,F:ev.F??null,
-  out:ev.out??null,x:ev.x??null,y:ev.y??null,why:ev.why??null,src:ev.src??null};
+  out:ev.out??null,x:ev.x??null,y:ev.y??null,why:ev.why??null,src:ev.src??null,J:ev.J??null,z:ev.z??null,cover:ev.cover??null};
  if(e.x==null){const u=this.entity?this.entity(e.b??e.a):null;if(u){e.x=u.x;e.y=u.y;}}
  const idx=L.base+L.events.length;
  L.events.push(e);G.stats.events++;

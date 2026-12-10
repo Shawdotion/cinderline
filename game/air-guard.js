@@ -131,14 +131,16 @@ P.airThreat=function(team     ){
 
 /* ---- hearing, and calling it ------------------------------------------------------------------------------ */
 P.droneHeard=function(u     ,d     ){
- const K=DR.kinds[d.kind];if(!K.hear)return false;
+ const K=DR.kinds[d.kind];if(!K.hear||d.quiet)return false;   // (The halter 7.330) d.quiet: its rotors stopped
  const h=Math.hypot(u.x-d.x,u.y-d.y,(d.z-(this.heightAt?this.heightAt(u.x,u.y):0))*.6);
  /* (Muffs 7.267) a drone's buzz is a low hum: what is in or over his ears takes it (ear-defence.ts) */
  const deaf=(this.time<(u.deafUntil||0)?.35:1)*(this.hearQuiet?this.hearQuiet(u,250):1);
  const din=this.battleNoise?Math.max(.35,1-this.battleNoise()*.12):1;
  /* The air guard is listening for it, and knows what he is listening for. */
  const ear=u.airGuard?AIR.guardHear:1;
- return h<K.hear*deaf*din*ear;
+ /* (The halter 7.330) d.loud: how hard its rotors are working against the hover the kind's range is for */
+ /* (Its voice 7.333) a kind whose level does not go simply as its thrust gives its own range (halter-sound.ts) */
+ return h<(K.range?K.range(d):K.hear*(d.loud!=null?d.loud:1))*deaf*din*ear;
 };
 const COMPASS=['EAST','SOUTH-EAST','SOUTH','SOUTH-WEST','WEST','NORTH-WEST','NORTH','NORTH-EAST'];
 function bearingWord(from     ,to     ){
@@ -335,7 +337,7 @@ P.droneDrop=function(d     ,t     ){
 /* ---- who shoots, and at what -------------------------------------------------------------------------------------- */
 P.droneFire=function(u     ,d     ){
  const K=DR.kinds[d.kind];
- if(d.kind==='wing'||!K||!K.hit)return;
+ if(d.kind==='wing'||!K||!K.hit||d.on!=null)return;              // (7.330) nor at a thing that is on a mate's head
  if((u.rounds||0)<=0||this.time<(u.cooldown||0)||this.time<(u.reactionUntil||0)||u.manual||u.isOperator)return;
  const g=this.heightAt?this.heightAt(u.x,u.y):0;
  const h=Math.hypot(u.x-d.x,u.y-d.y,d.z-g-1.4),flat=Math.hypot(u.x-d.x,u.y-d.y);

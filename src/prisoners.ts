@@ -206,6 +206,9 @@ P.detailEscort=function(team: any,near: any){
  const candidates=this.units.filter((u: any)=>u.alive&&u.team===team&&!u.zombie&&!u.editorRemoved&&
   !u.pw&&!u.escortDuty&&!u.incapacitated&&!u.buildSite&&!u.facilityWork&&
   u.treating==null&&u.dragging==null&&!u.thrown&&
+  /* (From life 7.336) nor the man at the legs of a two-man carry (medical.ts: `carryingFor`): sent to search prisoners,
+     he left the man at the shoulders to haul the casualty out alone, at a sixth of a walk */
+  u.carryingFor==null&&
   (!u.downUntil||this.time>=u.downUntil)&&
   u.weapon!=='MG'&&u.weapon!=='MEDIC'&&u.weapon!=='AT'&&
   dist(u,near)<PW.escortRange);

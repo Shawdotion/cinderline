@@ -611,7 +611,10 @@ P.planAttack=function(team     ,o     ,est     ,group     ,tasks     ,why     ,s
  const picture=this.picture(team);
  /* (7.310) ...placed by something better than a round's crack (ai-picture.js PICTURE.crack): a crack points at the
     round's line beside the man who heard it, so its guesses sat among our own sections, and the attack turned on them */
- const onAxis=picture.filter((r     )=>r.how!=='crack'&&this.time-r.time<45&&dist(r,o)>30&&dist(r,from)<dist(o,from)&&segDist(r,from,o)<55);
+ /* (Heard twice 7.325) ...and seen, or heard there by two men: one man's reversed hearing at our own back edge was taken
+    for "the enemy on the way", and a base of fire was laid onto it, facing the wrong way (300 m skirmish, seed 8) */
+ const firm=(r     )=>!this.firmReport||this.firmReport(picture,r);
+ const onAxis=picture.filter((r     )=>r.how!=='crack'&&this.time-r.time<45&&dist(r,o)>30&&dist(r,from)<dist(o,from)&&segDist(r,from,o)<55&&firm(r));
  /* ...and an empty objective with the enemy covering it from a little way off is taken by
     dealing with whoever is covering it: walking onto it is walking into their fire. */
  /* ...and on a beach, from where it can see it (Beachhead 4.6). Anybody within a hundred metres used to count, whatever
@@ -621,7 +624,7 @@ P.planAttack=function(team     ,o     ,est     ,group     ,tasks     ,why     ,s
     Not everywhere: in a town the man in the house beside the objective covers the street up to it without seeing
     its middle, and asking only for a line to the objective walked a company past him (measured: a special-forces
     carry it left unsupported). */
- const covering=!onAxis.length&&!est.men?picture.filter((r     )=>r.how!=='crack'&&this.time-r.time<45&&dist(r,o)>25&&dist(r,o)<COMPANY.coverBy&&(!this.landing||this.coversObjective(r,o))):[];
+ const covering=!onAxis.length&&!est.men?picture.filter((r     )=>r.how!=='crack'&&this.time-r.time<45&&dist(r,o)>25&&dist(r,o)<COMPANY.coverBy&&(!this.landing||this.coversObjective(r,o))&&firm(r)):[];
  const focus=onAxis.length?onAxis:covering.length?[this.primaryContact(covering,o)].filter(Boolean):[];
  /* Once he has decided to deal with the enemy on the way first, he deals with it: the intermediate
     objective is kept until our men are on it with nobody seen there, or nothing has been heard of it
@@ -817,6 +820,10 @@ if(findCasualty)P.findCasualty=function(u     ){
 };
 
 P.setup=function(){
+ /* Each battle names its tasks from t1. The count ran on from battle to battle in one page, so a battle's names hung on
+    what was fought before it there: the page's battle and its worker's, made from the same seed, named one task t9 and
+    t1, and the page's battle after its menu battle was not the battle a fresh page makes. */
+ serial=0;
  setup.call(this);
  this.stances={0:'balanced',1:'balanced'};
  this.stanceSince={0:0,1:0};

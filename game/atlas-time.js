@@ -26,7 +26,7 @@
      S.atlasTime.war(t)                  {day, year, label}: the river war's own count ("the war's third year")
      S.atlasTime.counts(t)               each army's own count of the year
      S.atlasTime.sun(lat, lon, t)        {elev, az} in degrees; .day(lat, lon, t) the day's sunrise, sunset, twilights
-     S.atlasTime.moon(lat, lon, t)       {elev, illum, phase}
+     S.atlasTime.moon(lat, lon, t, h)    {elev, az, illum, phase, dist}
      S.atlasTime.climate(place)          {tAnn, amp, rain, wetDays}
      S.atlasTime.weather(place, t)       the day's weather and the season's state at a place */
 (function (root     ) {
@@ -134,44 +134,114 @@
       nautical: [ev(-12, -1), ev(-12, 1)], astro: [ev(-18, -1), ev(-18, 1)], decl: s.decl };
   }
 
-  /* ---- the moon (Meeus 1998, ch. 47, its largest terms: about a degree) ------------------------------------------ */
-  /* the series itself, shared by the moon in the sky (moon) and in space (moonEcl): one moon */
-  function moonCore(tt        )                                                                                                      {
-    const d = jd(tt) - 2451545;
-    const L = 218.316 + 13.176396 * d, Mm = 134.963 + 13.064993 * d, F = 93.272 + 13.22935 * d, Ms = 357.529 + 0.98560028 * d, De = 297.85 + 12.190749 * d;
-    const lam = L + 6.289 * sinD(Mm) - 1.274 * sinD(Mm - 2 * De) + 0.658 * sinD(2 * De) - 0.186 * sinD(Ms) - 0.059 * sinD(2 * Mm - 2 * De) - 0.057 * sinD(Mm - 2 * De + Ms);
-    const bet = 5.128 * sinD(F) + 0.28 * sinD(Mm + F) - 0.28 * sinD(F - Mm) - 0.173 * sinD(F - 2 * De);
-    const eps = 23.439 - 0.0000004 * d;
-    return { d, Mm, Ms, De, F, lam, bet, eps };
+  /* ---- the two times ---------------------------------------------------------------------------------------------- */
+  /* The Earth's turning is not quite even, so the time the moon and the planets keep (TT) runs ahead of the time the
+     Earth's turning keeps (UT, this clock's) by Delta T seconds: 64 in 2000, 69 since 2020 (the IERS's measured run, as
+     recalled; held at 69.2 after, EST), and before 1900 or after 2100 Morrison and Stephenson's long parabola,
+     -20 + 32 u^2 with u the centuries from 1820. The moon crosses its own width in an hour, so a minute matters to
+     where an eclipse falls. */
+  const DT_TAB = [1900, -2.8, 1920, 21.2, 1940, 24.3, 1950, 29.1, 1960, 33.1, 1970, 40.2, 1980, 50.5, 1990, 56.9, 2000, 63.8, 2010, 66.1, 2020, 69.4, 2030, 69.2, 2100, 69.2];
+  function deltaT(year        )         {
+    if (year < 1900 || year > 2100) { const u = (year - 1820) / 100; return -20 + 32 * u * u; }
+    for (let k = 0; k < DT_TAB.length - 2; k += 2) if (year <= DT_TAB[k + 2]) return DT_TAB[k + 1] + (DT_TAB[k + 3] - DT_TAB[k + 1]) * (year - DT_TAB[k]) / (DT_TAB[k + 2] - DT_TAB[k]);
+    return 69.2;
+  }
+
+  /* ---- the moon (Meeus 1998, ch. 47) -------------------------------------------------------------------------------- */
+  /* The sixty largest terms of its longitude and distance and the sixty of its latitude (Meeus's tables 47.A and 47.B,
+     after Chapront's ELP-2000/82; as recalled, and checked against Meeus's worked example and JPL Horizons, the
+     measures): ten seconds of arc in longitude and four in latitude, where the six terms before 7.324 gave a degree.
+     Each row of the first table: the multiples of D, M, M' and F in the term's angle, the longitude's coefficient (a
+     sine's, millionths of a degree) and the distance's (a cosine's, metres); of the second: the multiples and the
+     latitude's coefficient. A term with the sun's anomaly M in it is scaled by E (the Earth's orbit is slowly growing
+     rounder), once for each M. */
+  const MOON_LR = [
+    0, 0, 1, 0, 6288774, -20905355, 2, 0, -1, 0, 1274027, -3699111, 2, 0, 0, 0, 658314, -2955968, 0, 0, 2, 0, 213618, -569925,
+    0, 1, 0, 0, -185116, 48888, 0, 0, 0, 2, -114332, -3149, 2, 0, -2, 0, 58793, 246158, 2, -1, -1, 0, 57066, -152138,
+    2, 0, 1, 0, 53322, -170733, 2, -1, 0, 0, 45758, -204586, 0, 1, -1, 0, -40923, -129620, 1, 0, 0, 0, -34720, 108743,
+    0, 1, 1, 0, -30383, 104755, 2, 0, 0, -2, 15327, 10321, 0, 0, 1, 2, -12528, 0, 0, 0, 1, -2, 10980, 79661,
+    4, 0, -1, 0, 10675, -34782, 0, 0, 3, 0, 10034, -23210, 4, 0, -2, 0, 8548, -21636, 2, 1, -1, 0, -7888, 24208,
+    2, 1, 0, 0, -6766, 30824, 1, 0, -1, 0, -5163, -8379, 1, 1, 0, 0, 4987, -16675, 2, -1, 1, 0, 4036, -12831,
+    2, 0, 2, 0, 3994, -10445, 4, 0, 0, 0, 3861, -11650, 2, 0, -3, 0, 3665, 14403, 0, 1, -2, 0, -2689, -7003,
+    2, 0, -1, 2, -2602, 0, 2, -1, -2, 0, 2390, 10056, 1, 0, 1, 0, -2348, 6322, 2, -2, 0, 0, 2236, -9884,
+    0, 1, 2, 0, -2120, 5751, 0, 2, 0, 0, -2069, 0, 2, -2, -1, 0, 2048, -4950, 2, 0, 1, -2, -1773, 4130,
+    2, 0, 0, 2, -1595, 0, 4, -1, -1, 0, 1215, -3958, 0, 0, 2, 2, -1110, 0, 3, 0, -1, 0, -892, 3258,
+    2, 1, 1, 0, -810, 2616, 4, -1, -2, 0, 759, -1897, 0, 2, -1, 0, -713, -2117, 2, 2, -1, 0, -700, 2354,
+    2, 1, -2, 0, 691, 0, 2, -1, 0, -2, 596, 0, 4, 0, 1, 0, 549, -1423, 0, 0, 4, 0, 537, -1117,
+    4, -1, 0, 0, 520, -1571, 1, 0, -2, 0, -487, -1739, 2, 1, 0, -2, -399, 0, 0, 0, 2, -2, -381, -4421,
+    1, 1, 1, 0, 351, 0, 3, 0, -2, 0, -340, 0, 4, 0, -3, 0, 330, 0, 2, -1, 2, 0, 327, 0,
+    0, 2, 1, 0, -323, 1165, 1, 1, -1, 0, 299, 0, 2, 0, 3, 0, 294, 0, 2, 0, -1, -2, 0, 8752];
+  const MOON_B = [
+    0, 0, 0, 1, 5128122, 0, 0, 1, 1, 280602, 0, 0, 1, -1, 277693, 2, 0, 0, -1, 173237, 2, 0, -1, 1, 55413, 2, 0, -1, -1, 46271,
+    2, 0, 0, 1, 32573, 0, 0, 2, 1, 17198, 2, 0, 1, -1, 9266, 0, 0, 2, -1, 8822, 2, -1, 0, -1, 8216, 2, 0, -2, -1, 4324,
+    2, 0, 1, 1, 4200, 2, 1, 0, -1, -3359, 2, -1, -1, 1, 2463, 2, -1, 0, 1, 2211, 2, -1, -1, -1, 2065, 0, 1, -1, -1, -1870,
+    4, 0, -1, -1, 1828, 0, 1, 0, 1, -1794, 0, 0, 0, 3, -1749, 0, 1, -1, 1, -1565, 1, 0, 0, 1, -1491, 0, 1, 1, 1, -1475,
+    0, 1, 1, -1, -1410, 0, 1, 0, -1, -1344, 1, 0, 0, -1, -1335, 0, 0, 3, 1, 1107, 4, 0, 0, -1, 1021, 4, 0, -1, 1, 833,
+    0, 0, 1, -3, 777, 4, 0, -2, 1, 671, 2, 0, 0, -3, 607, 2, 0, 2, -1, 596, 2, -1, 1, -1, 491, 2, 0, -2, 1, -451,
+    0, 0, 3, -1, 439, 2, 0, 2, 1, 422, 2, 0, -3, -1, 421, 2, 1, -1, 1, -366, 2, 1, 0, 1, -351, 4, 0, 0, 1, 331,
+    2, -1, 1, 1, 315, 2, -2, 0, -1, 302, 0, 0, 1, 3, -283, 2, 1, 1, -1, -229, 1, 1, 0, -1, 223, 1, 1, 0, 1, 223,
+    0, 1, -2, -1, -220, 2, 1, -1, -1, -220, 1, 0, 1, 1, -185, 2, -1, -2, -1, 181, 0, 1, 2, 1, -177, 4, 0, -2, -1, 176,
+    4, -1, -1, -1, 166, 1, 0, 1, -1, -164, 4, 0, 1, -1, 132, 1, 0, -1, -1, -119, 4, -1, 0, -1, 115, 2, -2, 0, 1, 107];
+  /* the series itself, shared by the moon in the sky (moon) and in space (moonEcl, and the body in stars.ts): one moon.
+     Its longitude and latitude on the ecliptic of date (degrees), its distance from the Earth's centre (m), and the
+     angles the rest is built on: the moon's mean longitude Lp, its elongation De, the sun's anomaly Ms, its own Mm, its
+     distance from its node F, and the node Om. */
+  let MC      = null;
+  function moonCore(tt        )                                                                                                                                                                {
+    if (MC && MC.tt === tt) return MC;
+    const d = jd(tt) - 2451545, T = (d + deltaT(2000 + d / 365.25) / DAY) / 36525;
+    const Lp = mod(218.3164477 + T * (481267.88123421 + T * (-0.0015786 + T * (1 / 538841 - T / 65194000))), 360);
+    const De = mod(297.8501921 + T * (445267.1114034 + T * (-0.0018819 + T * (1 / 545868 - T / 113065000))), 360);
+    const Ms = mod(357.5291092 + T * (35999.0502909 + T * (-0.0001536 + T / 24490000)), 360);
+    const Mm = mod(134.9633964 + T * (477198.8675055 + T * (0.0087414 + T * (1 / 69699 - T / 14712000))), 360);
+    const F = mod(93.2720950 + T * (483202.0175233 + T * (-0.0036539 + T * (-1 / 3526000 + T / 863310000))), 360);
+    const Om = mod(125.0445479 + T * (-1934.1362891 + T * (0.0020754 + T * (1 / 467441 - T / 60616000))), 360);
+    const A1 = 119.75 + 131.849 * T, A2 = 53.09 + 479264.290 * T, A3 = 313.45 + 481266.484 * T, E = 1 - T * (0.002516 + 0.0000074 * T);
+    let sl = 0, sr = 0, sb = 0;
+    for (let k = 0; k < MOON_LR.length; k += 6) {
+      const m = MOON_LR[k + 1], a = (MOON_LR[k] * De + m * Ms + MOON_LR[k + 2] * Mm + MOON_LR[k + 3] * F) * RAD, e = m === 0 ? 1 : m === 1 || m === -1 ? E : E * E;
+      sl += MOON_LR[k + 4] * e * D.sin(a); sr += MOON_LR[k + 5] * e * D.cos(a);
+    }
+    for (let k = 0; k < MOON_B.length; k += 5) {
+      const m = MOON_B[k + 1], a = (MOON_B[k] * De + m * Ms + MOON_B[k + 2] * Mm + MOON_B[k + 3] * F) * RAD, e = m === 0 ? 1 : m === 1 || m === -1 ? E : E * E;
+      sb += MOON_B[k + 4] * e * D.sin(a);
+    }
+    /* Venus's pull, Jupiter's, and the Earth's flattening */
+    sl += 3958 * sinD(A1) + 1962 * sinD(Lp - F) + 318 * sinD(A2);
+    sb += -2235 * sinD(Lp) + 382 * sinD(A3) + 175 * sinD(A1 - F) + 175 * sinD(A1 + F) + 127 * sinD(Lp - Mm) - 115 * sinD(Lp + Mm);
+    return MC = { tt, d, T, Lp, Mm, Ms, De, F, Om, lam: Lp + sl / 1e6, bet: sb / 1e6, r: 385000560 + sr, eps: 23.4392911 - 0.0130042 * T };
   }
   /* The Sun and the Moon as places in space (The constellation 7.160): their ecliptic longitude and latitude of date
      (degrees), the obliquity (degrees) and their distance from the Earth's centre (m), for what feels their pull (a
-     satellite's orbit, orbits.ts). The sun's distance is the series' own, a (1 - e^2) / (1 + e cos v) with a = 1.000001018
-     AU; the moon's is Meeus's (ch. 47) twelve largest distance terms, good to some 0.1 % (as recalled). */
+     satellite's orbit, orbits.ts) and for the bodies in the sky (stars.ts). The sun's distance is the series' own,
+     a (1 - e^2) / (1 + e cos v) with a = 1.000001018 AU; the moon's is the series' above. */
   const AU = 1.495978707e11;
   function sunEcl(tt        )                                                       {
     const s = sunCore(tt), v = s.M + s.C;
     return { lon: s.L0 + s.C, lat: 0, r: AU * 1.000001018 * (1 - s.e * s.e) / (1 + s.e * cosD(v)), eps: s.eps };
   }
   function moonEcl(tt        )                                                       {
-    const m = moonCore(tt), Mm = m.Mm, Ms = m.Ms, De = m.De, F = m.F;
-    const km = 385000.56 - 20905.355 * cosD(Mm) - 3699.111 * cosD(2 * De - Mm) - 2955.968 * cosD(2 * De) - 569.925 * cosD(2 * Mm) + 48.888 * cosD(Ms) -
-      3.149 * cosD(2 * F) + 246.158 * cosD(2 * De - 2 * Mm) - 152.138 * cosD(2 * De - Ms - Mm) - 170.733 * cosD(2 * De + Mm) - 204.586 * cosD(2 * De - Ms) -
-      129.620 * cosD(Mm - Ms) + 108.743 * cosD(De) + 104.755 * cosD(Mm + Ms);
-    return { lon: m.lam, lat: m.bet, r: km * 1000, eps: m.eps };
+    const m = moonCore(tt);
+    return { lon: m.lam, lat: m.bet, r: m.r, eps: m.eps };
   }
-  function moon(lat        , lon        , tt        )                                                             {
-    const { d, lam, bet, eps } = moonCore(tt);
+  /* The moon from a place (hM metres above the sea): its height as seen and its bearing (degrees), the lit share of its
+     disc, its phase (0 new, 0.25 first quarter, 0.5 full, 0.75 last quarter) and its distance (m). It is near enough
+     that where the place is on the Earth moves it against the stars by up to a degree (its parallax): the place's own
+     distance from the Earth's axis and equator (the Earth an ellipsoid) is taken from the moon's (Meeus ch. 40). */
+  function moon(lat        , lon        , tt        , hM = 0)                                                                                          {
+    const { d, lam, bet, eps, r } = moonCore(tt);
     const ra = D.atan2(sinD(lam) * cosD(eps) - D.tan(bet * RAD) * sinD(eps), cosD(lam)) / RAD, dec = D.asin(sinD(bet) * cosD(eps) + cosD(bet) * sinD(eps) * sinD(lam)) / RAD;
     const gmst = mod(280.46061837 + 360.98564736629 * d, 360), ha = mod(gmst + lon - ra, 360);
-    const h = D.asin(sinD(lat) * sinD(dec) + cosD(lat) * cosD(dec) * cosD(ha)) / RAD;
-    const az = mod(D.atan2(sinD(ha), cosD(ha) * sinD(lat) - D.tan(dec * RAD) * cosD(lat)) / RAD + 180, 360);
-    /* the phase: the moon's elongation from the sun */
-    const sl = (() => { const T = d / 36525, M = 357.52911 + 35999.05029 * T, L0 = 280.46646 + 36000.76983 * T; return L0 + 1.9146 * sinD(M) + 0.02 * sinD(2 * M); })();
-    const el = D.acos(cosD(bet) * cosD(lam - sl)) / RAD, illum = (1 - cosD(el)) / 2;
-    const phase = mod(lam - sl, 360) / 360;   // 0 new, 0.25 first quarter, 0.5 full, 0.75 last quarter
-    /* the moon's parallax lowers it by up to a degree near the horizon (cos h times 0.95 degrees) */
-    return { elev: h - 0.95 * cosD(h) + refract(h), illum, phase, az };
+    const u = D.atan2(0.99664719 * sinD(lat), cosD(lat)), rs = 0.99664719 * D.sin(u) + hM / 6378140 * sinD(lat), rc = D.cos(u) + hM / 6378140 * cosD(lat), sp = 6378140 / r;
+    const den = cosD(dec) - rc * sp * cosD(ha), dA = D.atan2(-rc * sp * sinD(ha), den);
+    const decT = D.atan2((sinD(dec) - rs * sp) * D.cos(dA), den) / RAD, haT = ha - dA / RAD;
+    const h = D.asin(sinD(lat) * sinD(decT) + cosD(lat) * cosD(decT) * cosD(haT)) / RAD;
+    const az = mod(D.atan2(sinD(haT), cosD(haT) * sinD(lat) - D.tan(decT * RAD) * cosD(lat)) / RAD + 180, 360);
+    /* the phase: the moon's elongation from the sun, and from it the angle sun-moon-Earth */
+    const s = sunCore(tt), sl = s.L0 + s.C, rSun = AU * 1.000001018 * (1 - s.e * s.e) / (1 + s.e * cosD(s.M + s.C));
+    const psi = D.acos(Math.max(-1, Math.min(1, cosD(bet) * cosD(lam - sl)))), i = D.atan2(rSun * D.sin(psi), r - rSun * D.cos(psi));
+    const illum = (1 + D.cos(i)) / 2, phase = mod(lam - sl, 360) / 360;
+    return { elev: h + refract(h), elev0: h, illum, phase, az, dist: r };
   }
 
   /* ---- the climate ------------------------------------------------------------------------------------------------- */
@@ -277,7 +347,7 @@
     return K && K.seaWind ? K.seaWind(lat, lon, tt) : { windMs: 0, windDir: 0, hPa: 1013.3 };
   }
 
-  const api = { t, date, jd, war, counts, label, ERAS, WAR, ZONE_VIR, MONTHS, WEEKDAYS, sun, sunDay, solar, moon, sunEcl, moonEcl, climate, weather, hourTemp, seaWind, u01, jdn, fromJdn, JDN0 };
+  const api = { t, date, jd, war, counts, label, ERAS, WAR, ZONE_VIR, MONTHS, WEEKDAYS, sun, sunDay, solar, moon, sunEcl, moonEcl, moonCore, deltaT, refract, climate, weather, hourTemp, seaWind, u01, jdn, fromJdn, JDN0 };
   root.CinderAtlasTime = api;
   if (S) S.atlasTime = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

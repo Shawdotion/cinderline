@@ -149,6 +149,16 @@ function frame(s: any,alpha: any,h: any){
  ALPHA=alpha>0?alpha<1?alpha:1:0;H=h||1/60;
  VALID=on&&!!s&&s===SIM&&s.tick===AT&&BT===AT-1;
  TIME=s?VALID?s.time-(1-ALPHA)*H:s.time:0;
+ HELD=0;
+}
+/* (From life 7.336) The battle as its latest step left it, for a drawing that keeps something from step to step and
+   draws between the two itself (pose-carry.ts, a man's whole pose): while held, every question below is answered
+   with the thing as it stands and the battle's own time, as if the picture were of the step. Counted, so a hold
+   inside a hold is one. */
+let HELD=0,HV=false,HT=0;
+function hold(v: any){
+ if(v){if(HELD++===0){HV=VALID;HT=TIME;if(VALID){VALID=false;TIME=SIM.time;}}}
+ else if(HELD>0&&--HELD===0){VALID=HV;TIME=HT;}
 }
 
 /* ---- the drawing's side ----------------------------------------------------------------------------------- */
@@ -298,12 +308,15 @@ function rotor(h: any,out: any){
    battle is the one it would have been; only how much of it is drawn per second changes.
 
    `step()` runs one step; `clock()` is milliseconds. Returns the steps taken, the time left over (never more
-   than one step, so the drawing's alpha stays in 0..1), and the debt let go. */
+   than one step, so the drawing's alpha stays in 0..1), and the debt let go. A step that answers false had none to
+   take (a battle fought on its own thread whose next step has not come yet: ghost-thread.ts): the clock keeps what it
+   is owed for the next frame, up to one step, as for a step that did not fit. */
 function runSteps(acc: any,h: any,budgetMs: any,maxSteps: any,clock: any,step: any){
  const t0=clock();let n=0;
  while(acc>=h&&n<maxSteps){
   if(n>0&&(clock()-t0)*(n+1)/n>budgetMs)break;      // the next step, at the mean so far, would overrun
-  step();acc-=h;n++;
+  if(step()===false)break;
+  acc-=h;n++;
  }
  let dropped=0;
  if(acc>h){dropped=acc-h;acc=h;}
@@ -386,7 +399,7 @@ function legsStep(m: any,vx: any,vy: any,trunk: any,moving: any,dt: any){
 }
 
 const API={
- before,after,frame,
+ before,after,frame,hold,
  get alpha(){return VALID?ALPHA:1;},get time(){return TIME;},get valid(){return VALID;},get step(){return H;},get frameNo(){return FRAME;},
  get on(){return on;},set on(v){on=!!v;if(!on){VALID=false;SIM=null;}},
  x,y,z,angle,head,travel,turret,heading,at,round,rotor,

@@ -320,7 +320,12 @@ P.mindThinkInfected=function(u: any){
    so going back up it is going the way the sound came (Stage 2's sound field gives the arrival direction itself).
    One field of distances from each 32 m square somebody is making for, over the horde's 2 m passable cells, kept
    while the ground stands (the last 48 used), and walked downhill. Nothing in it but the ground and the place. */
-const ROUTE={square:32,keep:48,near:20,fields:0};
+const ROUTE: any={square:32,keep:48,near:20,fields:0,
+ /* (The road out 7.323) on a map too big for whole fields at 2 m: share, a whole field that would take more than one
+    part in so many of the fields' budget is not asked for; fine, within so many metres of where it is going the way
+    is read at 2 m, in a field that reaches that far and a square more; far, beyond that the way across is read at 8 m
+    over the whole map, one field for every square of so many metres that somebody is making for */
+ share:8,fine:128,far:128,stats:{fine:0,far:0,straight:0}};
 MIND.route=ROUTE;
 P.mindRoute=function(u: any,t: any){
  if(!this.hordePassability)return null;
@@ -407,8 +412,25 @@ P.zFieldStep=function(u: any,zs: any,t: any){
  if(zs.tkey!=null&&S.soundFieldModel&&S.soundFieldModel.on&&this.fieldArrival){const a=this.fieldArrival(zs.tkey,u.x,u.y);if(a)return a;}
  if(S.distanceFieldModel&&S.distanceFieldModel.on&&this.distanceField){
   const Q=ROUTE.square,qx=Math.floor(t.x/Q),qy=Math.floor(t.y/Q);
-  const D=this.distanceField('zsq:'+qx+','+qy,[{x:qx*Q+Q/2,y:qy*Q+Q/2}],{cell:2});
-  const s=D&&D.step?D.step(u.x,u.y):null;if(s)return s;
+  /* (The road out 7.323) A field at 2 m over the whole map is 14 bytes a cell: 0.7 MB on a town of 520 m, 14 MB on two
+     kilometres square, where the 32 MB the fields are kept in holds two, and a herd making for forty squares had one
+     made again at every think (three quarters of a step, 265 ms with a thousand of them in the streets). On such a
+     map a row reads its way in two scales, as a man crossing a town does: far from where it is going, the way across
+     at 8 m (the same joins and the same flood, a sixteenth of the cells, one field for each 128 m square made for);
+     within ROUTE.fine of it, the streets at 2 m, in a field that reaches only that far. A row neither field reaches
+     (walled in, or the far square's middle closed) walks straight at the place, as one near it always has. */
+  const M=this.map,whole=Math.ceil(M.w/2)*Math.ceil(M.h/2)*14;
+  if(whole*ROUTE.share<=S.distanceFieldModel.budget){
+   const D=this.distanceField('zsq:'+qx+','+qy,[{x:qx*Q+Q/2,y:qy*Q+Q/2}],{cell:2});
+   const s=D&&D.step?D.step(u.x,u.y):null;if(s)return s;
+  }else{
+   let D;
+   if(dist(u,t)>ROUTE.fine){const C=ROUTE.far,cx=Math.floor(t.x/C),cy=Math.floor(t.y/C);ROUTE.stats.far++;
+    D=this.distanceField('zfar:'+cx+','+cy,[{x:Math.min(cx*C+C/2,M.w-4),y:Math.min(cy*C+C/2,M.h-4)}],{cell:8});}
+   else{ROUTE.stats.fine++;D=this.distanceField('zsq:'+qx+','+qy,[{x:qx*Q+Q/2,y:qy*Q+Q/2}],{cell:2,r:ROUTE.fine+Q});}
+   const s=D&&D.step?D.step(u.x,u.y):null;if(s)return s;
+   ROUTE.stats.straight++;return{x:t.x,y:t.y};
+  }
  }
  return null;
 };

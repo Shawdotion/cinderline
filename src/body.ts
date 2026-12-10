@@ -123,7 +123,8 @@ const BM: any=S.bodyMotor={
     7.3 m/s in about 105 ms over 0.5 m, as a middling man does: Walilko's boxers 9.1). armMass: one arm's share of his
     mass (Winter 2009: .028 + .016 + .006). armShare .75 of it moves; two hands 1.6×; a lunge puts .12 of his body
     behind it and reaches .35 m further (scaled by his legs). two: two hands push 1.7× one. */
- thrust:{F0:460,v0:10.25,armMass:.05,armShare:.75,couple:[.4,.85],two:1.6,twoF:1.7,lunge:.35,lungeShare:.12,guard:.42},
+ thrust:{F0:460,v0:10.25,armMass:.05,armShare:.75,couple:[.4,.85],two:1.6,twoF:1.7,lunge:.35,lungeShare:.12,guard:.42,
+  knuckles:.6},   // of his hand's length: a fist's striking point before his wrist (the figure draws the hand so far)
  /* A stamp or a kick: the leg's push (knee extension: S.bodyOf strength.knee over the standard man's), EST. */
  stamp:{F0:1100,v0:6,legShare:.16,D:.45},
  /* A two-hand shove (§4.9): arms and legs behind it, capped by what his feet can hold on this ground (μ·M·g: on dry
@@ -401,8 +402,12 @@ P.bodyIntent=function(u: any,kind: any,args: any){
   const G=isStamp?[.1,side==='L'?.12:-.12,.45*m.seg.kneeH]:
    [BM.thrust.guard*m.seg.arm,(two?0:side==='L'?.12:-.12),clamp(T[2]-.1,Math.min(m.seg.hipH,sz-.22),Math.max(sz-.22,sz))];
   const toT=sub(T,G),dist=len(toT),dir=unit(toT);
-  const maxExt=(isStamp?BM.stamp.D*legK:(m.seg.arm-BM.thrust.guard*m.seg.arm+.12))+(lunge?BM.thrust.lunge*legK:0);
-  const need=Math.max(.12,dist-o.hit),D=Math.min(need,maxExt);
+  /* (From life 7.336) a fist strikes with its knuckles, most of a hand's length before his wrist. The striking point was his
+     wrist itself, so the drawn hand went its own length into what it struck (measured: a fist 4 cm or more inside the
+     head it hit in a sixth of all pictures). The point reaches as far as it did; his wrist stops that much short. */
+  const oh=o.key==null&&!isStamp&&!isShove&&MO.on&&MEN_ON()&&S.fighter&&S.fighter.on?(BM.thrust.knuckles||0)*(m.seg.hand||0):o.hit;
+  const maxExt=(isStamp?BM.stamp.D*legK:(m.seg.arm-BM.thrust.guard*m.seg.arm+.12))+(lunge?BM.thrust.lunge*legK:0)-(oh-o.hit);
+  const need=Math.max(.12,dist-oh),D=Math.min(need,maxExt);
   let F,v0,mm;
   if(isStamp){F=m.leg;v0=BM.stamp.v0*(m.lk||1);mm=BM.stamp.legShare*m.mass;}   // (Blows 7.80) a frame's leg is the actuator lk is measured from
   else{
@@ -414,14 +419,14 @@ P.bodyIntent=function(u: any,kind: any,args: any){
    mm=o.m+m.armM*share*(two?BM.thrust.two:1)+(lunge?BM.thrust.lungeShare*m.mass:0)+(isShove?BM.shove.share*m.mass:0);
   }
   const run=lineRun(F,v0,mm,D),v=run.v;
-  geo={type:'line',G,dir,hit:o.hit,aMax:F/mm};
+  geo={type:'line',G,dir,hit:oh,aMax:F/mm};
   const fromX=0,aB=BM.swing.ecc*F/mm,xF=isShove?0:v*v/(2*aB),tF=isShove?BM.shove.push:(v>0?2*xF/v:0);
   const Tr=Tlim(D+xF,.6*v0,F/mm);
   const tC=t0+run.T;
   segs.push({t0,t1:tC,p:new Plan(fromX,0,0,D,run.T,v,0),ph:'strike'});
   segs.push({t0:tC,t1:tC+tF,p:isShove?new Plan(D,0,0,D,tF):new Plan(D,v,0,D+xF,tF||1e-6),ph:isShove?'hold':'recover'});
   segs.push({t0:tC+tF,t1:tC+tF+Tr,p:new Plan(D+xF,0,0,0,Tr||1e-6),ph:'recover'});
-  Object.assign(plan,{T:run.T,tContact:tC,tEnd:tC+tF+Tr,v,me:mm,path:D,chamber:0,reach:len(G)+maxExt+o.hit,
+  Object.assign(plan,{T:run.T,tContact:tC,tEnd:tC+tF+Tr,v,me:mm,path:D,chamber:0,reach:len(G)+maxExt+oh,
    short:Math.max(0,need-maxExt),recover:tF+Tr});
   if(isShove){
    /* the push he can hold: his arms on their line, no more than his feet can hold on this ground (μ·M·g) */
@@ -505,11 +510,19 @@ P.bodyIntent=function(u: any,kind: any,args: any){
     seed 3, at 4:50). Every caller already takes null as "he cannot", and the frame falls back to its own timing. */
  if(!Number.isFinite(plan.tContact)){BM.stats.nulls++;BM.stats.noTime=(BM.stats.noTime|0)+1;return null;}
  /* the drawing's memory of the change (Motion 6.4.9): the body goes from the old plan's drive into the new one's */
- if(MO.on){const d=drawOf(u);d.prev=bp.plan&&bp.geo&&bp.segs?{plan:bp.plan,geo:bp.geo,segs:bp.segs}:null;d.none=!bp.plan;d.sw=now;d.made=this.time;}
+ if(MO.on){const d=drawOf(u);d.prev=bp.plan&&bp.geo&&bp.segs?{plan:bp.plan,geo:bp.geo,segs:bp.segs}:null;d.none=!bp.plan;d.sw=now;d.made=this.time;d.seen=d.te;}
  bp.plan=plan;bp.geo=geo;bp.segs=segs;bp.until=kind==='grab'||kind==='frame'||kind==='parry'||kind==='brace'||kind==='ready'?Infinity:plan.tEnd;
  bp.aim=args.part||null;bp.guard=args.line||null;bp.objKey=o.key;bp.objIn=oIn;
  BM.stats.plans++;
  active(this,u);
+ /* (From life 7.336) a man with some training who puts his hands to a fight takes his fighting stance (men-balance.ts: a
+    longer base against a push); the export gives it up when his body has nothing more to do. Not a man in a
+    grapple, whose stance is grapple.ts's and wrestle.ts's to say. */
+ if(MO.stance.takes&&kind!=='recover'&&kind!=='brace'&&this.manStance&&!gr.length&&(!u.mbal||u.mbal.stance==='square')
+  &&(plan.skill!=null?plan.skill:u.cqcSkill!=null?+u.cqcSkill:.5)>=MO.stance.fights){
+  if(this.manStance(u,'fighting')==='fighting')u.mbal.byFight=true;
+ }
+ if(u.mbal&&u.mbal.byFight)u.mbal.fightT=this.time;
  return plan;
 };
 
@@ -518,7 +531,7 @@ P.bodyIntent=function(u: any,kind: any,args: any){
    the follow-through and the way back become a hold at the contact. */
 P.bodyHold=function(u: any,until: any){
  const bp=u&&u._bp;if(!ON()||!bp||!bp.segs||!bp.plan)return;
- if(MO.on){const d=drawOf(u);d.prev={plan:bp.plan,geo:bp.geo,segs:bp.segs};d.none=false;d.sw=d.made=this.time;}
+ if(MO.on){const d=drawOf(u);d.prev={plan:bp.plan,geo:bp.geo,segs:bp.segs};d.none=false;d.sw=d.made=this.time;d.seen=d.te;}
  const i=bp.segs.findIndex((s: any)=>s.ph==='recover');if(i<1)return;
  const g=bp.segs[i-1],x=g.p.at(g.t1-g.t0).x,t1=Math.max(until,g.t1+1e-3);
  bp.segs=bp.segs.slice(0,i).concat([{t0:g.t1,t1,p:new Plan(x,0,0,x,t1-g.t1),ph:'hold'}]);
@@ -531,7 +544,7 @@ P.bodyHold=function(u: any,until: any){
    starts from there (melee-men.js asks for 'recover' then). */
 P.bodyStop=function(u: any,t: any,until: any){
  const bp=u&&u._bp;if(!ON()||!bp||!bp.segs||!bp.plan)return;
- if(MO.on){const d=drawOf(u);d.prev={plan:bp.plan,geo:bp.geo,segs:bp.segs};d.none=false;d.sw=t;d.made=this.time;}
+ if(MO.on){const d=drawOf(u);d.prev={plan:bp.plan,geo:bp.geo,segs:bp.segs};d.none=false;d.sw=t;d.made=this.time;d.seen=d.te;}
  const c=chanAt(bp,t),t1=Math.max(until,t+1e-3);
  const keep=bp.segs.filter((g: any)=>g.t1<=t+1e-9).map((g: any)=>g);
  const cut=bp.segs.find((g: any)=>g.t0<t&&g.t1>t);
@@ -545,10 +558,48 @@ P.bodyStop=function(u: any,t: any,until: any){
    at his chest or at his chin; with two hands on the object it is on the object, and null is returned. */
 P.bodyOffHand=function(u: any){
  const bp=u&&u._bp;if(!bp||!bp.plan||bp.plan.hands===2)return null;
+ /* (From life 7.336) where his body has it: the pose last made (the export, a step old at most), the hand that is drawn */
+ const cq=u.cqc;
+ if(cq&&cq.J&&this.time-cq.t<.05&&MO.on&&MEN_ON()&&S.fighter&&S.fighter.on&&S.fighter.guard&&S.fighter.guard.on){
+  const o=(bp.plan.side==='L'?JI.rWr:JI.lWr)*3;return toWorld(u,[cq.J[o],cq.J[o+1],cq.J[o+2]],[0,0,0]);}
  const b=this.bodyOf?this.bodyOf(u):S.bodyOf(u),g=b.seg,H=b.stature;
- const st=(u.mbal&&u.mbal.stance)||'square',drop=st!=='square'?.05*H:0,shz=g.shoulderH-drop,s=bp.plan.side==='L'?-1:1;
+ const st=(u.mbal&&u.mbal.stance)||'square',FTo=MO.on&&MEN_ON()&&S.fighter&&S.fighter.on&&S.fighterStance;
+ const inSt=FTo?S.fighterShare(u,this.time,st!=='square',false):st!=='square'?1:0;
+ const drop=inSt*.05*H,shz=g.shoulderH-drop,s=bp.plan.side==='L'?-1:1;
  const q=u._mmHigh&&MEN_ON()?[.25*g.arm,s*.12,H*.84-drop]:[.3*g.arm,s*.14,shz-.28];
+ /* (From life 7.336) under a blow of his own it goes with his head, as it is drawn (poseInto's rest) */
+ if(FTo){
+  const sk=clamp(bp.plan.skill!=null?bp.plan.skill:u.cqcSkill!=null?+u.cqcSkill:.5,0,1),o=bp.objKey!=null?objOf(bp.objKey):null;
+  const fst=S.fighterStance({fight:st!=='square',share:inSt,sk,longTwo:!!(o&&o.hands===2&&o.L>=.6),H,hw:(g.hipW||.3)*.27},FST);
+  if(S.fighterBlowAt(u,this.time,fst,FB)){const r=rideOf(FB,g.shoulderH+.05-g.hipH);q[0]+=r[0];q[1]+=r[1];q[2]+=r[2];}
+ }
  return toWorld(u,q,[0,0,0]);
+};
+
+/* (From life 7.336) How far a fighter's head is before his hips as he stands in his stance (m; 0 standing square): the battle
+   measures a reach to his front (melee-contact.ts mcFront). His stance's own, not his lean of the moment, so a man does
+   not shift his ground with every blow the other throws. */
+P.bodyFront=function(u: any){
+ if(!(MO.on&&MEN_ON()&&S.fighter&&S.fighter.on&&S.fighterStance)||!u||!u.mbal||!u.mbal.stance||u.mbal.stance==='square')return 0;
+ const b=this.bodyOf?this.bodyOf(u):S.bodyOf(u),g=b.seg,bp=u._bp,o=bp&&bp.objKey!=null?objOf(bp.objKey):null;
+ const sk=clamp(bp&&bp.plan&&bp.plan.skill!=null?bp.plan.skill:u.cqcSkill!=null?+u.cqcSkill:.5,0,1);
+ return S.fighterStance({fight:true,share:1,sk,longTwo:!!(o&&o.hands===2&&o.L>=.6),H:b.stature,hw:(g.hipW||.3)*.27},FST).hx;
+};
+/* (From life 7.336) Where a standing man's head, chest and belly are, off where they stand upright over his feet (his frame:
+   forward, to his left, up), from his body as it was last made (the export, a step old at most). A blow's aim and the
+   boxes it is met on go by it (melee-contact.ts), so a man leaning into his own blow, or down in his stance, is struck
+   where he is, and a fist stops on the head that is drawn. Null with no body made this last tenth of a second, or with
+   the fighter off: he is as he stands, over his feet. */
+P.bodyShift=function(u: any,out: any){
+ const c=u&&u.cqc,F=S.fighter;
+ if(!c||!c.J||!F||!F.on||!F.struck||!F.struck.on||!MO.on||!MEN_ON()||!(this.time-c.t<.1))return null;
+ const b=this.bodyOf?this.bodyOf(u):S.bodyOf(u),g=b.seg,J=c.J;
+ const hz=b.stature-.115,nz=g.shoulderH+.05,cz=g.hipH+.6*(g.shoulderH-g.hipH),pz=g.hipH;
+ const h=JI.head*3,n=JI.neck*3,ch=JI.chest*3,p=JI.pelvis*3;
+ out.head[0]=J[h];out.head[1]=J[h+1];out.head[2]=J[h+2]-hz;
+ out.chest[0]=(J[ch]+J[n])/2;out.chest[1]=(J[ch+1]+J[n+1])/2;out.chest[2]=(J[ch+2]-cz+J[n+2]-nz)/2;
+ out.abdomen[0]=(J[p]+J[ch])/2;out.abdomen[1]=(J[p+1]+J[ch+1])/2;out.abdomen[2]=(J[p+2]-pz+J[ch+2]-cz)/2;
+ return out;
 };
 
 /* ---- the striking point at any moment (for contact at an event's exact time) -------------------------------------- */
@@ -569,7 +620,7 @@ P.bodyImpulse=function(u: any,channel: any,J: any,at: any){
  if(channel==='com'){if(this.manImpulse)this.manImpulse(u,{x:+J.x||0,y:+J.y||0},t,J.why||'blow');return;}
  const k=JI[channel];if(k===undefined)return;
  BM.stats.impulses++;
- const bp=stateOf(u);bp.hit={joint:channel,J:[+J.x||0,+J.y||0,+J.z||0],at:t};
+ const bp=stateOf(u);bp.hit={joint:channel,J:[+J.x||0,+J.y||0,+J.z||0],at:t,p:J.p||null};   // p: where it met him (world), when the giver knows
  /* the inverted pendulum about his ankles: an impulse at height h moves his centre of mass as J·h/(1.1·l) (l the
     centre of mass's height; 1.1 for the body's own inertia about its centre: EST) */
  const f=clamp((BM.jointZ[channel]||.55)/(1.1*.56),.4,1.6);
@@ -578,8 +629,16 @@ P.bodyImpulse=function(u: any,channel: any,J: any,at: any){
 };
 
 /* ---- the export: u.cqc each step's end (men-balance.js's step-end hook calls it after the balance) ---------------- */
-function ik(S0: any,W: any,a: any,b: any,pole: any){
- const d=sub(W,S0),L=Math.max(1e-6,Math.min(len(d),a+b-1e-4)),u=unit(d);
+/* (From life 7.336) a wrist nearer its shoulder than the arm can fold (the difference of its two bones) put the elbow out along
+   the line between them, further than the upper arm is long: 60 cm in one picture, as a fist at the chin passed the
+   shoulder (most of the yard's arm jumps). The line is now no shorter than the fold and a hand's breadth, where the
+   elbow is off to the side the pole says.
+   An arm folded that far has its line from the way a folded arm lies (fold: forward and across his chest), the more the
+   nearer the wrist is: the bearing of a wrist a few centimetres from its shoulder swings with every small movement of
+   either, and the elbow swung with it (34 cm in a picture, a guard hand at the chin beside a shoulder that turned). */
+function ik(S0: any,W: any,a: any,b: any,pole: any,fold?: any){
+ const d=sub(W,S0),l=len(d),lo=Math.abs(a-b)+.08,L=Math.max(lo,Math.min(l,a+b-1e-4));
+ const u=fold&&l<lo?unit(add(d,mul(fold,lo-l))):unit(d);
  const x=(a*a-b*b+L*L)/(2*L),h=Math.sqrt(Math.max(0,a*a-x*x));
  const p=unit(sub(pole,mul(u,dot(pole,u))));
  return add(S0,add(mul(u,x),mul(p,h)));
@@ -605,7 +664,8 @@ const MO=S.bodyMotion=Object.assign(S.bodyMotion||{},{
  lean:{ext:.5,high:.25,min:-.1,max:.26},   // rad per metre the hands are out past a guard, per metre above the shoulder
  shift:{ext:.4,min:-.06,max:.12},     // m of weight onto the front foot per metre out (EST)
  skill:[.55,1],                        // the gains for a man who never fought .. an expert (EST: the novice arms it)
- stance:{len:[.2,.34],two:1.15,wid:[1.1,1.25],slide:.9,from:.04,trained:.4},  // ankle to ankle × stature; × half hip width
+ stance:{len:[.2,.34],two:1.15,wid:[1.1,1.25],slide:.9,from:.04,trained:.4,   // ankle to ankle × stature; × half hip width
+  takes:true,fights:.3,keeps:1.5},               // a man of this skill who puts his hands to a fight takes a fighting stance (melee-men.ts's trained)
  breath:{rest:13,perBpm:.25,max:44,amp:[.004,.012]},   // breaths a minute at rest (12-16) to heavy work (40-50); m
  sway:{amp:.006,f:[.21,.37]},          // m: quiet standing sways a few mm (EST), more with fatigue and fear
  blend:{sw:.12,carry:.45,raise:.2},
@@ -619,9 +679,45 @@ const MO=S.bodyMotion=Object.assign(S.bodyMotion||{},{
 });
 const DRAW=new WeakMap();               // the drawing's own memory per man: the plan before, when it changed, his breath
 /* When the change shows: a plan is often dated back (an answer to his reaction time ago), but the pictures before it was
-   made were drawn on the old one, so the drawing goes over from when it was made, never from earlier */
-const swOf=(d: any)=>Math.max(d.sw,d.made!=null?d.made:-1e9);
-const drawOf=(u: any)=>{let d=DRAW.get(u);if(!d)DRAW.set(u,d={prev:null,sw:-1e9,none:true,br:null,J:null,J0:null});return d;};
+   made were drawn on the old one, so the drawing goes over from when it was made, never from earlier.
+   (From life 7.336) "From when it was made" showed a blow that landed running on through the man it hit: the battle stops
+   the hand at the moment it met (bodyStop, dated to that moment) a step after, and until that step's own time the old
+   plan was drawn, the fist 7 cm into him and back in the next picture. The pictures of a step are drawn after it has
+   run, up to its time, so what was drawn on the old plan ends at the step before (seen: his last export then), and
+   the change shows from there. */
+const swOf=(d: any)=>Math.max(d.sw,d.seen!=null?d.seen:d.made!=null?d.made:-1e9);
+const drawOf=(u: any)=>{let d=DRAW.get(u);if(!d)DRAW.set(u,d={prev:null,sw:-1e9,none:true,br:null,J:null,J0:null,wR:null,wL:null,made:null,seen:null,te:null,dvP:null,dv0:null,dvL:null});return d;};
+/* (From life 7.336) how far a blow's recorded body carries his neck from where it is in his stance (fb: fighter.ts's; zn: his
+   neck above his hips). The hand that is not striking is a guard at his chin and goes with his head: the same in the
+   drawing and where the contact meets that hand (P.bodyOffHand). */
+function rideOf(fb: any,zn: any){const D=DM(),cl=D.cos(fb.lf);return[fb.px+zn*D.sin(fb.lf),fb.py+zn*cl*D.sin(fb.ls),fb.pz+zn*(cl*D.cos(fb.ls)-1)];}
+/* (From life 7.336) a hand cannot be somewhere else at once. What each wrist is on (a plan, what he carries, its rest at his
+   chest or at his chin) is kept by the export with where the wrist was drawn; when that changes and the new place is
+   not where the hand was, it goes there as a reach: from where it was drawn, its time by the distance at a fast reach's
+   speed (MO.draw), done before a blow lands. handsFrom above does this from one plan to the next; this is for the
+   changes it does not see: a bare hand from its rest onto a plan and back (which had no carry to go between), a hand
+   coming onto a hilt, a plan changed again before the hands were across. d: the drawing's memory of him; W: where the
+   wrist's own source has it now; the offset to draw it by is returned (null: none). Only the export (adv) writes. */
+function reach(d: any,name: any,key: any,W: any,t: any,adv: any,plan: any){
+ let m=d[name];
+ if(!m){if(!adv)return null;m=d[name]={key,p:[W[0],W[1],W[2]],t,x:null};return null;}
+ if(adv){
+  if(m.key!==key&&t-m.t<.1){
+   const off=sub(m.p,W),dist=len(off);
+   if(dist>.01){
+    let T=clamp(dist/MO.draw.v,MO.draw.min,MO.draw.max);
+    if(plan&&plan.kind==='strike')T=Math.min(T,Math.max(.02,plan.tContact-MO.draw.clear-m.t));
+    m.x={t0:m.t,T,off};
+   }else m.x=null;
+  }
+  m.key=key;
+ }
+ let o=null;
+ const x=m.x;
+ if(x){const s=(t-x.t0)/x.T;if(s<1)o=mul(x.off,1-mj5(s));else if(adv)m.x=null;}
+ if(adv){m.p[0]=W[0]+(o?o[0]:0);m.p[1]=W[1]+(o?o[1]:0);m.p[2]=W[2]+(o?o[2]:0);m.t=t;}
+ return o;
+}
 const EMPTY={plan:null,geo:null,segs:null,objKey:null};
 const mj5=(x: any)=>{x=clamp(x,0,1);return x*x*x*(10+x*(-15+6*x));};
 /* where the hands work on a plan at time t, in his frame: a third of the way up what they hold */
@@ -666,11 +762,258 @@ function handsFrom(dr: any,bp: any,t: any,h: any){
  const w=mj5((t-sw)/F.T),grip=add(F.grip,mul(sub(h.grip,F.grip),w)),dir=unit(add(mul(F.dir,1-w),mul(h.dir,w)));
  return{grip,tip:add(grip,mul(dir,len(sub(h.tip,h.grip)))),dir};
 }
-function poseInto(sim: any,u: any,bp: any,t: any,J: any){
+/* where: {x, y, f} his place and facing as he is drawn at t (the figure's, between two steps), else the battle's now;
+   adv: this is the export, the one pose a step that moves his feet's memory on (fighter.ts). */
+const FST: any={},FB: any={},GQ=[0,0,0];
+/* ---- (From life 7.336) nothing through anything: his arms kept out of his own body and out of another man's --------------- *
+   The pose puts each hand where his plan or his guard has it and bends the elbow to suit; nothing in that knows his own
+   chest is in the way, or another man. Each part of a man is a rounded rod: a line between two joints with a radius,
+   the width the figure draws (S.trunkThick here, kit.ts S.limbsOf for his limbs in their sleeves). Two rods are through
+   each other by
+        depth = rA + rB - d        d: the least distance between their two lines (segNear)
+   Where a forearm with its hand is in a rod it must stay out of, it is moved out along the line between the two nearest
+   points by that depth, shared between its elbow and its wrist by where along it the touch is, and his bones are made
+   their own lengths again; a few passes, since moving out of one can move into the next. His own trunk, head and
+   thighs give no way, nor another man's; where two men's arms meet each gives half, reckoned from where the other's
+   arm would be at this same moment with nothing in its way (his pose made again without this pass), so the two
+   halves make the whole and neither waits a step on the other: against his last export a punching arm was 10 cm
+   behind itself. A hand that holds something stays on it and gives no way. Measured before, two trained men boxing: a limb
+   2 cm or more inside the other man in a third of all pictures after they kept their distance (forearm through
+   forearm), and a man's own forearm in his own chest in a tenth. */
+const KO: any=MO.keep={on:true,gap:.004,passes:5,near:2.2,fresh:.1,hand:.6,
+ lean:.35,      // rad: (From life 7.336) the most he leans back from the hips to keep his head and chest out of the other man's (EST)
+ yield:true,    // (From life 7.336) where arms meet arms, one man gives way against the other's as drawn (false: each gives half)
+ knees:true,knee:.8,kneeSteps:8,   // (From life 7.336) a knee turned aside out of a leg, by at most this (rad), tried in this many steps
+                                   // each way (EST: a knee turns out or in about this far over a planted foot)
+ stats:{calls:0,moved:0,leant:0,knees:0}};
+const KJ=new Float32Array(48);
+const KL: any={thigh:[0,0],shin:[0,0],upper:[0,0],fore:[0,0],foreBare:[0,0],neck:0,hips:0},KT: any={},KV: any={},KN: any={s:0,t:0,d:0,x:0,y:0,z:0};
+const KS: any[]=[];for(let i=0;i<24;i++)KS.push({ax:0,ay:0,az:0,bx:0,by:0,bz:0,r:0,k:1,fx:0,fy:0,fz:0});
+/* How thick his trunk, head and hand are (radii, m): the figure draws these (melee-figure.ts build), and arms are kept
+   out of them. The trunk is thicker with fat than the limbs are (EST: the standard man's 18 % sets the scale). */
+S.trunkThick=function(b: any,out?: any){
+ const G=b.girth||1,T=G*Math.max(.85,Math.min(1.45,1+1.2*((b.fat==null?.18:b.fat)-.18))),o=out||{};
+ o.T=T;o.abdomen=.135*T;o.thorax=.15*T;o.head=((b.seg&&b.seg.head)||.23)*.5*(b.box&&b.box.head?Math.min(1.1,b.box.head):1);o.hand=.0375*G;
+ return o;
+};
+/* the least distance between two pieces of line, where on each (s on the first, t on the second), and the way from the
+   second to the first (Ericson, Real-Time Collision Detection, 5.1.9) */
+function segNear(p0x: any,p0y: any,p0z: any,p1x: any,p1y: any,p1z: any,q: any,o: any){
+ const d1x=p1x-p0x,d1y=p1y-p0y,d1z=p1z-p0z,d2x=q.bx-q.ax,d2y=q.by-q.ay,d2z=q.bz-q.az,rx=p0x-q.ax,ry=p0y-q.ay,rz=p0z-q.az;
+ const a=d1x*d1x+d1y*d1y+d1z*d1z,e=d2x*d2x+d2y*d2y+d2z*d2z,f=d2x*rx+d2y*ry+d2z*rz;
+ let s=0,tt=0;
+ if(a<=1e-9&&e<=1e-9){s=0;}
+ else if(a<=1e-9)tt=clamp(f/e,0,1);
+ else{
+  const c=d1x*rx+d1y*ry+d1z*rz;
+  if(e<=1e-9)s=clamp(-c/a,0,1);
+  else{
+   const bb=d1x*d2x+d1y*d2y+d1z*d2z,den=a*e-bb*bb;
+   s=den>1e-12?clamp((bb*f-c*e)/den,0,1):0;tt=(bb*s+f)/e;
+   if(tt<0){tt=0;s=clamp(-c/a,0,1);}else if(tt>1){tt=1;s=clamp((bb-c)/a,0,1);}
+  }
+ }
+ o.s=s;o.t=tt;o.x=rx+d1x*s-d2x*tt;o.y=ry+d1y*s-d2y*tt;o.z=rz+d1z*s-d2z*tt;o.d=Math.sqrt(o.x*o.x+o.y*o.y+o.z*o.z);
+ return o;
+}
+/* the man nearest him whose body the battle has a pose of, close enough to touch (found each step by the export) */
+function nearMan(sim: any,u: any){
+ const A=sim._bodyActive;if(!A||A.size<2)return null;
+ let best=null,bd=KO.near*KO.near;
+ for(const v of A){if(v===u||!v.cqc||!v.cqc.J)continue;const dx=v.x-u.x,dy=v.y-u.y,d=dx*dx+dy*dy;if(d<bd){bd=d;best=v;}}
+ return best;
+}
+/* (From life 7.336) Where the two men's arms meet, one gives way: his arms are kept out of the other's as the other will be
+   drawn (that man's own keep-out, which leaves this man's arms to him), so both are drawn clear. Each had given half
+   against where the other's arm would be with nothing in the way, and wherever both had also moved for something else
+   (off a head, off a chest: 8 to 20 cm) they went through each other again, 4 to 8 cm deep in a picture in thirty. The
+   one who gives way is the one with the lower id; the other is posed first, inside this one's pose (KJF), and once. */
+const KJF=new Float32Array(48),KQ: any={ax:0,ay:0,az:0,bx:0,by:0,bz:0,r:0,k:1,fx:0,fy:0,fz:0};
+const KR: any[]=[];for(let i=0;i<6;i++)KR.push({ax:0,ay:0,az:0,bx:0,by:0,bz:0,r:0,k:1});
+const KP=[0,0,0],LEAN: any={th:0,nx:0,ny:0,px:0,py:0,pz:0},UPPER=['chest','neck','head','lSh','lEl','lWr','rSh','rEl','rWr'];
+let NEST=false;
+const yieldsTo=(u: any,v: any)=>!v.zombie&&(typeof u.id==='number'&&typeof v.id==='number'?u.id<v.id:String(u.id)<String(v.id));
+/* a point of his frame leant as keepOut last leant him: what he holds goes with his hands */
+function leanPt(p: any){
+ const D=DM(),c=D.cos(LEAN.th),s=D.sin(LEAN.th),rx=p[0]-LEAN.px,ry=p[1]-LEAN.py,rz=p[2]-LEAN.pz,h=rx*LEAN.nx+ry*LEAN.ny,h2=h*c+rz*s;
+ return[LEAN.px+rx+(h2-h)*LEAN.nx,LEAN.py+ry+(h2-h)*LEAN.ny,LEAN.pz-h*s+rz*c];
+}
+function keepOut(sim: any,u: any,b: any,J: any,t: any,flat: any,fixL: any,fixR: any){
+ const v=flat?null:nearMan(sim,u),cv=v&&v.cqc,fresh=!!(cv&&t-cv.t<KO.fresh+.1),yields=fresh&&KO.yield&&!NEST&&yieldsTo(u,v);
+ /* his pose at this same moment: for the man who gives way, as he will be drawn (made first: it uses what follows here);
+    else with his arms where they would be with nothing in the way */
+ let R: any=null,VJ=KJ;
+ if(yields){
+  NEST=true;
+  try{const r=poseInto(sim,v,v._bp||EMPTY,t,KJF,null,false,false);R={grip:r.grip,key:r.key,two:r.two,side:r.side};}finally{NEST=false;}
+  VJ=KJF;
+ }else if(fresh)R=poseInto(sim,v,v._bp||EMPTY,t,KJ,null,false,true);
+ LEAN.th=0;
+ const g=b.seg,TT=S.trunkThick(b,KT),LW=S.limbsOf?S.limbsOf(b,'issue',KL):null,D=DM();
+ const rE=LW?LW.fore[0]/2:.05,rW=Math.max(LW?LW.fore[1]/2:.04,TT.hand),rU=LW?(LW.upper[0]+LW.upper[1])/4:.05,rTh=LW?(LW.thigh[0]+LW.thigh[1])/4:.08;
+ const hl=KO.hand*(g.hand||.19);
+ KO.stats.calls++;
+ const vb=R?(sim.bodyOf?sim.bodyOf(v):S.bodyOf(v)):null,VT=vb?S.trunkThick(vb,KV):null;
+ const rSh=LW?(LW.shin[0]+LW.shin[1])/4:.06,VW=vb&&S.limbsOf?S.limbsOf(vb,'issue',KL):null;   // (his own read first: KL holds both)
+ const vE=VW?VW.fore[0]/2:.05,vU=VW?(VW.upper[0]+VW.upper[1])/4:.05,vTh=VW?(VW.thigh[0]+VW.thigh[1])/4:.08,vSh=VW?(VW.shin[0]+VW.shin[1])/4:.06;
+ const cu=D.cos(u.angle||0),su=D.sin(u.angle||0),cw=R?D.cos(v.angle||0):1,sw=R?D.sin(v.angle||0):0;
+ /* a point of his, from his frame into this man's */
+ const into=(x: any,y: any,z: any,q: any,end: any)=>{
+  const wx=v.x+x*cw+y*sw-u.x,wy=v.y+x*sw-y*cw-u.y,X=wx*cu+wy*su,Y=wx*su-wy*cu;
+  if(end){q.bx=X;q.by=Y;q.bz=z;}else{q.ax=X;q.ay=Y;q.az=z;}
+ };
+ /* (From life 7.336) his head and chest out of the other man's head, chest and middle: he leans back from his hips, by half
+    of where they meet as the other would stand, or, giving way, by what is left of it as the other will be drawn. Two
+    men who threw at the same moment had met head through head, 11 cm deep. A point h above his hips goes back about h
+    times the angle; the most he leans for it is KO.lean. */
+ if(R&&KO.lean>0){
+  const share=yields?1:.5,pv=JI.pelvis*3,px=J[pv],py=J[pv+1],pz=J[pv+2];
+  into(0,0,0,KQ,0);const ol=Math.hypot(KQ.ax,KQ.ay)||1,ox=-KQ.ax/ol,oy=-KQ.ay/ol;
+  let need=0,nx=0,ny=0,hc=1;
+  for(let a=0;a<3;a++){
+   const A0=(a===0?JI.head:a===1?JI.chest:JI.pelvis)*3,A1=(a===0?JI.head:a===1?JI.neck:JI.chest)*3,ra=a===0?TT.head:a===1?TT.thorax:TT.abdomen;
+   for(let c=0;c<3;c++){
+    const B0=(c===0?JI.head:c===1?JI.chest:JI.pelvis)*3,B1=(c===0?JI.head:c===1?JI.neck:JI.chest)*3;
+    into(VJ[B0],VJ[B0+1],VJ[B0+2],KQ,0);into(VJ[B1],VJ[B1+1],VJ[B1+2],KQ,1);KQ.r=c===0?VT.head:c===1?VT.thorax:VT.abdomen;
+    segNear(J[A0],J[A0+1],J[A0+2],J[A1],J[A1+1],J[A1+2],KQ,KN);
+    const dep=(ra+KQ.r+KO.gap-KN.d)*share,h=J[A0+2]+(J[A1+2]-J[A0+2])*KN.s-pz;
+    if(!(dep>0)||h<.15)continue;
+    /* out along the line between them where it lies across; straight up or down, or right through: away from the other */
+    const hn=Math.hypot(KN.x,KN.y),across=hn>.3*KN.d&&hn>1e-6,w=across?dep*KN.d/hn:dep;
+    if(w/h>need/hc){need=w;hc=h;nx=across?KN.x/hn:ox;ny=across?KN.y/hn:oy;}
+   }
+  }
+  if(need>0){
+   const th=Math.min(KO.lean,need/hc),c=D.cos(th),s=D.sin(th);
+   for(const nm of UPPER){const o=JI[nm]*3,rx=J[o]-px,ry=J[o+1]-py,rz=J[o+2]-pz,h=rx*nx+ry*ny,h2=h*c+rz*s;J[o]+=(h2-h)*nx;J[o+1]+=(h2-h)*ny;J[o+2]=pz-h*s+rz*c;}
+   LEAN.th=th;LEAN.nx=nx;LEAN.ny=ny;LEAN.px=px;LEAN.py=py;LEAN.pz=pz;KO.stats.leant++;
+  }
+ }
+ /* (From life 7.336) his knees out of the other man's legs and out of his own other leg: a knee turns aside about the line
+    from his hip to his ankle (the foot stays where it is), by as little as clears it, the first way that does. The man
+    who gives way turns his against the other's as drawn, so whatever the other has turned is not turned twice. Two
+    men's leading knees, bent forward over their feet, met between them when they stood 0.8 m apart: 11 cm deep. */
+ if(R&&KO.knees){
+  for(let side=0;side<2;side++){
+   const H=(side?JI.rHip:JI.lHip)*3,Kn=(side?JI.rKn:JI.lKn)*3,A=(side?JI.rAn:JI.lAn)*3;
+   let m2=0;
+   const put=(i: any,j: any,r: any,own: any)=>{
+    const q=KR[m2++],a=JI[i]*3,c=JI[j]*3;
+    if(own){q.ax=J[a];q.ay=J[a+1];q.az=J[a+2];q.bx=J[c];q.by=J[c+1];q.bz=J[c+2];}else{into(VJ[a],VJ[a+1],VJ[a+2],q,0);into(VJ[c],VJ[c+1],VJ[c+2],q,1);}
+    q.r=r;
+   };
+   put('lHip','lKn',vTh,false);put('rHip','rKn',vTh,false);put('lKn','lAn',vSh,false);put('rKn','rAn',vSh,false);
+   put(side?'lHip':'rHip',side?'lKn':'rKn',rTh,true);put(side?'lKn':'rKn',side?'lAn':'rAn',rSh,true);
+   const hx=J[H],hy=J[H+1],hz=J[H+2],ax=J[A]-hx,ay=J[A+1]-hy,az=J[A+2]-hz,al=Math.hypot(ax,ay,az);
+   if(!(al>.05))continue;
+   const ux=ax/al,uy=ay/al,uz=az/al,kx=J[Kn]-hx,ky=J[Kn+1]-hy,kz=J[Kn+2]-hz,p=kx*ux+ky*uy+kz*uz,rx=kx-p*ux,ry=ky-p*uy,rz=kz-p*uz;
+   const wx=uy*rz-uz*ry,wy=uz*rx-ux*rz,wz=ux*ry-uy*rx;
+   /* the deepest his thigh and shin lie in any of them, the knee turned phi about the line */
+   const deep=(phi: any)=>{
+    const c=D.cos(phi),s=D.sin(phi);KP[0]=hx+p*ux+rx*c+wx*s;KP[1]=hy+p*uy+ry*c+wy*s;KP[2]=hz+p*uz+rz*c+wz*s;
+    let worst=0;
+    for(let i=0;i<m2;i++){
+     const q=KR[i];
+     segNear(hx,hy,hz,KP[0],KP[1],KP[2],q,KN);let d=rTh+q.r+KO.gap-KN.d;if(d>worst)worst=d;
+     segNear(KP[0],KP[1],KP[2],J[A],J[A+1],J[A+2],q,KN);d=rSh+q.r+KO.gap-KN.d;if(d>worst)worst=d;
+    }
+    return worst;
+   };
+   let best=0,bd=deep(0);
+   for(let k=1;k<=KO.kneeSteps&&bd>1e-4;k++)for(const sg of [1,-1]){const phi=sg*k*KO.knee/KO.kneeSteps,d=deep(phi);if(d<bd-1e-4){bd=d;best=phi;}}
+   if(best){deep(best);J[Kn]=KP[0];J[Kn+1]=KP[1];J[Kn+2]=KP[2];KO.stats.knees++;}
+  }
+ }
+ /* his front, for a rod his arm has gone right through: out the way he faces */
+ const ls=JI.lSh*3,rs=JI.rSh*3;let fx=J[ls+1]-J[rs+1],fy=-(J[ls]-J[rs]);const fl=Math.hypot(fx,fy)||1;fx/=fl;fy/=fl;
+ let n=0;
+ const own=(i: any,j: any,r: any)=>{const q=KS[n++],a=JI[i]*3,c=JI[j]*3;q.ax=J[a];q.ay=J[a+1];q.az=J[a+2];q.bx=J[c];q.by=J[c+1];q.bz=J[c+2];q.r=r;q.k=1;q.fx=fx;q.fy=fy;q.fz=0;};
+ own('pelvis','chest',TT.abdomen);own('chest','neck',TT.thorax);own('head','head',TT.head);own('lHip','lKn',rTh);own('rHip','rKn',rTh);
+ const nOwn=n;
+ if(R){
+  const vObj=!!(R.grip&&R.key!=null);
+  const ch=JI.chest*3,mx=J[ch],my=J[ch+1],mz=J[ch+2];
+  const oth=(i: any,j: any,r: any,k: any)=>{
+   const q=KS[n++],a=JI[i]*3,c=JI[j]*3;into(VJ[a],VJ[a+1],VJ[a+2],q,0);into(VJ[c],VJ[c+1],VJ[c+2],q,1);q.r=r;q.k=k;
+   /* gone right through one of his: back toward this man's own chest */
+   const hx=mx-(q.ax+q.bx)/2,hy=my-(q.ay+q.by)/2,hz=mz-(q.az+q.bz)/2,h=Math.hypot(hx,hy,hz)||1;q.fx=hx/h;q.fy=hy/h;q.fz=hz/h;
+   return q;
+  };
+  oth('pelvis','chest',VT.abdomen,1);oth('chest','neck',VT.thorax,1);oth('head','head',VT.head,1);
+  oth('lHip','lKn',vTh,1);oth('rHip','rKn',vTh,1);oth('lKn','lAn',vSh,1);oth('rKn','rAn',vSh,1);
+  /* his arms with their hands: the man who gives way keeps out of all of them as they will be drawn; the other out of his
+     upper arms (where a fist stops on a shoulder, only the man whose fist it is can give), and of a forearm only whose
+     hand holds something, which gives no way (with KO.yield false, each gave half of the rest against where the
+     other's would be with nothing in the way) */
+  for(let k=0;k<2;k++){
+   const held=vObj&&(R.two||R.side===(k?'R':'L'));
+   oth(k?'rSh':'lSh',k?'rEl':'lEl',vU,1);
+   if(!(yields||held||!KO.yield))continue;
+   const q=oth(k?'rEl':'lEl',k?'rWr':'lWr',Math.max(vE,VT.hand),yields||held?1:.5);
+   const ex=q.bx-q.ax,ey=q.by-q.ay,ez=q.bz-q.az,el=Math.hypot(ex,ey,ez)||1,vh=KO.hand*((vb.seg&&vb.seg.hand)||.19);
+   q.bx+=ex/el*vh;q.by+=ey/el*vh;q.bz+=ez/el*vh;
+  }
+ }
+ let any=false;
+ for(let side=0;side<2;side++){
+  if(side?fixR:fixL)continue;
+  const so=(side?JI.rSh:JI.lSh)*3,eo=(side?JI.rEl:JI.lEl)*3,wo=(side?JI.rWr:JI.lWr)*3;
+  const sx=J[so],sy=J[so+1],sz=J[so+2];let ex=J[eo],ey=J[eo+1],ez=J[eo+2],wx=J[wo],wy=J[wo+1],wz=J[wo+2];
+  const L1=Math.hypot(ex-sx,ey-sy,ez-sz),L2=Math.hypot(wx-ex,wy-ey,wz-ez);if(!(L1>.05&&L2>.05))continue;
+  /* his own other forearm with its hand: the left gives half to where the right would be, the right the rest */
+  let m=n;
+  {const q=KS[m++],a=(side?JI.lEl:JI.rEl)*3,c=(side?JI.lWr:JI.rWr)*3,ox=J[c]-J[a],oy=J[c+1]-J[a+1],oz=J[c+2]-J[a+2],ol=Math.hypot(ox,oy,oz)||1;
+   q.ax=J[a];q.ay=J[a+1];q.az=J[a+2];q.bx=J[c]+ox/ol*hl;q.by=J[c+1]+oy/ol*hl;q.bz=J[c+2]+oz/ol*hl;q.r=rW;q.k=side?1:.5;q.fx=fx;q.fy=fy;q.fz=0;}
+  let moved=false;
+  for(let pass=0;pass<KO.passes;pass++){
+   let hit=false;
+   for(let i=0;i<m;i++){
+    const q=KS[i],k1=(L2+hl)/L2;
+    /* his forearm with its hand, from his elbow to his knuckles */
+    segNear(ex,ey,ez,ex+(wx-ex)*k1,ey+(wy-ey)*k1,ez+(wz-ez)*k1,q,KN);
+    const sp=KN.s*k1,dep=((sp<1?rE+(rW-rE)*sp:rW)+q.r+KO.gap-KN.d)*q.k;
+    if(dep>1e-5){
+     /* out along the line between the nearest points; through its middle, the way set for it, joined without a jump */
+     const lack=Math.max(0,.5*q.r-KN.d);let nx=KN.x+q.fx*lack,ny=KN.y+q.fy*lack,nz=KN.z+q.fz*lack;const nl=Math.hypot(nx,ny,nz);
+     if(nl>1e-6){
+      nx/=nl;ny/=nl;nz/=nl;
+      const wE=1-sp,wW=sp,kk=dep/(wE*wE+wW*wW);
+      ex+=nx*kk*wE;ey+=ny*kk*wE;ez+=nz*kk*wE;wx+=nx*kk*wW;wy+=ny*kk*wW;wz+=nz*kk*wW;hit=true;
+     }
+    }
+    /* his upper arm against another man (his own trunk carries it) */
+    if(i>=nOwn&&i<n){
+     segNear(sx,sy,sz,ex,ey,ez,q,KN);
+     const du=(rU+q.r+KO.gap-KN.d)*q.k;
+     if(du>1e-5&&KN.s>.15&&KN.d>1e-6){const kk=du/(KN.s*KN.d);ex+=KN.x*kk;ey+=KN.y*kk;ez+=KN.z*kk;wx+=KN.x*kk;wy+=KN.y*kk;wz+=KN.z*kk;hit=true;}
+    }
+    if(hit){
+     /* his bones their own lengths again: the elbow about his shoulder, the wrist about the elbow */
+     let l=Math.hypot(ex-sx,ey-sy,ez-sz)||1;ex=sx+(ex-sx)*L1/l;ey=sy+(ey-sy)*L1/l;ez=sz+(ez-sz)*L1/l;
+     l=Math.hypot(wx-ex,wy-ey,wz-ez)||1;wx=ex+(wx-ex)*L2/l;wy=ey+(wy-ey)*L2/l;wz=ez+(wz-ez)*L2/l;
+    }
+   }
+   if(!hit)break;
+   moved=true;
+  }
+  if(moved){J[eo]=ex;J[eo+1]=ey;J[eo+2]=ez;J[wo]=wx;J[wo+1]=wy;J[wo+2]=wz;any=true;}
+ }
+ if(any)KO.stats.moved++;
+}
+function poseInto(sim: any,u: any,bp: any,t: any,J: any,where?: any,adv?: any,raw?: any){
  const b=sim.bodyOf?sim.bodyOf(u):S.bodyOf(u),g=b.seg,H=b.stature,D=DM();
  const st=(u.mbal&&u.mbal.stance)||'square',fight=st!=='square';
- const ph=u._ph!=null?u._ph:1,drop=(fight?.05*H:0)+(ph<1?(1-Math.max(ph,.55))*.9*g.hipH:0);
- const pz0=g.hipH-drop,hw=(g.hipW||.3)/2,sw=(g.shoulderW||.4)/2,shz0=g.shoulderH-drop;
+ const FT=MO.on&&MEN_ON()&&S.fighter&&S.fighter.on&&S.fighterStance?S.fighter:null;
+ /* (From life 7.336) how far into his stance he is: going into it and out of it take him a moment (fighter.ts) */
+ const inSt=FT?S.fighterShare(u,t,fight,!!adv):fight?1:0;
+ const ph=u._ph!=null?u._ph:1,drop=inSt*.05*H+(ph<1?(1-Math.max(ph,.55))*.9*g.hipH:0);
+ /* (From life 7.336) his joints are where the figure has them standing (melee-figure.ts standPose: the hip joints .27 of his
+    hips' breadth out, the shoulder joints .4 of his shoulders'). The fighting body had them at the outside of his
+    hips and of his shoulders: 36 cm between the heads of his thighs where a man has about 19, his feet under them
+    41 cm apart, and a man who went from standing to fighting grew that much wider. hb: half his hips' breadth, which
+    what he carries at his side still clears. */
+ const hb=(g.hipW||.3)/2,hw=FT?(g.hipW||.3)*.27:hb,sw=FT?(g.shoulderW||.4)*.4:(g.shoulderW||.4)/2;
+ const pz0=g.hipH-drop,shz0=g.shoulderH-drop;
  const mo=MO.on&&MEN_ON(),dr=DRAW.get(u)||null;
  const c=bp.segs?chanAt(bp,t):null;
  let gr=null,tip=null,dir=null;
@@ -682,22 +1025,47 @@ function poseInto(sim: any,u: any,bp: any,t: any,J: any){
  let dv: any=Z4();
  const key=bp.plan?bp.objKey:(bp.objKey!=null?bp.objKey:u.meleeObj||null);
  let carry=null,from=null,fs=1;
+ const o=key!=null?objOf(key):null,longTwo=!!(o&&o.hands===2&&o.L>=.6);
+ /* (From life 7.336) how he stands is fighter.ts's when it is on: the leading foot his own, not the striking hand's; the
+    length and the turn of it a recorded fighter's, on the battle's own width and drop. And under a straight blow his
+    body is the recorded man's, not the hands' bearing: the export tells fighter.ts what his hands are on, and it
+    answers at any drawn moment with what his blows add */
+ const fst=FT?S.fighterStance({fight,share:inSt,sk,longTwo,H,hw},FST):null;
+ let fb: any=null,rec=false,recWas=false;
+ if(fst){
+  const str=!!(bp.plan&&bp.plan.kind==='strike'&&bp.geo&&bp.geo.type==='line'&&bp.plan.tech!=='stamp');
+  if(adv)S.fighterBlowStep(u,t,bp.plan,c&&c.g?c.g.ph:null,dr?(dr.seen!=null?dr.seen:dr.made):null,
+   str?{hx:bp.geo.G[0]+bp.geo.dir[0]*(bp.plan.path||0),hy:bp.geo.G[1]+bp.geo.dir[1]*(bp.plan.path||0),hz:bp.geo.G[2]+bp.geo.dir[2]*(bp.plan.path||0),L:g.upperArm+g.forearm+g.hand*.5,sw,hs:g.shoulderH-g.hipH,shz:g.shoulderH,two,sk}:null,fst);
+  if(S.fighterBlowAt(u,t,fst,FB))fb=FB;
+  /* a blow whose body is the recorded one has no drive of the old kind, now or as the plan before this one */
+  const L=S.fighterBlows(u);
+  if(L)for(const e of L){if(e.plan===bp.plan)rec=true;if(dr&&dr.prev&&e.plan===dr.prev.plan)recWas=true;}
+ }
  if(mo){
-  if(bp.plan&&bp.geo)driveOf(m,bp.geo,bp.segs,t,sk,dv);
-  if(dr&&dr.prev&&t-swOf(dr)<MO.blend.sw){
-   const pv=driveOf(m,dr.prev.geo,dr.prev.segs,t,sk,Z4()),s=mj5((t-swOf(dr))/MO.blend.sw);
+  if(bp.plan&&bp.geo&&!rec)driveOf(m,bp.geo,bp.segs,t,sk,dv);
+  /* (From life 7.336) his body goes over from where it was drawn (kept by the export), not from where the plan before would
+     have had it: a plan given up a step after it was made (he chose a blow and the other stepped off) was itself
+     still going over from the one before, and the body under it jumped to where that plan alone would have put it
+     (his chest 12 degrees in a picture). */
+  const dm=FT?(adv?drawOf(u):dr):null;
+  if(dm&&adv&&dm.dvP!==dm.prev){dm.dvP=dm.prev;dm.dv0=dm.dvL?{yP:dm.dvL.yP,yC:dm.dvL.yC,lean:dm.dvL.lean,w:dm.dvL.w}:null;}
+  if(dm&&dm.dv0&&dm.dvP===dm.prev){
+   if(t-swOf(dm)<MO.blend.sw){const pv=dm.dv0,s=mj5((t-swOf(dm))/MO.blend.sw);for(const k in dv)dv[k]=pv[k]+(dv[k]-pv[k])*s;}
+  }else if(dr&&dr.prev&&t-swOf(dr)<MO.blend.sw){
+   const pv=recWas?Z4():driveOf(m,dr.prev.geo,dr.prev.segs,t,sk,Z4()),s=mj5((t-swOf(dr))/MO.blend.sw);
    for(const k in dv)dv[k]=pv[k]+(dv[k]-pv[k])*s;
   }
+  if(dm&&adv){const L=dm.dvL||(dm.dvL={yP:0,yC:0,lean:0,w:0});L.yP=dv.yP;L.yC=dv.yC;L.lean=dv.lean;L.w=dv.w;}
   /* no plan: what he holds is carried low; coming out of a plan into the carry, or raising it from the carry into one,
      the hands go between the two over a moment (the blade is not in the fight while it is low) */
   if(!bp.plan){
-   carry=carryOf(m,key,pz0,hw);
+   carry=carryOf(m,key,pz0,hb);
    if(carry&&dr&&dr.prev&&t-swOf(dr)<MO.blend.carry){
     const pc=chanAt(dr.prev,t),h=handAtT(dr.prev.geo,pc.x,t);from={grip:h.grip,tip:h.tip,two:dr.prev.plan&&dr.prev.plan.hands===2,side:dr.prev.plan&&dr.prev.plan.side};
     fs=mj5((t-swOf(dr))/MO.blend.carry);
    }
   }else if(dr&&dr.none&&gr&&t-swOf(dr)<MO.blend.raise){
-   const k0=carryOf(m,key,pz0,hw);if(k0){from={grip:k0.grip,tip:k0.tip,two:false,side:'R'};fs=mj5((t-swOf(dr))/MO.blend.raise);}
+   const k0=carryOf(m,key,pz0,hb);if(k0){from={grip:k0.grip,tip:k0.tip,two:false,side:'R'};fs=mj5((t-swOf(dr))/MO.blend.raise);}
   }
  }
  /* breathing (its phase kept by the export, so a changing rate never jumps it) and the sway of a man standing */
@@ -709,21 +1077,32 @@ function poseInto(sim: any,u: any,bp: any,t: any,J: any){
  }
  /* his feet: a fighting stance from his training and what he holds (a long thing in two hands wider and longer, the foot
     on the side of the forward hand leading; anything else as before, the other foot leading) */
- const o=key!=null?objOf(key):null,longTwo=!!(o&&o.hands===2&&o.L>=.6);
  let lead=fight?(side==='R'?1:-1):0;
  if(mo&&fight&&longTwo)lead=side==='R'?-1:1;
+ if(fst){lead=fst.lead;dv.yP+=fst.yP;dv.yC+=fst.yC;}
+ if(fb){dv.yP+=fb.yP;dv.yC+=fb.yC;dv.lean+=fb.lf;}
  let sl=.18*g.hipH,back=.4,wid=1.15;
  if(mo&&fight){const S2=MO.stance;sl=H*(S2.len[0]+(S2.len[1]-S2.len[0])*sk)*(longTwo?S2.two:1)*.55;back=.45/.55;wid=S2.wid[0]+(S2.wid[1]-S2.wid[0])*sk;}
  const lAn=[lead>0?sl:lead<0?-sl*back:0,hw*wid,.07],rAn=[lead<0?sl:lead>0?-sl*back:0,-hw*wid,.07];
+ /* his feet are places on the ground (fighter.ts): moved on once a step by the export, read here at the drawn moment
+    and turned into his frame as he is drawn */
+ let kept=false;
+ if(fst){
+  lAn[0]=fst.lx;lAn[1]=fst.ly;rAn[0]=fst.rx;rAn[1]=fst.ry;
+  if(adv)S.fighterStep(sim,u,t,fst);
+  kept=S.fighterFeetAt(u,t,where&&where.x!=null?where.x:u.x,where&&where.y!=null?where.y:u.y,where&&where.f!=null?where.f:(u.angle||0),lAn,rAn);
+ }
+ /* the rear foot under a blow of the rear hand: it turns on its ball and the heel swings out (recorded) */
+ if(fb&&lead){const f=lead>0?rAn:lAn;f[0]+=fb.bx;f[1]+=fb.by;f[2]+=fb.bz;}
  /* the front foot slides on with a trained man's cut as his weight goes onto it, and back as it comes off (EST) */
- if(mo&&lead&&sk>=MO.stance.trained){const f=lead>0?lAn:rAn;f[0]+=Math.max(0,dv.w-MO.stance.from)*MO.stance.slide;}
+ if(mo&&lead&&sk>=MO.stance.trained&&!fst){const f=lead>0?lAn:rAn;f[0]+=Math.max(0,dv.w-MO.stance.from)*MO.stance.slide;}
  /* a lunge: the front foot goes out with the thrust (body.js's lunge reach is the leg's) */
  if(mo&&lead&&bp.plan&&bp.plan.lunge&&bp.geo&&bp.geo.type==='line'&&c){const f=lead>0?lAn:rAn,legK=g.hipH/(.53*1.75);f[0]+=BM.thrust.lunge*legK*clamp(c.x/Math.max(.05,bp.plan.path||.3),0,1);}
  /* his feet (M1b): a step of footwork (melee-men.js u._mmStep: where his body goes, from when, how long) moves the foot
     on the side he steps toward first and brings the other after it, each lifted a hand's breadth as it goes; walking or
     running in a fight (locomotion.js's stride) swings them on his stride. The body is where the step has put it, so a
     planted foot stays where it is on the ground while the body passes over it. */
- if(MEN_ON()){
+ if(MEN_ON()&&!kept){
   const st=u._mmStep,ca=D.cos(u.angle||0),sa=D.sin(u.angle||0),mj=(x: any)=>{x=clamp(x,0,1);return x*x*x*(10+x*(-15+6*x));};
   if(st&&t>=st.t0&&t<st.t0+st.T){
    const s=(t-st.t0)/st.T,mx=st.dx*ca+st.dy*sa,my=st.dx*sa-st.dy*ca,fb=mj(s);
@@ -743,21 +1122,48 @@ function poseInto(sim: any,u: any,bp: any,t: any,J: any){
  }
  /* the pelvis: where the weight has gone, turned by the hips, and as low as the planted feet make it (the legs' lengths) */
  const cP=D.cos(dv.yP),sP=D.sin(dv.yP);
- let px=dv.w+sx,py=sy,pz=pz0;
+ const pzT=pz0+(fb?fb.pz:0);
+ let px=dv.w+sx+(fb?fb.px:0),py=sy+(fb?fb.py:0),pz=pzT;
  const lHip0=[px-hw*sP,py+hw*cP],rHip0=[px+hw*sP,py-hw*cP],leg=(g.thigh+g.shank)*.99;
+ /* a leg stretched out behind him lifts its heel before it pulls his hips down (the ankle comes up over the ball of the foot) */
+ if(kept)for(const [hp,an] of [[lHip0,lAn],[rHip0,rAn]]){
+  if(an[0]>hp[0]-.05)continue;
+  const h=Math.hypot(hp[0]-an[0],hp[1]-an[1]),need=pzT-Math.sqrt(Math.max(0,leg*leg-h*h));
+  if(need>an[2])an[2]=Math.min(need,an[2]+FT.feet.heel*H/1.75);
+ }
  for(const [hp,an] of [[lHip0,lAn],[rHip0,rAn]]){const h=Math.hypot(hp[0]-an[0],hp[1]-an[1]);pz=Math.min(pz,an[2]+Math.sqrt(Math.max(0,leg*leg-h*h)));}
  if(!mo)pz=pz0;
  const pel=[px,py,pz],lHip=[lHip0[0],lHip0[1],pz],rHip=[rHip0[0],rHip0[1],pz];
  /* the trunk: turned by the chest's yaw and leaned on the pelvis; the breath lifts the chest and what it carries */
  const cC=D.cos(dv.yC),sC=D.sin(dv.yC),cL=D.cos(dv.lean),sL=D.sin(dv.lean);
- const up=(q: any)=>{const x=q[0]*cC-q[1]*sC,y=q[0]*sC+q[1]*cC,z=q[2];return[px+x*cL+z*sL,py+y,pz-x*sL+z*cL];};
+ const cR=fb?D.cos(fb.ls):1,sR=fb?D.sin(fb.ls):0;         // (From life 7.336) leant to his left, under a blow
+ const up=(q: any)=>{const x=q[0]*cC-q[1]*sC,y=q[0]*sC+q[1]*cC,z=q[2],x1=x*cL+z*sL,z1=-x*sL+z*cL;return[px+x1,py+y*cR+z1*sR,pz-y*sR+z1*cR];};
  const chest=up([.3*br,0,.6*(g.shoulderH-g.hipH)+br*.5]),neck=up([0,0,shz0+.05-pz0+br]),head=up([0,0,H-.115-drop-pz0+br]);
  const lSh=up([0,sw,shz0-pz0+br]),rSh=up([0,-sw,shz0-pz0+br]);
+ if(fst&&fst.hx){head[0]+=fst.hx;neck[0]+=.5*fst.hx;}       // a fighter's head is forward of his chest (recorded)
+ if(fb){head[0]+=fb.hx;head[1]+=fb.hy;head[2]+=fb.hz;neck[0]+=.5*fb.hx;neck[1]+=.5*fb.hy;neck[2]+=.5*fb.hz;}
  put(J,'pelvis',pel);put(J,'chest',chest);put(J,'neck',neck);put(J,'head',head);put(J,'lSh',lSh);put(J,'rSh',rSh);
  const ua=g.upperArm,fa=g.forearm+g.hand*.5;
  /* the hand that is not on the plan: at his chest, or (M1b) up at his chin in a man who keeps his guard up (melee-men.js
     u._mmHigh), the same place the contact meets it (P.bodyOffHand): it stays where the contact has it, whatever the trunk does */
- const rest=(s: any)=>u._mmHigh&&MEN_ON()?[.25*g.arm,s*.12,H*.84-drop]:[.3*g.arm,s*.14,shz0-.28];
+ /* (From life 7.336) his free hands are his body's. A fighter with his guard up holds them as the recorded man does, each
+    from his head (fighter.ts fighterGuard: the leading one out before him, the rear one beside his jaw), and under a
+    blow of his own the hand that does not strike does what the recorded man's did. Any other free hand is carried
+    with his trunk as it shifts and leans. They were places over his feet: his trunk, going forward or leaning into a
+    blow, passed through them (measured: his own hand 4 cm or more inside his head or chest in a third of pictures). */
+ const high=!!(u._mmHigh&&MEN_ON()),guard=!!(FT&&FT.guard&&FT.guard.on&&fst&&fst.lead&&high&&S.fighterGuard);
+ const rest0=(s: any)=>high?[.25*g.arm,s*.12,H*.84-drop]:[.3*g.arm,s*.14,shz0-.28];
+ const rest=(s: any)=>{
+  if(guard){
+   const ld=(s>0)===(lead>0),o=S.fighterGuard(fst,ld,GQ),q=[head[0]+o[0],head[1]+o[1],head[2]+o[2]];
+   if(fb){if(ld){q[0]+=fb.flx;q[1]+=fb.fly;q[2]+=fb.flz;}else{q[0]+=fb.frx;q[1]+=fb.fry;q[2]+=fb.frz;}}
+   return q;
+  }
+  const q=rest0(s);
+  if(!FT)return q;
+  const z=q[2]-pz0,x1=q[0]*cL+z*sL,z1=-q[0]*sL+z*cL;
+  return[px+x1,py+q[1]*cR+z1*sR,pz-q[1]*sR+z1*cR];
+ };
  let hG=gr,hT=tip,hD=dir,hS=side,hTwo=two;
  if(carry){hG=carry.grip;hT=carry.tip;hD=carry.dir;hS='R';hTwo=false;}
  if(from&&hG){const f2=fs;hG=add(from.grip,mul(sub(hG,from.grip),f2));hT=add(from.tip,mul(sub(hT,from.tip),f2));hD=unit(sub(hT,hG));
@@ -766,12 +1172,38 @@ function poseInto(sim: any,u: any,bp: any,t: any,J: any){
  /* two hands on a long hilt keep their places on it (the right by the guard, the left behind it) whichever side the cut
     comes from: a swordsman does not change his grip between cuts, and drawn so the wrists slid along it in an instant */
  if(hTwo&&hG&&hD){const bk=sub(hG,mul(hD,.11));if(mo&&longTwo){rW=hG;lW=bk;}else if(hS==='R')lW=bk;else rW=bk;}
+ if(FT&&FT.hands.on){
+  const d=adv?drawOf(u):dr;
+  if(d){
+   const free=guard?'guard':high?'chin':'chest',held=hG?(carry||!bp.plan?'carry':bp.plan):null,main=hTwo&&mo&&longTwo?'R':hS;
+   const onR=!!(held&&(hS==='R'||hTwo)),onL=!!(held&&(hS==='L'||hTwo));
+   const oR=reach(d,'wR',onR?held:free,rW,t,adv,onR?bp.plan:null),oL=reach(d,'wL',onL?held:free,lW,t,adv,onL?bp.plan:null);
+   if(oR)rW=add(rW,oR);if(oL)lW=add(lW,oL);
+   const om=held?(main==='R'?oR:oL):null;
+   if(om){hG=add(hG,om);if(hT)hT=add(hT,om);}
+  }
+ }
  put(J,'rWr',rW);put(J,'lWr',lW);
- const pr=rotZ([-.3,-1,-.8],cC,sC),pl=rotZ([-.3,1,-.8],cC,sC);
- put(J,'rEl',ik(rSh,rW,ua,fa,pr));put(J,'lEl',ik(lSh,lW,ua,fa,pl));
+ /* (From life 7.336) which way an elbow points: out and down from an arm that is out; under its shoulder when the hand is
+    folded up beside it (a guard at his chin: the forearm stands up from an elbow by his ribs). With one pole for both,
+    a fist at the chin lay straight against it (the wrist in and up of the shoulder, the pole out and down), where the
+    elbow's side is not defined: it swung a quarter of a metre in a picture as his shoulder turned past his fist. */
+ const pole=(sh: any,w: any,sd: any)=>{
+  if(!FT)return rotZ([-.3,sd,-.8],cC,sC);
+  const k=clamp((len(sub(w,sh))-.15)/.15,0,1),s=k*k*(3-2*k);
+  return rotZ([.3-.6*s,sd*(.15+.85*s),-1+.2*s],cC,sC);
+ };
+ const pr=pole(rSh,rW,-1),pl=pole(lSh,lW,1);
+ const fr=FT?rotZ([.76,.6,.25],cC,sC):null,fl=FT?rotZ([.76,-.6,.25],cC,sC):null;
+ put(J,'rEl',ik(rSh,rW,ua,fa,pr,fr));put(J,'lEl',ik(lSh,lW,ua,fa,pl,fl));
  put(J,'lHip',lHip);put(J,'rHip',rHip);put(J,'lAn',lAn);put(J,'rAn',rAn);
  const kp=rotZ([1,0,0],D.cos(dv.yP*.5),D.sin(dv.yP*.5));
- put(J,'lKn',ik(lHip,lAn,g.thigh,g.shank,kp));put(J,'rKn',ik(rHip,rAn,g.thigh,g.shank,kp));
+ /* (From life 7.336) in a fighting stance the leading knee points nearly at the man he faces and the rear one out with his hips */
+ /* (From life 7.336) the leading knee stands over its foot, toward the man he faces. It went a third of the way round with
+    his hips: inward, and further in as they turned into a blow, so two men's leading knees met on the line between
+    them (measured: one's thigh 4 cm or more inside the other's in a sixth of pictures). */
+ const kpA=fst&&lead?[1,0,0]:kp,kpB=fst&&lead?rotZ([1,0,0],D.cos(dv.yP),D.sin(dv.yP)):kp;
+ put(J,'lKn',ik(lHip,lAn,g.thigh,g.shank,lead<0?kpB:kpA));put(J,'rKn',ik(rHip,rAn,g.thigh,g.shank,lead>0?kpB:kpA));
  /* lying, falling, getting up: the whole figure turned about the line of his ankles toward the fall */
  const mb=u.mbal,mode=mb&&mb.mode;
  let beta=0,fd=[1,0];
@@ -779,6 +1211,11 @@ function poseInto(sim: any,u: any,bp: any,t: any,J: any){
  else if(mode==='down'||ph<.34)beta=1.5708;
  else if(mode==='rising')beta=1.5708*clamp(1-(ph-.12)/.88,0,1);
  if(mb&&mb.dir){const a=u.angle||0,ca=D.cos(a),sa=D.sin(a);fd=[mb.dir.x*ca+mb.dir.y*sa,mb.dir.x*sa-mb.dir.y*ca];}
+ /* (From life 7.336) his arms out of his own body and out of the man beside him; a hand on what he holds stays on it */
+ if(FT&&KO.on&&!raw){
+  const obj=!!(hG&&key!=null);keepOut(sim,u,b,J,t,beta>0,obj&&(hS==='L'||hTwo),obj&&(hS==='R'||hTwo));
+  if(LEAN.th&&hG){hG=leanPt(hG);if(hT)hT=leanPt(hT);}   // leant back from the other man: what he holds goes with his hands
+ }
  if(beta>0){
   const cb=D.cos(beta),sb=D.sin(beta);
   for(let i=0;i<JN.length;i++){
@@ -787,7 +1224,7 @@ function poseInto(sim: any,u: any,bp: any,t: any,J: any){
    J[i*3]=a2*fd[0]-across*fd[1];J[i*3+1]=a2*fd[1]+across*fd[0];J[i*3+2]=Math.max(.05,z2);
   }
  }
- return{grip:hG,tip:hT,c,key:hG?key:null,side:hS};
+ return{grip:hG,tip:hT,c,key:hG?key:null,side:hS,two:hTwo};
 }
 function phaseOf(sim: any,u: any,bp: any,c: any,t: any){
  const mb=u.mbal,mode=mb&&mb.mode;
@@ -820,24 +1257,30 @@ P.bodyExport=function(){
  for(const u of A){
   const bp=u._bp;
   const busy=bp&&(bp.plan&&t<bp.until+BM.linger||bp.hit&&t<bp.hit.at+BM.linger)||u.mbal&&u.mbal.mode&&u.mbal.mode!=='steady';
+  if(busy&&u.mbal&&u.mbal.byFight&&bp&&bp.plan)u.mbal.fightT=t;
   if(bp&&!busy&&bp.plan&&MO.on){const d=drawOf(u);d.prev={plan:bp.plan,geo:bp.geo,segs:bp.segs};d.none=false;d.sw=t;}
   if(!u.alive||u.dead||!busy||!bp){
    if(bp&&!busy){bp.plan=null;bp.segs=null;bp.geo=null;}
+   /* (From life 7.336) he stays in his stance between blows: a moment after his hands were last on a plan he is still in
+      it and still the body's to draw (he stood up out of it, and was today's figure again, in every gap) */
+   const holds=!busy&&bp&&u.alive&&!u.dead&&u.mbal&&u.mbal.byFight&&t-(u.mbal.fightT||0)<MO.stance.keeps;
+   if(!busy&&!holds&&u.mbal&&u.mbal.byFight){u.mbal.byFight=false;if(u.mbal.stance==='fighting'&&this.manStance)this.manStance(u,'square');}
    /* (6.7.5) cleared, not deleted: a deleted field turns a man into a table the engine searches by name (test-tempo-51) */
-  if(!(keepAll&&show&&u.alive&&!u.dead&&!u.zombie&&!u.editorRemoved)){if(u.cqc)u.cqc=null;A.delete(u);continue;}
+  if(!holds&&!(keepAll&&show&&u.alive&&!u.dead&&!u.zombie&&!u.editorRemoved)){if(u.cqc)u.cqc=null;A.delete(u);continue;}
   }
   if(!show){if(u.cqc)u.cqc=null;continue;}
   if(MO.on)breathe(this,u,t);
   const q=bp||EMPTY,hold=bp||drawOf(u);
   const n=JN.length*3,J0=hold.J||new Float32Array(n),J=hold.J0&&hold.J0!==J0?hold.J0:new Float32Array(n);
-  const r=poseInto(this,u,q,t,J);
+  const r=poseInto(this,u,q,t,J,null,true);
+  drawOf(u).te=t;
   if(!hold.J)J0.set(J);
   hold.J0=J0;hold.J=J;
   const [phase,s]=phaseOf(this,u,q,r.c,t);
   const ws=[];if(u.wounds)for(let i=Math.max(0,u.wounds.length-6);i<u.wounds.length;i++){const w=u.wounds[i];if(w&&w.part&&JI[w.part]!==undefined)ws.push({joint:w.part,kind:w.mech||w.cause||'',at:w.at!=null?w.at:w.t});}
   const grips=[];if(this.gripsOn)for(const g of this.gripsOn(u)){if(!g)continue;const by=g.holder===u.id;grips.push({joint:by?(g.by==='teeth'?'head':'rWr'):g.part,other:by?g.held:g.holder,otherJoint:by?g.part:(g.by==='teeth'?'head':'rWr')});}
   const sp=q.plan&&q.geo&&r.tip?this.bodyPointAt(u,t):null;
-  u.cqc={t,tech:q.plan?q.plan.tech:null,phase,s,side:q.plan?q.plan.side:r.side||'R',aim:q.aim||null,guard:q.guard||null,J,J0,
+  u.cqc={t,tech:q.plan?q.plan.tech:null,phase,s,side:q.plan?q.plan.side:r.side||'R',aim:q.aim||null,guard:q.guard||null,J,J0,A:drawOf(u).A||null,
    obj:r.key!=null&&r.grip?{key:r.key,grip:r.grip,tip:r.tip}:null,drop:u._mfDrop||null,grips,hit:q.hit||null,wounds:ws,
    strike:sp?{p:sp.p,v:sp.v}:null};
   BM.stats.exports++;
@@ -850,9 +1293,9 @@ P.bodyActive=function(u: any){if(u&&!u.zombie)active(this,u);};
    lines between two exports. In his frame, with what he holds ({grip, tip, key, side}); null if the body has nothing of
    him. Reads only. */
 S.bodyDrawOf=(u: any)=>DRAW.get(u)||null;   // the drawing's memory of him (read by the gallery's tools)
-S.bodyPoseAt=function(sim: any,u: any,t: any,J: any){
+S.bodyPoseAt=function(sim: any,u: any,t: any,J: any,where?: any){
  if(!MO.on||!u||!sim)return null;
  if(!u._bp&&!DRAW.get(u))return null;
- return poseInto(sim,u,u._bp||EMPTY,t,J);
+ return poseInto(sim,u,u._bp||EMPTY,t,J,where);
 };
 })(typeof globalThis!=='undefined'?globalThis:this);

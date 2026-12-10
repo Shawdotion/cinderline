@@ -700,7 +700,9 @@ class Speaker{declare ctx: any; declare sr: any; declare gain: any; declare cach
   src.onended=()=>{this.sources.delete(src);src.disconnect();g.disconnect();if(off)off();};
   src.start(at);
   this.playingUntil=at+b.duration;
-  return{at,duration:b.duration};
+  /* (Keyed 7.327) with the line's level as it sounds (levelTrack), kept with its sound */
+  const env=(b as any)._env||((b as any)._env=levelTrack(b.getChannelData(0),b.sampleRate));
+  return{at,duration:b.duration,env};
  }
  setVolume(v: any){try{this.gain.gain.setTargetAtTime(clamp(v,0,1),this.ctx.currentTime,.02);}catch(e){this.gain.gain.value=clamp(v,0,1);}}
  stop(){for(const src of this.sources){try{src.stop();}catch(e){}src.disconnect();}this.sources.clear();this.playingUntil=0;
@@ -708,8 +710,19 @@ class Speaker{declare ctx: any; declare sr: any; declare gain: any; declare cach
  dispose(){this.stop();try{this.gain.disconnect();}catch(e){}}
 }
 
+/* (Keyed 7.327) A line's level as it is heard, fifty times a second, 0 to 1: the sound's own strength in each 20 ms (its
+   root mean square, in dB under full scale), from LEVEL.from dB (nothing) to LEVEL.to (all of it). Made once a line from
+   the samples the speaker plays, so what follows it (the Pulse's green cap, director.ts) moves with the voice in the
+   player's ears: its syllables, its pauses, a shout, the set's hiss between the words. */
+const LEVEL={hz:50,from:-50,to:-14};
+function levelTrack(data: any,sr: number){
+ const n=Math.max(1,Math.round(sr/LEVEL.hz)),out=new Float32Array(Math.ceil(data.length/n));
+ for(let i=0;i<out.length;i++){let s=0;const a=i*n,b=Math.min(data.length,a+n);for(let j=a;j<b;j++)s+=data[j]*data[j];
+  const db=10*Math.log10(s/Math.max(1,b-a)+1e-12);out[i]=clamp((db-LEVEL.from)/(LEVEL.to-LEVEL.from),0,1);}
+ return out;
+}
 const API={PH,LEX,phonemes,wordPhones,spell,voiceFor,buildFrames,renderSpeech,radioChannel,
- renderTransmission,renderBurst,BURST,Speaker,hash};
+ renderTransmission,renderBurst,BURST,Speaker,hash,levelTrack,LEVEL};
 root.CinderRadioVoice=API;
 if(typeof module!=='undefined'&&module.exports)module.exports=API;
 })(typeof globalThis!=='undefined'?globalThis:this);

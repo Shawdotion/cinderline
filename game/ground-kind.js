@@ -39,7 +39,10 @@ const KIND     ={none:0,asphalt:1,slabs:2,airfield:3,setts:4,flags:5,gravel:6,gr
  /* (The arena 7.189) a training hall's floors: the courts' sealed floor and the yard's concrete pad (arena-ui.ts paints them) */
  sealed:18,pad:19,
  /* (Crags 7.276) bare rock: a crag's face, where the ground stands too steep for soil to lie (sward.js paints it) */
- rock:20};
+  rock:20,
+ /* (What grows) stony ground: the frost-broken stones and grit of a height too cold, or a country too dry, for turf to
+    close over (sward.ts paints it) */
+ fell:21};
 const NAMES=Object.keys(KIND);
 
 /* What each kind looks like at its own size, for the shader to draw (the look's part reads it; every size in metres).
@@ -98,7 +101,9 @@ const DETAIL=[
  {key:'pad',pattern:'grid',a:1,b:5,joint:.014,tone:.05,crack:0,puddle:0,litter:0,leaves:0,stain:0},
  /* 20 bare rock: a crag's beds and joints a metre or two apart, lichen in patches, nothing lying on it but what falls off it
       (EST: the country's rock is not known) */
- {key:'rock',pattern:'joints',a:1.5,b:1.5,joint:.03,tone:.15,crack:.4,puddle:0,litter:0,leaves:0,stain:.1}
+ {key:'rock',pattern:'joints',a:1.5,b:1.5,joint:.03,tone:.15,crack:.4,puddle:0,litter:0,leaves:0,stain:.1},
+ /* 21 stony ground: stones of a hand to a boot across, the country's own rock, grit between them (EST) */
+ {key:'fell',pattern:'stones',a:.12,b:.12,joint:0,tone:.15,crack:0,puddle:.05,litter:0,leaves:0,stain:.05}
 ];
 
 /* A road's surface by the name its record gives (road.surface: drawing only, the battle reads none of it). A road with

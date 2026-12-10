@@ -54,6 +54,22 @@ const LOCO     ={
  loadExp:2,
  brakeK:1.35,                               // braking over push-off (EST; decelerations are commoner and harder: Harper et al. 2019)
  latG:.65,                                  // g his legs turn him with on good ground (EST; the inside leg limits: Chang & Kram 2007)
+ /* (From life 7.336) a man on the ground in his way: how far ahead he looks for one (m), the room he keeps between the man and
+    his own middle (m: half his hips, a foot, and the reach of a stride as he turns round the man's end; at 0.2 a
+    running man's ankle still met the fallen man's knee), and how often he looks (steps) */
+ fallen:{on:true,look:2.2,room:.35,every:6,
+  probe:.35},  // m: (From life 7.336) how often along the way round he looks for a wall (open): about a foot's length
+ /* (Own pace 7.337) The pace a man goes at is his own. Every man at a walk cruised at the same 1.7 m/s to the hundredth
+    for as long as nothing slowed him (his body and fitness reached only his top speed), so a file walked as one machine.
+    People walk at about the same Froude number v²/(gL), so a man's own pace goes as the root of his leg (L, his hip
+    height over the standard man's); beyond his legs, a habit of his own, kept with who he is (his talent's key), a
+    log-normal spread of `habit` (EST: comfortable walking speed in young men 1.39 ± 0.15 m/s, Bohannon 1997, a CV near
+    11 %; soldiers are a likelier lot and walk in step more, so about half of it). And no man holds a speed steady: it
+    wanders round his own, pulled back to it (an Ornstein-Uhlenbeck drift on its logarithm), a spread of `sway` and a
+    time of `swayT` seconds (EST: stride-to-stride speed varies 2-4 % in healthy walking, with fluctuations that last
+    several strides, Hausdorff 2007, Dingwell & Cusumano 2010). The drift is drawn from his id and the step, so the same
+    battle walks the same way. */
+ own:{on:true,habit:.05,sway:.03,swayT:5},
  easy:{drive:1.8,brake:2.4},                // m/s² an unhurried man (Jian et al. 1993: 90 % of walking speed in the first step; Hase & Stein 1998: stops in under two)
  corner:.6,                                 // m: the most he cuts a corner (EST)
  cornerLook:2.5,                            // m of route a turn is read over, so a lattice route's 45° kinks are not corners (EST)
@@ -72,8 +88,16 @@ const LOCO     ={
     getting up from his gun, hands planted to one knee under him 1.0-1.2 s (T5c, 25 fps, 250-276), and a man up off
     one knee in 0.56 s (F1, 266-280). The knee-to-ground rate is the quicker drop's (0.45 / 0.54 s); getting up
     from the ground is not a leg drive until a knee is under him but arms pushing and a knee drawn up, a time more
-    than a power, which `push` is (0.43 of a unit at 0.83 s, 0.36 s: prone to the knee 1.0 s for a rifleman). */
- post:{h:{stand:1,crouch:.55,prone:.12},stand:.78,crouch:.34,down:[.83,1.02],dive:1.35,diveAt:.6,upBase:.4,upP:[8,5],push:.83,com:.95,pose:.45},
+    than a power, which `push` is (0.43 of a unit at 0.83 s, 0.36 s: prone to the knee 1.0 s for a rifleman).
+    (From life 7.336) Those are the quickest a man does each, and every man did each that fast whatever was going on.
+    `ease` is what a man takes with nothing pressing him: the recorded man's own times (from-life-data.ts: onto a knee
+    2.03 s, from the knee down flat 2.07 s, up off the knee 1.30 s, from lying to the knee 2.63 s). Between the two he
+    gives a change of posture a share of the time he feels he has (frame-of-mind.ts, u.mind.T; a quarter, EST: at the
+    8 s the frame of mind calls unhurried that is the recorded 2 s, and anything it calls quick or worse is the
+    quickest); a man running or sprinting is hurrying already, and so is one getting away from a grenade or out from
+    under a drone, which the frame of mind does not read. Never quicker than the quickest: stepPosture, takes(). */
+ post:{h:{stand:1,crouch:.55,prone:.12},stand:.78,crouch:.34,down:[.83,1.02],dive:1.35,diveAt:.6,upBase:.4,upP:[8,5],push:.83,com:.95,pose:.45,
+  ease:{on:true,share:.25,down:[2.03,2.07],up:[1.3,2.63]}},
  /* Going one way while facing another (senses.js `gait`): enter side-stepping above 0.8 rad off the trunk and leave
     below 0.6; enter walking backwards above 2.0 and leave below 1.8 (EST). Side-stepping and backing cap push-off and
     braking as they cap the pace (senses.js, 0.78 and 0.55). */
@@ -252,6 +276,10 @@ function capsFor(sim     ,u     ,c     ){
  c.lat=LOCO.latG*9.81*legs*Math.sqrt(r);
  c.surface=sim.surfaceAt(u.x,u.y);c.mu=SURF[c.surface].mu;
  c.mass=mass;c.load=load;c.legsW=legsW;c.fr=fr;
+ /* (Own pace 7.337) his own pace: the root of his leg (fr is its inverse) and his habit, kept with who he is */
+ {const O=LOCO.own;if(O&&O.on){const k=t&&t.key!=null?String(t.key):'#'+u.id;
+  if(c.ownKey!==k){c.ownKey=k;c.habit=gauss(strHash(k),0x51ed27)*O.habit;}
+  c.own=CinderDMath.exp(c.habit)/fr;}else c.own=1;}
  u._lcapAt=sim.tick;
  return c;
 }
@@ -262,10 +290,40 @@ P.locoCaps=function(u     ){
 function newCaps(u     ){
  return{a0:0,v0:0,brake:0,lat:0,mu:.8,surface:'dry',mass:LOCO.body,load:0,legsW:0,liftW:1,fr:1,acc:hasBody(u),hard:false,movedAt:-1,
   /* the cruise speed's key: what makes the movement chain answer differently */
-  mf:1,mfG:false,kAt:-1,kPace:null,kPost:null,kGait:-1,kCx:0,kCy:0,kP:null,kW:-1,kF:-1,kInj:null};
+  mf:1,mfG:false,kAt:-1,kPace:null,kPost:null,kGait:-1,kCx:0,kCy:0,kP:null,kW:-1,kF:-1,kInj:null,
+  /* (Own pace 7.337) his own pace over the standard man's, his habit (a log), whose it is, and his drift now (a log) */
+  own:1,habit:0,ownKey:null,sway:0};
+}
+/* (Own pace 7.337) A string's hash (FNV-1a), and a near-normal draw from two numbers: four uniform hashes summed, less
+   their mean, over their spread (√(4/12)), within ±3.5. Hashes, not the battle's dice, so a man's drift takes nothing
+   from anything else's draws. */
+function strHash(s        ){let h=0x811c9dc5;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return h|0;}
+function u01(a        ,b        ,j        ){let h=Math.imul(a^0x9e3779b9,2246822507)^Math.imul(b,3266489917)^Math.imul(j+1,668265263);h^=h>>>15;h=Math.imul(h,2246822507);h^=h>>>13;return (h>>>0)/4294967296;}
+function gauss(a        ,b        ){return (u01(a,b,0)+u01(a,b,1)+u01(a,b,2)+u01(a,b,3)-2)*1.7320508075688772;}
+/* his drift this step: pulled back towards nought over swayT, kicked by a draw, its spread staying `sway` */
+let swDt=-1,swA=0,swK=0;
+function swayOf(sim     ,u     ,c     ,dt        ){
+ const O=LOCO.own;
+ if(dt!==swDt){swDt=dt;swA=CinderDMath.exp(-dt/O.swayT);swK=O.sway*Math.sqrt(1-swA*swA);}
+ c.sway=c.sway*swA+swK*gauss(u.id|0,sim.tick|0);
+ return CinderDMath.exp(c.sway);
 }
 
 /* ---- the body's height ------------------------------------------------------------------------------------------ */
+/* (From life 7.336) How many times the quickest he takes over one leg of a change of posture: 1 when something presses
+   him, up to easy / quick when nothing does (LOCO.post.ease). quick and easy are that leg's two times, in seconds. */
+function takes(sim     ,u     ,quick     ,easy     ){
+ const E=LOCO.post.ease,m=u.mind;
+ if(!E||E.on===false||!m||!(easy>quick)||!S.mindModel||S.mindModel.on!==true)return 1;   // no frame of mind read: as it was
+ if(hurried(u)||u._gr&&sim.time<u._gr.until||u.airUntil>sim.time)return 1;   // running, under fire, a grenade, a drone: now
+ const t=m.T*E.share;
+ return t>=easy?easy/quick:t>quick?t/quick:1;
+}
+/* ...and how hurried that is, for the drawing (u._pq, from-life.ts): 1 at the quickest, 0 at a man's own time over it. */
+const hurryOf=(k     ,quick     ,easy     )=>easy>quick?Math.max(0,Math.min(1,(easy-quick*k)/(easy-quick))):1;
+/* ...and the same rule for anything else he does that has a quickest time and a time of his own: how long he takes over
+   it, in seconds (the drawing's reach of his hands: gl-world.ts handsTime). Reads only. */
+S.paceOver=function(sim     ,u     ,quick     ,easy     ){return quick*takes(sim,u,quick,easy);};
 function stepPosture(sim     ,u     ,dt     ,c     ){
  if(!c.acc){const h=H[u.posture];if(h!==undefined)u._ph=h;return;}   // a man made some other way: as written, at once
  const w=u._pw,want=H[w];
@@ -277,15 +335,21 @@ function stepPosture(sim     ,u     ,dt     ,c     ){
  if(want<h){
   /* Down: onto a knee, then onto his elbows; quicker diving out of fire. He keeps braking, so his way carries him
      forward as he drops. */
-  const r=(h>H.crouch?LOCO.post.down[0]:LOCO.post.down[1])*((u.suppression||0)>LOCO.post.diveAt?LOCO.post.dive:1);
+  const leg=h>H.crouch?0:1,q=LOCO.post.down[leg],E=LOCO.post.ease,qt=(leg?H.crouch-H.prone:H.stand-H.crouch)/q;
+  const dive=(u.suppression||0)>LOCO.post.diveAt,k=E?takes(sim,u,qt,E.down[leg]):1,r=q*(dive?LOCO.post.dive:1)/k;
+  u._pq=dive||!E?1:hurryOf(k,qt,E.down[leg]);
   nh=h-r*dt;if(nh<want)nh=want;
  }else{
   /* Up: lifting himself and what he carries, at the power his legs have. */
   /* Harness 6.8 (harness-body.js, S.harnessRiseModel): a man in harness rises by the way he knows (1 with it off) */
-  const per=(LOCO.post.upBase+c.mass*9.81*LOCO.post.com/c.liftW)*(u.harness&&sim.harnessRiseK?sim.harnessRiseK(u):1);
+  const body=(LOCO.post.upBase+c.mass*9.81*LOCO.post.com/c.liftW)*(u.harness&&sim.harnessRiseK?sim.harnessRiseK(u):1);
+  /* (From life 7.336) what his body can do is the quickest; with nothing pressing he takes a man's own time over it */
+  const E=LOCO.post.ease,k0=E?takes(sim,u,body*(H.stand-H.crouch),E.up[0]):1,per=body*k0;
   /* (Rush 7.132) below the kneel his arms push him up and a knee comes under him first: that takes its own time */
-  if(h<H.crouch){const lo=per+(LOCO.post.push||0);nh=h+dt/lo;if(nh>H.crouch)nh=H.crouch+(dt-(H.crouch-h)*lo)/per;}
-  else nh=h+dt/per;
+  if(h<H.crouch){const lq=body+(LOCO.post.push||0),k1=E?takes(sim,u,lq*(H.crouch-H.prone),E.up[1]):1,lo=lq*k1;
+   u._pq=E?hurryOf(k1,lq*(H.crouch-H.prone),E.up[1]):1;
+   nh=h+dt/lo;if(nh>H.crouch)nh=H.crouch+(dt-(H.crouch-h)*lo)/per;}
+  else{u._pq=E?hurryOf(k0,body*(H.stand-H.crouch),E.up[0]):1;nh=h+dt/per;}
   if(nh>want)nh=want;
  }
  u._ph=nh;u._pr=nh===want?w:cls(nh);
@@ -386,6 +450,77 @@ function envelope(u     ,path     ,d     ,V     ,aB     ,lat     ,sp     ,steer 
 function d1(a     ,b     ){const x=a.x-b.x,y=a.y-b.y;return Math.sqrt(x*x+y*y);}
 function hurried(u     ){const p=u.slotPace||u.pace;return p==='run'||p==='sprint'||p==='entry'||(u.suppression||0)>.5;}
 let leanDt=0,leanK=0;
+/* (From life 7.336) A man on the ground in his way: he goes round him. He walked straight through a man lying before him (the
+   winner of a fight ran on through the man he had just put down, his feet in that man's chest). Where a man lies is the
+   battle's (men-balance.ts groundBody: a line on the ground and a half-breadth), and the room he keeps from it is
+   LOCO.fallen.room more. His legs turn him no faster than they can. */
+const RF     ={x:0,y:0},GBO     ={},NEARF       =[];
+function roundFallen(sim     ,u     ,dx     ,dy     ,d     ,tick     ,path     ){
+ const FA=LOCO.fallen;
+ if(!sim.groundBody||!sim.menNear)return false;
+ if(u._gbT==null||tick<u._gbT||tick-u._gbT>=FA.every){
+  const was=u._gbId;u._gbT=tick;u._gbId=-1;
+  const look=Math.min(d,FA.look),ids=sim.menNear(u.x+dx*look*.5,u.y+dy*look*.5,look*.5+1.4,NEARF);let best=1e9;
+  for(let i=0;i<ids.length;i++){
+   const w=sim.unitById?sim.unitById(ids[i]):sim.units[ids[i]];
+   /* not the man he drags or carries, who lies at his heels (a man pulling a casualty out was steered round him) */
+   if(!w||w===u||w.draggedBy===u.id||w.carriedBy===u.id)continue;const g=sim.groundBody(w,GBO);if(!g)continue;
+   const al=((g.x0+g.x1)*.5-u.x)*dx+((g.y0+g.y1)*.5-u.y)*dy;
+   if(al>-1&&al<best){best=al;u._gbId=w.id;}
+  }
+  /* the way round is weighed again for another man; for the same one it stands (stepping over him, he walked into the
+     room round him, was put out of it at the next look, and walked in again, in a doorway, for twenty seconds) */
+  if(u._gbId!==was)u._gbWay=0;
+ }
+ if(!(u._gbId>=0))return false;
+ const w=sim.unitById?sim.unitById(u._gbId):null,g=w?sim.groundBody(w,GBO):null;
+ if(!g){u._gbId=-1;return false;}
+ const R=g.r+FA.room,ax=g.x0-u.x,ay=g.y0-u.y,bx=g.x1-u.x,by=g.y1-u.y;
+ const aA=ax*dx+ay*dy,aB=bx*dx+by*dy,sA=dx*ay-dy*ax,sB=dx*by-dy*bx;      // each end along his way, and across it
+ if(Math.max(aA,aB)<-R*.5||Math.min(aA,aB)-R>Math.min(d,FA.look))return false;   // behind him, or beyond where he looks or goes
+ const ex=bx-ax,ey=by-ay,el=ex*ex+ey*ey,tq=el>0?Math.max(0,Math.min(1,((dx*d-ax)*ex+(dy*d-ay)*ey)/el)):0;
+ const qx=ax+ex*tq-dx*d,qy=ay+ey*tq-dy*d;
+ /* where he is going lies on the man or right beside him: at the end of his way he is going to the man himself; a point
+    along it is passed by going round (the next is his mark from the next step), if he can go straight on to the next:
+    a man lying in a doorway took the doorway's point off a route, and the walker made for the next one through the wall */
+ if(qx*qx+qy*qy<R*R){if(path&&path.length>1&&open(sim,u.x,u.y,path[1].x,path[1].y))path.shift();return false;}
+ /* the man went down at his feet and he stands in that room now: out of it, and on as he gets clear */
+ const tn=el>0?Math.max(0,Math.min(1,(-ax*ex-ay*ey)/el)):0,nx=-(ax+ex*tn),ny=-(ay+ey*tn),nd=Math.sqrt(nx*nx+ny*ny);
+ if(nd<R){
+  if(u._gbWay===2)return false;                  // no way round him: he is stepping over him, not to be put out again
+  const k=nd/R,hx=(nd>1e-6?nx/nd:-dy)+dx*k,hy=(nd>1e-6?ny/nd:dx)+dy*k,hl=Math.sqrt(hx*hx+hy*hy)||1;
+  RF.x=hx/hl;RF.y=hy/hl;return open(sim,u.x,u.y,u.x+RF.x*FA.probe,u.y+RF.y*FA.probe);
+ }
+ /* clear of it: the two ways past are the tangents to the room round each of his ends, the wider of the two on a side;
+    his own way is between them if the man lies across it, and he takes the tangent that turns him least */
+ const D=CinderDMath,LA=aA*aA+sA*sA,LB=aB*aB+sB*sB;
+ const pA=D.atan2(sA,aA),pB=D.atan2(sB,aB),wA=D.atan2(R,Math.sqrt(Math.max(1e-9,LA-R*R))),wB=D.atan2(R,Math.sqrt(Math.max(1e-9,LB-R*R)));
+ const hi=Math.max(pA+wA,pB+wB),lo=Math.min(pA-wA,pB-wB);
+ if(hi<=0||lo>=0)return false;                                            // he does not lie across his way
+ /* ...where there is room to go round, all the way: along the tangent to where it passes the man's end, and from there back
+    onto his own way past him. In a doorway or a corridor the way round is a wall, and he steps over the man as he did
+    before (u._gbWay 2). Turned aside each step without looking, a carrier was put into the wall by a doorway, and out of
+    the room round a man he could not go round, and back, over and over: in four houses of ten he never got his hostage
+    out. Weighed once a look (FA.every) and kept, so he does not change his mind from one step to the next. */
+ if(!u._gbWay){
+  const f=Math.min(d,Math.max(aA,aB)+R),qx2=u.x+dx*f,qy2=u.y+dy*f;
+  const side=(th        ,L2        )=>{const c=D.cos(th),sn=D.sin(th),lt=Math.sqrt(Math.max(0,L2-R*R)),px=u.x+(dx*c-dy*sn)*lt,py=u.y+(dy*c+dx*sn)*lt;
+   return open(sim,u.x,u.y,px,py)&&open(sim,px,py,qx2,qy2);};
+  const Lhi=pA+wA>=pB+wB?LA:LB,Llo=pA-wA<=pB-wB?LA:LB,first=hi<-lo?1:-1;
+  u._gbWay=side(first>0?hi:lo,first>0?Lhi:Llo)?first:side(first>0?lo:hi,first>0?Llo:Lhi)?-first:2;
+ }
+ if(u._gbWay===2)return false;
+ const th=u._gbWay>0?hi:lo,c=D.cos(th),sn=D.sin(th);
+ RF.x=dx*c-dy*sn;RF.y=dy*c+dx*sn;return true;
+}
+/* whether a man's body's breadth goes from one point to another without a wall (the mover's own wall test, below), looked
+   at every LOCO.fallen.probe along it */
+function open(sim     ,x0     ,y0     ,x1     ,y1     ){
+ if(!sim.blocked)return true;
+ const L=Math.hypot(x1-x0,y1-y0),n=Math.ceil(L/LOCO.fallen.probe);
+ for(let i=1;i<=n;i++){const k=i/n;if(sim.blocked(x0+(x1-x0)*k,y0+(y1-y0)*k,.23))return false;}
+ return true;
+}
 P.moveMan=function(u     ,dt     ){
  if(!LOCO.on||u.vehicle||u.zombie||!(dt>0))return baseMoveMan.call(this,u,dt);
  stepDt=dt;
@@ -436,7 +571,7 @@ P.moveMan=function(u     ,dt     ){
   if(path.length>1){const lead=Math.max(LOCO.arrive,Math.min(LOCO.corner,sp*.3));if(d<lead){path.shift();p=path[0];ex=p.x-u.x;ey=p.y-u.y;d=Math.sqrt(ex*ex+ey*ey);}}
   else if(d<LOCO.arrive){path.shift();p=null;}
   if(p){
-   const V=(u._pr==='prone'?.45:1.7)*(1-u.fatigue*.35)*(u.hp<40?.65:1)*cruiseFactor(this,u,c,p,tickNow);
+   const V=(u._pr==='prone'?.45:1.7)*(1-u.fatigue*.35)*(u.hp<40?.65:1)*cruiseFactor(this,u,c,p,tickNow)*(LOCO.own.on?c.own*swayOf(this,u,c,dt):1);
    u._V=V;
    if(V>0&&!going&&!rising){
     const lim=envelope(u,path,d,V,aB,c.lat,sp,!!(u.possessed&&u.ctrl&&u.ctrl.moving));
@@ -448,6 +583,7 @@ P.moveMan=function(u     ,dt     ){
     /* Heavy things (handle.ts): what he is carrying lets his legs go no faster than this (a drum walked on its rim, no
        faster than his hands roll it round) */
     {const C=u.carry;if(C&&C.legV!=null&&want>C.legV)want=C.legV;}
+    if(LOCO.fallen.on&&want>0&&u._pr!=='prone'&&!u.possessed&&roundFallen(this,u,dx,dy,d,this.tick,path)){dx=RF.x;dy=RF.y;}
    }
   }
  }

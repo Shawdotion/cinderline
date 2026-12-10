@@ -55,7 +55,10 @@ test('The spread: the share of blows that land falls from the man who never foug
 });
 
 test('A guard is a place: trained boxers take punches on it, the untrained man\'s low hands do not',()=>{
- const blocked=sk=>{let n=0,b=0;for(const seed of [1,2]){const C=contacts(mirror(sk,'fist',seed,15));n+=C.length;b+=C.filter(e=>e.out==='parried').length;}return b/Math.max(1,n);};
+ /* (From life 7.336) eight seeds, not two: standing at their true reach, the boxers' punches land with their full run and
+    a fight ends sooner (two seeds gave 24 contacts, not 82), and two seeds' share was luck; over eight the trained men
+    take 0.27 of the blows on the guard, as they took 0.25 before (and the untrained 0.05) */
+ const blocked=sk=>{let n=0,b=0;for(const seed of [1,2,3,4,5,6,7,8]){const C=contacts(mirror(sk,'fist',seed,15));n+=C.length;b+=C.filter(e=>e.out==='parried').length;}return b/Math.max(1,n);};
  const u=blocked('untrained'),t=blocked('trained');
  assert(t>u+.2,'blocked: never fought '+u.toFixed(2)+', trained '+t.toFixed(2));
 });

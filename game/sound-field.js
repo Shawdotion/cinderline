@@ -243,7 +243,12 @@ function spread(sim     ,R     ,src     ,indoor     ,bx0     ,by0     ,bx1     ,
    const nn=nj*lw+ni;if(blk[nn]||st[nn]===3)continue;
    if(d>=4&&blk[lj*lw+ni]&&blk[nj*lw+li])continue;
    const Nx=(i0+ni+.5)*c,Ny=(j0+nj+.5)*c,dx=Ax-Nx,dy=Ay-Ny,dA=Math.sqrt(dx*dx+dy*dy),gA=ga+dA;
-   if(gA>maxP||!(gA<g[nn]-1e-4))continue;
+   /* (The road out 7.323) g is kept in 32 bits: past 2,048 m a kept length is a multiple of 0.00024 m, so one can be
+      kept 0.00012 m longer than it was worked out, more than the 0.0001 m a new path must win by. A neighbour by the
+      same apex then "won" again with the very length already kept, was queued again, and handed it back the same
+      way for ever (a tank gun's field on a map two kilometres square: the queue grew until it could not). A path
+      wins only if it is also shorter as it will be kept; under 2,048 m that is always so, and nothing changes. */
+   if(gA>maxP||!(gA<g[nn]-1e-4)||!(Math.fround(gA)<g[nn]))continue;
    let seen=false;
    if(dA<=c15)seen=clearLine(Ax,Ay,Nx,Ny,a===-1);
    else{
@@ -257,7 +262,7 @@ function spread(sim     ,R     ,src     ,indoor     ,bx0     ,by0     ,bx1     ,
    }
    let ng,na,nk;
    if(seen){ng=gA;na=a;nk=ka;}
-   else{ng=gi+(d>=4?cd:c);na=i;nk=Math.min(255,ki+1);if(ng>maxP||!(ng<g[nn]-1e-4))continue;}
+   else{ng=gi+(d>=4?cd:c);na=i;nk=Math.min(255,ki+1);if(ng>maxP||!(ng<g[nn]-1e-4)||!(Math.fround(ng)<g[nn]))continue;}
    g[nn]=ng;ap[nn]=na;k[nn]=nk;pk[nn]=Q.push(nn,Math.floor(ng/qn));
   }
  }

@@ -1042,7 +1042,7 @@ P.supportDrill=function(sec     ,men     ,teams     ,contact     ,t     ){
     and are not near our own people. */
  const lifted=this.assaultCloseTo?this.assaultCloseTo(sec.team,t.target||t.at,DRILL.lift):false;
  const picture=this.sectionPicture(sec.key);
- const onObj=picture.filter((r     )=>dist(r,target)<30&&this.time-r.time<30);
+ const onObj=picture.filter((r     )=>dist(r,target)<30&&this.time-r.time<30&&(!this.firmReport||this.firmReport(picture,r)));   // (7.325) not one man's hearing
  /* With nothing reported on the objective yet, the fire goes onto what the brief and the ground say is
     held — the edge and the windows (ai-company.js) — not into the middle of it, which nothing can see. */
  const marks=onObj.length?onObj:this.fireMarks?this.fireMarks(sec.team,target,at):[target];
@@ -1421,6 +1421,10 @@ P.coverPinned=function(sec     ){
  }
  if(!worst)return null;
  const at={x:gun.x,y:gun.y};
+ /* (Heard twice 7.325) The section's fire goes onto the gun where it was seen or heard twice: a pinned man under the
+    cracks takes the gun to be where a crack seemed to come from, beside him, often among his own section (7.310). On a
+    guess he still gets his smoke; the fire waits for the gun to be placed. */
+ const firm=!gun.once&&(!this.firmReport||this.firmReport(this.sectionPicture(sec.key),{...gun,by:gun.by??worst.id}));
  const name=this.ensurePerson?.(worst)?.name||'the man in front';
  sec.coveringPinned={id:worst.id,gun:at,since:sec.coveringPinned?.since??this.time};
  /* Smoke. He is the nearest man to where it needs to be, and a man flat on the ground can still
@@ -1440,13 +1444,14 @@ P.coverPinned=function(sec     ){
   if(done&&this.time>=(sec.pinnedCallAt||0)){
    sec.pinnedCallAt=this.time+PINNED.announceEvery;
    this.log?.(sec.key+' / MAN DOWN IN THE OPEN',(this.squadCallsign?this.squadCallsign(sec.key):sec.key)+
-    ': smoke going down in front of '+name+', and fire onto the gun that has him pinned.');
+    ': smoke going down in front of '+name+(firm?', and fire onto the gun that has him pinned.':'.'));
   }
  }
  /* Fire. Men in a fire position put it on the gun; men who are moving keep moving, and an order to
     hold fire (a decided battle, an assault going in) stands. A man who can see the gunner shoots
     at him whatever this says — this is for the men who cannot, laying their fire where he is. */
  for(const u of men){
+  if(!firm)break;
   if(u===worst||u.pinned||!u.slot)continue;
   if(u.slot.posture==='move')continue;
   if(u.slot.fire&&(u.slot.fire.mode==='hold'||u.slot.fire.lifted))continue;

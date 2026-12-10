@@ -92,7 +92,10 @@ function liftBits(h0     ,h1     ){if(!PEN.att)return 0;const b=PEN.base;return(
 /* material words (DESIGN 3.3): 0 plain, 4 timber, 5 painted steel, 8 cloth (both sides lit), 11 corrugated sheet, 12 glass.
    Cloth is never given the lift's bits: material 8 reads its flags byte as a camouflage pattern's number (a helmet's
    cover), so a net hung across the cut was printed in the first army's pattern, and the lift passes cloth by anyway. */
-const MAT={plain:[0,0,0,0],timber:[4,3,0,0],steel:[5,0,0,0],cloth:[8,0,0,0],sheet:[11,12,0,0],glass:[12,0,0,0],panes:[12,0,0,2]};
+const MAT={plain:[0,0,0,0],timber:[4,3,0,0],steel:[5,0,0,0],cloth:[8,0,0,0],sheet:[11,12,0,0],glass:[12,0,0,0],panes:[12,0,0,2],lit:[14,0,0,0]};
+/* (Town lights 7.332) whether a board's lamp is lit now: a shop's lit sign is its board (power.ts, brands.ts), and material
+   14 is a face lit from within, which gives its own colours (gl-core.ts) */
+const lampLit=(r     )=>{if(r.lamp==null)return false;const s=live(),L=s&&s.power&&s.power.lights?s.power.lights[r.lamp]:null;return!!(L&&L.id===r.lamp&&L.lit);};
 const mw=(m     ,lo     ,hi     )=>PEN.w .mat(m[0],m[1],m[2],m[0]===8?m[3]:m[3]|liftBits(lo,hi));
 function q4(a     ,b     ,c     ,d     ,n     ,col     ,m      ){const w     =PEN.w;w.quad(LP(...a),LP(...b),LP(...c),LP(...d),LN(...n),col,mw(m||MAT.plain,Math.min(a[2],b[2],c[2],d[2]),Math.max(a[2],b[2],c[2],d[2])));}
 function t3(a     ,b     ,c     ,n     ,col     ,m      ){const w     =PEN.w;w.tri(LP(...a),LP(...b),LP(...c),LN(...n),col,mw(m||MAT.plain,Math.min(a[2],b[2],c[2]),Math.max(a[2],b[2],c[2])));}
@@ -351,9 +354,12 @@ D.sign=(r     ,w     )=>{
  if(r.glass){if((r.z||0)<OVER)return;const fr=C(w,'#3a4044');box(0,D0,-W,W,0,H,fr,fr,MAT.plain,{noTop:true});
   q4([D0+.002,-W+.06,.06],[D0+.002,W-.06,.06],[D0+.002,W-.06,H-.06],[D0+.002,-W+.06,H-.06],[1,0,0],bg,MAT.panes);return;}
  box(0,D0,-W,W,0,H,bg,bg,MAT.plain,{bottom:true});
+ /* (Town lights 7.332) lit from within: its face and its letters give their own colours */
+ const lit=lampLit(r);
+ if(lit)q4([D0+.004,-W+.02,.02],[D0+.004,W-.02,.02],[D0+.004,W-.02,H-.02],[D0+.004,-W+.02,H-.02],[1,0,0],bg,MAT.lit);
  /* (Pristan 7.10) its words where it has them, in box-geom.js's capitals; else the lettering as two worn bars: a name read
     from across a street is a shape, not letters */
- if(r.text&&letters(r.text,W,H,D0+.015,fg))return;
+ if(r.text&&letters(r.text,W,H,D0+.015,fg,lit?MAT.lit:null))return;
  q4([D0+.001,-W*.8,H*.55],[D0+.001,W*.8,H*.55],[D0+.001,W*.8,H*.72],[D0+.001,-W*.8,H*.72],[1,0,0],fg);
  q4([D0+.001,-W*.55,H*.25],[D0+.001,W*.55,H*.25],[D0+.001,W*.55,H*.4],[D0+.001,-W*.55,H*.4],[1,0,0],fg);
 };
@@ -361,13 +367,13 @@ D.sign=(r     ,w     )=>{
    each run of a glyph's row one quad, read left to right by a man facing the board. False when the font is not here.
    The callers lay the letters a centimetre or more off the face: at two millimetres the depth buffer could not tell
    them from the board at forty metres, and the words broke up into bars. */
-function letters(text     ,W     ,H     ,du     ,col     ){
+function letters(text     ,W     ,H     ,du     ,col     ,m      ){
  const F=window.CinderBoxGeom&&CinderBoxGeom.FONT;if(!F)return false;
  const gl=[...String(text).toUpperCase()].map(ch=>F[ch]||F[' ']),n=gl.length;if(!n)return true;
  const cell=Math.min(H*.76/7,2*W*.9/(n*6-1)),tw=(n*6-1)*cell,v0=tw/2,h0=(H-7*cell)/2;
  gl.forEach((g,i)=>{for(let r=0;r<7;r++){const row=g[r];let c=0;while(c<5){if(!(row>>(4-c)&1)){c++;continue;}let e=c;while(e<5&&row>>(4-e)&1)e++;
   const a=v0-(i*6+c)*cell,b=v0-(i*6+e)*cell,z0=h0+(6-r)*cell;
-  q4([du,a,z0],[du,b,z0],[du,b,z0+cell],[du,a,z0+cell],[1,0,0],col);c=e;}}});
+  q4([du,a,z0],[du,b,z0],[du,b,z0+cell],[du,a,z0+cell],[1,0,0],col,m||undefined);c=e;}}});
  return true;
 }
 D.billboard=(r     ,w     )=>{
@@ -969,7 +975,7 @@ function prepare(s     ){
  const key=(s.dressing?s.dressing.length:-1)+':'+(s.roads?s.roads.length:0)+':'+s.map.w+'x'+s.map.h+':'+T+':'+(GK&&GK.active?1:0);
  if(STATE.sim===s&&STATE.key===key)return STATE;
  STATE.sim=s;STATE.key=key;STATE.T=T;STATE.nx=Math.max(1,Math.ceil(s.map.w/T));STATE.ny=Math.max(1,Math.ceil(s.map.h/T));
- STATE.cells=Array.from({length:STATE.nx*STATE.ny},()=>[]);STATE.stats=null;STATE.wire=null;STATE.wireOf=null;
+ STATE.cells=Array.from({length:STATE.nx*STATE.ny},()=>[]);STATE.stats=null;STATE.wire=null;STATE.wireOf=null;STATE.lit=[];
  const st     =stats();
  if(!Array.isArray(s.dressing))return STATE;
  let PG     =null;const drives=[];
@@ -1008,6 +1014,8 @@ function prepare(s     ){
    if(o)st.hung++;
   }
   put(o?{r,o,ax:o.x,ay:o.y}:{r,ax:r.x,ay:r.y});
+  /* (Town lights 7.332) a board that may have a lamp: watched, to be drawn again when the lamp comes on or goes out */
+  if(r.k==='sign'&&'lamp' in r)STATE.lit.push({r,ax:o?o.x:r.x,ay:o?o.y:r.y,was:false});
  }
  if(Object.keys(st.skipped).length&&STATE.saidFor!==s){STATE.saidFor=s;console.info('Cinderline dressing: left out (solid at a man\'s height, a collider\'s work; or a kind not drawn here): '+JSON.stringify(st.skipped));}
  st.made=fromRoads(s,drives);
@@ -1321,6 +1329,8 @@ if(GL.scene)GL.scene.add('opaque',()=>{
  const M=LM(),k=(M.on!==false)+':'+(M.dress!==false)+':'+(M.horizon!==false)+':'+(M.ground!==false),s=live();
  if(turned!==null&&turned!==k&&s)GL.statics.touch(-1e5,-1e5,s.map.w+1e5,s.map.h+1e5);
  turned=k;
+ /* (Town lights 7.332) a board whose lamp has come on or gone out is drawn again, lit or not */
+ if(s&&STATE.sim===s&&STATE.lit)for(const e of STATE.lit){const on=lampLit(e.r);if(on!==e.was){e.was=on;GL.statics.touch(e.ax-.5,e.ay-.5,e.ax+.5,e.ay+.5);}}
 },'dress switches');
 
 /* What other files and the tests read: the kinds and what each is held to, the state of the sorting (for counts), one

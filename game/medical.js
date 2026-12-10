@@ -98,6 +98,7 @@ const FAILED_TOURNIQUET=.45;
    crawling backwards across the map for two minutes at a time. */
 const EVAC={
  dragSpeed:.34,            // fraction of walking speed while dragging a man
+ rope:true,                // (From life 7.336) a dragged man trails along the line from the hands (the step, below)
  carrySpeed:.55,           // ...carrying one over the shoulders
  pairSpeed:.78,            // ...between two men
  supportSpeed:.62,         // ...with a conscious man walking on one leg
@@ -603,6 +604,9 @@ P.findCarryPartner=function(u     ,patient     ){
   /* ...and not already holding the other end of somebody else. He was: two men could each think
      they had him, and one of them carried on with nobody on the shoulders. */
   if(v.carryingFor!=null&&this.unitById(v.carryingFor)?.dragging!=null)continue;
+  /* (From life 7.336) ...nor a man with prisoners in his charge (prisoners.ts `escortDuty`): his duty went on driving him,
+     to search and take them back, while he had the legs, and the man at the shoulders hauled the casualty alone */
+  if(v.escortDuty)continue;
   if(v.suppression>EVAC.helperSuppression)continue;
   if(v.weapon==='MEDIC')continue;
   /* ...nor a man who cannot carry (7.9.1). In Lift after lift a man frozen where he had broken was taken for the legs;
@@ -861,10 +865,18 @@ P.step=function(dt     ){
     if(method==='pair'&&partner&&partner.alive){x=(helper.x+partner.x)/2;y=(helper.y+partner.y)/2;}
     else if(method==='drag'){x=helper.x-CinderDMath.cos(angle)*.75;y=helper.y-CinderDMath.sin(angle)*.75;}
     else{x=helper.x;y=helper.y;}                      // on his shoulders, or on his arm
+    /* (From life 7.336) Pulled by the shoulders, a dragged man trails along the line from the hands to where he lay, at
+       arm's length (a tow rope's curve, which cuts the corner a little), and lies along it. Laid out behind the way the
+       helper faced, his place was a wall each time the helper turned by a door, so he stayed where he was while the
+       helper went on without him: three metres and more apart, still "dragged", for the rest of the battle. The old
+       place is kept for when the line is a wall too. */
+    let along=false;
+    if(method==='drag'&&EVAC.rope){const ox=u.x-helper.x,oy=u.y-helper.y,ol=Math.sqrt(ox*ox+oy*oy);
+     if(ol>1e-3){const rx=helper.x+ox/ol*.75,ry=helper.y+oy/ol*.75;if(!this.blocked(rx,ry,.2)){x=rx;y=ry;along=true;}}}
     if(!this.blocked(x,y,.2)||method!=='drag'){u.x=x;u.y=y;}
     u.posture=method==='drag'?'prone':'carried';
     u.carried=method;
-    u.angle=angle;
+    u.angle=along?CinderDMath.atan2(helper.y-u.y,helper.x-u.x):angle;
     // Only a man on the ground leaves a trail.
     if(method==='drag'&&u.vitals.bleed>.0005)this.smearBlood?.(u,dt);
    }

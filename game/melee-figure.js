@@ -81,10 +81,23 @@ Object.assign(M,{
  fallTone:.12,      // the tone left in a man the balance model has falling (kept for the get-up's start). EST
  topple:1.2,        // rad/s about his feet as he goes: a man whose legs go is an inverted pendulum given a push. EST
  limpDamp:1.5,      // 1/s, what slows a limp body besides the ground (clothes, joints). EST
+ grip:14,           // 1/s, what the ground takes of the sideways speed of a part lying on it. EST
+ mu:.5,             // friction of a limb lying on his own body, cloth on cloth (fabric on fabric is 0.3 to 0.7). EST
  downMin:.8,        // s on the ground before he starts to get up. EST
  getUp:2.2,         // s for the standard man to rise from lying. EST: healthy young adults rise from the floor in about
                     //   two seconds, older and less fit people in three to six (Alexander et al. 1997); here / sqrt(fitness)
  settleD:.002,settleV:.02,   // m, m/s: the ragdoll at rest
+ /* (From life 7.336) the head on its neck. neck: how far it bends from the line of his trunk, any way (degrees; a neck
+    bends 45 to 60 forward and back and 40 to 45 to a side: EST 50). yawLim: how far it turns (degrees; 70 to 80
+    each way). yawMax: the most one blow turns it at (rad/s; the boxers' blows of Walilko et al. 2005 reached
+    about 30). */
+ land:{v:.7,up:.03},  // m/s a limp part must meet the ground at to be heard (a drop of 2.5 cm; EST); m clear of it before it can be again
+ neck:50,yawLim:70,yawMax:40,
+ /* how his neck's own damping stands to critical. A head on its neck rings: measured against sudden loads its
+    damping is 0.1 to 0.3 of critical with the neck slack and more with it braced (Simoneau, Denninger and Hain
+    2008); EST 0.4 for a man in a fight, where the body's 0.8 brought a struck head back in a tenth of a second
+    having gone 2 cm. */
+ neckZeta:.4,
  woundFresh:120,    // s a wound is drawn as fresh, wet blood (then darker). EST
  clutch:30,         // s after a wound that his free hand goes to it. EST
  dropShow:120,      // s a dropped object stays drawn where it fell (until One World's items hold it). EST
@@ -110,7 +123,11 @@ const pairs=(list     )=>list.map(([a,b]     )=>[J[a],J[b]]).filter(([a,b]     )
 const BONES=pairs([['pelvis','chest'],['chest','neck'],['neck','head'],['chest','lSh'],['chest','rSh'],['lSh','rSh'],
  ['lSh','lEl'],['lEl','lWr'],['rSh','rEl'],['rEl','rWr'],['pelvis','lHip'],['pelvis','rHip'],['lHip','rHip'],
  ['lHip','lKn'],['lKn','lAn'],['rHip','rKn'],['rKn','rAn'],['lSh','pelvis'],['rSh','pelvis'],['lHip','chest'],
- ['rHip','chest'],['neck','lSh'],['neck','rSh'],['head','chest']]);
+ ['rHip','chest'],['neck','lSh'],['neck','rSh']]);
+/* (From life 7.336) the head was braced rigid to the chest here (['head','chest']), so a blow to the head moved the whole
+   trunk or nothing: a 2 to 3 kN fist on the jaw put the drawn head 2 cm off its place. It is on its neck now: the neck's
+   bone keeps its length, his muscles hold the head to its place (the springs below, as every part), and the brace is
+   only the limit of how far a neck bends (M.neck), which a limp man's head lolls to. */
 const NBR=JN.map(()=>[]);for(const [a,b] of BONES.slice(0,17)){NBR[a].push(b);NBR[b].push(a);}
 
 /* ---- the body record and the looks -------------------------------------------------------------------------------- */
@@ -143,10 +160,12 @@ function build(u     ,sim     ){
  const T=G*Math.max(.85,Math.min(1.45,1+1.2*((b.fat==null?.18:b.fat)-.18)));
  const R=(name     ,from     ,to     ,len     ,r     )=>({name,from,to,len,r});
  const trunk=s.trunk!=null?s.trunk:s.shoulderH-s.hipH;
+ /* (From life 7.336) how thick his trunk is: the battle's table (body.ts S.trunkThick), which his arms are kept out of */
+ const TK=SIM&&SIM.trunkThick&&s?SIM.trunkThick(b):null;
  /* (Dressed) the limbs' radii here are drawn only where the api has no limbsOf (dressedOf, below); a piece of harness over
     a limb still takes its proportions from them, and the trunk, hands, feet and boots are always these */
  const segs=[
-  R('abdomen','pelvis','chest',trunk*.58,.135*T),R('thorax','chest','neck',trunk*.42+.028*H,.15*T),
+  R('abdomen','pelvis','chest',trunk*.58,TK?TK.abdomen:.135*T),R('thorax','chest','neck',trunk*.42+.028*H,TK?TK.thorax:.15*T),
   R('neck','neck','head',H-s.head*.5-s.shoulderH-.028*H,.055*G),
   R('lShoulder','chest','lSh',s.shoulderW*.4,.07*G),R('rShoulder','chest','rSh',s.shoulderW*.4,.07*G),
   R('lUpperArm','lSh','lEl',s.upperArm,.048*G),R('lForearm','lEl','lWr',s.forearm,.041*G),R('lHand','lWr',null,s.hand,.03*G),
@@ -271,7 +290,7 @@ const MECH=(w     )=>w.mech||w.kind||(/bite|bitten/i.test(w.cause||'')?'bite':/b
 /* ---- the pose: the simulation's joints, by alpha, in the world; then the ragdoll ---------------------------------- */
 function ensureState(fig     ){
  if(!fig.st)fig.st={t:null,tone:1,mode:'up',quiet:true,hitAt:undefined,D:new Float32Array(NJ*3),V:new Float32Array(NJ*3),
-  X:new Float32Array(NJ*3),P:new Float32Array(NJ*3),down0:0,up0:0,upT:0,objKey:null,objW:null,drop:null,driven:false,clutch:null};
+  X:new Float32Array(NJ*3),P:new Float32Array(NJ*3),down0:0,up0:0,upT:0,objKey:null,objW:null,drop:null,driven:false,clutch:null,yaw:0,yawV:0};   // yaw: his head turned by a blow (rad, about its own upright), and how fast
  return fig.st;
 }
 function freshWound(u     ,t     ){
@@ -315,7 +334,11 @@ function pose(fig     ,u     ,alpha     ,at     ){
  /* Motion 6.4.9: the body posed at the very moment drawn (body.js S.bodyPoseAt: the plan's own curves), not on a straight
     line between the last two steps' poses; the straight line where the body cannot say */
  st.ex=null;
- if(src==='sim'&&M.exact!==false&&at&&at.sim&&SIM&&SIM.bodyPoseAt)st.ex=SIM.bodyPoseAt(at.sim,u,t,L);
+ if(src==='sim'&&M.exact!==false&&at&&at.sim&&SIM&&SIM.bodyPoseAt){
+  /* where he is drawn, for his feet: they are places on the ground (fighter.ts), turned into his frame as drawn */
+  const wh=st.wh||(st.wh={x:0,y:0,f:0});wh.x=x;wh.y=y;wh.f=f;
+  st.ex=SIM.bodyPoseAt(at.sim,u,t,L,wh);
+ }
  if(src==='sim'&&!st.ex){
   const a=alpha==null?1:Math.max(0,Math.min(1,alpha)),A=c.J0&&c.J0.length===c.J.length?c.J0:c.J,B=c.J;
   for(let i=0;i<NJ*3;i++)L[i]=A[i]+(B[i]-A[i])*a;
@@ -422,6 +445,38 @@ function topple(st     ,u     ,T     ,t     ,cs     ,sn     ){
  const z0=Math.min(T[J.lAn*3+2],T[J.rAn*3+2]);
  for(let i=0;i<NJ;i++){const k=M.topple*Math.max(0,T[i*3+2]-z0);st.V[i*3]+=dx*k;st.V[i*3+1]+=dy*k;}
 }
+/* (From life 7.336) for a limp man's own limbs kept out of his body: each limb's far bone (its two joints) and which limb it
+   is, and the rods they are kept out of (two joints and whose limb, 0 for his trunk and head) */
+const LIMB=[[J.lEl,J.lWr,1],[J.rEl,J.rWr,2],[J.lKn,J.lAn,3],[J.rKn,J.rAn,4]];
+const ROD=[[J.pelvis,J.chest,0],[J.chest,J.neck,0],[J.head,J.head,0],[J.lHip,J.lKn,3],[J.lKn,J.lAn,3],[J.rHip,J.rKn,4],[J.rKn,J.rAn,4]];
+/* Where two bones come nearest (Ericson, Real-Time Collision Detection, 5.1.9): how far along the first (NS) and along
+   the second (NT), each 0 to 1. X: the joints' places; p to q the first bone, r to s the second (offsets into X). */
+let NS=0,NT=0;
+function nearSS(X     ,p        ,q        ,r        ,s        ){
+ const d1x=X[q]-X[p],d1y=X[q+1]-X[p+1],d1z=X[q+2]-X[p+2],d2x=X[s]-X[r],d2y=X[s+1]-X[r+1],d2z=X[s+2]-X[r+2];
+ const wx=X[p]-X[r],wy=X[p+1]-X[r+1],wz=X[p+2]-X[r+2];
+ const a=d1x*d1x+d1y*d1y+d1z*d1z,e=d2x*d2x+d2y*d2y+d2z*d2z,f=d2x*wx+d2y*wy+d2z*wz,c=d1x*wx+d1y*wy+d1z*wz;
+ if(a<=1e-12){NS=0;NT=e<=1e-12?0:Math.min(1,Math.max(0,f/e));return;}
+ if(e<=1e-12){NT=0;NS=Math.min(1,Math.max(0,-c/a));return;}
+ const b=d1x*d2x+d1y*d2y+d1z*d2z,den=a*e-b*b;
+ NS=den>1e-12?Math.min(1,Math.max(0,(b*f-c*e)/den)):0;
+ NT=(b*NS+f)/e;
+ if(NT<0){NT=0;NS=Math.min(1,Math.max(0,-c/a));}else if(NT>1){NT=1;NS=Math.min(1,Math.max(0,(b-c)/a));}
+}
+/* the radii of his trunk's rods and his head's ball, as he is drawn (build's own segments) */
+function trunkOf(fig     ){
+ const o={ab:.135,th:.15,head:.1};
+ for(const s of fig.segs){if(s.name==='abdomen')o.ab=s.r;else if(s.name==='thorax')o.th=s.r;else if(s.name==='head')o.head=s.r;}
+ return o;
+}
+/* (From life 7.336) the parts of limp men that have just met the ground, for whoever sounds them (melee-audio.ts). n counts
+   them; id whose; j which joint; x, y, z where; v how fast it came down (m/s); m the mass that came down with it (kg); t
+   when, as drawn. The last 48 are kept. Nothing here goes to the battle. */
+const LANDS       =[];let LSEQ=0;
+function landed(u     ,j     ,x     ,y     ,z     ,v     ,m     ,t     ){
+ LANDS.push({n:++LSEQ,id:u?u.id:null,j,x,y,z,v,m,t});
+ if(LANDS.length>48)LANDS.splice(0,LANDS.length-48);
+}
 function ragdoll(fig     ,st     ,u     ,T     ,O     ,t     ,cs     ,sn     ,at     ){
  const D=st.D,V=st.V,X=st.X,Pp=st.P,b=fig.body,mass=b.mass||80;
  /* (Dressed) each joint held off the ground by his limbs as drawn (dressedOf), else by the table and his girth */
@@ -437,6 +492,14 @@ function ragdoll(fig     ,st     ,u     ,T     ,O     ,t     ,cs     ,sn     ,at
    let m=MF[j];for(const n of NBR[j])m+=MF[n];m*=mass;
    const k=Math.min(1,M.dvMax/(Jm/m||1))/m;
    for(const n of [j,...NBR[j]]){const o=n*3;V[o]+=Jx*k;V[o+1]+=Jy*k;V[o+2]+=Jz*k;}
+   /* (From life 7.336) a blow that meets his head off its middle turns it: the blow's moment about the head's own upright
+      over the head's inertia about it (a ball of its mass and radius, 0.4 m r²: 0.03 kg m² for the standard man;
+      10 N s at 6 cm is 20 rad/s) */
+   if(j===J.head&&hit.p){
+    const ho=j*3,hr=fig.segs[fig.segs.length-1].r||.1,Iz=.4*MF[j]*mass*hr*hr;
+    const rx=hit.p[0]-(T[ho]+D[ho]),ry=hit.p[1]-(T[ho+1]+D[ho+1]),rl=Math.hypot(rx,ry),rk=rl>hr?hr/rl:1;
+    st.yawV+=Math.max(-M.yawMax,Math.min(M.yawMax,(rx*Jy-ry*Jx)*rk/Iz));
+   }
    st.tone=Math.min(st.tone,1-.7*Math.min(1,Jm/M.stagJ));
    st.quiet=false;
    const Jh=Math.hypot(Jx,Jy);if(Jh>0)st.lastHit={x:Jx/Jh,y:Jy/Jh,t};
@@ -467,15 +530,27 @@ function ragdoll(fig     ,st     ,u     ,T     ,O     ,t     ,cs     ,sn     ,at
   if(p>=1){st.mode='up';st.riseSim=false;}
  }
  if(st.quiet&&st.mode==='up'&&!(dt>0&&st.tone<1)){O.set(T);return;}
+ /* (From life 7.336) the least his head may be from his chest: the neck bent to its limit, or as the pose itself bends it */
+ const nko=J.neck*3,nho=J.head*3,nco=J.chest*3;
+ const nA=Math.hypot(T[nko]-T[nco],T[nko+1]-T[nco+1],T[nko+2]-T[nco+2]),nB=Math.hypot(T[nho]-T[nko],T[nho+1]-T[nko+1],T[nho+2]-T[nko+2]);
+ const neckLim=Math.min(Math.hypot(T[nho]-T[nco],T[nho+1]-T[nco+1],T[nho+2]-T[nco+2]),Math.sqrt(nA*nA+nB*nB+2*nA*nB*Math.cos(M.neck*Math.PI/180)));
  const n=dt>0?Math.min(16,Math.ceil(dt/M.sub)):0,h=n?dt/n:0;
  const rate=st.mode==='up'||st.mode==='getup'?1/M.toneBack:(ko?1/.06:1/.15);
  /* Going down and lying, nothing holds him up or holds his shape: the muscles that set a standing man back on his pose
     are off, gravity is all of it, and the bones, the ground and its grip make the fall. */
  const limp=st.mode==='falling'||st.mode==='down';
+ if(!limp&&st.gc)st.gc.fill(0);
  for(let s=0;s<n;s++){
   st.tone+=(goal-st.tone)*Math.min(1,rate*h);
   const w=limp?0:M.omega*st.tone,w2=w*w,c2=limp?M.limpDamp:2*M.zeta*w,gz=limp?-9.81:-9.81*(1-st.tone);
-  for(let i=0;i<NJ*3;i++){const a=-w2*D[i]-c2*V[i]+(i%3===2?gz:0);V[i]+=a*h;Pp[i]=D[i]+V[i]*h;X[i]=T[i]+Pp[i];}
+  /* (From life 7.336) his head's turn: his neck brings it back as his tone allows, and it turns no further than a neck does */
+  if(st.yaw||st.yawV){
+   st.yawV+=(-w2*st.yaw-(limp?M.limpDamp:2*M.neckZeta*w)*st.yawV)*h;st.yaw+=st.yawV*h;
+   const yl=M.yawLim*Math.PI/180;
+   if(st.yaw>yl){st.yaw=yl;if(st.yawV>0)st.yawV=0;}else if(st.yaw<-yl){st.yaw=-yl;if(st.yawV<0)st.yawV=0;}
+  }
+  const c2h=limp?M.limpDamp:2*M.neckZeta*w;      // (From life 7.336) his head on its neck, damped as a neck is
+  for(let i=0;i<NJ*3;i++){const a=-w2*D[i]-(i>=nho&&i<nho+3?c2h:c2)*V[i]+(i%3===2?gz:0);V[i]+=a*h;Pp[i]=D[i]+V[i]*h;X[i]=T[i]+Pp[i];}
   /* the bones keep their lengths (the pose's own), heavier parts moving less */
   for(let it=0;it<4;it++){
    for(const [a,bb] of BONES){
@@ -485,17 +560,83 @@ function ragdoll(fig     ,st     ,u     ,T     ,O     ,t     ,cs     ,sn     ,at
     const wa=1/MF[a],wb=1/MF[bb],q=(d-rest)/d/(wa+wb);
     X[ao]+=dx*q*wa;X[ao+1]+=dy*q*wa;X[ao+2]+=dz*q*wa;X[bo]-=dx*q*wb;X[bo+1]-=dy*q*wb;X[bo+2]-=dz*q*wb;
    }
+   /* (From life 7.336) limp, his limbs stay out of his own body: each forearm and shin is kept out of the rods of his
+      abdomen and chest, the ball of his head and the thighs and shins that are not its own limb's, where the two come
+      nearest (a limp man's forearm lay 16 cm inside his chest as he went down, and his knees 9 cm inside each other).
+      Nearest along the whole of both: tried at the limb's two ends and its middle only, one shin came to lie across
+      under the other thigh, crossing it between the places tried, 7 cm inside. The bones take their lengths again
+      on the next pass. */
+   if(limp&&M.selfKeep!==false){
+    const kr=fig.kr||(fig.kr=trunkOf(fig));
+    for(let q=0;q<4;q++){
+     const lm=LIMB[q],e=lm[0],wj=lm[1],eo=e*3,wo=wj*3,re=RG?RG[e]:RAD[e]*G1,rw=RG?RG[wj]:RAD[wj]*G1;
+     for(let r=0;r<7;r++){
+      const rd=ROD[r];if(rd[2]===lm[2])continue;                              // not its own limb
+      const a=rd[0]*3,b2=rd[1]*3,ra=RG?RG[rd[0]]:RAD[rd[0]]*G1,rb=RG?RG[rd[1]]:RAD[rd[1]]*G1;
+      nearSS(X,eo,wo,a,b2);
+      const cW=NS,cE=1-cW,u2=NT;                                              // how far along the limb its point is, and along the rod
+      const px=X[eo]*cE+X[wo]*cW,py=X[eo+1]*cE+X[wo+1]*cW,pz=X[eo+2]*cE+X[wo+2]*cW,pr=re+(rw-re)*cW;
+      const sx=X[b2]-X[a],sy=X[b2+1]-X[a+1],sz=X[b2+2]-X[a+2],rr=(r===0?kr.ab:r===1?kr.th:r===2?kr.head:(ra+rb)*.5)+pr;
+      let ox=px-(X[a]+sx*u2),oy=py-(X[a+1]+sy*u2),oz=pz-(X[a+2]+sz*u2);const od=Math.hypot(ox,oy,oz);
+      if(od>=rr)continue;
+      if(od<1e-6){ox=0;oy=0;oz=1;}else{ox/=od;oy/=od;oz/=od;}
+      const dp=rr-od;
+      /* Both give way, the heavier the less, as the bones do: the limb out (sP of the depth), and the part of him it
+         lies against back (sR). (With the limb alone moved and the other part never giving, a leg falling over onto
+         his own arm shoved the arm along the ground, and his shoulder stood 25 cm up off it for half a second.)
+         And a part lying on the ground cannot give way downward: what lies on it is lifted by the whole of the depth's
+         upward part, so a hand under his own thigh bears the thigh. (Shared by weight there too, the hand was pushed
+         into the ground, the ground put it back, and it lay 8 cm inside the thigh.) */
+      const wE=cE/MF[e],wW=cW/MF[wj],wA=(1-u2)/MF[rd[0]],wB=u2/MF[rd[1]],sP=cE*wE+cW*wW,sR=(1-u2)*wA+u2*wB;
+      let kP=dp*sP/(sP+sR),kR=dp-kP,vP=kP,vR=kR;
+      if(oz<0){if(pz<=(at.ground?at.ground(px,py):(at.g||0))+pr+.005){vP=0;vR=dp;}}
+      else if(oz>0){
+       const qx=X[a]+sx*u2,qy=X[a+1]+sy*u2;
+       if(X[a+2]+sz*u2<=(at.ground?at.ground(qx,qy):(at.g||0))+ra+(rb-ra)*u2+.005){vP=dp;vR=0;}
+      }
+      kP/=sP;vP/=sP;kR/=sR;vR/=sR;
+      X[eo]+=ox*kP*wE;X[eo+1]+=oy*kP*wE;X[eo+2]+=oz*vP*wE;X[wo]+=ox*kP*wW;X[wo+1]+=oy*kP*wW;X[wo+2]+=oz*vP*wW;
+      X[a]-=ox*kR*wA;X[a+1]-=oy*kR*wA;X[a+2]-=oz*vR*wA;X[b2]-=ox*kR*wB;X[b2+1]-=oy*kR*wB;X[b2+2]-=oz*vR*wB;
+      /* What lies on him is held by friction, cloth on cloth (M.mu). Kept out and nothing more, a hand that came to
+         rest on his own thigh slid along it for two seconds, as on ice (0.7 m, slowed by nothing but limpDamp). And
+         slowed at a rate, as the ground slows what lies on it, it never stopped on a slope: it crept down him at
+         3 cm/s for as long as he lay. Coulomb's law, in places: what the limb has slid along the part in this step
+         is undone if it is no more than mu times the depth the two were pressed together by, and shortened by that
+         much if it is more. So a forearm lies still on a chest sloping less than atan(mu), 27 degrees, and slides
+         off a steeper one. Shared between the two by weight, as the push is. */
+      {
+       const tx0=cE*(X[eo]-T[eo]-D[eo])+cW*(X[wo]-T[wo]-D[wo])-(1-u2)*(X[a]-T[a]-D[a])-u2*(X[b2]-T[b2]-D[b2]);
+       const ty0=cE*(X[eo+1]-T[eo+1]-D[eo+1])+cW*(X[wo+1]-T[wo+1]-D[wo+1])-(1-u2)*(X[a+1]-T[a+1]-D[a+1])-u2*(X[b2+1]-T[b2+1]-D[b2+1]);
+       const tz0=cE*(X[eo+2]-T[eo+2]-D[eo+2])+cW*(X[wo+2]-T[wo+2]-D[wo+2])-(1-u2)*(X[a+2]-T[a+2]-D[a+2])-u2*(X[b2+2]-T[b2+2]-D[b2+2]);
+       const tn=tx0*ox+ty0*oy+tz0*oz,tx=tx0-tn*ox,ty=ty0-tn*oy,tz=tz0-tn*oz,tl=Math.sqrt(tx*tx+ty*ty+tz*tz);
+       if(tl>1e-9){
+        const k=(tl<=M.mu*dp?1:M.mu*dp/tl)/(cE*wE+cW*wW+(1-u2)*wA+u2*wB);
+        X[eo]-=tx*k*wE;X[eo+1]-=ty*k*wE;X[eo+2]-=tz*k*wE;X[wo]-=tx*k*wW;X[wo+1]-=ty*k*wW;X[wo+2]-=tz*k*wW;
+        X[a]+=tx*k*wA;X[a+1]+=ty*k*wA;X[a+2]+=tz*k*wA;X[b2]+=tx*k*wB;X[b2+1]+=ty*k*wB;X[b2+2]+=tz*k*wB;
+       }
+      }
+     }
+    }
+   }
+   /* (From life 7.336) the limit of his neck: his head no nearer his chest than the neck bent as far as it goes */
+   {let dx=X[nho]-X[nco],dy=X[nho+1]-X[nco+1],dz=X[nho+2]-X[nco+2];const d=Math.hypot(dx,dy,dz)||1e-9;
+    if(d<neckLim){const wa=1/MF[J.chest],wb=1/MF[J.head],q=(d-neckLim)/d/(wa+wb);
+     X[nco]+=dx*q*wa;X[nco+1]+=dy*q*wa;X[nco+2]+=dz*q*wa;X[nho]-=dx*q*wb;X[nho+1]-=dy*q*wb;X[nho+2]-=dz*q*wb;}}
    /* the ground under every part, and its grip on what lies on it */
    for(let i=0;i<NJ;i++){
     /* on his feet the pose says where his feet are (a slope under a toe never lifts a standing man's ankle off it) */
     const o=i*3,g0=(at.ground?at.ground(X[o],X[o+1]):(at.g||0))+(RG?RG[i]:RAD[i]*G1),gz=limp?g0:Math.min(g0,T[o+2]);
-    if(X[o+2]<gz){X[o+2]=gz;if(it===3){const fr=Math.max(0,1-14*h);V[o]*=fr;V[o+1]*=fr;}}
+    if(X[o+2]<gz){
+     /* (From life 7.336) a limp part's first meeting with the ground is kept, to be heard: how fast it came down, how heavy */
+     if(limp&&it===3){const gc=st.gc||(st.gc=new Uint8Array(NJ));if(!gc[i]){gc[i]=1;if(-V[o+2]>M.land.v)landed(u,i,X[o],X[o+1],gz,-V[o+2],MF[i]*mass,t);}}
+     X[o+2]=gz;if(it===3){const fr=Math.max(0,1-M.grip*h);V[o]*=fr;V[o+1]*=fr;}
+    }else if(limp&&it===3&&st.gc&&st.gc[i]&&X[o+2]>gz+M.land.up)st.gc[i]=0;
    }
   }
   for(let i=0;i<NJ*3;i++){const nd=X[i]-T[i];V[i]+=(nd-Pp[i])/h;D[i]=nd;}
  }
  let big=0,fast=0;for(let i=0;i<NJ*3;i++){big=Math.max(big,Math.abs(D[i]));fast=Math.max(fast,Math.abs(V[i]));}
- if(st.mode==='up'&&st.tone>.995&&big<M.settleD&&fast<M.settleV){D.fill(0);V.fill(0);st.tone=1;st.quiet=true;}
+ if(st.mode==='up'&&st.tone>.995&&big<M.settleD&&fast<M.settleV&&Math.abs(st.yaw)<.01&&Math.abs(st.yawV)<.05){D.fill(0);V.fill(0);st.yaw=0;st.yawV=0;st.tone=1;st.quiet=true;}
  for(let i=0;i<NJ*3;i++)O[i]=T[i]+D[i];
 }
 function settled(fig     ){
@@ -825,7 +966,19 @@ function draw(gl     ,fig     ,O     ,frame     ){
   K.seg(X(kn),Y(kn),Z(kn),mx,my,mz,s0,1,TR,TP(FT,s0,s1));K.seg(mx,my,mz,X(an),Y(an),Z(an),W('lShank')*.95,1,BO,RC);
   /* the foot: along his front, square to the shank */
   const sx=X(an)-X(kn),sy=Y(an)-Y(kn),szz=Z(an)-Z(kn),sl=Math.hypot(sx,sy,szz)||1,dot=(fx*sx+fy*sy+fz*szz)/sl;
-  const [qx,qy,qz]=norm3(fx-dot*sx/sl,fy-dot*sy/sl,fz-dot*szz/sl),fl=fig.s.foot*.72;
+  /* (From life 7.336) a foot points where its knee points (a shin does not twist): the way the knee stands off the line from
+     hip to ankle, laid flat; a straight leg's goes with his hips. It was drawn along his chest's front, so both feet
+     swung on the ground as his shoulders turned into a blow, and two men's leading feet lay across each other. */
+  let gx=fx,gy=fy,gz=fz,gd=dot;
+  if(SIM&&SIM.fighter&&SIM.fighter.on&&!fig.infected){
+   const ax=X(an)-X(hp),ay=Y(an)-Y(hp),az=Z(an)-Z(hp),t=((X(kn)-X(hp))*ax+(Y(kn)-Y(hp))*ay+(Z(kn)-Z(hp))*az)/(ax*ax+ay*ay+az*az||1);
+   const kx=X(kn)-X(hp)-ax*t,ky=Y(kn)-Y(hp)-ay*t,kl=Math.hypot(kx,ky),w=Math.max(0,Math.min(1,(kl-.02)/.04));
+   const hx2=X(J.lHip)-X(J.rHip),hy2=Y(J.lHip)-Y(J.rHip),hl=Math.hypot(hx2,hy2)||1;
+   let px2=hy2/hl,py2=-hx2/hl;if(px2*fx+py2*fy<0){px2=-px2;py2=-py2;}
+   [gx,gy,gz]=norm3(px2*(1-w)+(kl>1e-6?kx/kl:0)*w,py2*(1-w)+(kl>1e-6?ky/kl:0)*w,0);
+   gd=(gx*sx+gy*sy+gz*szz)/sl;
+  }
+  const [qx,qy,qz]=norm3(gx-gd*sx/sl,gy-gd*sy/sl,gz-gd*szz/sl),fl=fig.s.foot*.72;
   K.seg(X(an)-qx*fl*.2,Y(an)-qy*fl*.2,Z(an)-qz*fl*.2,X(an)+qx*fl,Y(an)+qy*fl,Z(an)+qz*fl,W('lFoot'),1,BO,RC);
   n+=4;
  }
@@ -967,10 +1120,23 @@ function draw(gl     ,fig     ,O     ,frame     ){
  }
  /* neck and head, his hair, beard and what is on his head */
  const hr=sz[sz.length-1].r,hx=X(J.head),hy=Y(J.head),hz=Z(J.head);
+ /* (From life 7.336) his head as he carries it now: tipped as far as its neck is bent off the pose (a blow, a limp neck),
+    and turned about its own upright as a blow turned it (the ragdoll's yaw); his trunk's axes when neither */
+ let hux=vx,huy=vy,huz=vz,hfx=fx,hfy=fy,hfz=fz;
+ {const hs=fig.st,Tw=fig.Tw;
+  if(hs&&Tw&&!hs.quiet){
+   const no=J.neck*3,ho=J.head*3;
+   const [ox,oy,oz]=norm3(O[ho]-O[no],O[ho+1]-O[no+1],O[ho+2]-O[no+2]),[tx,ty,tz]=norm3(Tw[ho]-Tw[no],Tw[ho+1]-Tw[no+1],Tw[ho+2]-Tw[no+2]);
+   [hux,huy,huz]=norm3(vx+ox-tx,vy+oy-ty,vz+oz-tz);
+   const dt_=fx*hux+fy*huy+fz*huz;let [gx,gy,gz]=norm3(fx-hux*dt_,fy-huy*dt_,fz-huz*dt_);
+   const yw=hs.yaw||0;
+   if(yw){const c=Math.cos(yw),sn=Math.sin(yw),sx=huy*gz-huz*gy,sy=huz*gx-hux*gz,sz_=hux*gy-huy*gx;gx=gx*c+sx*sn;gy=gy*c+sy*sn;gz=gz*c+sz_*sn;}
+   hfx=gx;hfy=gy;hfz=gz;
+  }}
  /* (Dressed) his neck as the map's figure draws it; the solid head's own short neck (head-style-toynose.ts: 2.4 times neckR
     across) just inside it, so the neck seen is his, 0.122 m for the standard man, in close combat as out of it */
  const NK=LM?LM.neck:W('neck');
- K.seg(X(J.neck),Y(J.neck),Z(J.neck),hx-vx*hr*.6,hy-vy*hr*.6,hz-vz*hr*.6,NK,1,P.skin,RC);
+ K.seg(X(J.neck),Y(J.neck),Z(J.neck),hx-hux*hr*.6,hy-huy*hr*.6,hz-huz*hr*.6,NK,1,P.skin,RC);
  const L=fig.look,hairStyle=L&&L.hair?L.hair.style:'crop',beard=L&&L.beard?L.beard.style:'none';
  /* a helmet if the battle gives him one (body-armour.js u.armour.helmet; else his headgear, as the map's figure) */
  const helm=!!(A&&A.helmet)||u&&u.headgear==='helmet'||!!HN&&(!HP||!!HP.helm);   // (6.8: a man whose helm is on the ground is bare-headed)
@@ -980,35 +1146,35 @@ function draw(gl     ,fig     ,O     ,frame     ){
  const HM=root.CinderHeadMesh,G0=root.CinderGL;
  const short0=hairStyle==='buzz'||hairStyle==='high-fade'||hairStyle==='crop';
  const solid=HM&&HM.on&&HM.styles&&HM.styles[HM.style]&&K.tri&&G0&&HM.px(G0,[hx,hy,hz],hr)>=HM.minPx?HM.draw(K,{
-  c:[hx,hy,hz],up:[vx,vy,vz],fwd:[fx,fy,fz],r:hr,skin:P.skin,hair:short0?P.stubble:P.hair,bald:hairStyle==='bald',
+  c:[hx,hy,hz],up:[hux,huy,huz],fwd:[hfx,hfy,hfz],r:hr,skin:P.skin,hair:short0?P.stubble:P.hair,bald:hairStyle==='bald',
    beard:!!(beard&&beard!=='none'&&beard!=='stubble'),gear:medHelm||(gear==='scarf'?'beanie':gear),visor:HP?HP.helm==='sallet'||HP.helm==='bascinet'||HP.helm==='greatbascinet':medHelm==='sallet'||medHelm==='bascinet',
    /* Harness 6.8: the visor raised and the helm knocked round (harness.js), for head-style-toynose.js to draw */
    visorUp:!!(u&&u.harness&&u.harness.visorUp),askew:u&&u.harness&&u.harness.askew?HP&&HP.askew||1:0,
    /* (the review of 6.8: an open sallet is drawn open-faced, and the band at his chin only while a bevor is on him) */
    open:!!(HP&&HP.helm==='opensallet'),bevor:HP?!!(HP.on.bevor&&HP.on.bevor!=='fallen'):null,gearCol:helm?HE:P.cap,gearCol2:helm?(medHelm==='bascinet'||medHelm==='coif'?HN.mail:medHelm==='sallet'?HN.steel:P.rim):P.cap,neckFrom:[X(J.neck),Y(J.neck),Z(J.neck)],neckR:LM?NK*.4:NK/2,duel:!!(D&&D.hakama),
-   face:{at:[hx+fx*hr*.9,hy+fy*hr*.9,hz+fz*hr*.9-vz*hr*.2],r:hr*.62,col:P.skin}}):-1;
+   face:{at:[hx+hfx*hr*.9,hy+hfy*hr*.9,hz+hfz*hr*.9-huz*hr*.2],r:hr*.62,col:P.skin}}):-1;
  if(solid>=0)n+=solid;
  else{
  /* his face: the front of his head, under the helmet's brim when he has one */
  const fo=helm?hr*.72:hr*.3,fr=helm?hr*.62:hr*.86;
- K.disc(hx+fx*fo-vx*hr*(helm?.28:0),hy+fy*fo-vy*hr*(helm?.28:0),hz+fz*fo-vz*hr*(helm?.28:0),fr,1.3,P.skin,1,DS);
+ K.disc(hx+hfx*fo-hux*hr*(helm?.28:0),hy+hfy*fo-huy*hr*(helm?.28:0),hz+hfz*fo-huz*hr*(helm?.28:0),fr,1.3,P.skin,1,DS);
  if(!helm)K.disc(hx,hy,hz,hr,2,P.skin,.95,DS);
  n+=2;
  if(beard&&beard!=='none'){
   const c=beard==='stubble'?P.stubble:P.hair,r=beard==='moustache'?hr*.3:beard==='goatee'?hr*.34:hr*.55,bo=fo+fr*.45;
-  K.disc(hx+fx*bo-vx*hr*.55,hy+fy*bo-vy*hr*.55,hz+fz*bo-vz*hr*.55,r,1,c,.8,DS);n++;
+  K.disc(hx+hfx*bo-hux*hr*.55,hy+hfy*bo-huy*hr*.55,hz+hfz*bo-huz*hr*.55,r,1,c,.8,DS);n++;
  }
  if(gear==='helmet'){
-  K.disc(hx+vx*hr*.1,hy+vy*hr*.1,hz+vz*hr*.1,hr*1.04,2,HE,.95,FH);
-  K.disc(hx+vx*hr*.5,hy+vy*hr*.5,hz+vz*hr*.5,hr*.74,1,P.rim,.5,0);n+=2;
+  K.disc(hx+hux*hr*.1,hy+huy*hr*.1,hz+huz*hr*.1,hr*1.04,2,HE,.95,FH);
+  K.disc(hx+hux*hr*.5,hy+huy*hr*.5,hz+huz*hr*.5,hr*.74,1,P.rim,.5,0);n+=2;
  }
  else if(gear==='cap'||gear==='beanie'||gear==='boonie'||gear==='scarf'){
   const r=gear==='boonie'?hr*1.3:hr*1.02;
-  K.disc(hx+vx*hr*.55,hy+vy*hr*.55,hz+vz*hr*.55,r,1,P.cap,gear==='boonie'?.4:.62,DS);n++;
-  if(gear==='cap'){K.disc(hx+vx*hr*.45+fx*hr*.85,hy+vy*hr*.45+fy*hr*.85,hz+vz*hr*.45+fz*hr*.85,hr*.5,1,P.cap,.3,DS);n++;}
+  K.disc(hx+hux*hr*.55,hy+huy*hr*.55,hz+huz*hr*.55,r,1,P.cap,gear==='boonie'?.4:.62,DS);n++;
+  if(gear==='cap'){K.disc(hx+hux*hr*.45+hfx*hr*.85,hy+huy*hr*.45+hfy*hr*.85,hz+huz*hr*.45+hfz*hr*.85,hr*.5,1,P.cap,.3,DS);n++;}
  }else if(hairStyle!=='bald'){
   const short=hairStyle==='buzz'||hairStyle==='high-fade'||hairStyle==='crop';
-  K.disc(hx+vx*hr*.3-fx*hr*.22,hy+vy*hr*.3-fy*hr*.22,hz+vz*hr*.3-fz*hr*.22,hr*(short?.88:.98),1,short?P.stubble:P.hair,.85,DS);n++;
+  K.disc(hx+hux*hr*.3-hfx*hr*.22,hy+huy*hr*.3-hfy*hr*.22,hz+huz*hr*.3-hfz*hr*.22,hr*(short?.88:.98),1,short?P.stubble:P.hair,.85,DS);n++;
  }
  }
  /* the object in his hands, at its length; the one he dropped, where it lies */
@@ -1127,6 +1293,6 @@ function drawDrop(gl     ,fig     ,frame     ){
  drawObject(K,paint(fig,K),st.drop.W,st.drop.key,true);return 2;
 }
 
-root.CinderMeleeFigure={version:1,build,pose,draw,drawDrop,settled,standPose,siteOf,bodyRec,lookOf,solve2,retain,drawHeld,kitOf,drawObjectAt,
+root.CinderMeleeFigure={version:1,lands:LANDS,build,pose,draw,drawDrop,settled,standPose,siteOf,bodyRec,lookOf,solve2,retain,drawHeld,kitOf,drawObjectAt,
  holsterSite,JN,J,BONES,MF,M};
 })(typeof globalThis!=='undefined'?globalThis:this);

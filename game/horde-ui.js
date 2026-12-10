@@ -74,7 +74,7 @@ const BATTLES=[
   spec:{who:'elite',n:8,quality:'auto',kit:'standard',horde:300,mix:'slow',side:'random',prep:2,map:'medium',ground:'FACTORY BELT',timeOfDay:'night',country:'some'}},
  {t:'Runners among them',l:'The town\'s own mix: some of them run, and they come first, ahead of the rest. Eight trained townspeople, heavy kit, three minutes.',
   spec:{who:'survivors',n:8,quality:'trained',kit:'heavy',horde:100,mix:'mixed',side:'random',prep:3,map:'medium',ground:'random',timeOfDay:'day',country:'some'}},
- {t:'THE CITY\'S EDGE',l:'After Yonkers (World War Z): a company dug in across the highway out of a lost city, tanks in the line, the guns on call, the press behind it, the last refugees still on the road, and ten thousand of the slow dead.',
+ {t:'THE CITY\'S EDGE',l:'After Yonkers (World War Z): a company dug in across the road out of a lost city, on two kilometres of the world\'s own ground: the city\'s last streets, its ring road, the open country between and the motorway junction behind the line. Tanks on the road, the guns on call, the press behind it, the last refugees still coming, and ten thousand of the slow dead.',
   spec:{who:'army',variant:'edge',n:48,quality:'auto',kit:'standard',horde:10000,mix:'slow',side:'south',prep:2,map:'huge',ground:'random',timeOfDay:'day',country:'some'}}
 ];
 const PREP     ={1:'1 minute',2:'2 minutes',3:'3 minutes'};

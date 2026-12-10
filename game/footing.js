@@ -132,7 +132,7 @@
       case 'plough': f.ground = 'plough'; break;
       case 'forest': f.ground = 'forest'; break;
       default: {
-        const g = sk === 7 ? 'grass' : sk === 8 ? 'meadow' : sk === 17 ? 'reeds' : sk === 15 ? 'forest' : sk === 10 ? 'plough' : sk === 9 ? 'soil' : '';
+        const g = sk === 7 ? 'grass' : sk === 8 ? 'meadow' : sk === 17 ? 'reeds' : sk === 15 ? 'forest' : sk === 10 ? 'plough' : sk === 9 ? 'soil' : sk === 21 ? 'gravel' : '';
         f.ground = g || 'soil'; f.surface = sname;
       }
     }

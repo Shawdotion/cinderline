@@ -302,7 +302,7 @@ P.raiseBuilding=function(spec     ,plan     ){
   rooms:plan.rooms.map((r     )=>({id:r.id,x0:r.x0,y0:r.y0,x1:r.x1,y1:r.y1,kind:r.kind,roof:r.roof,
    cx:(r.x0+r.x1)/2,cy:(r.y0+r.y1)/2,area:(W(r)-1)*(H(r)-1)})),
   doors:plan.doors.map((d     )=>({axis:d.axis,x:d.axis==='v'?d.c:d.at,y:d.axis==='v'?d.at:d.c,w:d.w,rooms:d.rooms.slice(),exterior:!!d.exterior})),
-  windows:plan.windows.map((w     )=>({axis:w.axis,x:w.axis==='v'?w.c:w.at,y:w.axis==='v'?w.at:w.c,room:w.room,glass:!!(GEN.glass&&GEN.glass.on)})),
+  windows:plan.windows.map((w     )=>({axis:w.axis,x:w.axis==='v'?w.c:w.at,y:w.axis==='v'?w.at:w.c,room:w.room,glass:!!(GEN.glass&&GEN.glass.on),...(w.display?{w:w.w,sill:w.sill,head:w.head,display:true}:null)})),
   courtyards:plan.courtyard?[{x0:plan.courtyard.x0+.5,y0:plan.courtyard.y0+.5,x1:plan.courtyard.x1-.5,y1:plan.courtyard.y1-.5}]:null,
   roofless:!!spec.ruin,ruined:!!spec.ruin};
  /* (Glass and windows) the storeys over it, kept as the ground floor is: their rooms, doors and windows, so the light inside
@@ -311,7 +311,7 @@ P.raiseBuilding=function(spec     ,plan     ){
  if(spec.upper&&spec.upper.length)b.upper=spec.upper.map((fp     ,i     )=>({storey:i+1,
   rooms:fp.rooms.map((r     )=>({id:r.id,x0:r.x0,y0:r.y0,x1:r.x1,y1:r.y1,kind:r.kind,stair:!!r.stair,cx:(r.x0+r.x1)/2,cy:(r.y0+r.y1)/2})),
   doors:fp.doors.map((d     )=>({axis:d.axis,x:d.axis==='v'?d.c:d.at,y:d.axis==='v'?d.at:d.c,w:d.w,rooms:d.rooms.slice(),exterior:!!d.exterior})),
-  windows:fp.windows.map((w     )=>({axis:w.axis,x:w.axis==='v'?w.c:w.at,y:w.axis==='v'?w.at:w.c,room:w.room,glass:!!(GEN.glass&&GEN.glass.on)}))}));
+  windows:fp.windows.map((w     )=>({axis:w.axis,x:w.axis==='v'?w.c:w.at,y:w.axis==='v'?w.at:w.c,room:w.room,glass:!!(GEN.glass&&GEN.glass.on),...(w.display?{w:w.w,sill:w.sill,head:w.head,display:true}:null)}))}));
  /* A hall is a hall: a building that is mostly one room keeps the high ceiling; a house does not. */
  this.buildings.push(b);
  const H0=GEN.wallH[0]+rnd()*(GEN.wallH[1]-GEN.wallH[0]);
@@ -349,12 +349,13 @@ P.raiseBuilding=function(spec     ,plan     ){
     /* (Glass) the window's pane: glass across the opening, sill to head, in the middle of the wall. Clear: a line of sight,
        the light and a man's belief of what stops a round go through it; a round meets it, and rounds, a burst's wave and a
        grenade thrown into it break it */
-    const pane=(a     )=>{const G=GEN.glass;if(!G||!G.on||a[1]-a[0]<.12)return;const mid=(a[0]+a[1])/2,len=a[1]-a[0],ph=GEN.head-GEN.sill;
-     const o=L.axis==='h'?obj(mid,L.c,len,G.t,ph,'glass',G.hp,z0+GEN.sill):obj(L.c,mid,G.t,len,ph,'glass',G.hp,z0+GEN.sill);o.pane=true;o.clear=true;};
+    const pane=(a     ,sl     ,hd     )=>{const G=GEN.glass;if(!G||!G.on||a[1]-a[0]<.12)return;const mid=(a[0]+a[1])/2,len=a[1]-a[0],ph=hd-sl;
+     const o=L.axis==='h'?obj(mid,L.c,len,G.t,ph,'glass',G.hp,z0+sl):obj(L.c,mid,G.t,len,ph,'glass',G.hp,z0+sl);o.pane=true;o.clear=true;};
     for(const op of openings){
      if(op.hi<=s0||op.lo>=s1)continue;
      piece([cur,op.lo],0,h);
-     if(op.window){piece([op.lo,op.hi],0,GEN.sill);piece([op.lo,op.hi],GEN.head,h);pane([op.lo,op.hi]);}
+     /* (Town lights 7.332) a window that says its own sill and head has them (a shop's display window, town-kinds.ts) */
+     if(op.window){const sl=op.window.sill!=null?op.window.sill:GEN.sill,hd=Math.min(h,op.window.head!=null?op.window.head:GEN.head);piece([op.lo,op.hi],0,sl);piece([op.lo,op.hi],hd,h);pane([op.lo,op.hi],sl,hd);}
      else piece([op.lo,op.hi],2.15,h);                 // the lintel over a door
      cur=op.hi;
     }

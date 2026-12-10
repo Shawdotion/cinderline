@@ -209,6 +209,11 @@ P.bodyWant=function(u: any,moving: any,travel: any){
  /* A deliberate turn — onto a target he was about to fire at, to throw, to look behind — wins over
     everything but full hands; a man crawling rolls to throw. */
  if(u._turnTo!=null&&this.time<(u._turnUntil||0))return u._turnTo;
+ /* (From life 7.336) A fighter whose feet his measure steers (melee-men.ts mmFootwork) keeps his front to the man he
+    fights as he steps in, out and round: a boxer's step back and step aside are taken facing him. Moving, the trunk
+    went the way he went, and turning to it at the trunk's own rate while his feet stayed planted crossed his legs:
+    circling, a duellist turned side-on to the other man, a radian in a third of a second. */
+ {const M=u._mm;if(M&&M.v!=null&&this.time-(M.at??-9)<.5){const v=this.entity?this.entity(M.v):null;if(v&&v.alive)return bearingTo(u,v);}}
  if(moving&&u.posture==='prone')return travel;          // a man crawls the way he is crawling
  let target=null;
  {const e=this.engagedPoint(u);if(e)target=bearingTo(u,e);}

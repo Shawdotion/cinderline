@@ -537,6 +537,19 @@
     const M = RUTS.get(this), k = rutKey(x, y);
     return M && M.map === this.map && k >= 0 ? M.cells.get(k) || 0 : 0;
   };
+  /* The ruts of this battle's ground, and laid on another's (the page's ghost of a battle fought in a worker, ghost.ts):
+     they live here by the battle, not on it, so the ghost's rutAt would otherwise answer the ground unmarked. A cell is
+     only ever pressed deeper, never let go, so what crosses is the cells pressed since the last look and the counts of
+     the squares they lie in (which the drawing reads to know what to read again). */
+  P.rutCells = function (this: any): { cells: Map<number, number>; sq: Map<number, number> } | null {
+    const M = RUTS.get(this);
+    return M && M.map === this.map ? M : null;
+  };
+  P.rutLay = function (this: any, cells: Array<[number, number]>, sq: Array<[number, number]>): void {
+    const M = rutRec(this);
+    for (const [k, z] of cells) M.cells.set(k, z);
+    for (const [q, n] of sq) M.sq.set(q, n);
+  };
 
   /* (Breaking trail) A foot in snow: a plate the sole's size (b wide, l long, along ux, uy) carrying Wk (kN), on the
      snow `depth` deep there, by the same law as a wheel's (Bekker's plate in Harrison's snow, packed at most snowPack of

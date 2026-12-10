@@ -58,19 +58,24 @@
   function wrapStep(): void {
     const P = root.CinderSim && root.CinderSim.Simulation && root.CinderSim.Simulation.prototype;
     if (!P || P.step.__stats) return;
-    const base = P.step;
-    const timed = function (this: any, dt: number) {
-      if (!on || depth) return base.call(this, dt);
-      depth++;
-      const t0 = now();
-      try { return base.call(this, dt); } finally {
-        const ms = now() - t0;
-        depth--;
-        tally.stepMs += ms; tally.steps++; frameStep += ms;
-      }
-    };
-    (timed as any).__stats = true;
-    P.step = timed;
+    /* the battle's work on the page: a step, or on a battle fought on its own core (ghost-thread.ts) laying one, the
+       step its relay replays inside the lay being part of it */
+    for (const name of ['step', 'ghostApply']) {
+      const base = P[name];
+      if (typeof base !== 'function') continue;
+      const timed = function (this: any, arg: any) {
+        if (!on || depth) return base.call(this, arg);
+        depth++;
+        const t0 = now();
+        try { return base.call(this, arg); } finally {
+          const ms = now() - t0;
+          depth--;
+          tally.stepMs += ms; tally.steps++; frameStep += ms;
+        }
+      };
+      (timed as any).__stats = true;
+      P[name] = timed;
+    }
   }
 
   /* Round each hook of the step frame (step-frame.js): the named work at the start and the end of every step. A hook
@@ -309,12 +314,18 @@
     if (s.paused) h += row('State', 'paused');
     else {
       const slow = typeof s.simRate === 'number' && s.simRate < s.speed * 0.95;
+      /* a battle fought on a core of its own (ghost-thread.ts): the page only lays each step, the worker sets the pace */
+      const TH = root.CinderThread, th = TH && TH.sim && TH.sim === root.sim ? TH.state : null;
       h += row('Battle speed', f2(s.simRate) + '× <span class="k">of ' + f2(s.speed) + '× asked</span>');
-      if (slow) h += '<div class="why">' + (typeof s.simKept === 'number' && s.simKept < 0.95
+      if (slow) h += '<div class="why">' + (th
+        ? 'Fought on a core of its own: as fast as that core steps it and tells the page.'
+        : typeof s.simKept === 'number' && s.simKept < 0.95
         ? 'This machine cannot step it faster: the steps a frame may take ran out of time.'
         : 'The browser is giving the page few frames (a hidden or covered window).') + '</div>';
-      h += row('One step', f2(s.stepMs) + ' ms <span class="k">for ' + f1(s.stepH * 1000) + ' ms of battle</span>',
-        'Wall time to fight one step, against the battle time the step covers. Under 1:1 the battle can keep real time.');
+      if (th) h += row('Worker\'s step', f2(th.ms + th.diffMs) + ' ms <span class="k">(' + f2(th.diffMs) + ' of them telling the page what changed)</span>',
+        'The battle is fought in a worker on another core; each step it sends the page what changed, and the page lays it on the battle it draws.');
+      h += row(th ? 'Laying a step' : 'One step', f2(s.stepMs) + ' ms <span class="k">for ' + f1(s.stepH * 1000) + ' ms of battle</span>',
+        th ? 'The page\'s own time a step: what changed, laid on the battle it draws.' : 'Wall time to fight one step, against the battle time the step covers. Under 1:1 the battle can keep real time.');
       h += row('Steps', f1(s.stepsPerSec) + '/s · ' + f1(s.stepsPerFrame) + ' a frame');
     }
     if (s.battle) {

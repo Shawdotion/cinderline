@@ -271,7 +271,12 @@ q('#battleWeather').closest('label').insertAdjacentHTML('beforebegin',
   '<div id="factionNote" class="setup-note"></div>'+
   '<label class="setup-label">DRONES<select id="drones"><option value="0">None</option><option value="1" selected>A few: reconnaissance overhead</option>'+
   '<option value="2">Many: reconnaissance, droppers and FPVs</option><option value="3">Saturated: the sky is full of them</option></select></label>'+
-  '<div id="dronesNote" class="setup-note"></div>');
+  '<div id="dronesNote" class="setup-note"></div>'+
+  /* Shot at 7.331: the halters (halter.ts) had a setting and nothing that wrote it. Left at the first choice the
+     setting stays unset, and the Foundry's own year decides, as before. */
+  '<label class="setup-label">HALTERS<select id="halters"><option value="" selected>As the Foundry’s year has them</option><option value="0">None</option>'+
+  '<option value="1">A few: packs of up to four</option><option value="2">Many: packs of up to six</option><option value="3">Thick: packs of up to ten</option></select></label>'+
+  '<div id="haltersNote" class="setup-note"></div>');
  const say=()=>{
   const a=FL.find((f: any)=>f.key===q('#factionBlue').value),b=FL.find((f: any)=>f.key===q('#factionRed').value);
   q('#factionNote').textContent=(a?a.name+': '+a.line:'')+(b?'  Against '+b.name+': '+b.line:'');
@@ -279,8 +284,12 @@ q('#battleWeather').closest('label').insertAdjacentHTML('beforebegin',
   q('#dronesNote').textContent=['No drones on either side.','A few reconnaissance quadcopters overhead: they find men for the guns and the mortars.',
    'Reconnaissance, quadcopters that drop grenades, and FPV strike drones. Men hide from the sky.',
    'Every side has drones up all the time. Nothing moves in the open for long.'][d]||'';
+  const h=q('#halters').value;
+  q('#haltersNote').textContent=h===''?'The Foundry sends halters where its year has them: none in year one. No other army has any.':
+   h==='0'?'No halters, whatever the year.':
+   'The enemy sends halters, whoever he is: drones that settle on a man’s head and take him. '+['','One for every seventh man','One for every fifth man','One for every third man'][+h]+', in packs.';
  };
- for(const id of ['factionBlue','factionRed','drones'])q('#'+id).addEventListener('change',say);
+ for(const id of ['factionBlue','factionRed','drones','halters'])q('#'+id).addEventListener('change',say);
  say();
  /* The Foundry 7.0.20: each side its own size, and a battle against the Foundry set in a year of the war, with
     everything the year decides open to change by hand (machines-era.js). The controls only; what they mean is
@@ -350,7 +359,7 @@ function section(title: any,ids: any){const el=document.createElement('section')
 section('01 / MISSION',['gameMode','modeDescription','scenario','scenarioNote','duelArms','landingPrep','landingScale','landingCoast','landingDoctrine','landingDefence','landingWeight','landingDoctrineNote','forceSize','airborneHeld','survivors','garrison','waves']);
 section('02 / GROUND',['compactLayout','groundNote','mapSize','sandboxEnvironment','biome','season','country','battleSeed']);
 section('03 / CONDITIONS',['timeOfDay','battleWeather','battleLighting','fires','fireSupport','supportNote','aewStation','aewNote','aiProfile','firePlan','firePlanNote']);
-section('04 / FORCES',['factionBlue','factionRed','factionNote','drones','dronesNote','hfKit','squadsBlue','squadsRed','sidesNote','foundryBox']);
+section('04 / FORCES',['factionBlue','factionRed','factionNote','drones','dronesNote','halters','haltersNote','hfKit','squadsBlue','squadsRed','sidesNote','foundryBox']);
 for(const id of ['launchAuto','launchManual','cancelSetup'])foot.append(q('#'+id));{const box=q('#autoplayAlways');if(box)foot.prepend(box.closest('label'));}
 // Preserve any extension control not known to this composer.
 for(const label of [...brief.querySelectorAll('label')])body.lastElementChild!.append(label);

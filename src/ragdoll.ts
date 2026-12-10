@@ -2664,9 +2664,13 @@ const GUN_HOLD: any={on:true,k:{aim:150,high:110,port:90,low:70,patrol:60,act:45
 function gunWeight(m: any,o: any){
  const u=o.u,carry=o.carry,trunk0=o.trunk0,trunk1=o.trunk1,gp0=o.gp0,gp1=o.gp1,dt=o.dt;
  const prone=u.posture==='prone',g=gunOf(u.weapon,u.weaponId);
- if(!GUN_HOLD.on||!(dt>0)||prone||!g||g.cls==='pistol'||g.cls==='tube'||carry==='hang'||carry==='back'||carry==='none'){
+ if(!GUN_HOLD.on||prone||!g||g.cls==='pistol'||g.cls==='tube'||carry==='hang'||carry==='back'||carry==='none'){
   m.gy=trunk1;m.gyv=0;m.gpo=0;m.gpov=0;m.gunY=0;m.gunP=0;return;
  }
+ /* (From life 7.336) no time since he was last drawn (the same step drawn again, a battle stopped): the gun where it was.
+    This used to put it back on his trunk's line, so stopping the battle straightened every weapon, and a second
+    picture of one step undid the swing of the first. */
+ if(!(dt>0)){if(m.gy==null){m.gy=trunk1;m.gyv=0;m.gpo=0;m.gpov=0;m.gunY=0;m.gunP=0;}return;}
  const M=o.mass(u)||3.6;
  const d=Math.max(.05,.45*g.len-g.grip),I=M*(d*d+g.len*g.len/12);
  const str=Math.min(1.6,Math.max(.5,o.strength(u)||1));
@@ -2936,6 +2940,8 @@ function gunDeep(out: any,o: any,from: any,r: any,kinds: any){
    no man to it is drawn (dressed(): kit.ts S.limbsOf, kept, and worked out again only when S.dressedModel is switched);
    with the switch off or without the kit, none, and the old figure's radii (CLEAR). Set here, not in the caller's o. */
 let CL_LIM: any=null;
+/* (From life 7.336) how many pictures' worth of the way back toward his own pose this asking makes (clearPose) */
+let CL_REL=1;
 /* o: {L (the gun's length), aiming (on the sights or the high ready: the stock in his shoulder), tube (a launcher on the
    shoulder), held (the gun in his hands), pack, facing, limbs (his, kit.ts S.limbsOf)}. Returns the deepest overlap left
    (m), for the tests. */
@@ -2982,7 +2988,11 @@ function clearPose(out: any,o: any){
     if(w>worst){worst=w;px=PUSH[0];py=PUSH[1];pz=PUSH[2];cx=PUSH[3];cy=PUSH[4];cz=PUSH[5];}
    }
    if(worst<=CLEAR.margin){left=Math.max(left,0);break;}
-   const d=worst+CLEAR.margin;
+   /* (From life 7.336) what is over the margin, and a third as much again so that it is under it in one turn, up to a
+      margin clear: pushed a margin clear from the moment it was a hair over, the weapon went a centimetre at once,
+      and turned about its butt that was 10 cm at the muzzle for a graze near the stock (a kneeling man at the high
+      ready, his muzzle 10 cm to his right for a tenth of a second and back) */
+   const d=Math.min(worst+CLEAR.margin,(worst-CLEAR.margin)*1.3);
    if(o.aiming){
     /* turned about the butt in his shoulder (a launcher about where it sits on it): the point that overlaps goes the
        way out by d */
@@ -3013,6 +3023,23 @@ function clearPose(out: any,o: any){
     frame), so nothing jumps. (Drawn 7.135) The gun's parts as drawn, from the stock's heel on (as the sweep measures
     them), for every arm and every try; a hand holding its grip or its box (ON 2) stays where it holds */
  const mem=o.mem||null;
+ /* (From life 7.336) BY THE MOMENT. What an arm did "last frame" was a picture's, and the pose of one step of the
+    battle is worked out for every picture drawn of it (pose-carry.ts): the turn kept from the first picture was where
+    the second began, the way back toward his own pose went by as many pictures as the screen draws, and an elbow that
+    had to go round the other way did so on the second picture of a step and not the first, so one step was drawn as
+    two poses, 40 cm apart at the elbow (a standing man getting down with his rifle at the port). Given the moment
+    (o.now), the same moment asked again starts from what was kept before it and so gives the same pose, and the way
+    back goes by the time since the last moment (CLEAR.relax and relaxGrip are a sixtieth of a second's). */
+ CL_REL=1;
+ if(mem&&o.now!=null){
+  if(!mem.a0){mem.a0=[0,0];mem.s0=[0,0];mem.t=-1;mem.rel=1;}
+  if(mem.t===o.now){mem.ang[0]=mem.a0[0];mem.ang[1]=mem.a0[1];mem.slide[0]=mem.s0[0];mem.slide[1]=mem.s0[1];CL_REL=mem.rel;}
+  else{
+   mem.a0[0]=mem.ang[0];mem.a0[1]=mem.ang[1];mem.s0[0]=mem.slide[0];mem.s0[1]=mem.slide[1];
+   CL_REL=mem.rel=mem.t>=0&&o.now>mem.t?(o.now-mem.t)*60:1;
+   mem.t=o.now;
+  }
+ }
  if(o.held&&o.caps)gunCaps(out,o,CLEAR.stock);
  for(const [sh,el,ha,on,side] of [[J.lSh,J.lEl,J.lHa,ON[0],0],[J.rSh,J.rEl,J.rHa,ON[1],1]]){
   const si=sh*3,ei=el*3,hi=ha*3;
@@ -3034,7 +3061,7 @@ function clearPose(out: any,o: any){
   let d=prevD,pen=tryAt(prevD);
   if(prevD&&pen<=CLEAR.margin){
    /* last frame's grip still clears: back toward where the pose had it, a little this frame, if that clears too */
-   const back=prevD-Math.sign(prevD)*Math.min(Math.abs(prevD),CLEAR.relaxGrip),q=tryAt(back);
+   const back=prevD-Math.sign(prevD)*Math.min(Math.abs(prevD),CLEAR.relaxGrip*CL_REL),q=tryAt(back);
    if(q<=CLEAR.margin){d=back;pen=q;}else pen=tryAt(prevD);
   }
   else if(prevD){d=0;pen=tryAt(0);}
@@ -3108,7 +3135,7 @@ function elbowClear(out: any,sh: any,el: any,ha: any,o: any,prev: any){
  let p0=at(prev);
  if(p0<=m){
   let ang=prev;
-  if(prev){const back=prev-Math.sign(prev)*Math.min(Math.abs(prev),CLEAR.relax),q=at(back);if(q<=m){ang=back;p0=q;}}
+  if(prev){const back=prev-Math.sign(prev)*Math.min(Math.abs(prev),CLEAR.relax*CL_REL),q=at(back);if(q<=m){ang=back;p0=q;}}
   at(ang);ELB[0]=ang;return p0;
  }
  /* out from where it was, its own way first, then the other way from his own pose, 15 degrees a step to 150, and to the
@@ -3140,42 +3167,135 @@ function elbowClear(out: any,sh: any,el: any,ha: any,o: any,prev: any){
    on the same, sinks everything above his feet just enough for each leg to reach (never more than 0.25 m), and bends
    each knee again to its foot with the bones their own lengths. w: how far he is on his feet (1 standing or kneeling,
    0 lying, where the drape over the ground is the lying body's: gl-world.js drapeOnGround). groundAt(x, y): the height
-   of the ground. */
-const FEET={on:true,most:.5,sink:.25,kneel:.14};
-const FT_T=[0,0,0],FT_A=[0,0],FT_B=[0,0],FT_Z=[0,0],FT_K=[0,0],FT_ON=[false,false],FT_LEG=[[J.lHi,J.lKn,J.lFo],[J.rHi,J.rKn,J.rFo]];
-function plantFeet(out: any,g: any,groundAt: any,w: any){
+   of the ground.
+   (From life 7.336) A knee was "knelt on" the moment it came within `kneel` of the level plane, and his whole body
+   dropped at once by whatever the ground under the knee differed: 4.4 cm in one picture for a man kneeling down on a
+   one-in-ten slope. A knee is on its ground as much as it is down: not at all at `kneel`, wholly at `rest`, the
+   height of a knee that lies on the ground (0.07 in the kneeling pose, a tall man's a little more), and between the
+   two the leg is part reaching its foot and part resting on its knee.
+   And only a foot that bears on the ground can pull him down to it. A leg swung out straight behind a man getting down
+   on a slope was asked to reach the ground under a foot still in the air, could not, and took his whole body down 2 cm
+   in one picture. A foot bears wholly at the height a planted foot's point stands (`flat`) and not at all `lift` above
+   that; one in the air goes as low as its leg reaches.
+   And a knee bends one way. "Bowed the way it was" took the side from where the knee lay off the line from hip to
+   foot, and a leg within a few millimetres of straight has its knee a centimetre or two off that line: move the
+   foot's ground a hand's breadth (any slope) and the line passes the other side of the knee, which then bent backwards
+   for a picture, 9 cm from where it had been. A knee less than `bow` off the line is bowed, by as much as it is short
+   of that, the way knees bend: square to the line of his hips and to the leg, forward of a standing one.
+   His body comes down for the ground's sake. A leg posed straighter than it is let reach (the half centimetre kept
+   back for the knee) asks that half centimetre of his body and no more: asked along the leg, at the shallow angle of a
+   leg lying nearly on the ground, 5 mm of reach was 3 to 5 cm of his hips, and a man going flat sank that far and came
+   back up as he arrived.
+   And a leg does not snap straight (from-life.ts bend has the arithmetic: a knee stands off its leg's line by the
+   square root of what the leg has left, so the last centimetre of reach is 6 cm of knee). The nearer straight the leg
+   is as posed, the less of a drop under its foot its knee takes up and the more his body, or that foot's heel, does:
+
+        the leg's reach = most - 5 mm - room e^(-drop / room)        room: what the posed leg has left, past the 5 mm
+
+   which is its posed length for no drop (on level ground nothing moves) and all but the half centimetre for a deep
+   one. Taken up to the last and then stopped, a rising man's back knee came in 4.5 cm in one picture and stood still
+   in the next (155 m/s2).
+   And before his body comes down to a foot behind him, that foot's heel comes up. A foot is a lever from the ankle to
+   its ball (`ball` along it, `sole` below): heel up by an angle, the ball stays on the ground and the ankle goes up
+   and forward on a circle about it, which is the reach a trailing leg has and a flat foot has not. Allowed as far as
+   the leg leans forward over the foot (`lean`, the sine of it: none under his hips, where a man stands flat and bends
+   his other knee; all of it from 20 degrees), up to `heel` (rad); what is still short after that is his body's.
+   Rising from a knee on a one-in-ten slope his back leg ran out of reach to a foot whose ground was 7 cm lower, and
+   his hips, on their way up, were pulled 4 cm back down in four pictures. heelUp is each heel's angle as last worked
+   out, for his boots' drawing. */
+const FEET={on:true,most:.5,sink:.25,kneel:.14,rest:.085,flat:.07,lift:.05,bow:.08,ball:.13,sole:.046,heel:.87,lean:[.14,.34]};
+const FT_T=[0,0,0],FT_A=[0,0],FT_B=[0,0],FT_Z=[0,0],FT_K=[0,0],FT_ON=[0,0],FT_X=[0,0],FT_Y=[0,0],FT_HZ=[0,0],FT_UP=[0,0],
+      FT_LEG=[[J.lHi,J.lKn,J.lFo],[J.rHi,J.rKn,J.rFo]];
+/* How far his hip (hz high) is over where a leg R long reaches the ankle of a foot whose heel is up by th about its
+   ball. dx, dy: the flat foot from the hip; z0 the flat ankle's height; fx, fy the way the foot points. */
+function heelShort(dx: number,dy: number,hz: number,z0: number,R: number,fx: number,fy: number,th: number){
+ const r=Math.hypot(FEET.ball,FEET.sole),p0=Math.atan2(FEET.sole,FEET.ball),f=r*(Math.cos(p0)-Math.cos(p0+th));
+ const ax=dx+fx*f,ay=dy+fy*f;
+ return hz-(z0+r*(Math.sin(p0+th)-Math.sin(p0)))-Math.sqrt(Math.max(0,R*R-ax*ax-ay*ay));
+}
+function plantFeet(out: any,g: any,groundAt: any,w: any,yaw?: any){
+ FT_UP[0]=FT_UP[1]=0;
  if(!FEET.on||!(w>0))return 0;
+ /* the way his feet point: his legs' facing where the drawing gives it, else square to the line of his hips */
+ let fx=0,fy=0;
+ if(yaw!=null&&yaw===yaw){fx=Math.cos(yaw);fy=Math.sin(yaw);}
+ else{const lx=out[J.rHi*3]-out[J.lHi*3],ly=out[J.rHi*3+1]-out[J.lHi*3+1],ll=Math.hypot(lx,ly)||1;fx=ly/ll;fy=-lx/ll;}
  let sink=0;
  for(let k=0;k<2;k++){
   const [hi,kn,fo]=FT_LEG[k],fi=fo*3,ki=kn*3,hp=hi*3;
   /* the bones as they are, before anything moves */
   FT_A[k]=Math.hypot(out[ki]-out[hp],out[ki+1]-out[hp+1],out[ki+2]-out[hp+2]);FT_B[k]=Math.hypot(out[fi]-out[ki],out[fi+1]-out[ki+1],out[fi+2]-out[ki+2]);
   const d=groundAt(out[fi],out[fi+1])-g;FT_Z[k]=out[fi+2]+Math.max(-FEET.most,Math.min(FEET.most,d))*w;
-  /* a knee he kneels on stays on its own ground */
-  FT_ON[k]=out[ki+2]-g<FEET.kneel;
-  if(FT_ON[k]){const dk=groundAt(out[ki],out[ki+1])-g;FT_K[k]=out[ki+2]+Math.max(-FEET.most,Math.min(FEET.most,dk))*w;}
-  /* the sink this leg needs to reach: its foot, or for a kneeling leg its knee */
-  const ex=FT_ON[k]?ki:fi,ez=FT_ON[k]?FT_K[k]:FT_Z[k],R=FT_ON[k]?FT_A[k]-.003:FT_A[k]+FT_B[k]-.005;
-  const h=Math.hypot(out[ex]-out[hp],out[ex+1]-out[hp+1]),v=out[hp+2]-ez;
-  if(h*h+v*v>R*R)sink=Math.max(sink,v-Math.sqrt(Math.max(0,R*R-h*h)));
+  /* a knee he kneels on stays on its own ground, as much as it is down (0 to 1) */
+  const up=out[ki+2]-g,t=up>=FEET.kneel?0:up<=FEET.rest?1:(FEET.kneel-up)/(FEET.kneel-FEET.rest),on=FT_ON[k]=t*t*(3-2*t);
+  /* the sink this leg needs to reach: its foot, and for a kneeling leg its knee */
+  let need=0;FT_X[k]=out[fi];FT_Y[k]=out[fi+1];FT_HZ[k]=FT_Z[k];
+  if(on<1){
+   const dx=out[fi]-out[hp],dy=out[fi+1]-out[hp+1],hz=out[hp+2];let R=FT_A[k]+FT_B[k]-.005;
+   const air=out[fi+2]-g-FEET.flat,bears=air<=0?1:air>=FEET.lift?0:1-air/FEET.lift;
+   if(bears>0){
+    /* its reach, softly: all the posed leg has left only for a deep drop under the foot */
+    {const h2=dx*dx+dy*dy,vp=hz-out[fi+2],vr=hz-FT_Z[k],dp=Math.sqrt(h2+vp*vp),drop=Math.sqrt(h2+vr*vr)-dp,room=R-dp;
+     if(drop>0&&room>1e-4)R-=room*Math.exp(-drop/room);}
+    /* what the leg is over its reach as posed, past the half centimetre, is not the ground's doing */
+    const reach=Math.sqrt(Math.max(0,R*R-dx*dx-dy*dy)),posed=Math.max(0,hz-out[fi+2]-reach-.005);
+    let over=hz-FT_Z[k]-reach-posed;
+    if(over>0){
+     /* a foot behind him: its heel up first, as far as the leg reaches or the heel goes */
+     const lean=-(dx*fx+dy*fy)/(Math.hypot(dx,dy,hz-FT_Z[k])||1),L0=FEET.lean[0],L1=FEET.lean[1];
+     const tl=lean<=L0?0:lean>=L1?1:(lean-L0)/(L1-L0),cap=FEET.heel*tl*tl*(3-2*tl)*(1-on)*bears;
+     if(cap>1e-4){
+      let th=cap,v=heelShort(dx,dy,hz,FT_Z[k],R,fx,fy,cap)-posed;
+      if(v<=0){let lo=0,hi=cap;for(let it=0;it<10;it++){th=(lo+hi)*.5;if(heelShort(dx,dy,hz,FT_Z[k],R,fx,fy,th)-posed>0)lo=th;else hi=th;}th=hi;v=0;}
+      const r=Math.hypot(FEET.ball,FEET.sole),p0=Math.atan2(FEET.sole,FEET.ball),f=r*(Math.cos(p0)-Math.cos(p0+th));
+      FT_UP[k]=th;FT_X[k]=out[fi]+fx*f;FT_Y[k]=out[fi+1]+fy*f;FT_HZ[k]=FT_Z[k]+r*(Math.sin(p0+th)-Math.sin(p0));
+      over=v;
+     }
+     need=over*(1-on)*bears;
+    }
+   }
+  }
+  if(on>0){
+   const dk=groundAt(out[ki],out[ki+1])-g;FT_K[k]=out[ki+2]+Math.max(-FEET.most,Math.min(FEET.most,dk))*w*on;
+   /* the thigh to its knee's own ground: the same, with its 3 mm */
+   const R=FT_A[k]-.003*on,kx=out[ki]-out[hp],ky=out[ki+1]-out[hp+1],reach=Math.sqrt(Math.max(0,R*R-kx*kx-ky*ky));
+   const over=out[hp+2]-FT_K[k]-reach-Math.max(0,out[hp+2]-out[ki+2]-reach-.003*on);
+   if(over>0)need+=over*on;
+  }
+  if(need>sink)sink=need;
  }
  sink=Math.min(FEET.sink,sink);
  /* everything above his feet down by the sink */
  if(sink>0)for(let j=0;j<JOINTS;j++){if(j===J.lFo||j===J.rFo)continue;out[j*3+2]-=sink;}
  for(let k=0;k<2;k++){
-  const [hi,kn,fo]=FT_LEG[k],fi=fo*3,ki=kn*3,hp=hi*3,a=FT_A[k],b=FT_B[k];
-  if(FT_ON[k]){
+  const [hi,kn,fo]=FT_LEG[k],fi=fo*3,ki=kn*3,hp=hi*3,a=FT_A[k],b=FT_B[k],on=FT_ON[k];
+  let kx=0,ky=0,kz=0,fx=0,fy=0,fz=0;
+  if(on>0){
    /* kneeling on it: the thigh to the knee's own ground, the shin from there to the foot on its own, both their length */
    let x=out[ki]-out[hp],y=out[ki+1]-out[hp+1],z=FT_K[k]-out[hp+2],l=Math.hypot(x,y,z)||1;
-   out[ki]=out[hp]+x/l*a;out[ki+1]=out[hp+1]+y/l*a;out[ki+2]=out[hp+2]+z/l*a;
-   x=out[fi]-out[ki];y=out[fi+1]-out[ki+1];z=FT_Z[k]-out[ki+2];l=Math.hypot(x,y,z)||1;
-   out[fi]=out[ki]+x/l*b;out[fi+1]=out[ki+1]+y/l*b;out[fi+2]=out[ki+2]+z/l*b;
-   continue;
+   kx=out[hp]+x/l*a;ky=out[hp+1]+y/l*a;kz=out[hp+2]+z/l*a;
+   x=out[fi]-kx;y=out[fi+1]-ky;z=FT_Z[k]-kz;l=Math.hypot(x,y,z)||1;
+   fx=kx+x/l*b;fy=ky+y/l*b;fz=kz+z/l*b;
+   if(on>=1){out[ki]=kx;out[ki+1]=ky;out[ki+2]=kz;out[fi]=fx;out[fi+1]=fy;out[fi+2]=fz;continue;}
   }
   /* the knee bent again to the foot, bowed the way it was */
-  FT_T[0]=out[fi];FT_T[1]=out[fi+1];FT_T[2]=FT_Z[k];
+  FT_T[0]=FT_X[k];FT_T[1]=FT_Y[k];FT_T[2]=FT_HZ[k];
   RX_P[0]=out[ki]-out[hp];RX_P[1]=out[ki+1]-out[hp+1];RX_P[2]=out[ki+2]-out[hp+2];
+  {
+   /* how far the knee is off the leg's line as posed, and the way knees bend about the line to where the foot goes */
+   let nx=out[fi]-out[hp],ny=out[fi+1]-out[hp+1],nz=out[fi+2]-out[hp+2];const nl=Math.hypot(nx,ny,nz)||1;nx/=nl;ny/=nl;nz/=nl;
+   const t=RX_P[0]*nx+RX_P[1]*ny+RX_P[2]*nz,own=Math.hypot(RX_P[0]-nx*t,RX_P[1]-ny*t,RX_P[2]-nz*t);
+   if(own<FEET.bow){
+    const ux=FT_T[0]-out[hp],uy=FT_T[1]-out[hp+1],uz=FT_T[2]-out[hp+2],li=J.lHi*3,ri=J.rHi*3;
+    const lx=out[ri]-out[li],ly=out[ri+1]-out[li+1],lz=out[ri+2]-out[li+2];
+    const cx=uy*lz-uz*ly,cy=uz*lx-ux*lz,cz=ux*ly-uy*lx,cl=Math.hypot(cx,cy,cz);
+    if(cl>1e-6){const q=(FEET.bow-own)/cl;RX_P[0]+=cx*q;RX_P[1]+=cy*q;RX_P[2]+=cz*q;}
+   }
+  }
   armTo(out,hi,kn,fo,FT_T,RX_P,a,b);
+  /* part down: part of each */
+  if(on>0){out[ki]+=(kx-out[ki])*on;out[ki+1]+=(ky-out[ki+1])*on;out[ki+2]+=(kz-out[ki+2])*on;
+   out[fi]+=(fx-out[fi])*on;out[fi+1]+=(fy-out[fi+1])*on;out[fi+2]+=(fz-out[fi+2])*on;}
  }
  return sink;
 }
@@ -3287,18 +3407,25 @@ function reflexPose(out: any,st: any,now: any,trunk: any,flat: any,rest?: any){
    has gone there, the drawing's own spring on it. The hand a little ahead of his left shoulder and out from it, on the
    ground; the arm solved to it with its bones' own lengths (straight, the hand short of the ground, where the shoulder
    is still too high for it), the elbow out to his left and back. Laid over the finished pose (gl-world.js poseLiving),
-   after the clearance, so nothing moves the hand off the ground. EST: 0.14 m ahead, 0.06 m out, the palm 4 cm up. */
-const HAND_DOWN={ahead:.14,out:.06,lift:.04};
-const HD_T=[0,0,0],HD_P=[0,0,0];
-function handDown(out: any,w: number,trunk: number,g: number){
+   after the clearance, so nothing moves the hand off the ground. EST: 0.14 m ahead, 0.06 m out, the palm 4 cm up.
+   (From life 7.336) `at`, where the drawing keeps it: the place on the ground his hand came down, which is where it stays
+   while he lowers himself onto it (handSpot is the place this call put it). And his elbow goes from where his hold has
+   it to out and back as the hand goes (over the first `pole` of w): with the elbow out and back from the first, it
+   stood 7 cm from where the hold had it at the moment the hand set off, and jumped there in one picture. */
+const HAND_DOWN={ahead:.14,out:.06,lift:.04,pole:.35};
+const HD_T=[0,0,0],HD_P=[0,0,0],HD_AT=[0,0];
+function handDown(out: any,w: number,trunk: number,g: number,at?: any){
  if(!(w>0))return;
  const F0=Math.cos(trunk),F1=Math.sin(trunk),S=J.lSh*3,h=J.lHa*3;
  /* his left, read off his own shoulders (the map's y runs south, so a turn's sign is no guide) */
  let L0=out[S]-out[J.rSh*3],L1=out[S+1]-out[J.rSh*3+1];const ll=Math.hypot(L0,L1)||1;L0/=ll;L1/=ll;
  const a=rxLen(out,J.lSh,J.lEl),b=rxLen(out,J.lEl,J.lHa);
- const tx=out[S]+F0*HAND_DOWN.ahead+L0*HAND_DOWN.out,ty=out[S+1]+F1*HAND_DOWN.ahead+L1*HAND_DOWN.out,tz=g+HAND_DOWN.lift;
+ const tx=at?at[0]:out[S]+F0*HAND_DOWN.ahead+L0*HAND_DOWN.out,ty=at?at[1]:out[S+1]+F1*HAND_DOWN.ahead+L1*HAND_DOWN.out,tz=g+HAND_DOWN.lift;
+ HD_AT[0]=tx;HD_AT[1]=ty;
  HD_T[0]=out[h]+(tx-out[h])*w;HD_T[1]=out[h+1]+(ty-out[h+1])*w;HD_T[2]=out[h+2]+(tz-out[h+2])*w;
- HD_P[0]=L0-F0*.3;HD_P[1]=L1-F1*.3;HD_P[2]=.2;
+ {const E=J.lEl*3,k0=Math.min(1,w/HAND_DOWN.pole),k=k0*k0*(3-2*k0);
+  const e0=out[E]-out[S],e1=out[E+1]-out[S+1],e2=out[E+2]-out[S+2],el=Math.hypot(e0,e1,e2)||1;
+  HD_P[0]=e0/el*(1-k)+(L0-F0*.3)*k;HD_P[1]=e1/el*(1-k)+(L1-F1*.3)*k;HD_P[2]=e2/el*(1-k)+.2*k;}
  armTo(out,J.lSh,J.lEl,J.lHa,HD_T,HD_P,a,b);
 }
 
@@ -3309,7 +3436,7 @@ root.CinderRagdoll.reflexPose=reflexPose;root.CinderRagdoll.reflexEnv=reflexEnv;
 root.CinderRagdoll.gunWeight=gunWeight;root.CinderRagdoll.GUN_HOLD=GUN_HOLD;   // Weight and flinch 7.126: the gun's weight
 root.CinderRagdoll.MODELS=MODELS;root.CinderRagdoll.ROLE_MODEL=ROLE_MODEL;root.CinderRagdoll.MODEL_ALIAS=MODEL_ALIAS;root.CinderRagdoll.MODEL_LEN=MODEL_LEN;root.CinderRagdoll.modelOf=modelOf;root.CinderRagdoll.gripOf=gripOf;root.CinderRagdoll.gripHand=gripHand;root.CinderRagdoll.capsOf=capsOf;   // Drawn 7.135
 root.CinderRagdoll.clearPose=clearPose;root.CinderRagdoll.TRUNK_SHAPE=TRUNK_SHAPE;root.CinderRagdoll.trunkStd=trunkStd;root.CinderRagdoll.CLEAR=CLEAR;root.CinderRagdoll.gunFrame=gunFrame;   // Clearance 7.127
-root.CinderRagdoll.plantFeet=plantFeet;root.CinderRagdoll.FEET=FEET;   // Clearance 7.127: feet on the ground under them
-root.CinderRagdoll.handDown=handDown;root.CinderRagdoll.HAND_DOWN=HAND_DOWN;   // Rush 7.132: a hand to the ground
+root.CinderRagdoll.plantFeet=plantFeet;root.CinderRagdoll.FEET=FEET;root.CinderRagdoll.heelUp=FT_UP;   // Clearance 7.127: feet on the ground under them
+root.CinderRagdoll.handDown=handDown;root.CinderRagdoll.HAND_DOWN=HAND_DOWN;root.CinderRagdoll.handSpot=HD_AT;   // Rush 7.132: a hand to the ground
 root.CinderRagdoll.REST=REST;   // (On the plate 7.256) his stock rests on his carrier (REST.on)
 })(typeof globalThis!=='undefined'?globalThis:this);

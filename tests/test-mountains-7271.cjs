@@ -9,6 +9,9 @@ const base=GAME+'/';
 for(const [,f] of fs.readFileSync(base+'index.html','utf8').matchAll(/<script src="([^"]+)"/g)){if(f==='portraits.js')break;require(base+f);}
 for(const f of ['atlas-time.js','atlas-place.js'])require(base+f);
 const S=CinderSim.Simulation,W=CinderWar,AP=S.atlasPlace,T=globalThis.CinderAtlasTime;
+/* (What grows 7.329) with the trees wherever the ground lets them root, as they stood then: the pass is above its treeline
+   and now has none, and the steep ground's law is read off the trees that stand (the treeline's proofs: test-grows-7329.cjs) */
+if(W.rockModel&&W.rockModel.grow)W.rockModel.grow.on=false;
 let pass=0;const ok=(name,fn)=>{fn();pass++;console.log('ok  ',name);};
 const rec=AP.record({x:-45,y:-427,land:'vir',name:'the pass'},T.t(2026,7,18,13,30,2),{0:{army:'coalition'},1:{army:'federation'}},'shaped',{});
 const raise=(atlas,size)=>{S.settings={aiProfile:'tactical',timeOfDay:'day',weather:'CLEAR',lighting:'natural',environment:'woodland',squads:3,mapSize:size||2000,

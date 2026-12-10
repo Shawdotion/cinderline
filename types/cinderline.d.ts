@@ -145,6 +145,10 @@ declare var CinderGL: any;
 declare var CinderPOV: any;
 declare var CinderViewmodels: any;
 declare var CinderTween: any;
+declare var CinderThread: any;
+declare var CinderPoseCarry: any;
+declare var CinderFromLife: any;
+declare var CinderFromLifeData: any;
 declare var CinderGroundKind: any;
 declare var CinderGore: any;
 declare var CinderLiving: any;
@@ -157,6 +161,13 @@ declare var CinderAtlasTime: any;
 declare var CinderCloudLook: any;
 declare var CinderSky: any;
 declare var CinderSkylight: any;
+/* stars.js, stars-fx.js, aurora.js, meteors.js: the sky beyond the air (the stars, planets and moon as bodies; their
+   drawing; the aurora; the meteors) */
+declare var CinderStars: any;
+declare var CinderStarsFx: any;
+declare var CinderAurora: any;
+declare var CinderMeteors: any;
+declare var CinderSkyGlow: any;
 declare var CinderHandle: any;
 declare var CinderHeadMesh: any;
 declare var CinderAloft: any;
@@ -584,6 +595,8 @@ declare var CinderCockpit: any;
 declare var CinderDroneView: any;
 /* drones-fx.js: CinderDronesFX, the drones seen and heard; publishes only its drone models (MODELS). */
 declare var CinderDronesFX: any;
+/* halter-audio.js: CinderHalterAudio, the halter heard by the player (its rotors' worklet, what it does on a head). */
+declare var CinderHalterAudio: any;
 /* duel-film.js: CinderDuelFilm, the duel as filmed: sparks where steel strikes steel; drawing only. */
 declare var CinderDuelFilm: any;
 /* duel-ui.js: CinderDuelUI, the melee duel yard's screen: matchups, the fight, replay and highlights. */

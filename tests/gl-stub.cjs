@@ -162,7 +162,7 @@ function soldier(){} function effects(){} function drawTank(){} function visible
 function paths(){} function label(){} function line(){} function plane(){} function ring(){}
 function drawRelief(){} function cachedWinterObject(){} function drawTree(){} function drawnAt(o){return o;}
 function $(){return{textContent:'',innerHTML:'',style:{},classList:{toggle(){},remove(){},add(){}},querySelector(){return null;}};} function $$(){return[];}`,{filename:'page-globals'});
- const files=['draw-tween.js',...(district?['district.js']:[]),...(opts.draw||['gl-core.js','ragdoll.js','gl-world.js','gore-fx.js','places-fx.js'])];
+ const files=['draw-tween.js',...(fs.existsSync(path.join(base,'pose-carry.js'))?['pose-carry.js']:[]),...(fs.existsSync(path.join(base,'from-life.js'))?['from-life-data.js','from-life.js']:[]),...(district?['district.js']:[]),...(opts.draw||['gl-core.js','ragdoll.js','gl-world.js','gore-fx.js','places-fx.js'])];
  for(const f of files)vm.runInThisContext(fs.readFileSync(path.join(base,f),'utf8'),{filename:path.join(base,f)});
  const TW=G.CinderTween||null,GLW=G.CinderGL;
  const R={gl,stats,ctxStats,GL:GLW,TW,

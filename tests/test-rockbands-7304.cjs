@@ -17,8 +17,11 @@ const raise=on=>{
  const rec=S.atlasPlace.record({x:-45,y:-427,land:'vir',name:'the pass'},globalThis.CinderAtlasTime.t(2026,8,18,13,30,2),{0:{army:'coalition'},1:{army:'federation'}},'shaped',{});
  S.settings={aiProfile:'tactical',timeOfDay:'day',weather:'CLEAR',lighting:'natural',environment:'woodland',squads:3,mapSize:2000,armour:'none',
   transport:'none',fireSupport:'none',mode:'skirmish',scenario:'none',fires:'off',drones:0,atlas:rec};
+ /* (The country's rock 7.328) on the one rock every place had then (W.rockModel off): the pass's own rock is now gneiss, which
+    has no beds; the beds' own proofs are test-rock-7328.cjs */
+ const RM=globalThis.CinderWar.rockModel,rock=RM?RM.on:null;if(RM)RM.on=false;
  const was=M.crag.cliff.on,snow=S.snowModel.on;M.crag.cliff.on=on;S.snowModel.on=false;
- try{return new S(61941968);}finally{M.crag.cliff.on=was;S.snowModel.on=snow;}
+ try{return new S(61941968);}finally{M.crag.cliff.on=was;S.snowModel.on=snow;if(RM)RM.on=rock;}
 };
 const after=raise(true),before=raise(false);
 /* the baked ground read between its nodes, and its slope (rise over run) a half metre either way */

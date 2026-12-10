@@ -38,7 +38,7 @@ shape.fields.push(...`
    it as undefined until it is written, which is what reading a field never written gives, so a battle is the
    same battle to the last bit (sim.js). `body`, `_crackSeen`, `aimReady`, `shotAtAt` and `crackAt` are above. */
 shape.fields.push(...`
-  _vx _vy _ph _pw _lcap _lcapAt _lx _ly _ax _ay _gait _stride _strideHz _locoPower _V _Vkey _placedAt _slotV
+  _vx _vy _ph _pw _lcap _lcapAt _lx _ly _ax _ay _gait _stride _strideHz _locoPower _V _Vkey _placedAt _slotV _gbId _gbT
   motor
   _tickAt _bodyNow _bodyNext _hTg _hSig _kUp _kDn _cpH _trip _tripE _tripN _airE _airN _prAcc
   ear _startleAt _startleMag
@@ -67,9 +67,15 @@ if(!shape.fields.includes('rejoinRouteAt'))shape.fields.push('rejoinRouteAt');
 /* When he last went down behind cover (ai-soldier.ts, read by hands.ts): stamped the first time he does, so a man who
    had not yet done so had a layout of his own (test-layout-7402, found 2026-12-08). */
 if(!shape.fields.includes('coverDownAt'))shape.fields.push('coverDownAt');
+/* From life 7.336 (locomotion.ts stepPosture): how hurried the change of posture he is making is, 1 at the quickest he
+   does it and 0 at a man's own time over it. The drawing reads it (from-life.ts); nothing in the battle does. */
+if(!shape.fields.includes('_pq'))shape.fields.push('_pq');
+/* From life 7.336 (locomotion.ts roundFallen): which way round a man lying in his way he goes (1 or -1), or that there is
+   no way round and he steps over him (2); 0 until weighed. */
+if(!shape.fields.includes('_gbWay'))shape.fields.push('_gbWay');
 /* By stream, for the test that each new man carries every one of them as a field of his own (test-frame-61.cjs). */
 shape.reserved61={
- move:'_vx _vy _ph _pw _lcap _lcapAt _lx _ly _ax _ay _gait _stride _strideHz _locoPower _V _Vkey _placedAt _slotV'.split(' '),
+ move:'_vx _vy _ph _pw _lcap _lcapAt _lx _ly _ax _ay _gait _stride _strideHz _locoPower _V _Vkey _placedAt _slotV _gbId _gbT'.split(' '),
  motor:['motor'],
  physio:'_tickAt _bodyNow _bodyNext _hTg _hSig _kUp _kDn _cpH _trip _tripE _tripN _airE _airN _prAcc'.split(' '),
  ears:['ear','_startleAt','_startleMag']
@@ -117,6 +123,9 @@ shape.later.push(...`
    working in a lorry's bed (unload.ts: where he stands in it and the floor under his feet); (Heavy things) what his left
    hand holds when each hand has one (handle.ts carry2) */
 shape.later.push(...['workParty','partyFill','inBed','carry2','pairJob'].filter(f=>!shape.fields.includes(f)&&!shape.later.includes(f)));
+/* (The halter 7.330) the Foundry's halter on his head (halter.ts): the drone's id while it is on him, and the record of
+   what it has done to him */
+shape.later.push(...['halter','haltered'].filter(f=>!shape.fields.includes(f)&&!shape.later.includes(f)));
 /* (Breaking trail) a man walking in snow (trail.ts): the terrain factor of his last step there, and his steps counted
    (which foot) */
 shape.later.push(...['_snowEta','_snowFeet','_snowWade'].filter(f=>!shape.fields.includes(f)&&!shape.later.includes(f)));
@@ -138,6 +147,11 @@ shape.later.push(...['gun','gunMove','gunHand','gunLaid','gunLive','sightHand','
 /* (Using it 7.233) the empties in his dump pouch, when he found his pouches empty with magazines in his pack, his pack off
    his back (a seat's stow, or the ground: kit-use.ts) */
 shape.later.push(...['dumped','magsWanted','packOff'].filter(f=>!shape.fields.includes(f)&&!shape.later.includes(f)));
+/* (Found 2026-12-10, measuring the battle on its own core) what a base's men and a man's watch had hung on him undeclared:
+   his watch's chime (beeps.ts), the base's life, bed, kit, crew and tubes (camp.ts, life.ts, tubes.ts) and his next
+   resupply (ammunition.ts). In the 906-man battle with a base they split the men into 8 layouts by 1.5 s; one side's
+   watches alone split the army in two, 408 and 404. */
+shape.later.push(...['_watch','lifeState','resting','campId','campBed','campKit','onTube','campCrew','supplyAt'].filter(f=>!shape.fields.includes(f)&&!shape.later.includes(f)));
 /* And the battle's own: the fields the battle gains as it is fought (its caches, its indexes, its counters, the
    systems made at their first use), from the same 18 battles. sim.js declares each the battle has nowhere yet, on
    itself or its prototype, as its making ends. */
@@ -158,7 +172,7 @@ CinderSim.Simulation.battleShape=`
   _grewLog _grewFor
   _firePace
   fieldPlots lie lieFields
-  grounds rockBeds
+  grounds rockBeds rock
   arena scenery floors
   airEvents _airEventN _washLee
   firingRange rangeTargets rangeStrikes _gunN _magN

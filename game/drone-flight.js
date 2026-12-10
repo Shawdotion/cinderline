@@ -149,7 +149,8 @@ S.droneCamera=function(sim     ,d     ,dt     ){
  }else if(d.kind==='drop'){
   const t=(d.state==='APPROACH'||d.state==='HOVER')&&d.target&&sim.droneTrack?sim.droneTrack(d):null;
   p=t?{x:t.x,y:t.y}:{x:d.x+CinderDMath.cos(d.heading||0)*C.ahead,y:d.y+CinderDMath.sin(d.heading||0)*C.ahead};
- }else p={x:sim.map.w/2,y:sim.map.h/2};
+ }else if(C.look)p=C.look(sim,d);       // (The halter 7.330) a kind that lays its own camera says where
+ else p={x:sim.map.w/2,y:sim.map.h/2};
  const gz=ground(sim,p.x,p.y),h=Math.hypot(p.x-d.x,p.y-d.y);
  const wy=h>.5?CinderDMath.atan2(p.y-d.y,p.x-d.x):c.yaw,wp=-CinderDMath.atan2(d.z-gz,Math.max(.5,h));
  const s=C.slew*dt;
@@ -231,6 +232,117 @@ S.droneLinkStep=function(sim     ,d     ){
 };
 /* How much wider a strike goes on what is left of the picture. */
 S.droneMissScale=(d     )=>d&&d.kind==='fpv'?1+(1-(d.link??1))*LINK.miss:1;
+
+/* ---- flown by its forces (The halter 7.330) ------------------------------------------------------------------ */
+/* The kinds above are flown by a rule: so much acceleration, so much lean, a climb rate. That orders them rightly against
+   one another and says nothing of what the air, the load or the battery does to one. A kind with an airframe
+   (FLY[kind].rotor) is flown by what acts on it instead, and any kind can be given one:
+
+     ITS WEIGHT      m g, its own mass and whatever it carries (d.load, kg).
+     ITS THRUST      along the axis of its rotors, so it goes sideways only by leaning. The flight controller is the usual
+                     cascade: where it should be gives a velocity, the velocity's error gives an acceleration (a share kv
+                     of the error), the acceleration and its weight give the thrust it wants and the way to point it.
+                     Nobody tells it the wind: its accelerometers show it being pushed by something its own thrust and
+                     weight do not explain, and it leans against that push a moment (tauD) later. That is how it holds
+                     a place in a wind, and why a gust moves it only for as long as the push is new. It cannot lean past `tilt`, the motors answer in tauT and the airframe in tauA, and the
+                     most thrust there is is twr weights on a full battery, less as the cells sag, and never more
+                     than the cells' power (pmax, W) can push through the discs.
+     ITS DRAG        1/2 rho CdA |u| u, u its velocity through the air it is in (the battle's one wind, sward.ts
+                     P.windAt: the mean wind on its profile, the gusts, a helicopter's wash).
+     THE GROUND      a rotor near a surface pushes on its own wash: T / (1 - (R / 4z)^2), Cheeseman and Bennett, z the
+                     disc's height over what is under it. For a rotor of a few centimetres it matters in the last hand's
+                     breadth.
+     WHAT IT COSTS   momentum theory. In the hover the air goes down through the discs at vh = sqrt(T / (2 rho A)), A all
+                     the discs together, and the ideal power is T vh. Moving, the induced velocity is Glauert's:
+                     vi = vh^2 / sqrt(Vt^2 + (Vp + vi)^2), Vt its airspeed across the discs and Vp through them, and the
+                     ideal power T (vi + Vp): the climb and the drag are both in Vp. What the battery gives is that over
+                     the rotor's figure of merit and the drive's efficiency, plus what the electronics draw.
+     HOW FAST IT TURNS  T = ct rho A (Omega R)^2 for each rotor, so its speed and its blade-pass note follow its thrust:
+                     the sound of it (sounders, gunaudio) is read from d.rpm.
+
+   The step is cut into pieces no longer than `sub` (a hundredth of a second): the motor's lag is shorter than a battle
+   step. No dice anywhere in it. */
+const AIR={rho:1.225};
+/* What an airframe does standing in still air, worked from its row: for the tests, the notes and anybody choosing one. */
+S.rotorHover=function(R     ,load      ){
+ const m=R.m+(load||0),T=m*G,A=R.n*Math.PI*R.R*R.R,vh=Math.sqrt(T/(2*AIR.rho*A));
+ const power=T*vh/(R.fm*R.eta)+R.idle,tip=Math.sqrt(T/R.n/(R.ct*AIR.rho*Math.PI*R.R*R.R)),rpm=tip/R.R*60/(2*Math.PI);
+ return{m,T,A,vh,ideal:T*vh,power,endurance:R.wh*R.usable*3600/power,tip,rpm,bpf:rpm/60*R.blades,discLoading:T/A};
+};
+/* Towards `to` (x, y) at up to `speed`, to the height `alt` (the battle's z), slowing to arrive. opt.surface: the height
+   of what is under it when that is not the ground (a roof, a man's head); opt.tv: the velocity ({x, y}, m/s) of what it
+   is going to, when that is moving (`to` is then where it is as the step ends), and opt.ta its
+   acceleration ({x, y}, m/s^2) where that is known, which it then makes its own before any gap has opened; opt.face: where its nose should point
+   (radians) when that is not where it is going. Returns how far it still has to go across the ground. */
+S.droneForceFly=function(sim     ,d     ,to     ,speed     ,dt     ,alt     ,opt      ){
+ const F=FLY[d.kind],R=F&&F.rotor;
+ if(!R)return S.droneFly(d,to,speed,dt,alt);
+ const m=R.m+(d.load||0),W=m*G,A=R.n*Math.PI*R.R*R.R,full=R.wh*R.usable*3600;
+ if(d.vx==null){d.vx=CinderDMath.cos(d.heading||0)*(d.speed||0);d.vy=CinderDMath.sin(d.heading||0)*(d.speed||0);}
+ if(d.thrust==null){d.vz=d.vz||0;d.nx=0;d.ny=0;d.nz=1;d.thrust=W;d.ix=0;d.iy=0;d.iz=0;d.charge=full;d.power=0;d.vthru=0;d.rpm=0;d.hitV=0;}
+ const n=Math.max(1,Math.ceil(dt/R.sub-1e-9)),h=dt/n,tanT=CinderDMath.tan(R.tilt),brake=G*tanT*.5,foot=R.foot||.04;
+ for(let k=0;k<n;k++){
+  const gz=ground(sim,d.x,d.y),surf=opt&&opt.surface!=null?opt.surface:gz;
+  /* (opt.tv: what it is going to is itself moving at this velocity, and is at `to` when this step ends; it goes as
+     that goes, plus what closes the gap) */
+  const tvx=opt&&opt.tv?opt.tv.x:0,tvy=opt&&opt.tv?opt.tv.y:0,back=(n-1-k)*h;
+  const dx=to.x-tvx*back-d.x,dy=to.y-tvy*back-d.y,H=Math.hypot(dx,dy);
+  /* where it should be going, and how wrong it is */
+  /* (the speed it can still stop from; close in, a speed in proportion to what is left, or it hunts about the place) */
+  const want=Math.min(speed,Math.sqrt(2*brake*H),R.kp*H);
+  const ex=tvx+(H>.02?dx/H*want:0)-d.vx,ey=tvy+(H>.02?dy/H*want:0)-d.vy,gap=alt!=null?alt-d.z:0;
+  /* (up or down at the speed it can still stop from: going up its weight stops it; coming down its thrust must, at
+     R.az where the row gives it, and opt.sink lets it come down faster than it climbs, to a fall) */
+  const azS=gap<0&&R.az?R.az:G*.5,vStop=Math.sqrt(2*azS*Math.abs(gap)),vLim=Math.min(gap<0&&opt&&opt.sink?opt.sink:F.climb,(R.kpz||1.4)*Math.abs(gap));
+  const ez=(alt!=null?Math.sign(gap)*Math.min(vLim,vStop):0)-d.vz;
+  /* (coming down on the stopping speed it is already asking itself to slow at R.az: it pushes for that at once, not
+     after it has fallen behind the speed) */
+  const stopping=alt!=null&&gap<0&&R.az&&vStop<vLim&&d.vz<-1?R.az:0;
+  /* the thrust that would put it right: never less than a fifth of its weight (it does not fly on its back), never
+     leaning past its limit, never more than the battery can turn the motors to */
+  let fx=m*(ex*R.kv-d.ix+(opt&&opt.ta?opt.ta.x:0)),fy=m*(ey*R.kv-d.iy+(opt&&opt.ta?opt.ta.y:0)),fz=Math.max((R.floor||.2)*W,m*(ez*R.kv*1.5-d.iz+G+stopping));
+  /* (falling, opt.lie, it may lie right over to steer: R.side weights of thrust across, whatever is left upward) */
+  const fh=Math.hypot(fx,fy),lim=Math.max(fz*tanT,opt&&opt.lie&&R.side?R.side*W:0);
+  if(fh>lim){fx*=lim/fh;fy*=lim/fh;}
+  /* (the most thrust: what the motors can give on these cells, and what the cells can give in watts through the air
+     now going through the discs, d.vthru from the step before) */
+  const Tw=Math.hypot(fx,fy,fz),soc=clamp(d.charge/full,0,1);
+  /* (opt.tmax: a thrust it will not go over by its own choice, for its noise; never under what holds it up) */
+  const Tmax=d.charge>0?Math.min(R.twr*W*(.7+.3*soc),R.pmax?(R.pmax-R.idle)*R.fm*R.eta/Math.max(1,d.vthru||0):1e9,opt&&opt.tmax?Math.max(opt.tmax,1.04*W):1e9):0;
+  /* the airframe comes round to it, and the motors up to it */
+  const ka=h/(R.tauA+h),kt=h/(R.tauT+h);
+  d.nx+=(fx/Tw-d.nx)*ka;d.ny+=(fy/Tw-d.ny)*ka;d.nz+=(fz/Tw-d.nz)*ka;
+  const nl=Math.hypot(d.nx,d.ny,d.nz)||1;d.nx/=nl;d.ny/=nl;d.nz/=nl;
+  d.thrust+=(Math.min(Tw,Tmax)-d.thrust)*kt;
+  /* what acts on it */
+  const w=sim.windAt?sim.windAt(d.x,d.y,Math.max(.1,d.z-gz),sim.time):{x:0,y:0,z:0};
+  const rx=d.vx-(w.x||0),ry=d.vy-(w.y||0),rz=d.vz-(w.z||0),rs=Math.hypot(rx,ry,rz),q=.5*AIR.rho*R.cdA*rs;
+  const zr=Math.max(R.R*.55,d.z-surf),ge=1/(1-(R.R/(4*zr))*(R.R/(4*zr))),T=d.thrust*ge;
+  d.vx+=(T*d.nx-q*rx)/m*h;d.vy+=(T*d.ny-q*ry)/m*h;d.vz+=((T*d.nz-q*rz)/m-G)*h;
+  /* what pushed it that its own thrust and weight do not account for (the drag of the wind it is in, the ground under
+     its wash), as its accelerometers give it a moment later: the next thrust it asks for leans against that */
+  const kd=h/((R.tauD||.15)+h),gx=(T-d.thrust)/m;
+  d.ix+=(gx*d.nx-q*rx/m-d.ix)*kd;d.iy+=(gx*d.ny-q*ry/m-d.iy)*kd;d.iz+=(gx*d.nz-q*rz/m-d.iz)*kd;
+  d.x+=d.vx*h;d.y+=d.vy*h;d.z+=d.vz*h;
+  /* down on something: how hard is kept for whoever asks whether it survived it */
+  if(d.z<=surf+foot){if(d.vz<-d.hitV)d.hitV=-d.vz;d.z=surf+foot;if(d.vz<0)d.vz=0;d.vx*=1-Math.min(1,8*h);d.vy*=1-Math.min(1,8*h);}
+  /* what that costs the battery */
+  const vh2=d.thrust/(2*AIR.rho*A),vp=rx*d.nx+ry*d.ny+rz*d.nz,vt2=Math.max(0,rs*rs-vp*vp);
+  let vi=Math.sqrt(vh2);
+  for(let i=0;i<6;i++)vi=.5*(vi+Math.min(2*Math.sqrt(vh2),vh2/Math.sqrt(vt2+(vp+vi)*(vp+vi)+1e-6)));
+  d.vthru=Math.max(.3*Math.sqrt(vh2),vi+vp);
+  d.power=d.thrust*d.vthru/(R.fm*R.eta)+R.idle;
+  d.charge=Math.max(0,d.charge-d.power*h);
+ }
+ d.rpm=Math.sqrt(Math.max(0,d.thrust)/R.n/(R.ct*AIR.rho*Math.PI*R.R*R.R))/R.R*60/(2*Math.PI);
+ /* its nose, and its lean as the drawing wants it (nose down negative, as attitude() above) */
+ const sp=Math.hypot(d.vx,d.vy),face=opt&&opt.face!=null?opt.face:sp>.6?CinderDMath.atan2(d.vy,d.vx):null;
+ if(face!=null)d.heading=(d.heading||0)+clamp(wrap(face-(d.heading||0)),-F.yaw*dt,F.yaw*dt);
+ const c=CinderDMath.cos(d.heading||0),s=CinderDMath.sin(d.heading||0);
+ d.pitch=-CinderDMath.atan2(d.nx*c+d.ny*s,d.nz);d.roll=CinderDMath.atan2(-d.nx*s+d.ny*c,d.nz);
+ d.speed=sp;
+ return Math.hypot(to.x-d.x,to.y-d.y);
+};
 
 const baseStep=P.stepDrone;
 P.stepDrone=function(d     ,dt     ){

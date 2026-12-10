@@ -20,6 +20,9 @@ function outbreak(seed,men){const M=S.outbreakModel.missions.evacuate;
   landingPrep:{},factions:['coalition','federation'],season:'auto'};
  const s=new S(seed);s.setAutoplay(true);return s;}
 function skirmish(seed){S.settings={mode:'skirmish',squads:6,mapSize:240,environment:'woodland',armour:'none',transport:'none'};const s=new S(seed);s.setAutoplay(true);return s;}
+/* (2026-12-10) a skirmish over a kilometre with side 0 holding a base (camp.ts): its men's camp life and every man's watch
+   (beeps.ts) were hung on men undeclared, 8 layouts among 906 men, and neither battle above has a base */
+function based(seed){S.settings={mode:'skirmish',squads:6,mapSize:1000,environment:'woodland',armour:'none',transport:'none',evacuation:true};const s=new S(seed);s.setAutoplay(true);return s;}
 /* the objects in groups of one layout, largest first; with the fields of the second that the first lacks, and so on */
 function layouts(list){
  const g=[];for(const o of list){if(!o||typeof o!=='object')continue;const x=g.find(x=>same(x[0],o));if(x)x.push(o);else g.push([o]);}
@@ -30,9 +33,10 @@ function layouts(list){
 const run=(s,secs)=>{const end=s.time+secs;while(s.time<end&&!s.result)s.step(1/30);return s;};
 const soldiers=s=>s.units.filter(u=>u.alive&&!u.editorRemoved&&!u.civilian&&!u.zombie&&!u.vehicle);
 
-test('every soldier keeps one layout, in a town full of the infected and in a woodland skirmish',()=>{
- const a=run(outbreak(7,40),40),b=run(skirmish(3),40);
- for(const [name,s] of [['the evacuation',a],['the skirmish',b]]){
+test('every soldier keeps one layout, in a town full of the infected, in a woodland skirmish and at a base',()=>{
+ const a=run(outbreak(7,40),40),b=run(skirmish(3),40),c=run(based(3),20);
+ assert.ok(c.camps&&c.camps.length>=1,'the base battle has its base');
+ for(const [name,s] of [['the evacuation',a],['the skirmish',b],['the base',c]]){
   const L=layouts(soldiers(s));
   assert.ok(soldiers(s).length>=20,name+': men on their feet');
   assert.ok(L.n<=2,name+': '+L.n+' layouts among '+soldiers(s).length+' soldiers ('+L.sizes.join(',')+'); undeclared: '+L.odd.join(' '));

@@ -336,11 +336,19 @@
       if (lag > rearLag && lag < G.far && u.treating == null && !(u._V < G.held)) { rearLag = lag; rear = u; }
     }
     if (!rear) return;
+    /* (Own pace 7.337) A man ahead eases off from his own pace, not to the rear man's: just past the slack he goes as he
+       would, a slack further on at half (G.least) of the mean of his pace and the rear man's (their geometric mean, so
+       it follows a rear man the ground has slowed, and still differs from man to man), and between the two a blend.
+       Held to the rear man's pace exactly, every man ahead of him walked at one speed to the hundredth, the file a
+       machine; this way a quick man settles a little further ahead, where his easing comes to the rear man's pace,
+       and each man's own drift (locomotion.ts LOCO.own) still shows. */
     const v = rear._V > 0 ? rear._V : PC.ways.travel.v, until = sim.time + G.hold;
     for (const [u, lag] of lags) {
       const ahead = rearLag - lag - G.slack;
-      if (u !== rear && ahead > 0) capOf.set(u, { v: v * Math.max(G.least, 1 - ahead / G.slack), until });
-      else capOf.delete(u);
+      if (u !== rear && ahead > 0) {
+        const s = Math.min(1, ahead / G.slack), mine = u._V > 0 ? u._V : v;
+        capOf.set(u, { v: mine * (1 - s) + Math.sqrt(mine * v) * G.least * s, until });
+      } else capOf.delete(u);
     }
   }
   const baseMoveMan = P.moveMan;

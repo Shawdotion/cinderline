@@ -34,8 +34,8 @@
    The answers to §15 (decided 2026-10-19; design/DECISIONS.md "Close Quarters 2 answers") are the defaults below: brutal by
    default (misidentification, fratricide through thin walls, startled discharges: reactionModel.pid/figures/friendLine,
    startleModel.discharge on); real door widths (doorModel.realWidth on); night eyes recover over minutes
-   (roomLightModel.rods on); the coverage overlay only in the inspector, the Director and drills (coverageModel.overlayInPlay
-   false); SWAT waits for the precinct stage; an era setting for town battles, modern by default (S.settings.era, read
+   (roomLightModel.rods on); the coverage overlay off in play (coverageModel.overlayInPlay false; since
+   2026-12-08 only CinderCoverFx.show draws it); SWAT waits for the precinct stage; an era setting for town battles, modern by default (S.settings.era, read
    through P.kitYear, lands in its own stage). */
 (function(){
 'use strict';

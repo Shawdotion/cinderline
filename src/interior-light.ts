@@ -38,6 +38,7 @@
 const GLASS_TAU=.85;
 const {Simulation:S,clamp}=CinderSim,P=S.prototype;
 const IL=S.interiorLightModel||(S.interiorLightModel={on:true,perception:true,render:true});
+IL.glassTau=GLASS_TAU;   // (Town lights 7.332) for the light a room sends out through its panes (sky-glow.ts)
 Object.assign(IL,{
  res:.5,rho:.45,sky:.32,floor:.002,
  lamp:{I:130,z:2.4},

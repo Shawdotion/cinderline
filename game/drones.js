@@ -280,6 +280,8 @@ function steer(d     ,to     ,speed     ,dt     ,alt     ){
 P.stepDrone=function(d     ,dt     ){
  const D=this.drones,K=DR.kinds[d.kind],r=D.rng;
  if(d.state==='GONE'||d.state==='DOWN')return;
+ /* (The halter 7.330) a kind its own file steps (K.own) is left to it: its states are not these. */
+ if(K.own)return;
  /* The weather has come in: small drones go home. */
  if(d.kind!=='wing'&&this.dronesGrounded()&&d.state!=='RTB'&&d.state!=='LOST'&&d.state!=='TERMINAL')d.state='RTB';
  /* Jammed: the link goes and it is flying itself (Factions 4.3 — a jammer near). */

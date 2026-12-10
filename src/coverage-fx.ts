@@ -6,8 +6,8 @@
    green square where a man BELIEVES he looked and his eye did not take it in — the untrained man's "I checked it"; red
    where a hider would fire first (a losing cell). Each man's fixation dot, his watched fan (narrower with fear), his
    sector before he is through the door; pockets hatched.
-   It shows in drills, in the inspector, on a man the Director follows or has pinned, and when CinderCoverFx.show is set
-   (decided 2026-10-19: the overlay is a tool, not part of ordinary play; S.coverageModel.overlayInPlay).
+   It shows only when CinderCoverFx.show is set from the console (decided 2026-10-19: the overlay is a tool, not part of
+   ordinary play; 2026-12-08: not in drills, the inspector or the Director either).
    THE ROOM CARD: in the inspect card of a man (draw-layers.js card lines) and on a pinned man's Director card, e.g.
    "Room 3 (kitchen, 12 m²): seen 100% · searched 86% · dominated +2.4 s · clear +6.1 s · held: north door".
    Reads sim.coverage; writes nothing in the battle. */
@@ -20,24 +20,13 @@ window.CinderCoverFx=FX;
 const TH=.9;
 const now=()=>typeof performance!=='undefined'?performance.now():0;
 
-function followed(){
- const DS=window.CinderDirector,ui=DS&&DS.ui;
- const ids=new Set();
- if(ui){if(ui.follow!=null)ids.add(ui.follow);for(const id of ui.pins||[])ids.add(id);}
- return ids;
-}
-/* Which team pictures to draw: all of them in a drill, under the inspector or with the switch; else the rooms of the men
-   the Director follows or has pinned. */
+/* Which team pictures to draw: every one, and only with the switch set by hand (decided 2026-12-08: the red and grey
+   cells over the arena's floor and the house's rooms read as clutter, not as the battle, so no drill, inspector or
+   followed man turns them on any more; the room card's words stay). */
 function pictures(sim: any){
- const C=sim&&sim.coverage;if(!C||!S.cqb2Part('coverageModel'))return[];
- const all=FX.show||S.coverageModel.overlayInPlay||!!sim.drill||!!(window.CinderInspect&&CinderInspect.on);
- const ids: any=all?null:followed();
- if(!all&&!ids.size)return[];
+ const C=sim&&sim.coverage;if(!C||!S.cqb2Part('coverageModel')||!FX.show)return[];
  const out=[];
- for(const T of C.teams.values()){
-  if(!all&&!T.list.some((m: any)=>ids.has(m.u.id)))continue;
-  for(const tp of T.pics.values())if(sim.time-tp.t<1.5)out.push(tp);
- }
+ for(const T of C.teams.values())for(const tp of T.pics.values())if(sim.time-tp.t<1.5)out.push(tp);
  return out;
 }
 function cellState(tp: any,c: any){

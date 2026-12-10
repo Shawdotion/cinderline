@@ -86,7 +86,7 @@ const FLAT=['living','kitchen','bedroom*','bath'],FLATS=(n     )=>[].concat(...A
 def('apartment',{use:'home',base:'apartment',storeys:3,fp:[40,13],beds:[1,2],units:12,basement:0,materials:[['frame',.6],['veneer',.4]],roof:'flat',
  programme:{ground:['stair>!',...FLATS(4)],upper:FLATS(4)}});
 /* Main Street rows: load-bearing brick with party walls, a shop below and flats or offices above, a cellar (generator §7.6). */
-def('mainstreet',{use:'mixed',base:'house',storeys:2,fp:[7.6,24],beds:[1,2],basement:.6,materials:[['brick',1]],roof:'flat',party:true,
+def('mainstreet',{use:'mixed',base:'house',storeys:2,fp:[7.6,24],beds:[1,2],basement:.6,materials:[['brick',1]],roof:'flat',party:true,display:1,
  programme:{ground:['shop>','back room<','toilet','stair!'],upper:['living','kitchen','bedroom*','bath'],basement:['cellar']},
  staff:[3,2,0],hours:[9*H,18*H],keys:2,alarm:.7,contents:(c     )=>({food:c.r()<.15?400:0,tools:c.r()<.1?40:0})});
 /* Outbuildings: a detached garage on the alley or at the back, a shed (generator §7.2, §10.2; EST 20-40 m²). */
@@ -119,21 +119,21 @@ def('highschool',{use:'civic',base:'school',storeys:2,fp:[110,70],materials:[['b
 def('church',{use:'civic',base:'church',storeys:1,fp:[30,16],basement:.6,materials:[['brick',.6],['frame',.4]],roof:'gable',
  programme:{ground:['narthex>','nave','chancel','vestry<'],basement:['fellowship hall','kitchen']},staff:[2,1,0],hours:[9*H,17*H],keys:3,alarm:.3,
  contents:(c     )=>({food:c.r()<.5?between(c,100,400):0,water:200})});
-def('supermarket',{use:'work',base:'warehouse',storeys:1,fp:[60,70],materials:[['block',1]],roof:'flat',
+def('supermarket',{use:'work',base:'warehouse',storeys:1,fp:[60,70],materials:[['block',1]],roof:'flat',display:1,
  programme:{ground:['sales floor>','checkouts','produce','deli','stockroom','walk-in cooler','walk-in freezer','receiving<','office','staff room']},
  staff:[25,15,8],hours:[6*H,23*H],keys:3,alarm:.7,
  contents:(c     )=>({food:Math.round(c.market*between(c,21,28)*.85),chilled:Math.round(c.market*between(c,3,5)),water:Math.round(c.market*1.5),meds:Math.round(c.market*.3),
   trauma:20,radios:between(c,10,40),tools:30})});
-def('pharmacy',{use:'work',base:'warehouse',storeys:1,fp:[30,45],materials:[['block',1]],roof:'flat',
+def('pharmacy',{use:'work',base:'warehouse',storeys:1,fp:[30,45],materials:[['block',1]],roof:'flat',display:1,
  programme:{ground:['front store>','pharmacy counter','dispensary','safe room','stockroom<']},staff:[5,3,0],hours:[8*H,21*H],keys:2,alarm:.95,
  contents:(c     )=>({meds:Math.round(c.market*.6*between(c,14,28)),insulin:Math.round(c.market*.03*between(c,14,28)),controlled:Math.round(c.market*.05*14),trauma:40,food:300,water:Math.round(c.market*.3)})});
 def('gunshop',{use:'work',base:'warehouse',storeys:1,fp:[18,30],materials:[['block',1]],roof:'flat',bars:1,shutter:1,
  programme:{ground:['sales floor>','vault','ammunition','office','back room<']},staff:[3,1,0],hours:[9*H,19*H],keys:2,alarm:.95,
  contents:(c     )=>({guns:between(c,150,600),rounds:between(c,50000,250000),calibres:{'9mm':.3,'.40':.06,'.45':.08,'.38':.06,'.223':.2,'.308':.1,'12ga':.12,'.22':.08},tools:10})});
-def('fuel',{use:'work',base:'warehouse',storeys:1,fp:[15,25],materials:[['block',1]],roof:'flat',
+def('fuel',{use:'work',base:'warehouse',storeys:1,fp:[15,25],materials:[['block',1]],roof:'flat',display:1,
  programme:{ground:['shop>','cooler','office','toilets','store<']},staff:[2,2,1],hours:[5*H,24*H],keys:2,alarm:.7,
  contents:(c     )=>({fuel:Math.round(3.785*between(c,10000,20000)*2),food:between(c,300,900),water:between(c,400,1200),meds:100})});
-def('hardware',{use:'work',base:'warehouse',storeys:1,fp:[35,40],basement:.4,materials:[['block',.7],['brick',.3]],roof:'flat',
+def('hardware',{use:'work',base:'warehouse',storeys:1,fp:[35,40],basement:.4,materials:[['block',.7],['brick',.3]],roof:'flat',display:1,
  programme:{ground:['sales floor>','lumber','tools','generators','stockroom<','propane cage']},staff:[10,4,0],hours:[7*H,20*H],keys:2,alarm:.7,
  contents:(c     )=>({plywood:between(c,50,200),generators:between(c,4,20),tools:between(c,200,800),fuel:between(c,200,800),radios:between(c,20,60)})});
 def('bar',{use:'work',base:'warehouse',storeys:1,fp:[12,22],basement:.6,materials:[['brick',.7],['frame',.3]],roof:'flat',
@@ -162,9 +162,9 @@ def('postoffice',{use:'civic',base:'office',storeys:1,fp:[24,18],materials:[['br
 def('library',{use:'civic',base:'office',storeys:1,fp:[24,18],materials:[['brick',1]],roof:'flat',programme:{ground:['reading room>','stacks','office<']},staff:[5,2,0],hours:[9*H,20*H],keys:2,alarm:.6});
 def('motel',{use:'work',base:'office',storeys:2,fp:[50,12],materials:[['block',.7],['frame',.3]],roof:'flat',
  programme:{ground:['office>','room*<'],upper:['room*']},staff:[1,1,1],hours:[0,24*H],keys:2,alarm:.2,contents:(c     )=>({food:30,water:200})});
-def('stripmall',{use:'work',base:'office',storeys:1,fp:[70,18],materials:[['block',1]],roof:'flat',
+def('stripmall',{use:'work',base:'office',storeys:1,fp:[70,18],materials:[['block',1]],roof:'flat',display:1,
  programme:{ground:['shop>*','back room<']},staff:[10,6,0],hours:[9*H,21*H],keys:4,alarm:.7,contents:(c     )=>({food:between(c,100,600),meds:c.r()<.3?400:0,tools:between(c,10,80)})});
-def('restaurant',{use:'work',base:'warehouse',storeys:1,fp:[18,20],materials:[['block',.7],['brick',.3]],roof:'flat',
+def('restaurant',{use:'work',base:'warehouse',storeys:1,fp:[18,20],materials:[['block',.7],['brick',.3]],roof:'flat',display:1,
  programme:{ground:['dining room>','kitchen<','toilets','office']},staff:[6,8,2],hours:[6*H,23*H],keys:2,alarm:.6,contents:(c     )=>({food:between(c,200,600),chilled:between(c,100,300),water:200})});
 def('office',{use:'work',base:'office',storeys:2,fp:[30,16],materials:[['block',.5],['brick',.5]],roof:'flat',
  programme:{ground:['reception>','office*','toilets','store<']},staff:[20,2,0],hours:[8*H,18*H],keys:3,alarm:.7});
@@ -181,7 +181,7 @@ def('depot',{use:'util',base:'station',storeys:1,fp:[24,10],materials:[['brick',
 def('house',{use:'home',base:'house',storeys:1,area:120,beds:[2,4],basement:.5,materials:[['frame',.7],['brick',.3]],roof:'gable',
  programme:{ground:['living>','kitchen<','dining','bedroom*','bath'],upper:['bedroom*','bath'],basement:['storage','laundry']}});
 def('care',Object.assign({},K.carehome));
-def('shop',{use:'work',base:'house',storeys:1,fp:[14,12],materials:[['brick',.6],['block',.4]],roof:'flat',
+def('shop',{use:'work',base:'house',storeys:1,fp:[14,12],materials:[['brick',.6],['block',.4]],roof:'flat',display:1,
  programme:{ground:['shop>','back room<','toilet','store room']},staff:[3,2,0],hours:[9*H,18*H],keys:2,alarm:.7});
 
 /* ---- openings (generator §8.3) ---------------------------------------------------------------------------------------- */
@@ -231,6 +231,9 @@ function label(rooms     ,prog     ,frontId     ,backId     ,reps     ,cx     ,c
  for(const id of free)(byId.get(id)       ).label=(byId.get(id)       ).kind==='corridor'?'corridor':(byId.get(id)       ).kind==='hall'?'hall':'room';
 }
 const CACHE=typeof WeakMap!=='undefined'?new WeakMap():null;
+/* (Town lights 7.332) a shop's display window: its stall-riser and head (m over the floor), the pier at each end of the
+   front and the jamb beside the door, the widest light and the mullion between two, the least worth glazing (EST) */
+const DISPLAY     =S.townDisplayModel||(S.townDisplayModel={on:true,sill:.5,head:2.4,pier:.6,jamb:.3,max:3,mullion:.15,min:1.2});
 /* The rooms of one building of a plan, every storey: {rooms:[{id, storey, x0, y0, x1, y1, kind, label, unit}], doors:[{storey,
    axis, c, at, w, rooms, exterior, side, open}], windows:[{storey, axis, c, at, w, room, open}], stair (room id or -1), floors,
    basement}. Null for a structure without rooms (a cell mast, a water tower) or a building the plan lacks. Coordinates are
@@ -340,7 +343,25 @@ function planRooms(plan     ,b     ){
   for(const w of g.windows)windows.push({storey,axis:w.axis,c:w.c,at:w.at,w:w.w,room:map.get(w.room),open:S.townOpening(b,'window',{ground:storey===0,bars:b.bars,shutter:b.shutter})});
   return map;
  };
- floor(0,prog.ground||[],true);
+ const m0=floor(0,prog.ground||[],true);
+ /* (Town lights 7.332) A shop's front. A kind that shows its goods (display) has plate glass either side of its street
+    door, from a low stall-riser to over the door's head, in place of the house windows its row was given: between a
+    pier at each end of the front room's wall and a jamb beside the door, in lights of three metres at most with a
+    mullion between (DISPLAY, EST for a main street's row). The raiser builds each as it builds any window, at these
+    heights (district-gen.ts), so it is a pane the battle can break and an opening a man can see and fire through. */
+ if(k.display&&DISPLAY.on&&extFront){
+  const D=DISPLAY,ax=extFront.axis,c=extFront.c,fr=g.rooms.find((r     )=>r.id===extFront.rooms[0]);
+  if(fr){
+   const lo=ax==='h'?fr.x0:fr.y0,hi=ax==='h'?fr.x1:fr.y1,room=m0.get(fr.id);
+   for(let i=windows.length-1;i>=0;i--){const w=windows[i];if(w.storey===0&&w.axis===ax&&w.c===c&&w.at>=lo&&w.at<=hi)windows.splice(i,1);}
+   for(const [a,e] of [[lo+D.pier,extFront.at-extFront.w/2-D.jamb],[extFront.at+extFront.w/2+D.jamb,hi-D.pier]]){
+    const len=e-a;if(len<D.min)continue;
+    const n=Math.ceil(len/D.max),w=(len-(n-1)*D.mullion)/n;
+    for(let i=0;i<n;i++)windows.push({storey:0,axis:ax,c,at:+(a+w/2+i*(w+D.mullion)).toFixed(3),w:+w.toFixed(3),room,sill:D.sill,head:D.head,display:true,
+     open:S.townOpening(b,'window',{ground:true,bars:b.bars,shutter:b.shutter})});
+   }
+  }
+ }
  /* A house with a floor above has a stair, whatever its programme forgot (a cottage's or a bungalow's attic): the
     smallest ground-floor room near the middle that holds nothing the programme needs more. */
  if(storeys>1&&!rooms.some(r=>r.storey===0&&(r.stair||/stair|hall|foyer|entry/.test(r.label)))){

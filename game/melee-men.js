@@ -119,7 +119,9 @@ const N=MEN.n=Object.assign(MEN.n||{},{
  step:{back:.45,aside:.38,Tback:[.36,.26],Taside:[.32,.24]},   // m; s for a man who never fought .. an expert
  bind:{minL:.35,feel:[.13,.12,.05],tauOne:25,tauTwo:55,sigma:[.5,.1],maxT:1.6,push:22},
  stop:{blunt:.06,cut:.1,stab:.12,parried:.05},
- measure:{trained:.3,margin:.3,outreach:.15,wait:[1.2,4.5],circle:.3,errR:.3},
+ measure:{trained:.3,margin:.3,outreach:.15,wait:[1.2,4.5],circle:.3,errR:.3,
+  commit:1},                // s: (From life 7.336) once he goes in he keeps going in this long, or until his blow (EST: a
+                            // second covers the metre from his waiting place at a run)
  line:{noise:.3,habitDown:.3},
  stats:{reads:0,unseen:0,late:0,committed:0,answers:{},parries:0,held:0,beaten:0,arm:0,missed:0,knocked:0,guardMet:0,guardPassed:0,binds:0,bindActs:{},steps:0,enter:0,stops:0,lines:{}}
 });
@@ -281,7 +283,7 @@ P.mmAnswer=function(u     ,v     ,p     ,plan     ,b     ,t     ){
    const BM=S.bodyMotor||{rt:{base:.2,skill:.1,fear:.06}},lat=Math.max(0,BM.rt.base-BM.rt.skill*skill+BM.rt.fear*fear);
    const bp=v._bp,ready=bp&&bp.plan&&bp.plan.kind==='ready'&&bp.objKey===vk;
    const wind=tk==='swing'&&!ready?der.T*(MM.contact.windK||1.2):0,Town=lat+wind+der.T;
-   if(d<=der.reach+(MM.contact.slack||.08)&&Town<tl-.05){
+   if(d<=(this.mcInReach?this.mcInReach(u,der):der.reach+(MM.contact.slack||.08))&&Town<tl-.05){   // (From life 7.336) to his front
     const disrupt=clamp((tl-Town)/.3,0,1)*(.4+.4*skill);
     opts.push({kind:'counter',tech:tk,H:(1-est(disrupt))*Hh-.35*harmOf(vk,'trunk')+N.cost.counter}       );
    }
@@ -695,29 +697,62 @@ P.mmFootwork=function(u     ,v     ){
  face();
  if(f.plan&&t<f.plan.tContact){u.path=[];u.intent='Hand to hand';return true;}   // he does not walk with his blow in the air
  const key=this.meleeObjOf(u),ok=this.meleeObjOf(v);
- const M=u._mm||(u._mm={side:this.mmRand(u)<.5?1:-1,flipAt:t+3+3*this.mmRand(u),waitFrom:null,waitFor:0,errR:0});
+ const M=u._mm||(u._mm={side:this.mmRand(u)<.5?1:-1,flipAt:t+3+3*this.mmRand(u),waitFrom:null,waitFor:0,errR:0,at:-9,v:null,inAt:null});
+ M.at=t;M.v=v.id;   // (From life 7.336) his feet are this measure's, and his front is the other man's (senses.ts bodyWant)
  if(!M.errSet){M.errR=N.measure.errR*(1-readOf(this,u))*this.mmGauss(u);M.errSet=true;}
  const Ro=reachOf(this,u,key),bk=believed(u,v,ok,this.mcSeeing(u,v)),Rx=Math.max(.6,reachOf(this,v,bk)+M.errR);
- const standIn=MM.contact.standIn||.1;
+ /* (From life 7.336) his own reach is measured to the other's front, not his middle (melee-contact.ts's depth): they stood so
+    close that a fist met a chest a hand's length into its run, 0.67 m apart in the middle, legs through legs */
+ const dep=this.mcFront?this.mcFront(v):(MM.contact.depth||0),depU=this.mcFront?this.mcFront(u):(MM.contact.depth||0);
+ const standIn=(MM.contact.standIn||.1)-dep;
  const vul=fv.plan&&fv.plan.kind==='strike'&&t>fv.plan.tContact&&t<fv.plan.tEnd||v.mbal&&(v.mbal.mode==='stagger'||v.mbal.mode==='falling'||v.mbal.mode==='down')||v._mmBeaten>t;
  const last=u._mmLast;
  let want,pace,why;
  if(vul){want=Math.max(.5,Ro-standIn);pace='run';why='In on his recovery';M.waitFrom=null;}
- else if(last&&t-last.t<.7&&last.out!=='landed'&&ms>=.35){want=Rx+N.measure.margin;pace='run';why='Out again after the blow';}
- else if(Ro>=Rx+N.measure.outreach){want=Math.max(.5,Ro-.05);pace='walk';why='Holding him at his own reach: he must come onto it';}
+ else if(last&&t-last.t<.7&&last.out!=='landed'&&ms>=.35){want=Rx+depU+N.measure.margin;pace='run';why='Out again after the blow';}
+ else if(Ro>=Rx+N.measure.outreach){want=Math.max(.5,Ro-.05+dep);pace='walk';why='Holding him at his own reach: he must come onto it';}
+ else if(M.inAt!=null&&t-M.inAt<N.measure.commit&&!(last&&last.t>=M.inAt)){
+  /* (From life 7.336) going in is a commitment, held until his blow: looked at again a quarter of a second later, he was
+     waiting once more, and walked back out to his waiting place before he was in reach (with his stop now measured to
+     the other's front, the run in is longer than one look); two trained men went in and back out for a minute */
+  want=Math.max(.5,Ro-standIn);pace='run';why='Going in';
+ }
  else{
-  want=Rx+N.measure.margin;pace='walk';why='Just out of his reach, waiting for him to commit';
+  M.inAt=null;
+  want=Rx+depU+N.measure.margin;pace='walk';why='Just out of his reach, waiting for him to commit';
   if(M.waitFrom==null){const nerve=u.person&&u.person.traits&&u.person.traits.composure!=null?u.person.traits.composure:.5;
    M.waitFrom=t;M.waitFor=(N.measure.wait[0]+(N.measure.wait[1]-N.measure.wait[0])*this.mmRand(u))*(1.2-.6*nerve);}
-  if(t-M.waitFrom>M.waitFor){want=Math.max(.5,Ro-standIn);pace='run';why='Going in';M.waitFrom=null;N.stats.enter++;}
+  if(t-M.waitFrom>M.waitFor){
+   /* (From life 7.336) one already coming on at him he lets come, onto his own blow, as the contact model's man does
+      (meleeStandOff, melee-contact.ts): two who went in a moment apart, each to a stop measured from where the other
+      had been, ran on to 0.69 m, their front legs through each other, and stood there under each other's blows */
+   const ux=(v.x-u.x)/Math.max(1e-6,d),uy=(v.y-u.y)/Math.max(1e-6,d),comes=-((v._vx||0)*ux+(v._vy||0)*uy);
+   if(comes>(MM.contact.comingOn||.3)){want=d;why='Letting him come onto it';}
+   else{want=Math.max(.5,Ro-standIn);pace='run';why='Going in';M.waitFrom=null;M.inAt=t;N.stats.enter++;}
+  }
+ }
+ /* (From life 7.336) He walks in to where he will have stopped, not to where he is when he begins to stop: his own way to a
+    halt at the speed he has (v²/2a: an unhurried walker eases off at locomotion.ts's easy.brake, a man going in at a
+    run stops harder, melee-contact.ts's brake), and what the other comes on in the time that takes (vin·v/a). Two
+    trained men walked in at 1.6 and 1.3 m/s, began their blows 0.88 m apart, and their legs carried them on to 0.70 m,
+    belly to belly, before the first blow landed; there they stayed, every forearm in the other's chest. */
+ if(d>want){
+  const LM=S.locomotionModel,aS=pace==='run'?(MM.contact.brake||4):LM&&LM.easy?LM.easy.brake:2.4;
+  const ex=(v.x-u.x)/Math.max(1e-6,d),ey=(v.y-u.y)/Math.max(1e-6,d);                  // each man's own speed along the line between them
+  const vown=Math.max(0,(u._vx||0)*ex+(u._vy||0)*ey),vin=Math.max(0,-((v._vx||0)*ex+(v._vy||0)*ey));
+  want=Math.min(d,want+vown*vown/(2*aS)+vin*vown/aS);
  }
  /* round him toward open ground, a little each think; a wall behind and he goes round, not back into it */
  if(t>M.flipAt){M.side=-M.side;M.flipAt=t+3+3*this.mmRand(u);}
  const free=(x     ,y     )=>!(this.blocked&&this.blocked(x,y,.3));
  const a0=D.atan2(u.y-v.y,u.x-v.x);
  const cands=pace==='walk'?[a0+N.measure.circle*M.side,a0,a0-N.measure.circle*M.side,a0+2*N.measure.circle*M.side]:[a0,a0+.3*M.side,a0-.3*M.side];
+ /* (From life 7.336) the point is set past where he means to stand by as much as the mover counts as at it (locomotion.ts
+    LOCO.arrive, 0.18 m), so that is where he stops, not that much short: a route was given only when he was 12 cm or
+    more off, and taken as done within 18, so two swordsmen going in stood 1.57 m apart with 1.44 to reach, and stayed */
+ const LA=(S.locomotionModel&&S.locomotionModel.arrive)||.18,gap=d-want,aimR=Math.abs(gap)>.02?Math.max(.3,want-Math.sign(gap)*LA):want;
  let to=null;
- for(const a of cands){const x=v.x+D.cos(a)*want,y=v.y+D.sin(a)*want;if(free(x,y)){to={x,y};if(a!==cands[0]&&pace==='walk')M.side=-M.side;break;}}
+ for(const a of cands){const x=v.x+D.cos(a)*aimR,y=v.y+D.sin(a)*aimR;if(free(x,y)){to={x,y};if(a!==cands[0]&&pace==='walk')M.side=-M.side;break;}}
  if(!to){u.path=[];u.intent='His back to the wall: he fights where he stands';return true;}
  if(Math.hypot(to.x-u.x,to.y-u.y)>.12){u.path=[to];u.goal=to;}else u.path=[];
  u.slotPace=pace;u.intent=why;

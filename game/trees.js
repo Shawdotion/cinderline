@@ -146,10 +146,27 @@ P.treeTooSteep=function(x        ,y        ){
  let k=(Math.imul(Math.round(x*10),73856093)^Math.imul(Math.round(y*10),19349663))>>>0;k=Math.imul(k^(k>>>15),2246822507)>>>0;k=(k^(k>>>13))>>>0;
  return k/4294967296>(T40-g)/(T40-T30);
 };
+/* (What grows) ...and where the summer is warm enough for it (rock.ts grows: the warmest month's mean at the place's
+   height): no tree under 9 C, all of them over 11, between the two the share the law gives, chosen by the place's own
+   hash as the steep ground's is; a bush (shrub) the same from 6 to 8. Asked by both rooms: for a trunk (r over 0) as a
+   tree, for a bush (r nought) as a shrub.
+   The alpine pass (its warmest month 7.7 C at its lowest ground) had its conifers to its summits. */
+P.treeTooCold=function(x        ,y        ,shrub          ){
+ const CR=(globalThis       ).CinderRock,G=CR&&CR.grows?CR.grows(this):null;if(!G)return false;
+ const z=G.lapse>0&&typeof this.heightAt==='function'?this.heightAt(x,y):0,p=shrub?G.shrub(z):G.tree(z);
+ if(p>=1)return false;if(p<=0)return true;
+ let k=(Math.imul(Math.round(x*10),83492791)^Math.imul(Math.round(y*10),50331653))>>>0;k=Math.imul(k^(k>>>15),2246822507)>>>0;k=(k^(k>>>13))>>>0;
+ return k/4294967296>p;
+};
+/* ...and how tall it stands there: its own height, less near the treeline (1 where the law has nothing to say) */
+P.treeSizeAt=function(x        ,y        ){
+ const CR=(globalThis       ).CinderRock,G=CR&&CR.grows?CR.grows(this):null;if(!G)return 1;
+ return G.size(G.lapse>0&&typeof this.heightAt==='function'?this.heightAt(x,y):0);
+};
 P.treeRoom=function(x     ,y     ,r     ,ix     ){
  const W=this.map.w,H=this.map.h;
  if(x<3||y<3||x>W-3||y>H-3)return false;
- if(r>0&&this.treeTooSteep(x,y))return false;
+ if(r>0?this.treeTooSteep(x,y)||this.treeTooCold(x,y):this.treeTooCold(x,y,true))return false;
  /* A grown town's hundreds of streets through their segment index (town-raise.js): the same test on those near. */
  if(this.roads&&this.roads.length>24&&this.roadSegmentIndex){
   const X=this.roadSegmentIndex(),pad=TREES.clearRoad+r+.5,f=(s     )=>segDist(x,y,s.ax,s.ay,s.bx,s.by)<s.hw+TREES.clearRoad+r;
@@ -203,7 +220,7 @@ function roadRuns(sim     ){
 P.treeRoomWorld=function(x     ,y     ,r     ,ix     ){
  const W=this.map.w,H=this.map.h;
  if(x<3||y<3||x>W-3||y>H-3)return false;
- if(r>0&&this.treeTooSteep(x,y))return false;
+ if(r>0?this.treeTooSteep(x,y)||this.treeTooCold(x,y):this.treeTooCold(x,y,true))return false;
  /* (Room to set up) asked of the roads' runs near the place (roadRuns), not of every run of every road: the runs that can
     say no to it are among them, so the same answer */
  if(r<=1.3){const RR=roadRuns(this),l=RR.g.get(Math.floor(x/RR.c)*100003+Math.floor(y/RR.c));
@@ -386,13 +403,15 @@ P.leafShare=function(B     ){
 };
 P.makeTree=function(x     ,y     ,kind     ,r     ,B     ){
  const K=TREES.kinds[kind]||TREES.kinds.broadleaf;
- const d=Math.round(between(r,K.trunk)*100)/100,h=Math.round(between(r,K.height)*10)/10;
+ /* (What grows) near the treeline a tree stands short (treeSizeAt: 1 elsewhere, and then every figure is as it was) */
+ const sz=this.treeSizeAt(x,y);
+ const d=Math.round(between(r,K.trunk)*sz*100)/100,h=Math.round(between(r,K.height)*sz*10)/10;
  /* (Crowns) a tree that sheds its leaves has the day's share of them over its bare branches' own; drawn in leaf from a
     twentieth of them */
  const fr=kind==='dead'?0:K.evergreen?1:this.leafShare(B);
  const leafy=kind==='dead'?0:K.evergreen?K.leaf:TREES.bareLeaf+(K.leaf-TREES.bareLeaf)*fr;
  const t={id:this.trees.length,kind,x:Math.round(x*10)/10,y:Math.round(y*10)/10,d,h,
-  crownZ:Math.round(between(r,K.crownBase)*10)/10,crownR:Math.round(between(r,K.crown)*10)/10,
+  crownZ:Math.round(between(r,K.crownBase)*sz*10)/10,crownR:Math.round(between(r,K.crown)*Math.sqrt(sz)*10)/10,
   leaf:Math.round(leafy*(.85+r()*.3)*100)/100,inLeaf:kind!=='dead'&&fr>=.05,
   burnt:!!B.burnt&&kind==='dead',seed:Math.floor(r()*1e9),felled:false,trunk:null,crown:null,leafShare:fr};
  if(K.crownTop)t.crownZ=Math.max(1,Math.round((h-K.crownTop)*10)/10);

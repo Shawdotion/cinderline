@@ -392,6 +392,8 @@ VL.speak=function(sp: any,text: string,opt: any){
   const W=r.words,said=party&&r.wet&&W&&W.length?((r.chain&&r.chain.lead)||0)+W[W.length-1].t1:b.duration;
   sp._liveEnd=start+said;sp.playingUntil=Math.max(sp.playingUntil,start+b.duration);
   out.at=start;out.duration=said;out.pending=false;
+  /* (Keyed 7.327) and its level as it sounds (radio-voice.ts levelTrack): the Pulse's cap moves with his voice */
+  if(RV&&RV.levelTrack)out.env=RV.levelTrack(data,r.sr);
  },()=>{out.dropped=true;});
  sp._live=chain;
  return out;

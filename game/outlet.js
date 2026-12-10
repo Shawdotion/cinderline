@@ -90,5 +90,15 @@
     /* any watched point whose method has been wrapped again since the outlet took it, by anything: there a watcher would
        see the call from inside another's wrap (test-engine-60-parity.cjs asks that there are none) */
     covered()           { return Object.keys(WATCHERS).filter((k) => !(P[k] && P[k].outlet === k)); },
+    /* A call made where the battle is fought, in a worker (ghost-relay.ts), told to this page's watchers on the page's copy
+       of that battle (ghost.ts): the befores with what the battle was handed, then what was called inside the call
+       (`inner`, the calls noted within it, in their order), then the afters with what it gave back, as the wrap runs them.
+       The battle's own work is not done again: what it did is already on the copy. */
+    replay(name        , sim     , args       , result     , inner                     )       {
+      const L = WATCHERS[name], n = L ? L.length : 0, tok        = new Array(n);
+      for (let i = 0; i < n; i++) { const w = L[i]; if (w.before) { try { tok[i] = w.before(sim, args       ); } catch (e) { warn(name, e); } } }
+      try { if (inner) inner(); }
+      finally { for (let i = n - 1; i >= 0; i--) { const w = L[i]; if (w.after) { try { w.after(sim, args       , result, tok[i], false); } catch (e) { warn(name, e); } } } }
+    },
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

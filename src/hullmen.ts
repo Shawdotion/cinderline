@@ -64,17 +64,22 @@
   /* One hull against the men near it, after the chassis has moved it this step. */
   function meet(sim: any, v: any, men: any[]): void {
     const b = v._ch, CH = S.chassisModel, api = CH.api;
+    /* (Into the hill) a hull whose pose or motion is not a number is nowhere a man can meet it: it is passed by. Every
+       test below asks whether a man is inside (a comparison NaN fails), not whether he is outside (one NaN passes), so
+       one hull gone wrong in the chassis cannot put every man near it at NaN, as it once put 502 in one step */
+    const fin = Number.isFinite;
+    if (!(fin(v.x) && fin(v.y) && fin(v.angle || 0) && fin(b.L) && fin(b.B) && fin(b.vx) && fin(b.vy) && fin(b.vz) && fin(b.wx) && fin(b.wy) && fin(b.wz))) return;
     const L = b.L / 2, B = b.B / 2, r = HM.r, R = Math.sqrt(L * L + B * B) + r;
     const a = v.angle || 0, c = DM.cos(a), s = DM.sin(a);
     let moving = Math.abs(b.vx) + Math.abs(b.vy) + Math.abs(b.wz) > 0.05;
     for (let i = 0; i < men.length; i++) {
       const u = men[i];
       const dx = u.x - v.x, dy = u.y - v.y;
-      if (dx > R || dx < -R || dy > R || dy < -R || !free(u, v)) continue;
+      if (!(dx <= R && dx >= -R && dy <= R && dy >= -R) || !free(u, v)) continue;
       /* in the hull's own axes (x forward, y right): inside its box and his own width? */
       const lx = dx * c + dy * s, ly = -dx * s + dy * c;
       const ox = L + r - Math.abs(lx), oy = B + r - Math.abs(ly);
-      if (ox <= 0 || oy <= 0) continue;
+      if (!(ox > 0 && oy > 0)) continue;
       /* a man well above or below the hull (on a floor of a building it stands beside) is not in its way */
       const g = sim.heightAt ? sim.heightAt(u.x, u.y) : 0;
       if ((u.z || g) > (v.z != null ? v.z : g) + b.H || (u.z || g) < (v.z != null ? v.z : g) - 1) continue;
@@ -123,7 +128,7 @@
       }
       /* put back on its face (a man pushed aside, or one who walked into it) unless that is into a wall */
       const px = u.x + nx * (depth + 0.01), py = u.y + ny * (depth + 0.01);
-      if (!sim.blocked || !sim.blocked(px, py, 0.25)) { u.x = px; u.y = py; }
+      if (fin(px) && fin(py) && (!sim.blocked || !sim.blocked(px, py, 0.25))) { u.x = px; u.y = py; }
     }
   }
 

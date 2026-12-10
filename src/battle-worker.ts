@@ -13,6 +13,13 @@
                      watch {ids}                           men whose card is wanted with every 'stepped'
                      ask   {id, view, args}                a named read, run where the battle is
                      stop  {}
+     (start may ask for the ghost: {ghost: true, ghostCheck?: n}; then 'stepped' carries ghost, ghost.ts's diff, and every n
+      reports ghostDump, the battle's own dump to check against)
+     (the watched battle, the ghost battle's switch: {paced: 'page', lead, extras, setupDump, relay}. The page keeps the clock:
+      the worker steps at most `lead` steps past the last the page has laid, one 'stepped' with its diff for each step, and
+      waits; the page says what it has laid with ack {step, lead?}. A call may carry touched {men, sim, mem}: what running
+      it on the ghost changed there, sent whole in the next diff. relay: the points of the battle the page watches through
+      its outlet (outlet.ts), whose calls are noted here and told to the page's watchers when their step is laid there.)
      worker -> page  loaded {proto, edition}                 the scripts are in, waiting for 'start' (Speed 7.3: a spare
                                                            worker says when it is ready to be given a battle)
                      ready {proto, edition, hashes, words, men, objects, buffers, h, map, sight}
@@ -77,6 +84,15 @@
     snapshot?: boolean;    // write the shared picture (default true)
     digest?: { every: number };   // keep proof.cjs's digest as the battle goes (the thread proof)
     sight?: boolean;       // false: no sight workers (a trial of a few men, over before they would have loaded)
+    ghost?: boolean;       // send, with each 'stepped', what changed for the page's ghost of this battle (ghost.ts)
+    ghostCheck?: number;   // and every this many reports the battle's own dump of it, to check the ghost against (tests)
+    ghostCheckLevel?: number;   // that dump's depth (ghost.ts ghostDump): 0 what the drawing reads, 1 and every plain value
+    ghostFull?: number;    // every this many reports everything sent whole and dumped whole (ghostDump 2), to check all of it
+    paced?: 'page';        // the page keeps the clock (the watched battle): step to `lead` past its last ack, one report a step
+    lead?: number;         // how many steps past the page's last ack (default 3)
+    extras?: string[];     // page scripts that shape the battle where it is fought (atlas-place.js, run-on.js), loaded first
+    setupDump?: boolean;   // 'ready' carries the battle's ghostDump as it was set up, for the page to check its ghost against
+    relay?: string[];      // the outlet's points the page watches (ghost-relay.ts): each call at them noted for the page
   }
   interface Clock { speed: number; paused: boolean; timeScale: number }
 
@@ -96,12 +112,17 @@
   let events: any[] = [];
   let eventsDropped = 0;
   let lastPost = 0;
+  let reports = 0;
+  let acked = 0, lead = 3, resultSent = false;   // paced by the page
+  let lastStepMs = 0;
 
   const now: () => number = typeof performance !== 'undefined' ? () => performance.now() : () => Date.now();
 
   /* The calls a page may make. Each is a method the page's own controls already call between steps; anything else is
      refused, so a message can never reach into the battle further than a click could. */
-  const CALLS = new Set(['setAutoplay', 'command', 'postOrder']);   // postOrder: the ops room's plot table (post.ts)
+  const CALLS = new Set(['setAutoplay', 'command', 'postOrder',   // postOrder: the ops room's plot table (post.ts)
+    /* the command panel's orders (command-ui.js), for a watched battle fought here */
+    'groupOrder', 'formationOrder', 'mountUp', 'debus', 'setStance', 'setReins', 'setAllReins']);
 
   /* A man or a vehicle crosses the line as {man: id} or {vehicle: id}, and is found again here. */
   function resolve(a: any): any {
@@ -136,6 +157,20 @@
     proof.out.push(Math.round(s.time) + ':' + proof.h.toString(16));
   }
 
+  /* Page scripts a battle fought here needs because they shape it (the ghost battle's switch): atlas-place.js puts a
+     launch in its place and day as the battle is set up, run-on.js steps a decided battle on for its minute. Each is
+     loaded once, after the battle's own scripts; run-on asks to be let in where there is no page. */
+  const loadedExtras = new Set<string>();
+  function loadExtras(list: string[]): void {
+    const S = root.CinderSim && root.CinderSim.Simulation;
+    if (S) S.runOnHere = true;
+    for (const f of list) {
+      if (loadedExtras.has(f) || !/^[a-z0-9-]+\.js$/.test(f)) continue;
+      loadedExtras.add(f);
+      if (isNode) require(require('node:path').join(gameRoot, f)); else root.importScripts(f);
+    }
+  }
+
   function start(m: StartSpec): void {
     if (m.proto !== PROTO) throw new Error('battle worker speaks protocol ' + PROTO + ', not ' + m.proto);
     spec = m;
@@ -151,10 +186,19 @@
        after setting up fought another battle from the moment one of them was asked (Seed 7.1 integration: big480
        seed 3 parted from proof.cjs at 20 s, when the first fire's smoke was spread over the wrong ground). */
     S.settings = JSON.parse(JSON.stringify(m.settings));
+    if (m.extras && m.extras.length) loadExtras(m.extras);
     sim = new S(m.seed);
     sim.setAutoplay(m.autoplay !== false);
     setupMs = Date.now() - t0;
-    if (m.onSound) sim.onSound = hear;
+    /* A watched battle's ghost hears what the battle hears from what the relay notes (ghost-relay.ts): each sound the battle
+       gives the page is noted where it was made, inside whatever noted call made it, and played on the page when the
+       step it was made in is laid there. */
+    if (m.ghost && sim.ghostRecord) sim.ghostRecord(m.relay || []);
+    if (m.onSound) {
+      const g = sim;
+      sim.onSound = m.ghost && g.ghostNote ? function () { g.ghostNote('onSound', Array.prototype.slice.call(arguments)); } : hear;
+    }
+    if (m.paced === 'page') lead = Math.max(1, Math.min(64, m.lead || 3));
     h = m.h || sim.stepSeconds || 1 / 60;
     if (m.digest && m.digest.every > 0) proof.every = m.digest.every;
     if (m.snapshot !== false) {
@@ -172,6 +216,7 @@
       men: sim.units.length, objects: CS.countObjects(sim), h,
       map: sim.map ? { w: sim.map.w, h: sim.map.h } : null,
       sight: pool ? pool.size || 0 : 0,
+      dump: m.setupDump && sim.ghostDump ? sim.ghostDump() : undefined,
     });
     if (snap) CS.freshWords(snap);
     lastWall = now();
@@ -183,11 +228,16 @@
     while (pendingCalls.length) {
       const c = pendingCalls.shift()!;
       callLog.push({ step: steps, op: c.op, args: c.args });
+      /* what the relay notes while an order from the page is applied (a forced assault goes over the net) the page has
+         already done, running the order on its ghost for the panel's answer: marked, so the ghost does not do it twice */
+      const from = sim.ghostMark ? sim.ghostMark() : -1;
       sim[c.op].apply(sim, resolve(c.args));
+      if (from >= 0) sim.ghostMarkPage(from);
     }
     const t0 = now();
     sim.step(h);
     const ms = now() - t0;
+    lastStepMs = ms;
     runMs += ms;
     tally.ms += ms; tally.n++;
     steps++;
@@ -206,7 +256,17 @@
       if (tally.n) c[CS.CLOCK.stepMs] = tally.ms / tally.n;
     }
     const cards = watched.length ? watched.map(card) : null;
-    post({ t: 'stepped', step: steps, time: sim.time, events, dropped: eventsDropped, words: snap ? CS.freshWords(snap) : null, cards });
+    /* the ghost's diff: what changed since the last report, however many steps that was (ghost.ts compares with what it last sent) */
+    reports++;
+    /* a check of everything (tests): every man and member forgotten, so this diff sends them whole, and the dump of all */
+    const full = !!spec!.ghost && !!spec!.ghostFull && reports % spec!.ghostFull === 0;
+    if (full && sim.ghostForget) sim.ghostForget({ men: true, mem: true, sim: true });
+    const d0 = now();
+    const ghost = spec!.ghost && sim.ghostDiff ? sim.ghostDiff() : undefined;
+    const diffMs = now() - d0;
+    const ghostDump = !ghost ? undefined : full ? sim.ghostDump(2)
+      : spec!.ghostCheck && reports % spec!.ghostCheck === 0 ? sim.ghostDump(spec!.ghostCheckLevel || 0) : undefined;
+    post({ t: 'stepped', step: steps, time: sim.time, events, dropped: eventsDropped, words: snap ? CS.freshWords(snap) : null, cards, ghost, ghostDump, ms: lastStepMs, diffMs });
     events = [];
   }
 
@@ -235,6 +295,24 @@
   function tick(): void {
     if (over || !sim) return;
     try {
+      /* A watched battle: the page keeps the clock and lays each step's diff when its clock says; here the battle runs
+         ahead of what the page has laid by `lead` steps at most, so an order the page gives takes effect that many steps
+         after the picture it was given on. A decided battle steps on as long as the page lays it (run-on.js its minute);
+         a step that moves no time (that minute over) is not sent, and the battle waits there. */
+      if (spec!.paced === 'page') {
+        if (spec!.steps != null && steps >= spec!.steps) return end();
+        if (steps - acked >= lead) return;
+        const t0 = sim.time;
+        stepOnce();
+        if (sim.result && !resultSent) {
+          resultSent = true;
+          post({ t: 'result', result: sim.result, reason: sim.resultReason || sim.reason || null, time: sim.time, step: steps });
+        }
+        if (sim.time === t0) return;
+        report(true);
+        schedule();
+        return;
+      }
       if (spec!.clocked) {
         const t = now();
         const wall = Math.max(0, (t - lastWall) / 1000);
@@ -278,6 +356,7 @@
     householdOutcome: () => sim.householdOutcome(),
     profile: () => root.CinderEngine.profile(sim),
     calls: () => callLog,
+    ghostDump: () => sim.ghostDump ? sim.ghostDump() : null,
     /* 7.2 The ops room: what a headquarters' screens are shown (ops-board.ts) */
     ops: (args) => sim.opsBoard ? sim.opsBoard(args || {}) : null,
     summary: () => {
@@ -308,6 +387,14 @@
         case 'call':
           if (!CALLS.has(m.op) || typeof sim[m.op] !== 'function') { post({ t: 'error', message: 'call refused: ' + m.op, stack: '' }); return; }
           pendingCalls.push({ op: m.op, args: Array.isArray(m.args) ? m.args : [] });
+          /* what running the order on the ghost changed there: sent whole in the next diff, whatever the battle makes of it */
+          if (m.touched && sim.ghostForget) sim.ghostForget(m.touched);
+          schedule();
+          return;
+        case 'ack':
+          acked = Math.max(acked, m.step | 0);
+          if (typeof m.lead === 'number' && m.lead >= 1) lead = Math.min(64, m.lead | 0);
+          schedule();
           return;
         case 'watch': watched = Array.isArray(m.ids) ? m.ids.filter((x: any) => typeof x === 'number') : []; return;
         case 'ask': {

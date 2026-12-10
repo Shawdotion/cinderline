@@ -13,7 +13,10 @@
                     a drone's lamp goes into the crew flying one, onto its picture.
      ON AIR         (On air 7.296) at each side's outer end its radio's lamp, lit while one of its stations has the net (the
                     battle's own air time, comms.js: from a transmission's start for 0.38 s a word and 0.55 s more); a green
-                    cap on the light of the man, the squad or the battery that is talking. Hover the lamp for who is on the
+                    cap on the light of the man, the squad or the battery that is talking, and on the radio's own lamp.
+                    (Keyed 7.327) The cap is his voice: faint while his switch is down and he says nothing, brighter and
+                    thicker with each syllable, more so the harder he speaks (comms.ts airLevel; for the line in the
+                    player's ears, the sound itself, comms-ui.ts level). Hover the lamp for who is on the
                     air now, by name, the one in your ears marked; a click goes into his eyes. No names hang over the
                     battle.
      NOW            Tab: into the eyes of the top moment; Tab again within four seconds, the next one down.
@@ -188,13 +191,13 @@ function build(s: any){
  for(const u of men){
   const k=key(u);let g=groups.get(k);
   if(!g){g={key:k,side:k==='heard'?1:DS.sideOf(u),label:k==='heard'?'Enemy fire, heard':UI.perMan?DS.nameOf(u):(u.squad||(u.police?'Police':u.civilian?'Townspeople':'—')),
-   ids:[],flash:0,hit:0,rate:0,last:-1,lastT:-1e9,x:0,w:0,cap:0,capTo:-1e9,anon:k==='heard'};groups.set(k,g);}
+   ids:[],flash:0,hit:0,rate:0,last:-1,lastT:-1e9,x:0,w:0,cap:0,capTo:-1e9,air:[],lv:0,anon:k==='heard'};groups.set(k,g);}
   g.ids.push(u.id);
  }
  /* (On air 7.296) Vehicles fire too: their lamp is in the kit now (buildKit), lit by their fire as a squad's light is. */
  const old=new Map(UI.lights.map((g: any)=>[g.key,g]));
  const list=[...groups.values()].sort((a,b)=>a.side-b.side||String(a.label).localeCompare(String(b.label)));
- list.forEach((g,i)=>{const o: any=old.get(g.key);if(o){g.flash=o.flash;g.hit=o.hit;g.rate=o.rate;g.last=o.last;g.lastT=o.lastT;g.cap=o.cap;g.capTo=o.capTo;}for(const id of g.ids)if(id>=0&&id<of.length)of[id]=i;});
+ list.forEach((g,i)=>{const o: any=old.get(g.key);if(o){g.flash=o.flash;g.hit=o.hit;g.rate=o.rate;g.last=o.last;g.lastT=o.lastT;g.cap=o.cap;g.capTo=o.capTo;g.air=o.air||[];g.lv=o.lv||0;}for(const id of g.ids)if(id>=0&&id<of.length)of[id]=i;});
  UI.lights=list;UI.lightOf=of;UI.builtN=s.units.length;UI.builtAt=performance.now();
  buildKit(s,list);
  layout();
@@ -223,7 +226,7 @@ function kitLabel(k: any){
 }
 function lamp(side: any,kind: any){
  return{key:'k'+side+':'+kind,side,kind,kit:true,label:kitLabel(kind),ids:[],have:0,up:0,inAir:0,live:0,left:null,states:{},
-  flash:0,hit:0,rate:0,last:-1,lastT:-1e9,lastV:null,cap:0,capTo:-1e9,gone:false,x:0,w:KW,n:{}};
+  flash:0,hit:0,rate:0,last:-1,lastT:-1e9,lastV:null,cap:0,capTo:-1e9,air:[],lv:0,gone:false,x:0,w:KW,n:{}};
 }
 /* What kinds of kit a side has in this battle, read as fields. */
 function kitKinds(s: any,side: any){
@@ -322,8 +325,39 @@ function drawLamp(c: any,g: any){
  if(f>.6&&!dead){const w='rgba(255,255,240,'+(.7*(f-.6)/.4).toFixed(3)+')';c.strokeStyle=w;c.fillStyle=w;c.lineWidth=1.15;GLYPH[g.kind](c,true);}
  if(g.hit>.05){c.strokeStyle='rgba(255,70,52,'+Math.min(1,g.hit).toFixed(3)+')';c.lineWidth=1.2;c.beginPath();c.arc(KW/2,7,6.3,0,6.2832);c.stroke();}
  if(dead){c.strokeStyle='rgba(20,24,26,.9)';c.lineWidth=1;ln(c,.5,12.5,KW-.5,1.5);}
- if(g.cap>.05){c.fillStyle='rgba(159,240,180,'+Math.min(1,g.cap).toFixed(3)+')';c.fillRect(1,0,KW-2,1.6);}
+ if(g.cap>.05){c.fillStyle='rgba(159,240,180,'+Math.min(1,g.cap).toFixed(3)+')';c.fillRect(1,0,KW-2,capH(g));}
  c.restore();
+}
+/* (Keyed 7.327) THE CAP IS HIS VOICE. How loud whoever is on the air under this light is now, 0 to 1: the loudest of them
+   (a squad's light can have two of its men on two nets). The line in the player's ears by its own sound (comms-ui.ts
+   level); every other by the net's account of it (comms.ts airLevel), with his effort as the voice would have it where
+   the page can say (voice-live.ts: the noise round him, his arousal, his composure; worked out once a transmission). */
+const AIR_EFFORT=new Map<any,any>();
+function airEffort(s: any,r: any){
+ if(AIR_EFFORT.has(r.id))return AIR_EFFORT.get(r.id);
+ let E: any=null;
+ try{const VL=(window as any).CinderVoiceLive,u=typeof r.from==='number'?s.units[r.from]:null;
+  if(VL&&VL.momentOf&&VL.radioEffort&&u)E=VL.radioEffort(s,u,VL.momentOf(s,u,{stress:r.stress}),r.priority);}catch(e){E=null;}
+ if(!(E>=0))E=null;
+ AIR_EFFORT.set(r.id,E);if(AIR_EFFORT.size>300)AIR_EFFORT.delete(AIR_EFFORT.keys().next().value);
+ return E;
+}
+function airLevelOf(s: any,g: any,T: any){
+ const SC=SimC(),R=(window as any).CinderRadio;let top=0;
+ for(const a of g.air||[]){
+  if(!(a.until>T))continue;
+  let v: any=a.heard&&R&&R.level?R.level(a.r.id):null;
+  if(v==null)v=SC&&SC.airLevel?SC.airLevel(a.r,T,a.effort==null?undefined:a.effort):1;
+  if(v>top)top=v;
+ }
+ return top;
+}
+/* the cap's light and its height, px: a keyed set with nobody speaking is a faint thin line; a full voice the old cap and half as thick again */
+const CAP={idle:.22,thin:1,thick:2.4,rise:.02,fall:.07};
+const capH=(g: any)=>CAP.thin+(CAP.thick-CAP.thin)*(g.lv||0);
+function capStep(s: any,g: any,T: any,dt: any,kc: any){
+ if(g.capTo>T){const v=s?airLevelOf(s,g,T):1;g.lv=(g.lv||0)+(v-(g.lv||0))*(1-Math.exp(-dt/(v>(g.lv||0)?CAP.rise:CAP.fall)));g.cap=CAP.idle+(1-CAP.idle)*g.lv;}
+ else{g.cap=(g.cap||0)*kc;g.lv=(g.lv||0)*kc;}
 }
 function drawPulse(dt: any){
  const c=cv.getContext('2d'),d=Math.min(2,devicePixelRatio||1);
@@ -332,8 +366,9 @@ function drawPulse(dt: any){
  const s: any=UI.sim,T=s?s.time:0;
  for(const g of UI.lights){
   g.flash*=kf;g.hit*=kh;g.rate*=kr;
-  /* (On air 7.296) his switch is down: the cap stays while the battle says he is talking, then goes in a fifth of a second */
-  g.cap=g.capTo>T?1:(g.cap||0)*kc;
+  /* (On air 7.296) his switch is down: the cap stays while the battle says he is talking, then goes in a fifth of a second.
+     (Keyed 7.327) and is as bright and as thick as his voice is loud (capStep) */
+  capStep(s,g,T,dt,kc);
   let up=0;if(s)for(const id of g.ids){const u=s.units[id];if(u&&u.alive)up++;}
   const gone=g.ids.length&&!up;
   const f=g.flash;
@@ -343,11 +378,11 @@ function drawPulse(dt: any){
   if(f>.6){c.fillStyle='rgba(255,255,240,'+(.55*(f-.6)/.4).toFixed(3)+')';c.fillRect(g.x,4,g.w,6);}
   if(g.hit>.05){c.strokeStyle='rgba(255,70,52,'+Math.min(1,g.hit).toFixed(3)+')';c.lineWidth=1.2;c.strokeRect(g.x-.5,1.5,g.w+1,11);}
   if(gone){c.strokeStyle='rgba(20,24,26,.9)';c.lineWidth=1;c.beginPath();c.moveTo(g.x,11);c.lineTo(g.x+g.w,3);c.stroke();}
-  if(g.cap>.05){c.fillStyle='rgba(159,240,180,'+Math.min(1,g.cap).toFixed(3)+')';c.fillRect(g.x-.5,0,g.w+1,1.6);}
+  if(g.cap>.05){c.fillStyle='rgba(159,240,180,'+Math.min(1,g.cap).toFixed(3)+')';c.fillRect(g.x-.5,0,g.w+1,capH(g));}
   if(UI.pins.length&&!UI.perMan&&!g.anon){for(const id of UI.pins)if(UI.lightOf[id]===UI.lights.indexOf(g)){c.fillStyle='#f2d59a';c.fillRect(g.x,13,g.w,1);break;}}
   else if(UI.perMan&&UI.pins.includes(g.ids[0])){c.fillStyle='#f2d59a';c.fillRect(g.x,13,g.w,1);}
  }
- for(const g of UI.kit){g.flash*=kf;g.hit*=kh;g.rate*=kr;g.cap=g.capTo>T?1:(g.cap||0)*kc;drawLamp(c,g);}
+ for(const g of UI.kit){g.flash*=kf;g.hit*=kh;g.rate*=kr;capStep(s,g,T,dt,kc);drawLamp(c,g);}
 }
 
 /* What the kit is doing, from the battle's records, ten times a second: how many are up, and what each has done since the
@@ -508,20 +543,25 @@ function airTick(s: any){
  for(const h of heard)if(!on.some((r: any)=>r.id===h.id))on.push(h);
  const mic=[0,1].map(i=>UI.kit.find((g: any)=>g.side===i&&g.kind==='mic')||null);
  for(const m of mic)if(m){m.up=0;m.onAir=[];}
+ /* (Keyed 7.327) who is talking under each light, for its cap's level (airLevelOf): made again each look */
+ for(const g of UI.lights)if(g.air)g.air.length=0;else g.air=[];
+ for(const g of UI.kit)if(g.air)g.air.length=0;else g.air=[];
  /* in the tip and for a click: the ones in the player's ears first, then the most pressing (a flash breaks in over all,
     then priority, then routine), then the one that began first */
  const rank: any={flash:0,priority:1,routine:2};
  on.sort((a: any,b: any)=>(isH(b)?1:0)-(isH(a)?1:0)||(rank[a.priority]??2)-(rank[b.priority]??2)||a.time-b.time);
  for(const r of on){
   const side=r.team===1?1:0,m=mic[side],until=isH(r)?Math.max(r.time+(r.seconds||1),T+.15):r.time+(r.seconds||1);
-  if(m){m.up++;m.onAir.push({...r,heard:isH(r)});if(!UI.airSeen.has(r.id)){m.flash=Math.max(m.flash,.85);m.n.calls=(m.n.calls||0)+1;}}
+  /* (Keyed 7.327) the record as the net has it (the radio's copy of a heard one is the same transmission), and his effort */
+  const A={r,until,heard:isH(r),effort:airEffort(s,r)},capOn=(g: any)=>{g.capTo=Math.max(g.capTo,until);g.air.push(A);};
+  if(m){m.up++;m.onAir.push({...r,heard:isH(r)});capOn(m);if(!UI.airSeen.has(r.id)){m.flash=Math.max(m.flash,.85);m.n.calls=(m.n.calls||0)+1;}}
   /* the cap on whoever's switch is down: his light (his squad's, or the enemy heard), his crew's drone lamp, a battery's lamp */
   if(typeof r.from==='number'){
-   const g=lightFor(r.from,null);if(g)g.capTo=Math.max(g.capTo,until);
+   const g=lightFor(r.from,null);if(g)capOn(g);
    const u=s.units[r.from],c=u&&u.droneCrew&&s.crewOf?s.crewOf(u):null;
-   const k=c&&UI.kit.find((x: any)=>x.side===side&&x.kind===c.kind);if(k)k.capTo=Math.max(k.capTo,until);
+   const k=c&&UI.kit.find((x: any)=>x.side===side&&x.kind===c.kind);if(k)capOn(k);
   }else if(typeof r.from==='string'&&r.from.indexOf('battery:')===0){
-   const k=UI.kit.find((x: any)=>x.side===side&&x.kind===r.from.split(':')[2]);if(k)k.capTo=Math.max(k.capTo,until);
+   const k=UI.kit.find((x: any)=>x.side===side&&x.kind===r.from.split(':')[2]);if(k)capOn(k);
   }
   UI.airSeen.add(r.id);
  }

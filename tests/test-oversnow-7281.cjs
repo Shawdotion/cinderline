@@ -34,8 +34,10 @@ ok('his own reckoning puts his snowshoes on in 1.9 m of snow',()=>{
  assert.ok(worn.length>=1,'worn '+worn.length);
 });
 
-/* the climb: three of the pass's men, nobody else moving, on a slope of 28-31 degrees */
-const c=raise(61941968),H=(x,y)=>c.heightAt(x,y),grad=(x,y)=>[(H(x+1,y)-H(x-1,y))/2,(H(x,y+1)-H(x,y-1))/2],RISE=12;
+/* the climb: three of the pass's men, nobody else moving, on a slope of 28-31 degrees. (The country's rock 7.328) 18 m of
+   it, where it was 12: on the pass's own rock the first such slope is 30.0 degrees, and a skin track up 12 m of that reaches
+   the top 7.9 m off his line, inside his 8 m corridor, with no turn to make */
+const c=raise(61941968),H=(x,y)=>c.heightAt(x,y),grad=(x,y)=>[(H(x+1,y)-H(x-1,y))/2,(H(x,y+1)-H(x,y-1))/2],RISE=18;
 let best=null;
 for(let y=100;y<1900&&!best;y+=13)for(let x=100;x<1900&&!best;x+=13){const [gx,gy]=grad(x,y),f=Math.hypot(gx,gy);if(f<.5||f>.62)continue;
  const nx=gx/f,ny=gy/f,run=RISE/f;let good=true;

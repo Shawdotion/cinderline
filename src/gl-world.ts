@@ -3493,6 +3493,7 @@ function povUnitEye(u: any){
   return{yaw:h.yaw,pitch:sm.pitch,fovY:1.05};
  }
  /* A man at the base (places.js) sees from where his head is: sat at his desk, lying in his bed. */
+ EYED.set(u,frameNo);   // (From life 7.336) an eye on him: his pose is worked out for it here, at the picture's moment
  if(u.routine&&GL.routinePose)GL.routinePose(u,POV_POSE,poseLiving);else poseLiving(u,POV_POSE);
  if(POV.hideSelf&&!u.routine)reacted(u,POV_POSE);
  POV.headJolt=reactionHead(u);
@@ -3970,6 +3971,7 @@ function povMelee(u: any){
 }
 function povOwnWeapon(u: any){
  if(!u.alive)return;
+ EYED.set(u,frameNo);
  poseLiving(u,POV_POSE);
  const X=(i: any)=>POV_POSE[i*3],Y=(i: any)=>POV_POSE[i*3+1],Z=(i: any)=>POV_POSE[i*3+2];
  /* A frame's forearms are its plated struts and its hands dark metal, and only those it still has on the gun (machines-fx.js
@@ -5043,7 +5045,9 @@ function luxTexture(){
  if(same&&bx0>=B[0]&&by0>=B[1]&&bx1<=B[2]&&by1<=B[3]){ST.luxOn=true;return;}
  const box=same?[Math.min(bx0,B[0]),Math.min(by0,B[1]),Math.max(bx1,B[2]),Math.max(by1,B[3])]:[bx0,by0,bx1,by1];
  const w=Pw.lw,h=Pw.lh,data=ST.luxData&&ST.luxData.length===w*h*4?ST.luxData.fill(0):new Float32Array(w*h*4);
- const add=(l: any,idx: any,val: any)=>{const c=l.colour||[1,1,1];for(let i=0;i<idx.length;i++){const k=idx[i]*4,v=val[i];data[k]+=v*c[0];data[k+1]+=v*c[1];data[k+2]+=v*c[2];}};
+ /* (Town lights 7.332) the fourth number: the part that came out of rooms through their windows and doors, or off a
+    lit sign on a front, its three colours summed (gl-core.ts staticLux keeps it off the wall it came through) */
+ const add=(l: any,idx: any,val: any)=>{const c=l.colour||[1,1,1],rm=l.kind==='room'||l.kind==='sign'?c[0]+c[1]+c[2]:0;for(let i=0;i<idx.length;i++){const k=idx[i]*4,v=val[i];data[k]+=v*c[0];data[k+1]+=v*c[1];data[k+2]+=v*c[2];if(rm)data[k+3]+=v*rm;}};
  if(sim.lightPiecesIn)sim.lightPiecesIn(box[0]*T,box[1]*T,box[2]*T+T-1,box[3]*T+T-1,add);
  else for(const l of Pw.lights)if(l.lit&&l.patch)add(l,l.patch.idx,l.patch.val);
  ST.luxBox=box;
@@ -5361,13 +5365,38 @@ function cutBind(u: any){
    no wider than the true face let snow through wherever it strayed. Under a foot, `debris` metres of height (from, to)
    where what has fallen from the face lies before the slope's own rock comes back (EST: talus banks against a cliff's
    foot). cliffs false: the rock by its slope alone, as 7.276 had it. */
-const ROCKL={on:true,slope:1.43,wob:.3,face:2.475,reach:4,debris:[2.5,6],cliffs:true};
+const ROCKL={on:true,slope:1.43,wob:.3,face:2.475,reach:4,debris:[2.5,6],cliffs:true,climate:true};
 GL.rockLook=ROCKL;
+/* (The country's rock) and the rock itself (rock.ts): the battle's own (sim.rock: what it is, its fabric and colours, its
+   climate) and how it lies (sim.rockBeds: the tilt, the folds' waves, the column's sixteen beds), packed once a battle
+   (ROCKU). A battle with no rock of its own (W.rockModel off) is drawn as 7.327 drew every rock: one buff bedded stone,
+   every band alike, the climate's part off. */
+const ROCKU: any={of:null,W:new Float32Array(12),T:new Float32Array(64),K:[1,20,1,0],G:[3.2,1,6.5,0],Ca:[.5,.5,.48],Cb:[.6,.54,.45],Cs:[.58,.45,.33],Cf:[.68,.6,.5],clim:0};
+function rockPack(){
+ if(ROCKU.of===sim)return ROCKU;
+ const CR=(window as any).CinderRock,R=CR&&CR.of?CR.of(sim):null,B=sim&&sim.rockBeds,U=ROCKU;
+ U.of=sim;U.rock=R;U.W.fill(0);
+ if(B&&B.waves)for(let i=0;i<3&&i<B.waves.length;i++)U.W.set(B.waves[i],4*i);
+ for(let i=0;i<16;i++){const b=B&&B.col?B.col[i]:null;U.T.set(b?[b.a,b.T,b.show,b.s]:[0,B&&B.band?B.band:28,1,1],4*i);}
+ if(R){const L=R.look,C=R.climate,mix=(a: number[],b: number[],t: number)=>a.map((v,i)=>v+(b[i]-v)*t);
+  U.K=[C.humid,C.warm0!=null?C.warm0:C.warm,C.wet,C.varnish];U.G=[L.set,L.plane,L.joint,L.grain];
+  U.Ca=L.weathered;U.Cb=mix(L.weathered,L.fresh,.3);U.Cs=L.stain;U.Cf=L.fresh;U.clim=1;}
+ else{U.K=[1,20,1,0];U.G=[3.2,1,6.5,0];U.Ca=[.5,.5,.48];U.Cb=[.6,.54,.45];U.Cs=[.58,.45,.33];U.Cf=[.68,.6,.5];U.clim=0;}
+ return U;
+}
 function rockBind(u: any){
- const B=sim&&sim.rockBeds,on=ROCKL.cliffs&&B&&B.brow>0;
+ const B=sim&&sim.rockBeds,on=ROCKL.cliffs&&B&&B.brow>0,U=rockPack();
  if(u.uRockB)gl.uniform4f(u.uRockB,B?B.dipX:0,B?B.dipY:0,B?B.c:0,B?B.period:80);
- gl.uniform4f(u.uRockS,ROCKL.on?1:0,ROCKL.slope,ROCKL.wob,0);
- if(u.uRockF)gl.uniform4f(u.uRockF,on?B.band:0,on?B.brow:0,ROCKL.debris[0],ROCKL.debris[1]);
+ gl.uniform4f(u.uRockS,ROCKL.on?1:0,ROCKL.slope,ROCKL.wob,ROCKL.climate?U.clim:0);
+ if(u.uRockF)gl.uniform4f(u.uRockF,on?B.band:0,on?(B.browFrac||B.brow/B.band):0,ROCKL.debris[0],ROCKL.debris[1]);
+ if(u.uRockW)gl.uniform4fv(u.uRockW,U.W);
+ if(u.uRockT)gl.uniform4fv(u.uRockT,U.T);
+ if(u.uRockK)gl.uniform4f(u.uRockK,U.K[0],U.K[1],U.K[2],U.K[3]);
+ if(u.uRockG)gl.uniform4f(u.uRockG,U.G[0],U.G[1],U.G[2],U.G[3]);
+ if(u.uRockCa)gl.uniform3f(u.uRockCa,U.Ca[0],U.Ca[1],U.Ca[2]);
+ if(u.uRockCb)gl.uniform3f(u.uRockCb,U.Cb[0],U.Cb[1],U.Cb[2]);
+ if(u.uRockCs)gl.uniform3f(u.uRockCs,U.Cs[0],U.Cs[1],U.Cs[2]);
+ if(u.uRockCf)gl.uniform3f(u.uRockCf,U.Cf[0],U.Cf[1],U.Cf[2]);
 }
 /* the texels of the kind picture (W by H over the map) within `reach` of a cliff's face, from the battle's own 1 m
    ground; made once a battle, none where its beds stand as no cliffs */
@@ -5538,7 +5567,7 @@ function lookReset(){if(LIGHT.on){LIGHT.on=false;LIGHT.one=false;LIGHT.key='';SU
    the battle's own light exactly as they were; the REAL LIGHT button, or L in the free camera, gives the battle's own
    light back for a machine that cannot spare it, and the choice is kept in this browser). The night is still the
    battle's own (what is left, in the update). Drawing only: nothing here is read by the battle. */
-const ONE: any={lg:null,tex:null,pref:undefined,glare:[]};
+const ONE: any={lg:null,tex:null,pref:undefined,glare:[],k:1};
 function onePref(){
  if(ONE.pref===undefined){try{ONE.pref=localStorage.getItem('cinderline.eyeLight')||'';}catch(e){ONE.pref='';}}
  return ONE.pref;
@@ -5566,7 +5595,7 @@ function oneSky(tod: any,Lk: any){
  if(A&&A.where&&A.when&&T&&T.sun&&typeof A.when.t==='number'&&typeof A.where.lat==='number'&&typeof A.where.lon==='number'){
   const t=A.when.t+(sim.time||0),s=T.sun(A.where.lat,A.where.lon,t);
   const ok=tod==='day'?s.elev>2:tod==='dusk'?s.elev>-9&&s.elev<12:s.elev<-4;
-  if(ok){const m=T.moon?T.moon(A.where.lat,A.where.lon,t):null;return{placed:true,el:s.elev,az:s.az,moon:m?{el:m.elev,az:m.az,illum:m.illum}:null};}
+  if(ok){const m=T.moon?T.moon(A.where.lat,A.where.lon,t):null;return{placed:true,el:s.elev,az:s.az,moon:m?{el:m.elev,az:m.az,illum:m.illum}:null,lat:A.where.lat,lon:A.where.lon,t};}
  }
  const be=Lk.sun.bearing,el=Lk.sun.elevation;
  /* (In the flash) off the atlas the night is the battle's own: a moon at the night table's height whose phase is fitted to
@@ -5642,9 +5671,16 @@ function oneLut(Lg: any){
  }
  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,ONE.tex);
  gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);
- gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,Lg.W,Lg.H,0,gl.RGBA,gl.FLOAT,Lg.lut);
+ /* (Stars 7.326) The table goes up as half-floats, which hold nothing under 6e-8 and only steps of that size near it: a
+    moonless night's sky (1e-8 of the reference's white) went up as nought and was drawn black, and a moonlit one in a
+    few steps. So it is sent a power of two larger, its largest value near 1024, and ONE.k is that power: the sky's
+    shader and the stars' divide by it. */
+ const src=Lg.lut;let mx=0;for(let i=0;i<src.length;i++)if(src[i]>mx)mx=src[i];
+ const k=mx>0&&isFinite(mx)?Math.pow(2,10-Math.ceil(Math.log2(mx))):1,up=new Float32Array(src.length);
+ for(let i=0;i<src.length;i++)up[i]=src[i]*k;
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,Lg.W,Lg.H,0,gl.RGBA,gl.FLOAT,up);
  gl.bindTexture(gl.TEXTURE_2D,null);
- ONE.lg=Lg;
+ ONE.lg=Lg;ONE.k=k;
 }
 /* (In the flash) The moon off the atlas: the phase that gives the battle's own night light (power.js ambientLux, 0.05 lux),
    skylight.ts moonFor. Two skies' worth of work, so once a battle (kept by what it depends on). */
@@ -5748,7 +5784,24 @@ function oneResolve(S: any){
  const ground=own.ground?own.ground.map((v: any)=>Math.pow(v,2.2)):snow?[.8,.82,.86]:sim.biome&&sim.biome.key==='urban'?[.1,.1,.09]:[.13,.19,.08];
  let st=null;try{st=window.CinderClouds&&CinderClouds.place?CinderClouds.place(sim):null;}catch(e){}
  const h=Math.max(0,(st?st.datum:0)+POV.eye.z);
- const spec={el:sk.el,h,air:{visKm:vis,albedo:country},ground,cover:cl.cover,tau:cl.tau,keepBeam:cl.keepBeam,moon:sk.moon};
+ const spec: any={el:sk.el,h,air:{visKm:vis,albedo:country},ground,cover:cl.cover,tau:cl.tau,keepBeam:cl.keepBeam,moon:sk.moon};
+ /* (Stars 7.326) on the atlas the sky beyond the air is the world's (stars.ts): the night's own light as the Galaxy,
+    the zodiacal light and the airglow make it at this hour, the sun's light less what the moon covers of it, and the
+    moon's light by its distance and by the Earth's shadow on it */
+ {const ST=window.CinderStars;
+  if(ST&&ST.model.on!==false&&sk.placed&&sk.t!=null){try{
+   const mb=ST.moonAt(sk.lat,sk.lon,sk.t,h);
+   spec.floor=ST.floorAt(sk.lat,sk.lon,sk.t,SL.air(spec.air),h).share;
+   /* (what still comes from the sun's own place, and what comes round the moon's shadow from the lit air beyond it) */
+   if(mb.ecl.cover>0){spec.dim=Math.min(1,mb.ecl.direct);spec.ind=Math.max(0,mb.ecl.light-mb.ecl.direct);}
+   if(spec.moon)spec.moon=Object.assign({},spec.moon,{gain:mb.gain*mb.shade});
+   /* an aurora's own light on the ground (aurora.ts): the eye adapts to a sky full of it, or it is drawn as one white sheet */
+   const AU=window.CinderAurora;
+   if(AU&&AU.light&&AU.model.on!==false&&sk.el<-6){const al=AU.light(sk.lat,sk.lon,sk.t);if(al&&al.lux>1e-5)spec.aurora={lux:al.lux};}
+  }catch(e){}}}
+ /* (Stars 7.326) the lamps' glow in the air and on the cloud over the battle (sky-glow.ts): the battle's own reading of
+    it, the same figure its men's light has (airmen.ts battleLight) */
+ {const SG=window.CinderSkyGlow;if(SG&&SG.ground&&SG.model.on!==false){try{const gg=SG.ground(sim);if(gg&&gg.lux>1e-6)spec.glow={lux:gg.lux,col:gg.col,mean:gg.low};}catch(e){}}}
  if(sk.fit&&spec.moon)spec.moon=Object.assign({},spec.moon,{illum:oneMoon(SL,spec,typeof sim.ambientLux==='function'?sim.ambientLux():ambLux)});
  const Lg=SL.light(spec);
  /* (In the flash) exposed as the eye is adapted where it stands (oneEye), not to the open sky alone; its colour and
@@ -5774,7 +5827,8 @@ function oneResolve(S: any){
   grade:Object.assign({},Lk.grade,{exposure:1,saturation:(Lk.grade&&Lk.grade.saturation!=null?Lk.grade.saturation:1)*ap.sat}),con:ap.con,clear:enc3(mul(Lg.hor)),lg:Lg,
   /* (In the flash) what a picture's value of one (as light) is, in cd/m2 on a white face: for the rods (FINAL_FS) */
   rodUnit:M.rods===false?0:1/(Lg.kE*Math.PI*e),
-  spec:{el:sk.el,az:sk.az,placed:sk.placed,vis,cover:cl.cover,tau:cl.tau,body:Lg.body,lux:Lg.lux,Lbar:Lg.Lbar,Leye,moon:spec.moon&&spec.moon.illum}});
+  spec:{el:sk.el,az:sk.az,placed:sk.placed,vis,cover:cl.cover,tau:cl.tau,keepBeam:cl.keepBeam,body:Lg.body,lux:Lg.lux,Lbar:Lg.Lbar,Leye,moon:spec.moon&&spec.moon.illum,
+   moonEl:spec.moon?spec.moon.el:null,moonAz:spec.moon?spec.moon.az:null,lat:sk.lat,lon:sk.lon,t:sk.t,h}});
  LIGHT.tint=LIGHT.up.map((a: any,i: any)=>a/Math.max(1e-9,a+LIGHT.sunCol[i]*sun[2]));
  SUN.x=-sun[0]/sun[2];SUN.y=-sun[1]/sun[2];
  if(ONE.lg!==Lg)oneLut(Lg);
@@ -6159,6 +6213,21 @@ const POST_VS=`#version 300 es
 layout(location=0)in vec2 aCorner;
 out vec2 vNdc;out vec2 vUv;
 void main(){vNdc=aCorner;vUv=aCorner*.5+.5;gl_Position=vec4(aCorner,0.,1.);}`;
+/* (In the flash) What the rods make of light too dim for the cones. Their luminance from the colour's XYZ (Larson 1997:
+   V = Y (1.33 (1 + (Y + Z) / X) - 1.68), scaled so white is the same to both: a red goes dark at night and a blue keeps
+   its light, Purkinje's shift), seen without colour, a little toward blue as a night is remembered (half of Jensen et al.'s
+   2000 shift to x = y = 0.25: EST). The share is the rods' by the place's own luminance over the CIE's mesopic range,
+   all rods below 0.005 cd/m2 and all cones above 5: so what a flash lights is in colour, and the dark round it is not.
+   (Stars 7.326) One text for the final picture and for the sky's own shader, which weighs an aurora's lines against it. */
+const RODS_GLSL=`vec3 rods(vec3 lin){
+ if(uRod.x<=0.)return lin;
+ float Y=dot(lin,vec3(.2126,.7152,.0722)),L=Y*uRod.x;
+ float s=1.-smoothstep(-2.301,.699,log(max(L,1e-9))/2.302585);
+ if(s<=0.)return lin;
+ float X=dot(lin,vec3(.4124,.3576,.1805)),Z=dot(lin,vec3(.0193,.1192,.9505));
+ float V=X>1e-9?Y*max(0.,1.33*(1.+(Y+Z)/X)-1.68)/2.573:Y;
+ return mix(lin,V*vec3(.853,.995,1.483),s);
+}`;
 /* The sky behind everything: the look's gradient by height, the glow round the sun and its disc, from the eye's own
    directions; the same lookSky() the air takes its colour from, so a tower fading into the distance fades into the sky
    behind it. */
@@ -6169,16 +6238,205 @@ uniform vec3 uCamF;uniform vec3 uCamR;uniform vec3 uCamU;uniform vec2 uTan;
 ${C.LIGHT_GLSL}
 /* (One light) the sky by direction, from skylight.ts: across by the bearing from the sun's, up by the square root of the
    height above the horizon; the sun's (or the moon's) own disc at its own brightness, which is what the glare finds */
-uniform sampler2D uSkyLut;uniform vec4 uSkyK;uniform vec3 uSkyDisc;   // uSkyK: the eye's exposure, on, the disc's cosine
+uniform sampler2D uSkyLut;uniform vec4 uSkyK;uniform vec3 uSkyDisc;   // uSkyK: the eye's exposure, on, the disc's cosine, one over the table's scale
+/* (Stars 7.326) What is beyond the air, summed as light with the air's own before the picture is encoded (stars-fx.ts
+   sets these; all nought without it). The night's own light by direction: the Galaxy's map on J2000's equator, the
+   zodiacal light about the sun's place on the ecliptic and the airglow's layer (stars.ts: the same laws and numbers,
+   handed in), less the even floor the table already holds. The moon as a lit ball: where the line of sight meets it,
+   that point's face to the sun and to the eye (Lommel and Seeliger's law for a dusty surface, 2 mu0 / (mu0 + mu)), its
+   own albedo there, the Earth's shadow across it, the earthshine on its dark part. The sun's corona when the moon
+   covers it (Baumbach's law, as Allen gives it). The aurora, as light given off along the line of sight where it runs
+   through the oval the ionosphere has placed (aurora.ts: the same sheets, in the same numbers): green from 110 km,
+   red above, violet at its foot, each sheet standing along the Earth's field. */
+uniform sampler2D uGalTex;uniform sampler2D uMoonTex;
+/* the lamps' glow in the air by direction (sky-glow.ts, set by stars-fx.ts): round from the battle's east through its
+   south, up by the root of the height; sent scaled, and uGlowK takes it to the table's light by colour (a nought: none) */
+uniform sampler2D uGlowTex;uniform vec4 uGlowK;
+uniform mat3 uSkyJ;          // the battle's frame to J2000's equator
+uniform vec4 uFloorK;        // a cd/m2 of an S10; the airglow's zenith, S10; the sun's ecliptic longitude; the even floor taken off, S10
+uniform vec4 uFloorT;        // the air's depth at the zenith; the share scattered on; the sky's clear share; van Rhijn's k squared
+uniform vec3 uFloorCol;      // the floor's colour, a cd/m2 of it in the table's units
+uniform vec4 uZodA;uniform vec4 uZodB;   // the zodiacal light's law: pole, quarter, slope, least; gegenschein, its width, the band's width and its growth
+uniform float uZodRise;      // and how its floor rises toward the sun
+uniform vec4 uMoonDir;       // to the moon; on
+uniform vec4 uMoonSun;       // from the moon to the sun; its half-width's sine
+uniform mat3 uMoonAx;        // its axes (to the mean Earth, east, its north pole)
+uniform vec4 uMoonL;         // its sunlit face's light, the table's units; the earthshine's share of it
+uniform vec4 uMoonSh;        // to the middle of the Earth's shadow; on
+uniform vec4 uMoonK;         // the umbra's and the penumbra's half-widths (sines); how far the eye's centre has adapted to the face; the most the ashen light shows
+uniform vec3 uUmbra;         // the light inside the umbra, of the full sun's
+uniform vec4 uSunK;          // the sun's half-width (sine); the whites its corona can come to (nought: no corona); how much its streamers stand out; where they stand, rad
+uniform float uSunHalf;      // the corona's brightness, as a value of the picture, at which the eye's centre has it at half those whites
+uniform vec3 uSunAx;         // the ecliptic's pole, in the battle's frame: the corona's streamers lie about the sun's equator
+uniform vec4 uRod;           // cd/m2 of a value of one as light (0: no rods), unused
+${RODS_GLSL}
+uniform vec4 uAurA;          // the place's magnetic latitude; the oval's two edges (degrees); a kilorayleigh of the green line in the table's units (nought: none)
+uniform vec4 uAurB;          // magnetic north (the battle's x, y); the time, s; Kp
+uniform vec4 uAurC;          // the red line's and the violet's share of the green; the substorm's swell; the eye from the Earth's centre, km
+uniform vec4 uAurD;          // the field's lean (the cotangent of its dip); the arcs' brightness seen from below, kR; the band's; unused
+float skyMass(float e){float h=max(e,0.)*57.29578;return 1./(sin(max(e,0.))+.50572*pow(h+6.07995,-1.6364));}
+float skyFloor(vec3 d,float e){
+ vec3 j=uSkyJ*d;
+ float g=texture(uGalTex,vec2(fract(atan(j.y,j.x)*.15915494+1.),asin(clamp(j.z,-1.,1.))*.31830989+.5)).r;
+ float ye=j.y*.91748206+j.z*.39777716,ze=-j.y*.39777716+j.z*.91748206;
+ /* how far from the sun (the true angle), and how far off the ecliptic */
+ float el=max(acos(clamp(j.x*cos(uFloorK.z)+ye*sin(uFloorK.z),-1.,1.))*57.29578,5.),be=abs(asin(clamp(ze,-1.,1.)))*57.29578;
+ float q=(135.-el)/45.,w=(180.-el)/uZodB.y;
+ float z0=el<=90.?uZodA.y*pow(90./el,uZodA.z):el<=135.?uZodA.w+(uZodA.y-uZodA.w)*q*q:uZodA.w+uZodB.x*exp(-w*w);
+ float zf=el>=90.?uZodA.x:z0*(uZodA.x/uZodA.y+uZodRise*(90.-el)/60.);
+ float z=zf+(z0-zf)*exp(-be/(uZodB.z+uZodB.w*el));
+ float c=cos(max(e,0.)),T=exp(-uFloorT.x*skyMass(e));
+ return (g+z+uFloorK.y/sqrt(1.-uFloorT.w*c*c))*(T+uFloorT.y*(1.-T))-uFloorK.w;
+}
+float aurN(float x){float i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(fract(sin(i*127.1)*43758.5453),fract(sin((i+1.)*127.1)*43758.5453),f);}
+/* the error function, to a part in several thousand (Winitzki) */
+float aurErf(float x){float x2=x*x;return sign(x)*sqrt(1.-exp(-x2*(1.2732395+.147*x2)/(1.+.147*x2)));}
+vec3 aurCol(float h,float arc,float band){
+ float gr=h<110.?exp(-(110.-h)*(110.-h)/50.):exp(-(h-110.)/26.),rd=exp(-(h-240.)*(h-240.)/5000.),vi=exp(-(h-98.)*(h-98.)/40.);
+ /* each line's light a kilometre, so that its whole column is its share of the green's (33 km of green, 125 of red, 11 of violet) */
+ return (arc+band)*(vec3(.075,1.375,0.)*gr+vec3(1.47,0.,9.5)*(uAurC.y*.0463)*vi)+(.6*arc+band)*vec3(4.7,0.,0.)*(uAurC.x*.062)*rd;
+}
+vec3 skyAurora(vec3 d,float pw){
+ float R=uAurC.w,b=R*d.z,sa=-b+sqrt(max(b*b+(6466.*6466.-R*R),0.)),sb=min(-b+sqrt(b*b+(6731.*6731.-R*R)),sa+1300.);
+ vec2 mn=uAurB.xy,me=vec2(-mn.y,mn.x);
+ float t=uAurB.z,kp=uAurB.w;
+ /* (where the line enters the shell and where it leaves it: if the oval lies between neither, there is nothing to sum,
+    which is most of the sky on most nights) */
+ vec3 pa=vec3(0.,0.,R)+sa*d,pb=vec3(0.,0.,R)+sb*d;float ra=length(pa),rb=length(pb);
+ float fa=uAurA.x+atan(dot(pa.xy,mn),pa.z)*57.29578+(ra-6481.)*uAurD.x/ra*57.29578;
+ float fb=uAurA.x+atan(dot(pb.xy,mn),pb.z)*57.29578+(rb-6481.)*uAurD.x/rb*57.29578;
+ if(max(fa,fb)<uAurA.y-2.5||min(fa,fb)>uAurA.z+2.)return vec3(0.);
+ float ds=(sb-sa)/28.,arcK=uAurD.y*(1.+2.*uAurC.z),along=abs(dot(d.xy,me))*ds;
+ vec3 sum=vec3(0.),fp=vec3(0.),f=vec3(0.);float hp=0.,lop=0.,sp=0.;
+ for(int i=0;i<=28;i++){
+  float s=sa+float(i)*ds;vec3 p=vec3(0.,0.,R)+s*d;float rr=length(p),h=rr-6371.;
+  float la=uAurA.x+atan(dot(p.xy,mn),p.z)*57.29578;
+  /* down its own field line to the arcs' height: the line leans toward the equator as it climbs */
+  float lf=la+(h-110.)*uAurD.x/rr*57.29578;
+  float lo=atan(dot(p.xy,me),p.z)*57.29578/max(.2,cos(la*.0174533));
+  /* the even band across the oval, summed in steps (the two ends count for half a step each) */
+  float band=uAurD.z*smoothstep(uAurA.y-1.,uAurA.y+.5,lf)*(1.-smoothstep(uAurA.z-1.,uAurA.z+1.,lf));
+  if(band>0.)sum+=(i==0||i==28?.5:1.)*ds*aurCol(h,0.,band);
+  /* The sheets: curtains a few kilometres through (half-widths of 0.014 to 0.03 degrees of latitude, five times as
+     bright inside as a sheet a tenth of a degree through with the same light: aurora.ts). A step of this line is
+     far longer than that: summed in steps a sheet is found by luck, and its rays not at all. So each piece of the line between two
+     steps gives the sheet's light exactly, taking the line to move evenly across the sheet within the piece: with u
+     how far a step stands from the sheet's middle in half-widths, the mean of exp(-u^2) from one step's u to the
+     next's is sqrt(pi)/2 (erf(u) - erf(u')) / (u - u'). One rule serves a line that cuts a sheet squarely, one that
+     runs up inside it and one that weaves along its folds; three rules, each for its own case, changed places along
+     a single line and drew saw-teeth where the line ran along the oval.
+     Where in the piece the light lies (for its height's colour and its rays): at the crossing if there is one, else
+     toward the end nearer the sheet. And its rays are as fine as can be seen there: no finer than a pixel, and no
+     finer than the piece of the line inside the sheet runs along the oval, since rays one behind another along a
+     line of sight are seen as their mean (looking along a curtain smears them; across it they stand sharp). */
+  for(int k=0;k<3;k++){
+   float fk=float(k);
+   f[k]=(lf-(uAurA.y+.3+fk*(.8+.1*kp)+.35*sin(lo*.21+t*.004+fk*2.1)+.2*(aurN(lo*.9+t*.02+fk*17.)-.5)+.5*uAurC.z*sin(lo*.5-t*.03+fk)))/(.014+.008*fk);
+   if(i==0)continue;
+   float u=f[k],up=fp[k],du=u-up,um=.5*(u+up);
+   if(u*up>0.&&min(abs(u),abs(up))>3.)continue;
+   float run=abs(du)>.1?.8862269*(aurErf(u)-aurErf(up))/du:exp(-um*um);
+   float a=clamp(.5-um*du/(du*du+6.),0.,1.),hc=mix(hp,h,a),lc=mix(lop,lo,a);
+   float g=max(mix(sp,s,a)*pw,along*min(1.,2./max(abs(du),1e-3)));
+   float r1=1.-clamp(g/3.6*2.-.5,0.,1.),r2=1.-clamp(g/18.*2.-.5,0.,1.);
+   float rays=.5+mix(.5,aurN(lc*16.+t*.4+fk*31.),r1)*mix(.5,aurN(lc*3.1-t*.11+fk*7.),r2);
+   sum+=aurCol(hc,ds*run*rays*(5.-1.25*fk)*(.4+.6*aurN(lc*.33+t*.013+fk*5.))*arcK,0.);
+  }
+  fp=f;hp=h;lop=lo;sp=s;
+ }
+ return sum*.0303;
+}
+/* the moon's light along one line of sight (nought and a nought where the line misses the ball); lit: whether the sun
+   reaches that point */
+vec4 moonLine(vec3 d,out float lit1){
+ lit1=0.;
+ /* the line against a ball whose middle is one unit off: by the cross product, which keeps its figures where one less
+    the cosine squared would lose them */
+ vec3 cx=cross(d,uMoonDir.xyz);float r=uMoonSun.w,q=r*r-dot(cx,cx);
+ lit1=0.;
+ if(q<=0.)return vec4(0.);
+ vec3 n=((dot(d,uMoonDir.xyz)-sqrt(q))*d-uMoonDir.xyz)/r;
+ float mu0=dot(n,uMoonSun.xyz),mu=max(dot(n,-d),0.);
+ vec3 bq=n*uMoonAx;
+ float al=textureLod(uMoonTex,vec2(atan(bq.y,bq.x)*.15915494+.5,asin(clamp(bq.z,-1.,1.))*.31830989+.5),0.).r;
+ vec3 lit=vec3(mu0>0.?2.*mu0/(mu0+mu+1e-4):0.);
+ if(uMoonSh.w>.5){float sd=length(cross(d,uMoonSh.xyz)),f=smoothstep(uMoonK.x,uMoonK.y,sd),k=min(sd/uMoonK.x,1.);lit*=mix(uUmbra*(.35+.65*k*k),vec3(1.),f);}
+ /* the ashen light is the dark-adapted eye's, the sunlit face the eye's centre's: the first is held under the second,
+    as a whole (by its mean, so that its seas still show in it) */
+ vec3 ash=uMoonL.rgb*(uMoonL.a*uSkyK.x);float ya=dot(ash,vec3(.2126,.7152,.0722));ash*=vec3(.86,.97,1.22)*(al/(1.+ya/max(uMoonK.w,1e-6)));
+ /* The moon is what the eye's centre is turned to, and the centre has no rods: its light is the cones' wherever it
+    passes their own threshold (EST 0.003 cd/m2), in the Earth's shadow and by earthshine as on its sunlit face. So a
+    moon whole in the shadow is copper, and one in a dark eclipse is hardly found. */
+ lit1=step(.003,(dot(uMoonL.rgb*lit,vec3(.2126,.7152,.0722))*uSkyK.x+ya)*al*uRod.x);
+ return vec4(uMoonL.rgb*lit*(al*uSkyK.x*uMoonK.z)+ash,1.);
+}
 out vec4 outColor;
 void main(){
  vec3 d=normalize(uCamF+uCamR*vNdc.x*uTan.x+uCamU*vNdc.y*uTan.y);
+ /* (a pixel's own width of sky, taken here where every pixel asks it: the moon's edge is weighed by it) */
+ vec3 dpx=dFdx(d),dpy=dFdy(d);
  if(uSkyK.y>.5){
   float e=asin(clamp(d.z,-1.,1.)),hl=length(d.xy),cb=hl>1e-5?dot(d.xy/hl,uLookAz.xy):1.;
-  vec3 s=texture(uSkyLut,vec2(acos(clamp(cb,-1.,1.))/3.14159265,sqrt(max(e,0.)/1.5707963))).rgb*uSkyK.x;
+  vec3 s=texture(uSkyLut,vec2(acos(clamp(cb,-1.,1.))/3.14159265,sqrt(max(e,0.)/1.5707963))).rgb*(uSkyK.x*uSkyK.w);
   if(e<0.)s*=mix(1.,.86,clamp(-e*4.,0.,1.));
-  s+=uSkyDisc*uSkyK.x*smoothstep(uSkyK.z-2e-6,uSkyK.z+2e-6,dot(d,uLookSun.xyz))*step(0.,e+.005);
-  outColor=vec4(min(pow(s,vec3(.4545)),vec3(250.)),1.);return;
+  if(uFloorK.x>0.&&e>-.01)s=max(s+uFloorCol*(skyFloor(d,e)*uFloorT.z*uFloorK.x*uSkyK.x),vec3(0.));
+  if(uGlowK.a>0.)s+=texture(uGlowTex,vec2(atan(d.y,d.x)*.15915494+.5,sqrt(max(e,0.)/1.5707963))).rgb*uGlowK.rgb*uSkyK.x;
+  float clearOfMoon=1.,cones=0.;
+  if(uAurA.w>0.&&d.z>.004){
+   float T=exp(-uFloorT.x*skyMass(e));
+   vec3 au=skyAurora(d,max(length(dpx),length(dpy)))*(uAurA.w*uSkyK.x*uFloorT.z*(T+uFloorT.y*(1.-T)));
+   s+=au;
+   /* An aurora's light is three lines, the purest colours there are, and the cones find a pure colour well under the
+      light at which they find a moonlit field's: colour is first made out in an arc of some ten kilorayleighs and is
+      plain in one of a hundred (the brightness classes II and III: 0.002 and 0.02 cd/m2), where the rods' law for a
+      lit field has hardly begun. So the aurora's share of a pixel keeps its colour by its own brightness (EST: none
+      at 0.002 cd/m2, all at 0.2), the rest of it going the rods' way here, and the final picture leaves it alone. */
+   float ya=dot(au,vec3(.2126,.7152,.0722));
+   if(ya>0.&&uRod.x>0.){
+    float ck=smoothstep(-2.7,-.7,log(max(ya*uRod.x,1e-9))/2.302585)*ya/max(dot(s,vec3(.2126,.7152,.0722)),1e-20);
+    if(ck>.004){s=mix(rods(s),s,min(ck,1.));cones=1.;}
+   }
+  }
+  /* The sun's disc: how much of the pixel it has, its edge a pixel wide. By the sine of the angle from its middle: the
+     cosine cannot tell a hundredth of a degree there, and an edge soft by a fixed step of the cosine was a fortieth of
+     a degree wide, wider than the gap between the sun's edge and the moon's at totality: a ring of the whole sun's
+     brightness stood out round the moon. */
+  float cs=dot(d,uLookSun.xyz),pw=max(length(dpx),length(dpy)),sr=uSunK.x>0.?uSunK.x:sqrt(max(1.-uSkyK.z*uSkyK.z,0.));
+  float sunIn=cs>0.?smoothstep(sr+.5*pw,sr-.5*pw,length(cross(d,uLookSun.xyz))):0.;
+  if(uMoonDir.w>0.&&e>-.01&&dot(d,uMoonDir.xyz)>0.){
+   /* A pixel that the ball's edge or the line between its day and night crosses is part one and part the other: sixteen
+      lines of sight across the pixel, their light's mean. A three-day moon is a pixel wide in a wide view; one line a
+      pixel drew it as a broken arc. The same lines say how much of the sun the moon leaves in the pixel, each line
+      that is on the sun and not on the moon: in a wide view the two edges lie a fifth of a pixel apart at totality,
+      and one's share of the pixel times the other's would leave sun where there is none. */
+   if(length(cross(d,uMoonDir.xyz))<uMoonSun.w+1.5*pw){
+    vec4 acc=vec4(0.);float lt=0.,l1,si=0.;
+    for(int j=0;j<4;j++)for(int i=0;i<4;i++){
+     vec3 dl=normalize(d+dpx*((float(i)+.5)*.25-.5)+dpy*((float(j)+.5)*.25-.5));
+     vec4 m=moonLine(dl,l1);acc+=m;lt+=l1;
+     si+=(1.-m.a)*step(length(cross(dl,uLookSun.xyz)),sr)*step(0.,dot(dl,uLookSun.xyz));
+    }
+    s+=acc.rgb*(.0625*uFloorT.z);
+    clearOfMoon=1.-acc.a*.0625;cones=max(cones,lt*.0625);sunIn=si*.0625;
+   }
+  }
+  s+=uSkyDisc*uSkyK.x*sunIn*step(0.,e+.005);
+  if(uSunK.y>0.&&cs>.9848&&cs<uSkyK.z&&e>0.){
+   float rho=max(1.,length(cross(d,uLookSun.xyz))/uSunK.x),r2=rho*rho,r7=r2*r2*r2*rho;
+   /* its streamers: brighter about the sun's equator than over its poles, the more so the farther out and the
+      quieter the sun (uSunK.z), in a few broad fans that stand where this month's sun has them (uSunK.w) */
+   vec3 v=d-uLookSun.xyz*cs,pn=uSunAx-uLookSun.xyz*dot(uSunAx,uLookSun.xyz);
+   float pa=atan(dot(v,cross(pn,uLookSun.xyz)),dot(v,pn)),se=sin(pa),fan=.5+.5*cos(2.*pa+uSunK.w),f3=.5+.5*cos(3.*pa-2.*uSunK.w);
+   float st=1.+uSunK.z*smoothstep(1.05,2.6,rho)*(1.6*se*se*(.45+fan*fan*fan+.5*f3*f3*f3*f3)-.75);
+   /* The corona's own light is thousands of times the sky's under the moon's shadow, and the picture's light there
+      is the dark-adapted eye's: drawn as it is, it is a white ball several suns wide. The eye's centre, turned to
+      it, adapts to the corona itself, and what it sees is the corona's brightness against that: L/(L+half), of so
+      many whites. Never more than its own light: by day it is as faint as it is. */
+   vec3 co=uSkyDisc*(uSkyK.x*1e-6*(.0532/(r2*sqrt(rho))+1.425/r7+2.565/(r7*r7*r2*rho))*max(st,.15));
+   s+=co*(min(1.,uSunK.y/max(dot(co,vec3(.2126,.7152,.0722))+uSunHalf,1e-20))*clearOfMoon);
+  }
+  /* (the picture's alpha is nought where the cones see: the moon's sunlit face keeps its colour in the rods' night) */
+  outColor=vec4(min(pow(s,vec3(.4545)),vec3(250.)),cones>.5?0.:1.);return;
  }
  vec3 c=lookSky(d);
  /* the sun itself, half a degree across, far brighter than the sky: it is what the bloom finds */
@@ -6221,20 +6479,8 @@ uniform vec4 uOne;                // the one light on, the share of the veil's s
 uniform vec4 uRod;                // (In the flash) cd/m2 of a value of one as light (0: no rods), unused
 out vec4 outColor;
 vec3 tone(vec3 x){vec3 t=vec3(.6);return mix(x,t+(1.-t)*(1.-exp(-(x-t)/(1.-t))),step(t,x));}
-/* (In the flash) What the rods make of light too dim for the cones. Their luminance from the colour's XYZ (Larson 1997:
-   V = Y (1.33 (1 + (Y + Z) / X) - 1.68), scaled so white is the same to both: a red goes dark at night and a blue keeps
-   its light, Purkinje's shift), seen without colour, a little toward blue as a night is remembered (half of Jensen et al.'s
-   2000 shift to x = y = 0.25: EST). The share is the rods' by the place's own luminance over the CIE's mesopic range,
-   all rods below 0.005 cd/m2 and all cones above 5: so what a flash lights is in colour, and the dark round it is not. */
-vec3 rods(vec3 lin){
- if(uRod.x<=0.)return lin;
- float Y=dot(lin,vec3(.2126,.7152,.0722)),L=Y*uRod.x;
- float s=1.-smoothstep(-2.301,.699,log(max(L,1e-9))/2.302585);
- if(s<=0.)return lin;
- float X=dot(lin,vec3(.4124,.3576,.1805)),Z=dot(lin,vec3(.0193,.1192,.9505));
- float V=X>1e-9?Y*max(0.,1.33*(1.+(Y+Z)/X)-1.68)/2.573:Y;
- return mix(lin,V*vec3(.853,.995,1.483),s);
-}
+/* (the rods' night: RODS_GLSL, above the sky's shader) */
+${RODS_GLSL}
 void main(){
  vec3 c;
  /* (One light) the picture is values of light: taken back to light, the eye's own glare added as light, and the value
@@ -6285,10 +6531,17 @@ in vec2 vNdc;
 uniform vec4 uC;                 // the light on the screen (x, y), degrees to a unit of the screen across and up
 uniform vec4 uK;                 // its veil a degree off it (r, g, b), the least angle
 uniform float uR2;               // how far out it is drawn (degrees, squared): it fades to nothing there
+uniform float uCap;              // (Stars 7.326) the most its veil shows, as light (nought: no limit)
+uniform float uHole;             // a light with a face of its own (the moon): the face's half-width, degrees (nought: a point)
 out vec4 outColor;
 void main(){
  vec2 q=(vNdc-uC.xy)*uC.zw;float t2=dot(q,q),f=clamp(1.-t2/max(uR2,1e-6),0.,1.);
- outColor=vec4(uK.rgb/max(t2,uK.w*uK.w)*f*f,1.);
+ vec3 v=uK.rgb/max(t2,uK.w*uK.w)*f*f;
+ if(uCap>0.)v/=1.+dot(v,vec3(.2126,.7152,.0722))/uCap;
+ /* over its own face the veil is left out: the eye's centre, turned to the face, is adapted to it, and the veil there
+    is a hundredth of the face's own light; it begins at the face's edge, where the eye is the dark's again */
+ if(uHole>0.)v*=smoothstep(uHole*.98,uHole*1.04,sqrt(t2));
+ outColor=vec4(v,1.);
 }`;
 const POST: any={pyr:null,w:0,h:0,fmt:0,type:0,ms:null,msCol:null,msDepth:null,fb:null,tex:null,depth:null,bw:0,bh:0,bfb:[null,null],btex:[null,null],pr:null,failed:false,vao:null};
 function postProgs(){
@@ -6363,9 +6616,12 @@ function drawSky(){
  if(u.uSkyK){
   if(LIGHT.one&&ONE.tex&&u.uSkyLut){
    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,ONE.tex);gl.uniform1i(u.uSkyLut,0);
-   gl.uniform4f(u.uSkyK,LIGHT.expo,1,LIGHT.discCos,0);if(u.uSkyDisc)gl.uniform3fv(u.uSkyDisc,LIGHT.disc);
+   gl.uniform4f(u.uSkyK,LIGHT.expo,1,LIGHT.discCos,1/(ONE.k||1));if(u.uSkyDisc)gl.uniform3fv(u.uSkyDisc,LIGHT.disc);
+   if(u.uRod)gl.uniform4f(u.uRod,LIGHT.rodUnit>0?LIGHT.rodUnit:0,0,0,0);
   }else gl.uniform4f(u.uSkyK,1,0,1,0);
  }
+ /* (Stars 7.326) what is beyond the air: the night's own light by direction, the moon's ball, the corona, the aurora */
+ {const SF=window.CinderStarsFx;if(SF&&SF.sky&&LIGHT.one&&u.uFloorK){try{SF.sky(gl,u,LIGHT);}catch(e){if(!SF.skyFailed){SF.skyFailed=true;console.warn('Cinderline GL: the stars\' part of the sky failed.',e);}}gl.activeTexture(gl.TEXTURE0);}}
  gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.disable(gl.BLEND);
  gl.bindVertexArray(POST.vao);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
  gl.enable(gl.DEPTH_TEST);gl.depthMask(true);
@@ -6401,7 +6657,7 @@ function oneGlare(pass: any,w: any,h: any){
    const rx=R/degX,ry=R/degY,x0=Math.max(0,Math.floor((nx-rx+1)/2*tw)),x1=Math.min(tw,Math.ceil((nx+rx+1)/2*tw)),y0=Math.max(0,Math.floor((ny-ry+1)/2*th)),y1=Math.min(th,Math.ceil((ny+ry+1)/2*th));
    if(x1<=x0||y1<=y0)continue;
    gl.scissor(x0,y0,x1-x0,y1-y0);
-   gl.uniform4f(u.uC,nx,ny,degX,degY);gl.uniform4f(u.uK,K[0],K[1],K[2],.12);if(u.uR2)gl.uniform1f(u.uR2,R*R);
+   gl.uniform4f(u.uC,nx,ny,degX,degY);gl.uniform4f(u.uK,K[0],K[1],K[2],g.least||.12);if(u.uR2)gl.uniform1f(u.uR2,R*R);if(u.uCap)gl.uniform1f(u.uCap,g.cap>0?g.cap/.0133:0);if(u.uHole)gl.uniform1f(u.uHole,g.hole>0?g.hole:0);
    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
   }
   gl.disable(gl.SCISSOR_TEST);gl.disable(gl.BLEND);
@@ -6553,7 +6809,11 @@ function motionOf(u: any,stance: any,aim: any,moving: any,x: any,y: any,trunk: a
  const b=buildOf(u);
  if(!m||m.sim!==sim){
   m={sim,stance,aim,stride:moving?1:0,t:now,sv:0,av:0,gp:(u.id*.37)%1,px:x,py:y,pa:trunk,
-   rk:0,rkv:0,rr:0,rrv:0,rb:0,rbv:0,shot:u.shotAt,vx:0,vy:0};
+   rk:0,rkv:0,rr:0,rrv:0,rb:0,rbv:0,shot:u.shotAt,vx:0,vy:0,
+   life:stance,    // (From life 7.336) the stance he last rested at (0 standing, 1 on a knee, 2 flat): from-life.ts between
+   hurry:u._pq!=null?u._pq:1,   // how hurried the change of posture he is making is (locomotion.ts u._pq), followed
+   heelL:0,heelR:0};            // how far up each heel is, rad (ragdoll.ts plantFeet), for his boots
+
   MOTION.set(u,m);return m;
  }
  const dt=Math.max(0,Math.min(.25,now-m.t));m.t=now;
@@ -6565,10 +6825,19 @@ function motionOf(u: any,stance: any,aim: any,moving: any,x: any,y: any,trunk: a
  const bs=bodyStance(u);
  if(bs!=null)settle(m,'stance','sv',bs,30,dt);
  else settle(m,'stance','sv',stance,(stance>m.stance?7:4.6)*b.quick,dt);
+ /* (From life 7.336) how hurried the change is, followed within an eighth of a second: the battle may change its mind
+    half way down, and a man who then hurries does not arrive in one picture where the hurried movement would have him */
+ m.hurry=easeTo(m.hurry??1,u._pq!=null?u._pq:1,8,dt);
  /* (Rush 7.132) his left hand to the ground while his body goes down below the kneel or comes up from it (raise.ts
-    raiseBusy 2), there in a quarter of a second, back to the gun as quickly */
+    raiseBusy 2), there in a quarter of a second, back to the gun as quickly. (From life 7.336) With his hands' reach
+    (handsLiving) it is asked for at once and made as a reach, in the time a hand takes: on the quarter-second spring
+    his hand left his rifle at 4.3 m/s for a body that took two seconds to follow it down. */
  if(m.hand==null){m.hand=0;m.hv=0;}
- settle(m,'hand','hv',sim.raiseBusy&&sim.raiseBusy(u)===2?1:0,16,dt);
+ {const busy=sim.raiseBusy&&sim.raiseBusy(u)===2?1:0;
+  if(handsOn()){m.hand=busy;m.hv=0;}else settle(m,'hand','hv',busy,16,dt);}
+ /* (From life 7.336) how far he is leant onto his hands on a slope (scrambleFor), going there and coming back at the
+    pace of what he is doing: on in one step it dropped his hips 14 cm and put his muzzle through the ground */
+ if(m.scr!=null)settle(m,'scr','scv',m.scrOn?1:0,HAND_RATE[0]+(HAND_RATE[1]-HAND_RATE[0])*(m.hurry??1),dt);
  settle(m,'aim','av',aim,(aim>m.aim?14:7)*b.quick,dt);
  m.stride=easeTo(m.stride,moving?1:0,EASE.stride,dt);
  /* How far through his stride: the ground he has covered, and a little for turning on the spot, over the
@@ -6644,6 +6913,28 @@ function fixGun(p: any,u: any){
  const dx=p[J.muzzle*3]-bx,dy=p[J.muzzle*3+1]-by,dz=p[J.muzzle*3+2]-bz,l=Math.hypot(dx,dy,dz);
  if(l<1e-4)return;
  const k=L/l;p[J.muzzle*3]=bx+dx*k;p[J.muzzle*3+1]=by+dy*k;p[J.muzzle*3+2]=bz+dz*k;
+}
+/* (From life 7.336) A man between two stances is drawn making the movement a man makes, not mixed from the two poses:
+   the recorded movement fitted between the game's own two poses (from-life.ts), as far as he is standing still. A man
+   still striding as he goes down is the gait's own mix, as before, and in between he is part each. A man kneeling still
+   is drawn where his front foot is the foot he stood on (from-life.ts place): the same pose, 30 cm further back.
+   GL.fromLife=false, or CinderFromLife.K.on=false, is the drawing as it was. */
+function lifeOn(){const FL=window.CinderFromLife;return FL&&FL.K.on&&GL.fromLife!==false?FL:null;}
+const stillOf=(m: any,A: any)=>A.moving?1-Math.max(0,Math.min(1,m.stride)):1;
+/* at rest in stance s0: `out` is that pose */
+function stanceRest(out: any,m: any,s0: any,x: any,y: any,trunk: any,b: any,A: any){
+ m.life=s0;
+ if(s0!==1)return;
+ const FL=lifeOn();
+ if(FL)FL.place(out,trunk,stillOf(m,A),b.h||1,b.w||1);
+}
+/* between stance s0 (POSE_0) and the next one down (POSE_1), fs of the way down: into `out` */
+function stanceBetween(out: any,m: any,s0: any,fs: any,x: any,y: any,g: any,trunk: any,b: any,A: any){
+ const FL=lifeOn(),still=FL?stillOf(m,A):0;
+ if(still<=.01){mixPose(out,POSE_0,POSE_1,fs);return;}
+ FL.place(s0===1?POSE_0:POSE_1,trunk,still,b.h||1,b.w||1);
+ if(!FL.between(out,POSE_0,POSE_1,s0,fs,m,x,y,g,trunk,b.h||1,m.hurry)){mixPose(out,POSE_0,POSE_1,fs);return;}
+ if(still<.99){mixPose(POSE_A,POSE_0,POSE_1,fs);mixPose(out,POSE_A,out,still);}
 }
 const POSE_ARGS={},G_ARG={p:0},L_ARG={t:0,seed:0,rate:1.6,sway:0};
 /* (Over the snow 7.281) what is on his feet in the snow: 'ski', 'shoe' or null (oversnow.ts S.snowGait), and 'side' on
@@ -7518,7 +7809,12 @@ function poseLiving(u: any,out: any): any{
  /* (Braced 7.254) under a load: the battle's lean (handle.ts leanStep) and his knees let down by his strain */
  A.brace=braceOf(u);
  /* (Footing 7.282) his hands on the slope, or his axe in his hand (scrambleOf, below) */
- A.scramble=scrambleOf(u,x,y,trunk,A.moving?m.gp:0);
+ /* (From life 7.336) not while his body is below the kneel on its way down or up (raise.ts raiseBusy 2): his hands are down
+    to take his weight, not to scramble, as the battle reads a man lying down (steep.ts afoot, 7.319). It reads a man getting
+    up as afoot from the moment his hips pass the low crouch, so one who rose and lay again every second and a half on a
+    steep bank (his cover asking him up, the slope laying him down) was drawn leant 60 degrees into it with both hands on
+    it, his rifle turned with his trunk 65 cm into the ground, for a fifth of a second each time. */
+ A.scramble=scrambleFor(m,sim.raiseBusy&&sim.raiseBusy(u)===2?null:scrambleOf(u,x,y,trunk,A.moving?m.gp:0));
  /* Walking backwards, the stride runs the other way. */
  G_ARG.p=legs!=null&&phase<0?1-m.gp:m.gp;A.gait=G_ARG;A.build=b;
  A.recoil=m.rk;A.rise=m.rr;A.shove=m.rb;
@@ -7538,16 +7834,17 @@ function poseLiving(u: any,out: any): any{
   const r=Math.max(0,Math.min(1,u.raise)),low=m.low||'patrol',st=Math.max(0,Math.min(2,m.stance));
   const s0=Math.min(2,Math.floor(st)),s1=Math.min(2,s0+1),fs=st-s0;
   let blended;
-  if(fs<=.001||s0===s1)blended=posedRaise(out,s0,r,low,RM.high);
-  else{posedRaise(POSE_0,s0,r,low,RM.high);posedRaise(POSE_1,s1,r,low,RM.high);mixPose(out,POSE_0,POSE_1,fs);blended=true;}
+  if(fs<=.001||s0===s1){blended=posedRaise(out,s0,r,low,RM.high);stanceRest(out,m,s0,x,y,trunk,b,A);}
+  else{posedRaise(POSE_0,s0,r,low,RM.high);posedRaise(POSE_1,s1,r,low,RM.high);stanceBetween(out,m,s0,fs,x,y,g,trunk,b,A);blended=true;}
   A.hc=carry;
   if(blended)fixGun(out,u);
   cornerPose(u,out,m);
   reflexPose(u,out,trunk,now,m);   // (Weight and flinch 7.126) the startle, over the raise's pose too
   plantLiving(out,g,m);   // (Clearance 7.127) his feet on the ground under them
-  clearLiving(u,out,m,carry,r>=RM.high,trunk,x,y);   // (Clearance 7.127) nothing through anything
-  if(m.hand>.01&&RD.handDown)RD.handDown(out,Math.min(1,m.hand),trunk,g);   // (Rush 7.132) a hand to the ground
+  clearLiving(u,out,m,carry,r>=RM.high,trunk,x,y,now);   // (Clearance 7.127) nothing through anything
+  handLiving(out,m,trunk,g);   // (Rush 7.132) a hand to the ground
   if(m.stance>1)drapeOnGround(out,g,Math.min(1,m.stance-1));
+  handsLiving(u,out,m,trunk,now,carry,false,x,y,g,r>=RM.high);   // (From life 7.336) a change of hold is a reach
   return g;
  }
  const posed: any=SPD.on?null:(dst: any,stance: any)=>{
@@ -7560,17 +7857,17 @@ function poseLiving(u: any,out: any): any{
  const s0=Math.min(2,Math.floor(st)),s1=Math.min(2,s0+1),fs=st-s0;
  let blended;
  if(SPD.on){
-  if(fs<=.001||s0===s1)blended=posedAt(out,s0,aimW);
-  else{posedAt(POSE_0,s0,aimW);posedAt(POSE_1,s1,aimW);mixPose(out,POSE_0,POSE_1,fs);blended=true;}
+  if(fs<=.001||s0===s1){blended=posedAt(out,s0,aimW);stanceRest(out,m,s0,x,y,trunk,b,A);}
+  else{posedAt(POSE_0,s0,aimW);posedAt(POSE_1,s1,aimW);stanceBetween(out,m,s0,fs,x,y,g,trunk,b,A);blended=true;}
  }
- else if(fs<=.001||s0===s1)blended=posed(out,s0);
- else{posed(POSE_0,s0);posed(POSE_1,s1);mixPose(out,POSE_0,POSE_1,fs);blended=true;}
+ else if(fs<=.001||s0===s1){blended=posed(out,s0);stanceRest(out,m,s0,x,y,trunk,b,A);}
+ else{posed(POSE_0,s0);posed(POSE_1,s1);stanceBetween(out,m,s0,fs,x,y,g,trunk,b,A);blended=true;}
  if(blended)fixGun(out,u);
  cornerPose(u,out,m);
  reflexPose(u,out,trunk,now,m);
  plantLiving(out,g,m);   // (Clearance 7.127) his feet on the ground under them
- clearLiving(u,out,m,carry,aiming,trunk,x,y);   // (Clearance 7.127) nothing through anything
- if(m.hand>.01&&RD.handDown)RD.handDown(out,Math.min(1,m.hand),trunk,g);   // (Rush 7.132) a hand to the ground
+ clearLiving(u,out,m,carry,aiming,trunk,x,y,now);   // (Clearance 7.127) nothing through anything
+ handLiving(out,m,trunk,g);   // (Rush 7.132) a hand to the ground
  /* Lying down he lies on the ground, not on a level plane through the ground under his middle: the pose is made level at
     g, so on a bank or a street's edge his head (0.58 m ahead) and his boots (0.98 m behind) went into the ground, which snow
     shows as a man without a face. Each joint keeps its height over the ground under it, by how far he is down. */
@@ -7579,6 +7876,7 @@ function poseLiving(u: any,out: any): any{
  if(KD)kitReach(u,out,H,x,y,trunk);
  /* (The throw 7.205) throwing: his whole body from the throwing body's record (throwing.ts), over this pose */
  if(u.throwing){const TS=CinderSim.Simulation;if(TS.throwPoseAt)TS.throwPoseAt(sim,u,now,out);}
+ handsLiving(u,out,m,trunk,now,carry,!!H,x,y,g,aiming);   // (From life 7.336) a change of hold is a reach
  return g;
 }
 /* Each joint of a body lying at g raised or lowered by the ground under it, w of the way (0 standing, 1 lying). Held to
@@ -7626,7 +7924,7 @@ function reflexPose(u: any,out: any,trunk: any,now: any,m: any){
    weapon he holds as it is drawn (its model's hanging part: the magazine, the box, a pistol's grip; MODELS), whether its
    stock is in his shoulder, and his own memory of the last frame's turns, so nothing jumps. Only where it can be seen: a
    man under CLR.minPx pixels tall on the screen is left as he is (it costs about 18 us a man). */
-const CLR={minPx:40},CLR_ARG: any={L:.84,aiming:false,tube:false,sh:0,held:true,pack:false,facing:0,mag:null,modelL:1,mem:null,caps:null,grip:false,limbs:null},MAG_OF: any={};
+const CLR={minPx:40},CLR_ARG: any={L:.84,aiming:false,tube:false,sh:0,held:true,pack:false,facing:0,mag:null,modelL:1,mem:null,caps:null,grip:false,limbs:null,now:null},MAG_OF: any={};
 function magOfKey(key: any){
  let r=MAG_OF[key];if(r!==undefined)return r;
  const parts=MODELS[key]||[],L=(RD.GUNS&&RD.GUNS[key]&&RD.GUNS[key].len)||MODEL_LEN[key]||.84,long=L>.5;
@@ -7639,7 +7937,7 @@ function clearSeen(x: any,y: any){
  const ppm=POV.on?POV.focalPx/Math.max(.5,Math.hypot(x-POV.eye.x,y-POV.eye.y)):view.k*dprNow;
  return 1.8*ppm>=CLR.minPx;
 }
-function clearLiving(u: any,out: any,m: any,carry: any,aiming: any,trunk: any,x: any,y: any){
+function clearLiving(u: any,out: any,m: any,carry: any,aiming: any,trunk: any,x: any,y: any,now: any){
  if(!RD.clearPose||!RD.CLEAR.on||GL.clearance===false)return;
  if(!clearSeen(x,y))return;
  const A=CLR_ARG,g=RD.gunOf(u.weapon,u.weaponId),Mk=modelOf(u.weapon,u.weaponId),mg=magOfKey(Mk.key);
@@ -7653,17 +7951,116 @@ function clearLiving(u: any,out: any,m: any,carry: any,aiming: any,trunk: any,x:
  const K=dressOf(u,false);A.pack=!!(K&&K.pack);
  /* (Dressed) his limbs as thick as they are drawn (drawSkeleton's limbsFor), for his legs and arms in the clearance */
  A.limbs=limbsFor(u,K,null);
- A.mag=mg.mag;A.modelL=mg.L;A.mem=m.clr||(m.clr={ang:[0,0],slide:[0,0]});
+ A.mag=mg.mag;A.modelL=mg.L;A.mem=m.clr||(m.clr={ang:[0,0],slide:[0,0],a0:[0,0],s0:[0,0],t:-1,rel:1});
+ A.now=now;   // (From life 7.336) the moment, so that a step drawn on two pictures is cleared the one way (ragdoll.ts clearPose)
  /* (Drawn 7.135) the gun as it is drawn, part by part, and whether his firing hand is on the model's own grip */
  A.caps=RD.capsOf?RD.capsOf(Mk.key):null;A.grip=!!(RD.gripOf&&RD.gripOf(u.weapon,u.weaponId));
  RD.clearPose(out,A);
 }
 /* (Clearance 7.127) each foot on the ground under it (ragdoll.js plantFeet): as far as he is on his feet, from standing
    to lying, where the drape over the ground takes over. GL.feet false: on the level plane through his middle, as before. */
-function plantLiving(out: any,g: any,m: any){
- if(GL.feet===false||!RD.plantFeet)return;
- RD.plantFeet(out,g,hAt,1-Math.max(0,Math.min(1,(m.stance||0)-1)));
+/* (Rush 7.132) His left hand to the ground (ragdoll.ts handDown). (From life 7.336) Where it comes down is where it stays
+   until it is back on his rifle (m.handAt): put ahead of his shoulder afresh at every picture, it slid along the ground
+   under him as he lowered himself onto it. */
+const HAND_RATE=[5.5,16];
+const handsOn=()=>{const FL=lifeOn();return !!(FL&&FL.hands&&FL.K.hands.on!==false&&GL.handsReach!==false);};
+/* (From life 7.336) HIS HANDS ON A SLOPE, as a movement. The battle says in one step that his hands are on it (scrambleOf),
+   and off it again. His hands go there as hands do (handsLiving); his body leans onto them and lets his hips down over
+   the time that takes (m.scr, motionOf), and comes up again the same way once they have left: what it asked in full is
+   kept (m.scrK) for that. A man first drawn is as the battle has him. */
+function scrambleFor(m: any,C: any){
+ m.scrOn=!!C;
+ if(m.scr==null){m.scr=C?1:0;m.scv=0;}
+ if(!handsOn())return C;
+ const w=Math.max(0,Math.min(1,m.scr));
+ if(C){
+  const k=m.scrK||(m.scrK={lean:0,side:0,sink:0,back:0});
+  k.lean=C.lean;k.side=C.side;k.sink=C.sink;k.back=C.back;
+  if(w<.999){C.lean*=w;C.side*=w;C.sink*=w;C.back*=w;}
+  return C;
+ }
+ const k=m.scrK;
+ if(w<=.01||!k)return null;
+ SCR.lean=k.lean*w;SCR.side=k.side*w;SCR.sink=k.sink*w;SCR.back=k.back*w;SCR.hands.fill(NaN);SCR.slide[0]=SCR.slide[1]=0;
+ return SCR;
 }
+/* (From life 7.336) HIS HANDS (from-life.ts hands): where his hands and his weapon are asked to be somewhere else in one
+   step, they go there as a hand does. What he is doing with them, for saying when that is: his carry, the carry his
+   weapon comes up from, his hands on a slope, a hand to the ground, the act in them, the hold his pace gives him. A blow
+   and a throw are let through as they are. His weapon coming up or going down (the battle's own raise, raise.ts, and the
+   aim's spring where there is none) is a movement already, with its own time, and a quick one (a rifle to the high ready
+   in 0.3 s, its muzzle at 115 m/s2), and so is a shot's kick: while either is under way only a change of what he is
+   doing with his hands begins a reach of his weapon or of a hand that holds it. Judged like any other step, the raise
+   began one at every step and took 0.8 s. The same, for all of him, for an act in his hands (hands.ts: its own strokes)
+   and for a startle's reflex while it lasts (reflexLive: the battle keeps his last startle for good, so the field alone
+   says nothing). */
+const HANDS_ARG: any={switched:false,quiet:false,moving:false,raising:false,time:null,x:0,y:0,g:0},HANDS_MAN: any={k:1,mass:0,str:1,fat:0};
+let HANDS_U: any=null;
+/* How long a reach of D metres takes him: the battle's own stroke at his arms' limits with what they hold (body.ts reach,
+   hands.ts handReachA) when he is hurried; the recorded man's own time (from-life.ts K.hands.easy) when nothing presses
+   him; between the two by the time he feels he has (locomotion.ts paceOver). */
+function handsTime(D: number){
+ const u=HANDS_U,SS=CinderSim.Simulation,HK=window.CinderFromLife.K.hands;
+ let a=HK.amax;
+ if(u&&SS.handReachA&&SS.gunKg){
+  const b=sim.bodyOf?sim.bodyOf(u):null;
+  HANDS_MAN.mass=b&&b.mass||0;HANDS_MAN.str=b&&b.strength&&b.strength.index||1;HANDS_MAN.fat=u.fatigue||0;
+  a=SS.handReachA(HANDS_MAN,u.noFirearm?0:SS.gunKg(u.weaponId,u.weapon),2);
+ }
+ const quick=Math.max(1.875*D/HK.v,Math.sqrt(5.774*D/a)),easy=HK.easy[0]*Math.pow(Math.max(.01,D)/HK.easy[1],HK.easy[2]);
+ return u&&SS.paceOver&&easy>quick?SS.paceOver(sim,u,quick,easy):quick;
+}
+/* whether his last startle's reflex is still moving him (ragdoll.ts reflexPose: the duck st.T long, his arm up for st.arm,
+   a hand over his helmet 1.8 s after a close burst) */
+function reflexLive(u: any,now: any){
+ const st=u.startle;if(!st)return false;
+ const t=now-st.t0;if(!(t>=0))return false;
+ const A=st.shield&&st.arm;
+ return t<Math.max(st.T||0,A?A[0]+A[1]:0,st.shield&&st.kind==='blast'?1.8:0);
+}
+function handsLiving(u: any,out: any,m: any,trunk: any,now: any,carry: any,act: any,x: any,y: any,g: any,inShoulder: any){
+ if(!handsOn())return;
+ const FL=window.CinderFromLife,st=m.hr||(m.hr=FL.handsState());
+ const hit=u.lastHit&&u.lastHit.time!=null?u.lastHit.time:-1,low=m.low||null,scr=!!m.scrOn,hand=(m.hand||0)>.5;
+ /* ...and the hold his pace gives him (ragdoll.ts livingPose): at a sprint his rifle is at the trail in his right hand and
+    his left arm swings; at a run its muzzle is carried higher or lower than at a walk. Not watched, a man breaking into
+    a sprint, or stopping from one to bring his weapon up, had it go 50 to 68 cm in one picture (ten men in 12 s of one
+    fight). Lying down there is no such hold. */
+ const PA: any=POSE_ARGS,gait=PA.moving&&(m.stance||0)<1.999?(PA.pace==='sprint'?2:PA.pace==='run'?1:0):0;
+ /* ...and which act is in his hands, not only whether one is (hands.ts: its name and when it began): a man who threw a
+    grenade and took his rifle up again went from the one act to the other with his right hand 45 cm away in a picture */
+ const HA: any=act?HANDS_NOW.H:null,an=HA?HA.act:null,at=HA?HA.T0:-1;
+ /* ...and whether his weapon is in his shoulder (inShoulder: from the high ready up), as the clearance takes it
+    (ragdoll.ts clearPose): there it turns about its butt to clear him, below it is moved bodily, so a kneeling man's
+    weapon passing the high ready on its way down went 25 to 30 cm at the muzzle in a step, his elbow 45 */
+ HANDS_ARG.switched=st.t>=0&&(st.kc!==carry||st.kl!==low||st.ks!==scr||st.kg!==hand||st.ka!==an||st.kt!==at||st.kp!==gait||st.kb!==inShoulder);
+ st.kp=gait;st.kb=inShoulder;
+ const up=u.raise!=null?u.raise:m.aim||0;
+ /* a blow and a throw move all of him and are let through whole; a shot's kick moves his weapon and the hands on it, as
+    the raise does, and no more: a man who fired and went down flat within the quarter second had his left hand go from
+    his rifle to the ground, 80 cm, in one picture */
+ HANDS_ARG.quiet=hit!==st.kh||!!u.throwing;
+ HANDS_ARG.raising=now-(u.shotAt??-99)<.25||Math.abs(up-(st.ku??up))>.002;
+ HANDS_ARG.moving=!!act||reflexLive(u,now);
+ st.kc=carry;st.kl=low;st.ks=scr;st.kg=hand;st.ka=an;st.kt=at;st.kh=hit;st.ku=up;
+ HANDS_U=u;HANDS_ARG.time=handsTime;HANDS_ARG.x=x;HANDS_ARG.y=y;HANDS_ARG.g=g;
+ FL.hands(out,st,now,trunk,HANDS_ARG);
+ HANDS_U=null;
+}
+function handLiving(out: any,m: any,trunk: any,g: any){
+ if(!(m.hand>.01)||!RD.handDown){m.handAt=null;return;}
+ const w=Math.min(1,m.hand);
+ RD.handDown(out,w,trunk,g,m.handAt);
+ if(!m.handAt&&w>.9&&RD.handSpot&&out[J.lHa*3+2]-g<RD.HAND_DOWN.lift+.03)m.handAt=[RD.handSpot[0],RD.handSpot[1]];
+}
+function plantLiving(out: any,g: any,m: any){
+ m.heelL=m.heelR=0;
+ if(GL.feet===false||!RD.plantFeet)return;
+ RD.plantFeet(out,g,hAt,1-Math.max(0,Math.min(1,(m.stance||0)-1)),m.legYaw);
+ /* (From life 7.336) a heel that came up, for his boot's drawing (drawKit) */
+ const H=RD.heelUp;if(H){m.heelL=H[0];m.heelR=H[1];}
+}
+const HEEL_ARG=[0,0];
 function cornerPose(u: any,out: any,m: any){
  if(u.lean)leanBody(u,out,u.posture);
  const B=u.blind,on=!!(B&&B.how&&B.at&&sim.time<B.until);
@@ -7908,7 +8305,9 @@ function factionDress(u: any){
  if(!f||!f.dress)return null;
  if(!FACTION_DRESS[key]){
   const d: any={};for(const [n,c] of Object.entries(f.dress))d[n]=typeof c==='string'?col(c):c;
-  d.mixed=(f.dress.mixed||[]).map(col);
+  /* (each colour on its own: map hands its index on as a second argument, which col takes as the colour's alpha, so the
+     first jacket of the list was packed with none and the men who drew it had no trunk, shoulders or upper arms to see) */
+  d.mixed=(f.dress.mixed||[]).map((c: any)=>col(c));
   FACTION_DRESS[key]=d;
  }
  return FACTION_DRESS[key];
@@ -8543,14 +8942,31 @@ function drawKit(p: any,K: any,opts: any){
    /* (Over the snow 7.281) on a ski or a snowshoe his boot stands on it, and it lies on the snow (snowLie, above) */
    const LIE=SNW&&FS==null?snowLie(x,y,ux,uy,SNW,zb+sl*.065,sl):null;
    if(LIE){zb=LIE[0]-LIE[1]*.065;sl=LIE[1];}
-   const q=sl?wheelQ(yaw,-Math.atan(sl)):quatYaw(yaw);
+   /* (From life 7.336) HIS HEEL UP (ragdoll.ts plantFeet, opts.heel: each heel's angle): the whole boot turned toe down
+      about his foot's point by as much as puts its ball on the ground under it. The ball is FEET.ball along the boot
+      from that point and FEET.sole below it, r from it; with the point h over the ball's ground the boot is down by
+      asin(h / r) - atan2(sole, ball). Worked from where the point is DRAWN, so a pose carried between two steps keeps
+      its toes on the ground; and no more than 1.4 of the angle his planted foot asked, so a foot that has left the
+      ground comes level as it lifts and not all at once. */
+   const hu=opts.heel&&FS==null&&!SNW?opts.heel[j===J.lFo?0:1]:0,zj=Z(j);
+   let th=0,pc=1,ps=0;
+   if(hu>.002){
+    const FT=RD.FEET,r=Math.hypot(FT.ball,FT.sole);
+    th=Math.max(0,Math.min(hu*1.4,Math.asin(Math.max(0,Math.min(1,(zj-hAt(x+ux*FT.ball*.75,y+uy*FT.ball*.75))/r)))-Math.atan2(FT.sole,FT.ball)));
+    if(th>.01){pc=Math.cos(th);ps=Math.sin(th);zb=zj-.03;sl=0;}else th=0;
+   }
+   const q=th?wheelQ(yaw,th):sl?wheelQ(yaw,-Math.atan(sl)):quatYaw(yaw);
    const sole=C.shadePacked(K.boot,.42),toe=C.shadePacked(K.boot,.72);
-   const part=(f: any,z0: any,l: any,wd: any,h: any,c: any)=>boxI(x+ux*f,y+uy*f,zb+z0+sl*f,l,wd,h,q,c);
+   const part=(f: any,z0: any,l: any,wd: any,h: any,c: any)=>{
+    if(th){const zr=z0-.03,F=f*pc+zr*ps;boxI(x+ux*F,y+uy*F,zj+zr*pc-f*ps,l,wd,h,q,c);}
+    else boxI(x+ux*f,y+uy*f,zb+z0+sl*f,l,wd,h,q,c);};
    part(.065,0,.28,.108,.032,sole);
    part(-.035,.03,.11,.096,.085,K.boot);
    part(.075,.03,.13,.092,.07,K.boot);
    /* the toe rounded (a round segment across the front, its ends the toe's curve), lower than the instep */
-   {const a0=.115,a1=.185;seg(x+ux*a0,y+uy*a0,zb+.064+sl*a0,x+ux*a1,y+uy*a1,zb+.06+sl*a1,.08,.8,toe,SEG_ROUND|SEG_SHADED|SEG_CLOTH);}
+   {const a0=.115,a1=.185;
+    if(th){const F0=a0*pc+.034*ps,F1=a1*pc+.03*ps;seg(x+ux*F0,y+uy*F0,zj+.034*pc-a0*ps,x+ux*F1,y+uy*F1,zj+.03*pc-a1*ps,.08,.8,toe,SEG_ROUND|SEG_SHADED|SEG_CLOTH);}
+    else seg(x+ux*a0,y+uy*a0,zb+.064+sl*a0,x+ux*a1,y+uy*a1,zb+.06+sl*a1,.08,.8,toe,SEG_ROUND|SEG_SHADED|SEG_CLOTH);}
    part(.08,.1,.11,.024,.006,sole);
    /* its shaft up his shin past the ankle, a little wider than the trouser leg, and the collar round its top */
    {const kn=j===J.lFo?J.lKn:J.rKn;let dx=X(kn)-x,dy=Y(kn)-y,dz=Z(kn)-Z(j);const dl=Math.hypot(dx,dy,dz)||1;dx/=dl;dy/=dl;dz/=dl;
@@ -8561,7 +8977,7 @@ function drawKit(p: any,K: any,opts: any){
       boot where it is up; his snowshoe as his boot */
    if(SNW==='ski')skiUnder(x,y,ux,uy,zb+sl*.065,sl,SNS,true);
    else if(SNW==='shoe')shoeUnder(x,y,ux,uy,yaw,zb+sl*.065,sl,LIE?Math.max(dn,LIE[2]):dn,true);
-   else if(CRW)cramponUnder(x,y,ux,uy,zb,sl,q);
+   else if(CRW)cramponUnder(x,y,ux,uy,th?zj-.03*pc:zb,th?-ps/pc:sl,q);
   }else{
    seg(x-tx*.05,y-ty*.05,z-tz*.05+gH*dn,x+tx*.16,y+ty*.16,z+tz*.16+gT*dn,.1,.8,K.boot,SEG_ROUND|SEG_SHADED|SEG_CLOTH);
    if(SNW){const run=Math.hypot(tx,ty)||1,ux=tx/run,uy=ty/run,yaw=Math.atan2(uy,ux),L=snowLie(x,y,ux,uy,SNW,Math.max(gF,z-.03),0);
@@ -8749,7 +9165,7 @@ function drawSkeletonIn(p: any,team: any,dead: any,opts: any){
   ST(J.rSh,J.rEl,u0,u1,1,T,FJ);foreHand(p,J.rEl,J.rHa,f0,f1,fore,FF,HC,HW);
   S(J.chest,J.head,L.neck*bk,1,skin);
   }
-  if(K)drawKit(p,K,{legYaw:opts.legYaw,pack:opts.pack,footSlope:opts.footSlope});
+  if(K)drawKit(p,K,{legYaw:opts.legYaw,pack:opts.pack,footSlope:opts.footSlope,heel:opts.heel});
   if(K&&K.tape)drawTape(p,K,null);
  }
  if(ZT&&!(opts&&opts.headGone)){
@@ -8825,6 +9241,11 @@ function earproOf(u: any,hel: any){
 }
 /* A head near enough to be seen, as a solid (head-mesh.js): his skull, his neck and what he wears on it; the face circle
    out along his gaze as before. Farther off, the billboards below. */
+/* (Shot at 7.331) Where each man's head was last drawn as a solid and how it lay (its middle, its up, its gaze), for what is
+   drawn on a head by another file (drones-fx.ts: the Foundry's halter, which stood on its end at a lying man's crown by a
+   rule of its own). Kept by the man, forgotten with him. */
+const HEADS_DRAWN=new WeakMap<any,any>();
+GL.headDrawn=(u: any)=>HEADS_DRAWN.get(u)||null;
 function meshHead(p: any,K: any,o: any,dead: any,skin: any){
  const HM=window.CinderHeadMesh;if(!HM||!HM.on||!HM.styles[HM.style])return false;
  const hx=p[J.head*3],hy=p[J.head*3+1],hz=p[J.head*3+2],c=[hx,hy,hz];
@@ -8838,6 +9259,9 @@ function meshHead(p: any,K: any,o: any,dead: any,skin: any){
  if(!dead){const t=Math.min(Math.acos(Math.max(-1,Math.min(1,up[2]))),.35),hl=Math.hypot(nx,ny);up=hl>1e-6?[Math.sin(t)*nx/hl,Math.sin(t)*ny/hl,Math.cos(t)]:[0,0,1];
   /* (Alive aboard) pitched to look up or down: his up tips back or forward with it, square to where he looks */
   if(he){const d=up[0]*fwd[0]+up[1]*fwd[1]+up[2]*fwd[2];up=[up[0]-d*fwd[0],up[1]-d*fwd[1],up[2]-d*fwd[2]];const l=Math.hypot(up[0],up[1],up[2])||1;up=[up[0]/l,up[1]/l,up[2]/l];}}
+ {const hw=o.unit||(K&&K.who)||null;
+  if(hw&&typeof hw==='object'){let F=HEADS_DRAWN.get(hw);if(!F){F={c:[0,0,0],up:[0,0,1],fwd:[1,0,0],t:0};HEADS_DRAWN.set(hw,F);}
+   F.c[0]=hx;F.c[1]=hy;F.c[2]=hz;F.up[0]=up[0];F.up[1]=up[1];F.up[2]=up[2];F.fwd[0]=fwd[0];F.fwd[1]=fwd[1];F.fwd[2]=fwd[2];F.t=performance.now();}}
  const gear=K&&K.boonie?'boonie':K&&K.head?(K.head==='scarf'?'beanie':K.head):K&&!K.helmet?'bare':'helmet';
  const sh=C.shadePacked;
  /* (Helmets 7.265) his helmet as the battle has it (helmets.ts S.helmetOf: its type, size, finish and what is on it); his
@@ -9626,6 +10050,18 @@ function suitMarks(u: any,P0?: any){
   if(m.streak)for(const [jj,hh] of [[J.chest,-.08],[J.pelvis,.12],[right?J.rKn:J.lKn,0]] as any)if(jj!==j)lay(m,m.ang,jj,hh,m.size*.5);
  }
 }
+/* (From life 7.336) Whose pose is carried between the steps (pose-carry.ts), and the module if his is: not a man with a
+   casualty in his hands (the casualty hangs from his hands as they are worked out), not a man in a way aboard (the way
+   is drawn against its vehicle), and not a man with an eye on him, the player's own or a helmet camera's: his pose is
+   worked out for the eye at the picture's moment, and one man's springs cannot run on two clocks. */
+const EYED=new WeakMap(),CARRY_ARG: any={sim:null,u:null,t:0,T:0,sx:0,sy:0,sg:0,sa:0,x:0,y:0,a:0,leg:null};
+function carryFor(u: any,role: any){
+ const PC=window.CinderPoseCarry;
+ if(!PC||!PC.K.on||role||u.board||!TW||!TW.hold)return null;
+ if(POV.on&&u===POV.target)return null;
+ const e=EYED.get(u);
+ return e!==undefined&&frameNo-e<8?null:PC;
+}
 function glLiving(u: any){
 
  let role=carryRole(u);
@@ -9635,17 +10071,39 @@ function glLiving(u: any){
  /* A man going about his day at the base (places.js): sat at his desk, in his bed, at his bench — posed by
     places-fx.js, out of fighting order. */
  const R=!role&&u.routine&&GL.routinePose?GL.routinePose:null;
- const g=R?R(u,POSE,poseLiving):role?poseCarrier(u,role,POSE):poseLiving(u,POSE);
- if(!role&&!R)reacted(u,POSE);
- /* A broken limb is not used (injuries.js): it trails, or is held against him. */
- if(!role&&!R&&u.injury)injuryPose(u,POSE);
+ /* (From life 7.336) His pose as the battle's latest step left it, kept with the step's before it and drawn between the
+    two (pose-carry.ts). The battle is held at its step while the pose is worked out (draw-tween.ts hold), so what is
+    kept is one pose for the step, what a wound or a near miss does to him included. */
+ const PC=carryFor(u,role),cr=PC?PC.rec(u):null;
+ let g: any;
+ if(cr){
+  TW.hold(true);
+  try{g=R?R(u,POSE,poseLiving):poseLiving(u,POSE);if(!R)reacted(u,POSE);}
+  finally{TW.hold(false);}
+ }else{
+  g=R?R(u,POSE,poseLiving):role?poseCarrier(u,role,POSE):poseLiving(u,POSE);
+  if(!role&&!R)reacted(u,POSE);
+ }
  const pst=SPD.on?u.posture:null;   // (Speed 7.3: read once)
  const h=(SPD.on?pst:u.posture)==='prone'?.4:(SPD.on?pst:u.posture)==='crouch'?1.1:1.7;
  const x=dX(u),y=dY(u),f=dA(u);
+ const mo=MOTION.get(u);
+ let legs=mo&&mo.legYaw;
+ if(cr){
+  const A=CARRY_ARG;
+  A.sim=sim;A.u=u;A.t=sim.time;A.T=dT();A.sx=u.x;A.sy=u.y;A.sg=g!=null&&g===g?g:hAt(u.x,u.y);A.sa=u.angle||0;A.x=x;A.y=y;A.a=f;A.leg=legs;
+  PC.draw(cr,POSE,A);A.sim=A.u=null;
+  if(g!=null)g=cr.g;
+  if(cr.leg===cr.leg)legs=cr.leg;
+ }
+ /* A broken limb is not used (injuries.js): it trails, or is held against him. Over the pose as it is drawn: it is placed
+    from where he is drawn. */
+ if(!role&&!R&&u.injury)injuryPose(u,POSE);
+ /* a listener for his pose as drawn (a measure, a film's marks) */
+ if(GL.poseSeen)GL.poseSeen(u,POSE,cr);
  // A soft contact shadow and a longer one along the sun (that one only where the sun's beam is: 7.38, p3 one).
  groundDecal(x,y,.34,.3,f,LIVE.shadow,1,u.id,1,0,0,g);
  groundDecal(x+SUN.x*h*.5,y+SUN.y*h*.5,h*.5+.15,.2,Math.atan2(SUN.y,SUN.x),LIVE.shadow,1,u.id+7,.8,EDGE.sunDecals?1:0,0,hAt(x+SUN.x*h*.5,y+SUN.y*h*.5)+(u.perchZ>0?u.perchZ:0));
- const mo=MOTION.get(u);
  /* ...nor is a man the battle says has no firearm (the duel yard's fighters keep the rifle's name, emptied: Motion 6.4.9) */
  const bare=!!(R&&u.routine.unarmed)||!!u.noFirearm;
  /* (Mount up 7.150) in a doorway his head and legs are his way's (poseWay) */
@@ -9653,11 +10111,12 @@ function glLiving(u: any){
  drawSkeleton(POSE,u.team,false,{unit:u,weaponId:u.weaponId,facing:f,prone:u.posture==='prone',headYaw:inWay?WAYD.head:role?null:dHead(u),headEl:inWay?WAYD.headEl:undefined,
   dress:R&&GL.routineDress?GL.routineDress(dressOf(u,false),u):dressOf(u,false),
   weapon:bare||!u.alive&&!u.dead||HANDS_NOW.u===u&&HANDS_NOW.gone?null:u.weapon,
-  legYaw:inWay?WAYD.legs:role?(role.kind==='drag'?f+Math.PI:role.kind==='treat'?null:f):R&&u.routine.legYaw!=null?u.routine.legYaw:mo&&mo.legYaw,
+  legYaw:inWay?WAYD.legs:role?(role.kind==='drag'?f+Math.PI:role.kind==='treat'?null:f):R&&u.routine.legYaw!=null?u.routine.legYaw:legs,
   /* (Room aboard) his pack in his way: off his back to his lap or his bench, or coming back onto it; his boots along a ramp */
   /* (Using it 7.233) and put down on the ground before an assault, or to get into it: not on his back (gl-things.ts draws it
      where it lies) */
-  pack:inWay&&WAYD.pk?WAYD.pk:CinderSim.Simulation.packAway&&CinderSim.Simulation.packAway(u)?'off':undefined,footSlope:inWay&&(WAYD.fs[0]===WAYD.fs[0]||WAYD.fs[1]===WAYD.fs[1])?WAYD.fs:undefined});
+  pack:inWay&&WAYD.pk?WAYD.pk:CinderSim.Simulation.packAway&&CinderSim.Simulation.packAway(u)?'off':undefined,footSlope:inWay&&(WAYD.fs[0]===WAYD.fs[0]||WAYD.fs[1]===WAYD.fs[1])?WAYD.fs:undefined,
+  heel:mo&&!inWay&&!role&&!R&&(mo.heelL>0||mo.heelR>0)?(HEEL_ARG[0]=mo.heelL,HEEL_ARG[1]=mo.heelR,HEEL_ARG):undefined});
  /* (a frame carries nothing on it: no sling, no holster, no pouches) */
  if(!bare&&!u.mech)kitOnHim(u,POSE);
  /* Kit 6.7.3: the rest of what he carries (a man at his desk at the base has it put away) */
@@ -12895,6 +13354,8 @@ function glPower(){
   }
  }
  /* Lamps, floods and the sets that drive them. */
+ /* (Town lights 7.332) where the eye is (or, over the flat map, which way), and the lamps whose own light reaches it */
+ const le=eyeOf(MVP),lex=le[0],ley=le[1],lez=le[2],lew=le[3],lampSeen: any[]=[];
  for(const l of Pw.lights){
   /* (Glass and windows) a room's bulb draws nothing of its own: its room, lit by it, is seen through the glass. A warm
      card at each window of a lit room (a third opaque, from 1.05 to 1.95 m over the ground, ground floors only) stood
@@ -12906,7 +13367,17 @@ function glPower(){
    const p=l.pole!=null?nodes[l.pole]:null;
    if(p&&p.fallen)continue;
    if(p)seg(p.x,p.y,l.z-.15,l.x,l.y,l.z+.05,.07,1,PWC.arm,SEG_SHADED);
-   seg(l.x-.25,l.y,l.z,l.x+.25,l.y,l.z,.22,1.4,l.lit?PWC.headLit:PWC.head,SEG_SHADED|SEG_ROUND);
+   /* (Town lights 7.332) the head along its bracket, out over the road and tilted as its build is (power.ts
+      POWER.lantern), with the bowl under it where it has one */
+   const B=l.lan&&CinderSim.Simulation.lanternOf?CinderSim.Simulation.lanternOf(l.lan):null,hx=(l.ox||l.oy)?l.ox:1,hy=(l.ox||l.oy)?l.oy:0,up=B?B.st*.25:0;
+   /* a drawn post's lamp (power.ts yardLights): the dressing draws its head; only its lit glass is this */
+   const glass=C.packColour('#fff4dc',.95);   // lit glass: it shines (a plain segment is lit by the night alone)
+   if(l.yard){if(l.lit)seg(l.x-hx*.2,l.y-hy*.2,l.z-.03,l.x+hx*.2,l.y+hy*.2,l.z-.03,.16,1,glass,SEG_GLOW|SEG_ROUND);}
+   else seg(l.x-hx*.25,l.y-hy*.25,l.z-up,l.x+hx*.25,l.y+hy*.25,l.z+up,.22,1.4,l.lit?PWC.headLit:PWC.head,SEG_SHADED|SEG_ROUND);
+   /* the lamp's own lit glass shines by itself: a flat glass in the underside of its hood, a bowl hung under it. The
+      hood over it is paint, lit by what falls on it, which at night is little */
+   if(!B&&!l.yard&&l.lit)seg(l.x-hx*.2,l.y-hy*.2,l.z-.09,l.x+hx*.2,l.y+hy*.2,l.z-.09,.1,1,glass,SEG_GLOW|SEG_ROUND);
+   if(B&&!l.yard)seg(l.x-hx*.13,l.y-hy*.13,l.z-.09-up*.5,l.x+hx*.13,l.y+hy*.13,l.z-.09+up*.5,.19,1,l.lit?glass:PWC.flood,l.lit?SEG_GLOW|SEG_ROUND:SEG_SHADED|SEG_ROUND);
   }else if(l.kind==='work'){
    /* A work light on its stand. */
    for(const a of [0,2.09,4.19])seg(l.x,l.y,l.z-.1,l.x+Math.cos(a)*.35,l.y+Math.sin(a)*.35,g,.03,.7,PWC.arm,SEG_SHADED);
@@ -12918,11 +13389,50 @@ function glPower(){
   if(!l.lit)continue;
   const flick=l.flicker?(.55+.45*Math.max(0,Math.sin(sim.time*(7+l.id%5)+l.id)*Math.sin(sim.time*2.3+l.id*1.7))):1;
   const warm=l.colour||[1,.8,.6],rgb=(a: any)=>C.rgba(255*warm[0],255*warm[1],255*warm[2],a);
-  glowParticle(l.x,l.y,l.z,.35,C.packColour('#ffffff',.95*flick),1);
+  /* (Town lights 7.332) the lamp as the eye has it, by the candela its own law (power.ts lampCandela) sends toward the
+     eye: a cut-off lantern seen from its level or above shows its dark hood and no more, and one that spills is a
+     bright point far down the street. Its lit face is white from 25 cd: the glass is about a tenth of a square
+     metre, so that is 250 candela a square metre of it, a lit screen's white, where the wall under the lamp shows a
+     dozen. The glow of the air round it is the air's, seen from every side.
+     Where the eye has it: a street lantern's light comes off its glass, under the hood, and the bloom and the veil
+     of it are made in the eye, so they lie over the lamp's own hood as over anything else that way. They are set
+     on the glass and 0.4 m toward the eye, clear of the head (0.25 m each way along its bracket, 0.11 m round).
+     Set on the head's own axis they were cut by the hood, which stood as a dark ball in the middle of its own
+     glow: measured across it, 470 of 765 in a ring at 600, and 650 with no hood drawn. */
+  let face=flick,sx=l.x,sy=l.y,sz=l.z;
+  if(CinderSim.Simulation.lampCandela){
+   const dx=lew?lex-l.x:lex,dy=lew?ley-l.y:ley,dz=lew?lez-l.z:lez,d=Math.hypot(dx,dy,dz)||1,Ie=CinderSim.Simulation.lampCandela(l,dx/d,dy/d,dz/d)*flick;
+   face=Math.min(1,Ie/25);
+   if(l.kind==='street'&&!l.yard){sx+=dx/d*.4;sy+=dy/d*.4;sz+=dz/d*.4-.09;}
+   /* a lit sign is its board, which the dressing draws lit (dress-fx.ts): it has no bulb to show, and it is a point of
+      light only from so far off that the board is a pixel or two */
+   if(Ie>40&&(l.kind!=='sign'||!lew||d>150))lampSeen.push({l,Ie,d:lew?Math.max(5,d):300,warm,x:sx,y:sy,z:sz});
+  }
+  if(l.kind==='sign'){glowParticle(l.x,l.y,l.z,(l.wide||3)*.5*fog,rgb(.1*flick*(wet?1.4:1)),1,.4);continue;}
+  /* (the flicker is in the candela already, so the face is not dimmed by it a second time) */
+  if(face>.02)glowParticle(sx,sy,sz,.35,C.packColour('#ffffff',.95*face),1);
   glowParticle(l.x,l.y,l.z,1.6*fog,rgb(.3*flick*(wet?1.4:1)),1);
   if(wet){
    /* The cone: light scattered in the rain or fog under the lamp. */
    for(let i=1;i<=3;i++){const z=l.z-i*1.7;glowParticle(l.x,l.y,z,.8+i*.9,rgb(.07*flick*fog),1,.7);}
+  }
+ }
+ /* (Town lights 7.332) a lamp whose own light reaches the eye is a point of glare in it (flareGlare's law: the veil
+    10 E / theta^2 round a light that puts E lux on the eye). Through a man's eye the strongest two dozen are laid over
+    the picture by that law; otherwise each is drawn out to where its veil is eight times the night behind it, held to
+    half a degree, so the point keeps its size in the eye as the lamp goes away down the street. */
+ if(lampSeen.length){
+  if(LIGHT.on&&LIGHT.one&&POV.on){
+   lampSeen.sort((a: any,b: any)=>b.Ie/(b.d*b.d)-a.Ie/(a.d*a.d));
+   for(let i=0;i<lampSeen.length&&i<24;i++){const g=lampSeen[i];if(g.Ie/(g.d*g.d)<.002)break;flareGlare(g.x,g.y,g.z,g.Ie,[255*g.warm[0],255*g.warm[1],255*g.warm[2]],1);}
+  }else{
+   const Lb=Math.max(1e-3,ambLux/Math.PI);
+   for(const g of lampSeen){
+    const th=Math.min(.5,Math.sqrt(10*g.Ie/(g.d*g.d)/(8*Lb)));
+    if(th<.03)continue;
+    const w=g.warm;
+    glowParticle(g.x,g.y,g.z,Math.max(.35,g.d*Math.tan(th*GLARE_DEG)),C.rgba(Math.round(255*(w[0]+(1-w[0])*.6)),Math.round(255*(w[1]+(1-w[1])*.6)),Math.round(255*(w[2]+(1-w[2])*.6)),.85*Math.min(1,g.Ie/250)),1);
+   }
   }
  }
  for(const n of nodes){
@@ -13970,7 +14480,9 @@ function craterUnder(x: number,y: number){
 /* The world: once to the screen, and once more into the telescope when there is one at the eye. */
 function drawScene(scope: any){
  if(!scope)craterSync();
- if(LIGHT.on&&!scope)drawSky();
+ /* (Stars 7.326) the 'sky' stage: passes that draw on the sky and behind everything else (the stars, the planets, the
+    meteors); the state after them is the sky's own again */
+ if(LIGHT.on&&!scope){drawSky();runScene('sky',scope);gl.disable(gl.BLEND);}
  /* (Headroom 7.9) the squares this pass's camera can see */
  const sq=SQ.on&&SQS.ready&&SQS.sim===sim;
  if(sq)sqVisible();

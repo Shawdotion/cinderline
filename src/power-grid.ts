@@ -379,7 +379,8 @@
       if (!p.built) continue;
       if (lampN++ % D.lamp === 0 || hash3(p.id, 3, 11) < 0.12) {
         /* the lamp on its bracket, a metre and a half out over the road */
-        mk.light('street', p.x - p.nx * 1.5, p.y - p.ny * 1.5, mk.lampZ(p), p.id, { pole: p.id });
+        /* (Town lights 7.332) of its street's build (power.ts POWER.lantern), its head out over the road */
+        mk.light('street', p.x - p.nx * 1.5, p.y - p.ny * 1.5, mk.lampZ(p), p.id, { pole: p.id, lan: mk.lantern ? mk.lantern(p.line) : null, ox: -p.nx || 0, oy: -p.ny || 0 });
       }
     }
     /* Each building on its own service, from its pole. */
@@ -974,4 +975,60 @@
     for (let k = 0; k < out.length; k++) for (const id of K[key].get(out[k].id) || []) out.push(Pw.nodes[id]);
     return out;
   };
+
+  /* ---- the long lines in a magnetic storm (Stars 7.326) --------------------------------------------------------------- */
+  /* The district's own lines are short and its primary is not earthed at both ends: a storm drives nothing through
+     them. What feeds them is not so: the transmission system beyond the map runs hundreds of kilometres between
+     transformers whose neutrals are earthed, and the electric field a storm lays along the ground (wmm.ts geoE) drives
+     a steady current through each. Tens of amperes of it saturate a transformer's core on half of every cycle; it
+     draws reactive power and throws harmonics, the protection takes the compensators off, and the voltage falls away
+     across the whole system (Quebec, 13 March 1989: ninety seconds from the first trip to six million people dark,
+     nine hours to restore). So the storm's mark on a battle is the feed gone at the map's edge, everywhere at once:
+       GRID.gicTrip     the field (V/km) at which the system upstream goes (EST 1.5: Quebec's went near 2, on long lines
+                        over old rock; a modern system is hardened to more, an old one to less);
+       GRID.gicRestore  how long it takes to put together again (EST six hours).
+     The state is the world's, not the battle's: a battle that opens in the hours after the field passed the mark opens
+     dark (the past GRID.gicRestore is looked through once, by the two minutes). Only a feed this put out is put back. */
+  if (GRID.gicTrip === undefined) GRID.gicTrip = 1.5;
+  if (GRID.gicRestore === undefined) GRID.gicRestore = 6 * 3600;
+  /* when the system upstream is out until (a world time), for a place: looked back once, then kept up by the system */
+  function gicOutUntil(lat: number, lon: number, tw: number): number {
+    const MAG = root.CinderMagnetic;
+    if (!MAG || !MAG.geoE) return 0;
+    let until = 0;
+    for (let t = tw - GRID.gicRestore; t <= tw; t += 120) {
+      /* (nothing to find in a quiet quarter hour: a field of this size wants Kp 8 and more) */
+      const g = MAG.geoE(lat, lon, t);
+      if (g.e >= GRID.gicTrip) until = t + GRID.gicRestore;
+      else if (g.kp < 6) t += 780;
+    }
+    return until;
+  }
+  /* (asked of other places too: the lamps of the atlas's towns go out by the same law, sky-glow.ts) */
+  GRID.gicOutUntil = gicOutUntil;
+  if (root.CinderEngine && root.CinderEngine.system) root.CinderEngine.system({
+    name: 'grid.storm',
+    reads: ['atlas.when', 'world.magnetic'], writes: ['power.feed'],
+    phase: 'end', every: 10,
+    when: (sim: any) => GRID.storm !== false && !!(sim.power && sim.power.feeds && sim.power.feeds.length && sim.atlas && sim.atlas.when && typeof sim.atlas.when.t === 'number'),
+    run(sim: any) {
+      const Pw = sim.power, MAG = root.CinderMagnetic;
+      if (!MAG || !MAG.geoE || !MAG.placeOf) return;
+      const pl = MAG.placeOf(sim); if (!pl.placed) return;
+      const tw = sim.atlas.when.t + (sim.time || 0);
+      if (Pw.gicUntil === undefined) Pw.gicUntil = gicOutUntil(pl.lat, pl.lon, tw);
+      const g = MAG.geoE(pl.lat, pl.lon, tw);
+      Pw.gicE = g.e;
+      if (g.e >= GRID.gicTrip) Pw.gicUntil = tw + GRID.gicRestore;
+      const out = tw < Pw.gicUntil;
+      if (out && !Pw.feedDead) {
+        Pw.feedDead = true; Pw.gic = true; Pw.dirty = true;
+        Pw.events.push({ t: sim.time, kind: 'gic', e: Math.round(g.e * 100) / 100 });
+        if (sim.time > 1) sim.log?.('POWER', 'Every light went out at once, here and to the horizon: the magnetic storm has put the grid out far beyond the district.');
+      } else if (!out && Pw.gic) {
+        Pw.feedDead = false; Pw.gic = false; Pw.dirty = true;
+        sim.log?.('POWER', 'The mains are back: the grid has been put together again after the storm.');
+      }
+    },
+  });
 })(typeof globalThis !== 'undefined' ? globalThis : this);

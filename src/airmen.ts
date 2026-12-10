@@ -294,8 +294,33 @@
        the fixer's measure, round two, and now gives none) */
     const own = typeof S.cloud === 'number', K = root.CinderSky, cs = !own && K && K.clouds ? K.clouds(S.lat, S.lon, Math.floor((S.t0 + k) / 60) * 60) : null, cloud = cs ? cs.cover : (S.cloud || 0);
     const tt = S.t0 + k, sun = T.sun(S.lat, S.lon, tt), mo = T.moon(S.lat, S.lon, tt), cl = 1 - 0.75 * clamp(cloud, 0, 1);
-    const ml = moonLux(mo.elev, mo.illum) * cl, lux = sunLux(sun.elev) * cl + ml, level = levelOf(lux);
-    return (f.light = { lux, level, dark: darkOf(level), sun: sun.elev, sunAz: sun.az, moon: mo.elev, moonLux: ml, illum: mo.illum, cloud, rain: cs ? cs.precip.mmh : 0, at: k, k });
+    /* (Stars 7.326) What stands beyond the air changes the light under it, by the same figures the picture's sky is drawn
+       with (stars.ts, aurora.ts): the moon across the sun takes the sun's light and the twilight's by the share of the
+       disc it covers (asked only at a new moon, the sun above the end of twilight); the Earth's shadow takes the full
+       moon's (asked only at a full one); the moon is brighter near than far, by the square of its distance against its
+       mean (0.88 to 1.14); the night's own light is the sky's mean that night (the airglow goes with the sun's cycle,
+       the Milky Way with the hour), a share of the 0.0007 lux the table ends in; and an aurora overhead lights the
+       ground. Each is rounded where the battle reads it, so the last figures of a sine do not reach the light. */
+    const ST = root.CinderStars, AU = root.CinderAurora, qz = (v: number, n: number): number => Math.round(v * n) / n;
+    let dim = 1, shade = 1, gain = 1, floor = 1, aur = 0;
+    if (ST && ST.model && ST.model.on !== false) {
+      try {
+        if (mo.illum < 0.001 && sun.elev > -18) dim = qz(ST.eclipse(S.lat, S.lon, tt).light, 1e5);
+        if (mo.illum > 0.999 && mo.elev > 0) shade = qz(ST.moonAt(S.lat, S.lon, tt, 0).shade, 1e4);
+        /* (the clock's distance is in metres: taken as kilometres, this gain came to nothing and every moonlit night
+           stood as dark as a moonless one) */
+        if (mo.dist > 0) gain = qz((384.4e6 / mo.dist) * (384.4e6 / mo.dist), 1e3);
+        if (sun.elev < -9) floor = qz(ST.floorAt(S.lat, S.lon, tt).share, 100);
+      } catch (err) { dim = 1; shade = 1; gain = 1; floor = 1; }
+    }
+    if (AU && AU.light && AU.model.on !== false && sun.elev < -9) { try { aur = AU.light(S.lat, S.lon, tt).lux; } catch (err) { aur = 0; } }
+    /* the lamps' glow in the air and on the cloud over a battle (sky-glow.ts ground, handed in by battleLight): light
+       from under the cloud, so the cloud's share is already in it */
+    const gw = f.glow && f.glow.lux > 0 ? qz(+f.glow.lux, 1e5) : 0;
+    const sl = sunLux(sun.elev), fl0 = sunLux(-90);
+    const ml = moonLux(mo.elev, mo.illum) * gain * shade * cl, lux = (Math.max(0, sl - fl0) * dim + fl0 * floor + aur) * cl + ml + gw, level = levelOf(lux);
+    return (f.light = { lux, level, dark: darkOf(level), sun: sun.elev, sunAz: sun.az, moon: mo.elev, moonLux: ml, illum: mo.illum, cloud, rain: cs ? cs.precip.mmh : 0, at: k, k,
+      eclipse: dim, shade, aurora: aur, glow: gw });
   }
   /* (Towers 7.190) The light of a battle's own sky, its atlas place and clock, worked as a fight's is (light, above, its
      sky record kept on the battle): the one reading for whatever in a placed battle asks what the sky gives (the towers'
@@ -310,6 +335,8 @@
     let f = sim._skyLight;
     if (!f || f.sky.lat !== w.lat || f.sky.lon !== w.lon || f.sky.t0 !== wh.t) f = sim._skyLight = { sky: { lat: w.lat, lon: w.lon, t0: wh.t }, t: 0, light: null };
     f.t = sim.time || 0;
+    const SG = root.CinderSkyGlow;
+    try { f.glow = SG && SG.ground && SG.model.on !== false ? SG.ground(sim) : null; } catch (err) { f.glow = null; }
     return light(f);
   }
 

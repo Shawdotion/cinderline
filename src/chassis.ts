@@ -73,7 +73,7 @@
     /* m: a wheel's slope is read again once it has moved this far in a battle step (contactOf; its height, and the
        heights ahead and behind it, every substep) */
     reuse: 0.03,
-    stats: { bodies: 0, awake: 0, substeps: 0, ground: 0, seats: 0 },
+    stats: { bodies: 0, awake: 0, substeps: 0, ground: 0, seats: 0, moved: 0, unfit: 0 },
     /* (piece 2) a tyre's tread: its own damping's share of critical with its wheel's share of the body on it, how far past
        its peak its give may go (in multiples of the peak), and what is left of its grip sliding (of the peak) */
     tread: { zeta: 0.5, over: 3, slide: 0.8 },
@@ -97,6 +97,15 @@
     /* m/s: how fast whatever a body was put down in (the ground, a thing, another hull) is let out of it (EST: gently, as
        a lorry eased down off a jack; chassis-ground.ts uses it for things and hulls) */
     seat: 0.5,
+    /* (Into the hill) where a body may be put down: only where the ground under each wheel lies within that wheel's travel
+       of the plane through them all, `give` times it (past the travel the bump stop and the tyre still take some: a car
+       with a wheel in a ditch stands; a lorry put down across a step its springs cannot take is one no
+       driver brought there, and the chassis would meet the step as a crash at the first substep: one put down across a
+       90 m face was thrown at 654 m/s). Where it cannot stand it is set down at the nearest place within `reach` m, at
+       its heading, every `step` m out in rings, that it can and that no wall or other hull holds; where there is none it
+       is put down clear of the ground on its highest wheels and left to fall as it would. on false: put down wherever it
+       was put. Figures EST. */
+    setDown: { on: true, give: 2, reach: 40, step: 2 },
     /* (fix round) how much deeper than its own approach brings it a contact may go in a substep (m): a fixed 2 mm, and the
        ground's bending under a point moving along it, half the curvature times the square of the way it moves in the
        substep, at up to 2 per metre (the battle's sharpest small hollows). Deeper than that, it has met a wall the
@@ -601,6 +610,70 @@
 
   /* ---- seating a body where the battle put the vehicle --------------------------------------------------------------- */
 
+  /* (Into the hill) How far the ground under a body's running gear, put down at (x, y) on heading (ca, sa), stands off the
+     plane through it, as a share of each wheel's travel: the most of them (<= CH.setDown.give: its springs take it).
+     The plane is the unweighted least squares one through the ground under each wheel (a track's road wheels); a body
+     with fewer than three is not judged (0). */
+  const FIT = { e: [] as number[] };
+  function misfit(sim: any, b: Body, x: number, y: number, ca: number, sa: number): number {
+    const ws: Wheel[] = [];
+    if (b.tracks) { for (const Tk of b.tracks) for (let k = 0; k < Tk.idx.length - 2; k++) ws.push(b.wheels[Tk.idx[k]]); }
+    else for (const W of b.wheels) ws.push(W);
+    if (ws.length < 3) return 0;
+    let n = 0, Sf = 0, Sr = 0, Sz = 0, Sff = 0, Srr = 0, Sfr = 0, Sfz = 0, Srz = 0;
+    const zs = FIT.e; zs.length = 0;
+    for (const W of ws) {
+      const z = groundZ(sim, x + ca * W.x - sa * W.y, y + sa * W.x + ca * W.y); zs.push(z);
+      n++; Sf += W.x; Sr += W.y; Sz += z; Sff += W.x * W.x; Srr += W.y * W.y; Sfr += W.x * W.y; Sfz += W.x * z; Srz += W.y * z;
+    }
+    const det = n * (Sff * Srr - Sfr * Sfr) - Sf * (Sf * Srr - Sfr * Sr) + Sr * (Sf * Sfr - Sff * Sr);
+    let c0 = Sz / n, c1 = 0, c2 = 0;
+    if (abs(det) > 1e-9 * n * n * n) {
+      c0 = (Sz * (Sff * Srr - Sfr * Sfr) - Sf * (Sfz * Srr - Sfr * Srz) + Sr * (Sfz * Sfr - Sff * Srz)) / det;
+      c1 = (n * (Sfz * Srr - Sfr * Srz) - Sz * (Sf * Srr - Sfr * Sr) + Sr * (Sf * Srz - Sfz * Sr)) / det;
+      c2 = (n * (Sff * Srz - Sfz * Sfr) - Sf * (Sf * Srz - Sfz * Sr) + Sz * (Sf * Sfr - Sff * Sr)) / det;
+    }
+    let worst = 0;
+    for (let i = 0; i < ws.length; i++) {
+      const W = ws[i], e = abs(zs[i] - (c0 + c1 * W.x + c2 * W.y)) / Math.max(W.travel, 0.1);
+      if (!(e <= worst)) worst = e;            // (a NaN ground is the worst of all)
+    }
+    return worst;
+  }
+  /* Whether a body put down at (x, y) on heading (ca, sa) stands clear of the battle's walls and of every other hull: its
+     corners, the middles of its sides and its middle, and each other hull's the same against it. */
+  function clearAt(sim: any, v: any, b: Body, x: number, y: number, ca: number, sa: number): boolean {
+    const hl = b.L / 2, hb = b.B / 2, pts = [[0, 0], [hl, hb], [hl, -hb], [-hl, hb], [-hl, -hb], [hl, 0], [-hl, 0], [0, hb], [0, -hb]];
+    if (sim.blocked) for (const [f, r] of pts) if (sim.blocked(x + ca * f - sa * r, y + sa * f + ca * r, 0.3)) return false;
+    const inBox = (px: number, py: number, ox: number, oy: number, c: number, s: number, L: number, B: number) => {
+      const dx = px - ox, dy = py - oy; return abs(dx * c + dy * s) < L && abs(-dx * s + dy * c) < B; };
+    for (const o of sim.vehicles || []) {
+      if (!o || o === v || o.editorRemoved || o.departed || !Number.isFinite(o.x) || !Number.isFinite(o.y)) continue;
+      const oL = (o._ch ? o._ch.L : o.w || 4) / 2, oB = (o._ch ? o._ch.B : o.d || 2) / 2;
+      if (abs(o.x - x) > hl + hb + oL + oB || abs(o.y - y) > hl + hb + oL + oB) continue;
+      const oc = DM.cos(o.angle || 0), os = DM.sin(o.angle || 0);
+      for (const [f, r] of pts) if (inBox(x + ca * f - sa * r, y + sa * f + ca * r, o.x, o.y, oc, os, oL, oB)) return false;
+      for (const [f, r] of [[0, 0], [oL, oB], [oL, -oB], [-oL, oB], [-oL, -oB]]) if (inBox(o.x + oc * f - os * r, o.y + os * f + oc * r, x, y, ca, sa, hl, hb)) return false;
+    }
+    return true;
+  }
+  /* Where it is put down (CH.setDown): where the battle put it if its springs take the ground there, else the nearest
+     place out in rings that they do and that is clear; null where there is none within reach. */
+  function setDownAt(sim: any, v: any, b: Body, ca: number, sa: number): number[] | null {
+    const SD = CH.setDown;
+    if (misfit(sim, b, v.x, v.y, ca, sa) <= SD.give) return [v.x, v.y];
+    const W = sim.map ? sim.map.w : Infinity, H = sim.map ? sim.map.h : Infinity, m = Math.max(b.L, b.B) / 2 + 1;
+    for (let rr = SD.step; rr <= SD.reach + 1e-9; rr += SD.step) {
+      const k = Math.max(8, Math.round(2 * Math.PI * rr / SD.step));
+      for (let j = 0; j < k; j++) {
+        const t = 2 * Math.PI * j / k, x = v.x + rr * Math.cos(t), y = v.y + rr * Math.sin(t);
+        if (x < m || y < m || x > W - m || y > H - m) continue;
+        if (misfit(sim, b, x, y, ca, sa) <= SD.give && clearAt(sim, v, b, x, y, ca, sa)) return [x, y];
+      }
+    }
+    return null;
+  }
+
   /* On the ground under it, along the slope there, at rest. The slope is the plane that fits best (least squares) the
      ground under its running gear (each wheel, each of a track's road wheels), so a lorry put down on uneven snow
      stands on its wheels as they would come to rest, not tilted by the ground under the box's sides; a body with no
@@ -616,6 +689,14 @@
     /* (Open water) a ship is put down afloat, at the draught her weight gives her (hull.ts), not on the sea's bottom */
     if (b.cls && b.cls.ship && CH.seatAfloat) { CH.seatAfloat(sim, v, b); return; }
     const a = v.angle || 0, ca = DM.cos(a), sa = DM.sin(a), hl = b.L / 2, hb = b.B / 2;
+    /* (Into the hill) put down where its springs take the ground (CH.setDown), or nowhere it could stand: then clear of
+       the ground on its highest wheels, below */
+    let unfit = false;
+    if (CH.setDown && CH.setDown.on && b.wheels.length >= 3) {
+      const p = setDownAt(sim, v, b, ca, sa);
+      if (!p) { unfit = true; CH.stats.unfit++; }
+      else if (p[0] !== v.x || p[1] !== v.y) { v.x = p[0]; v.y = p[1]; CH.stats.moved++; }
+    }
     /* (each wheel weighed by its spring: where the springs, each compressed by how far the ground under it stands from
        the plane, carry the weight with no moment left over, which is where the body would come to rest on them) */
     /* (and where the ground gives, at the depth each wheel's contact sinks to: on snow a lorry stands 17 cm down in it,
@@ -655,10 +736,17 @@
       b.pz = z0 + Q[6] * b.cgx + Q[7] * b.cgy + Q[8] * b.cgz;
     };
     pose(geared ? c0 : Math.max(zMid, c0), c1, c2);
+    /* (Into the hill) where it cannot stand, its plane raised until no wheel is under the ground: it rests on its highest,
+       and what it does then is the chassis's own (it tips, it falls), not a body thrown out of the ground */
+    if (unfit && geared) {
+      let up = 0;
+      for (const W of b.wheels) { const e = groundZ(sim, v.x + ca * W.x - sa * W.y, v.y + sa * W.x + ca * W.y) - (c0 + c1 * W.x + c2 * W.y); if (e > up) up = e; }
+      c0 += up; pose(c0, c1, c2);
+    }
     /* The tyre meets the ground as the contact finds it (its plane under the hub, a step just ahead or behind), not as the
        height under the hub says: so the wheels' own compressions are read, and the plane moved by the spring-weighed fit
        of how far each is from its static one, until they carry the weight with no moment left (twice or three times). */
-    if (geared) for (let it = 0; it < 3; it++) {
+    if (geared && !unfit) for (let it = 0; it < 3; it++) {
       let w0 = 0, wf = 0, wr = 0, e0 = 0, ef = 0, er = 0, ff = 0, rr = 0, fr = 0;
       for (const W of b.wheels) {
         if (b.tracks && W.travel <= 0.07) continue;

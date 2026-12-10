@@ -68,6 +68,11 @@ const MB=Object.assign(S.menBalanceModel||(S.menBalanceModel={on:true}),{owner:'
  comrade:{share:.5,fall:.35,vfall:1.6,across:.35},   // momentum passed on: a stagger, a fall (EST)
  underfoot:.35,                              // m: a body lying where the step lands trips him
  swayFor:.6,riseMax:8,
+ /* (From life 7.336) a man on the ground, by his stature: felled, his feet stay about where he stood and he lies the way he
+    went, his knees folded (measured on the drawn body after a blow put him out: 0.15 m behind his feet to 1.1 m
+    beyond them); lying by choice, along his facing about his middle (melee-contact.ts's lying boxes: 1.2 m behind
+    to 0.87 before); and half his breadth, more for a felled man, whose knees fall apart (0.48 m to a side as drawn) */
+ ground:{feet:.1,head:.62,back:.69,front:.5,half:.17,felled:.27},
  stats:{impulses:0,forces:0,sways:0,staggers:0,driven:0,falls:0,rises:0,comrades:0,trips:0,walls:0,blasts:0,crowdFalls:0}
 });
 const ON=()=>!!MB.on;
@@ -77,7 +82,7 @@ function able(u     ){
 }
 function stateOf(u     ){
  return u.mbal||(u.mbal={mode:'steady',stance:'square',t0:0,until:0,why:null,J:null,F:null,later:null,ex:0,ey:0,
-  dir:null,sway:null,was:null,margin:null});
+  dir:null,sway:null,was:null,margin:null,byFight:false,fightT:0});   // byFight: body.ts put him in a fighting stance and gives it up; fightT: when his hands were last on a plan
 }
 function act(sim     ,u     ){(sim._mbActive||(sim._mbActive=new Set())).add(u);if(sim.bodyActive)sim.bodyActive(u);}
 
@@ -156,8 +161,35 @@ P.manStance=function(u     ,stance     ){
  const b=stateOf(u);if(MB.margin[stance])b.stance=stance;
  return b.stance;
 };
+/* (From life 7.336) a man the blow itself put out, still on his feet: he goes down the way it sent him. The record keeps the
+   way (dir), for the drawing of his fall and for the men who must go round him. */
+function felled(sim     ,u     ,J     ,t     ,why     ){
+ const FI=S.fighter;
+ if(!(FI&&FI.on&&FI.impact&&FI.impact.on)||why!=='blow')return;
+ if(!u||u.alive||u.zombie||u.vehicle||u.isRow||u.drillTarget||(u.mounted!=null&&u.mounted!==false))return;
+ const b=stateOf(u);if(b.mode==='falling'||b.mode==='down')return;
+ const jx=+J.x||0,jy=+J.y||0,m=Math.sqrt(jx*jx+jy*jy);if(!(m>1e-6))return;
+ b.mode='down';b.why='out';b.t0=t;b.landed=t;b.dir={x:jx/m,y:jy/m};b.J=null;b.F=null;b.later=null;
+ MB.stats.falls++;
+}
+/* Where a man on the ground lies: a line on the ground (x0,y0 to x1,y1) and his half-breadth r, or null for a man on
+   his feet. Read by the men who walk (locomotion.ts: they go round him). */
+P.groundBody=function(v     ,out      ){
+ if(!v||v.vehicle||v.isRow||v.zombie||v.editorRemoved||(v.mounted!=null&&v.mounted!==false))return null;
+ /* (From life 7.336) carried, he is off the ground (on a man's shoulders, between two men or on an arm; medical.ts sets
+    `carried`); only a dragged man lies on it. Counted as lying there, he was gone round by the man carrying his legs,
+    who fell six metres behind the man at his shoulders, the casualty stretched between them. */
+ if(v.lifted||v.carried&&v.carried!=='drag')return null;
+ const b=v.mbal,low=!!(b&&(b.mode==='down'||b.mode==='falling'));
+ if(!(low||v.posture==='prone'||!v.alive))return null;
+ const G=MB.ground,o=out||{},st=(this.bodyOf?this.bodyOf(v).stature:0)||1.75;
+ if(low&&b.dir){o.x0=v.x-b.dir.x*G.feet*st;o.y0=v.y-b.dir.y*G.feet*st;o.x1=v.x+b.dir.x*G.head*st;o.y1=v.y+b.dir.y*G.head*st;}
+ else{const D=DM(),c=D.cos(v.angle||0),s=D.sin(v.angle||0);o.x0=v.x-c*G.back*st;o.y0=v.y-s*G.back*st;o.x1=v.x+c*G.front*st;o.y1=v.y+s*G.front*st;}
+ o.r=(low&&b.dir?G.felled:G.half)*st;return o;
+};
 P.manImpulse=function(u     ,J     ,at     ,why     ){
- if(!ON()||!able(u)||!J)return;
+ if(!ON()||!J)return;
+ if(!able(u)){felled(this,u,J,at!=null?at:this.time,why||'blow');return;}
  const jx=+J.x||0,jy=+J.y||0;if(jx===0&&jy===0)return;
  const b=stateOf(u);
  MB.stats.impulses++;
@@ -210,7 +242,15 @@ function stagger(b     ,f     ,dx     ,dy     ,need     ,steps     ,t     ,why  
 }
 function resolve(sim     ,u     ,b     ,t     ){
  const J=b.J,F=b.F;b.J=null;b.F=null;
- if(b.mode==='falling'||b.mode==='down'||u.thrown||u.incapacitated)return;
+ if(b.mode==='falling'||b.mode==='down'||u.thrown)return;
+ /* (From life 7.336) knocked senseless on his feet he has no legs under him: he goes down the way the blow sent him. He was
+    passed over here, so the blow that put him out moved him nowhere; he then knelt and lay down forward, toward
+    the man who had hit him and across that man's feet. */
+ if(u.incapacitated){
+  const q=J||F,m=q?Math.sqrt(q.x*q.x+q.y*q.y):0,f0=frameOf(sim,u),FI=S.fighter;
+  if(m>1e-6&&!f0.prone&&FI&&FI.on&&FI.impact&&FI.impact.on)fall(sim,u,b,f0,{x:q.x/m,y:q.y/m},'out',t);
+  return;
+ }
  const f=frameOf(sim,u);
  if(f.prone&&b.mode!=='rising')return;                     // lying flat: nothing to knock over
  let lean=0;

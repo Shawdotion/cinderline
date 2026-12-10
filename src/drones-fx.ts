@@ -32,7 +32,9 @@ function box(m: any,cx: any,cy: any,cz: any,sx: any,sy: any,sz: any,rgba: any){
 const PROPS: any={
  isr:{spec:{blades:2,R:.11,chord:.02,root:.15,rpm:7500},at:[[.12,.05,.14,1],[.12,.05,-.14,-1],[-.12,.05,.14,-1],[-.12,.05,-.14,1]]},
  drop:{spec:{blades:2,R:.22,chord:.035,root:.12,rpm:4500},at:[0,1,2,3,4,5].map(k=>{const a=k/6*Math.PI*2;return[Math.cos(a)*.52,.07,Math.sin(a)*.52,k%2?-1:1];})},
- fpv:{spec:{blades:3,R:.09,chord:.016,root:.15,rpm:14000},at:[[.11,.03,.11,1],[.11,.03,-.11,-1],[-.11,.03,.11,-1],[-.11,.03,-.11,1]]}
+ fpv:{spec:{blades:3,R:.09,chord:.016,root:.15,rpm:14000},at:[[.11,.03,.11,1],[.11,.03,-.11,-1],[-.11,.03,.11,-1],[-.11,.03,-.11,1]]},
+ /* (The halter 7.330) four three-bladed rotors of 85 mm in their ducts; turning at what its flight has them at (d.rpm) */
+ halter:{spec:{blades:3,R:.082,chord:.022,root:.18,rpm:11700},at:[[.115,.012,.115,1],[.115,.012,-.115,-1],[-.115,.012,.115,-1],[-.115,.012,-.115,1]]}
 };
 const GREY=[.16,.17,.18,1],DARK=[.08,.08,.09,1],OLIVE=[.27,.3,.22,1],WHITE=[.82,.83,.84,1],TAN=[.55,.5,.4,1];
 const MODELS: any={
@@ -49,8 +51,42 @@ const MODELS: any={
   return m;},
  wing(){const m=mesh();box(m,0,0,0,1.6,.18,.18,WHITE);box(m,.1,.02,0,.36,.04,2.8,WHITE);box(m,-.72,.16,0,.2,.3,.04,WHITE);box(m,-.72,.02,0,.22,.03,.7,WHITE);box(m,.84,0,0,.08,.08,.08,DARK);
   return m;},
+ /* (The halter 7.330) The works' S8: a flat spine with the battery under it, four ducts (each a ring of twelve flats, a
+    stator's three spokes across its mouth), and under the spine the clamp: four jointed legs that hang open in flight and
+    close round a head, with the installer's pod between them and its lens at the front. Bone-grey ducts on a dark spine:
+    nothing on it is painted to be hidden. */
+ halter(){return halterMesh(0);},
+ halterOn(){return halterMesh(1);},
+ halterBare(){return halterMesh(2);},
  bomb(){const m=mesh();box(m,0,0,0,.14,.06,.06,OLIVE);box(m,-.08,0,0,.04,.08,.08,DARK);return m;}
 };
+
+/* (shut: 0 open in flight; 1 round a helmet, its legs outside the shell and hooked in under the rim; 2 on a bare skull) */
+function halterMesh(shut: number){
+ const m=mesh(),BONE=[.62,.6,.55,1],SPINE=[.07,.07,.08,1],STEEL=[.33,.34,.36,1],LENS=[.02,.02,.03,1],RED=[.55,.08,.06,1];
+ box(m,0,0,0,.2,.028,.07,SPINE);box(m,0,-.03,0,.12,.035,.062,SPINE);box(m,0,.018,0,.09,.012,.05,STEEL);
+ for(const [x,z] of [[.115,.115],[.115,-.115],[-.115,.115],[-.115,-.115]]){
+  /* the arm out to the duct, the duct's ring, the motor's can and the stator's spokes */
+  box(m,x*.5,0,z*.5,Math.abs(x)*.75,.016,.02,SPINE);box(m,x*.5,0,z*.5,.02,.016,Math.abs(z)*.75,SPINE);
+  for(let k=0;k<12;k++){const a=(k+.5)/12*Math.PI*2,c=Math.cos(a),s=Math.sin(a),r=.092;
+   /* a flat of the ring, long way round the ring: wide across x where the ring runs along x */
+   box(m,x+c*r,.008,z+s*r,.012+Math.abs(s)*.04,.05,.012+Math.abs(c)*.04,BONE);}
+  box(m,x,-.012,z,.03,.026,.03,STEEL);
+  for(let k=0;k<3;k++){const a=k/3*Math.PI*2+.4,c=Math.cos(a),s=Math.sin(a);box(m,x+c*.045,-.016,z+s*.045,.008+Math.abs(c)*.08,.006,.008+Math.abs(s)*.08,SPINE);}
+ }
+ /* the clamp's four legs: a thigh out and down, a shin in; open they splay, shut they come in under a head's width */
+ for(const [sx,sz] of [[1,1],[1,-1],[-1,1],[-1,-1]]){
+  const out=shut===1?.135:shut?.095:.125,low=shut===1?-.17:shut?-.13:-.1,tip=shut===1?.112:shut?.07:.14;
+  box(m,sx*out*.6,-.06,sz*out*.5,.016,.06,.016,STEEL);
+  box(m,sx*out,(-.06+low)/2-.02,sz*out*.8,.014,Math.abs(low)+.0,.014,STEEL);
+  box(m,sx*(out+tip)/2,low-.03,sz*(out*.8+tip*.8)/2,Math.abs(out-tip)+.016,.012,.016,BONE);
+ }
+ /* the installer's pod, its three arms folded along it (out and down the back of a head when it is on one), its lens */
+ box(m,-.01,-.06,0,.07,.03,.05,SPINE);box(m,.1,-.035,0,.022,.026,.03,LENS);box(m,.112,-.035,0,.004,.012,.012,RED);
+ if(shut){box(m,-.085,-.12,0,.012,.13,.012,STEEL);box(m,-.03,-.115,.072,.012,.1,.01,STEEL);box(m,-.03,-.115,-.072,.012,.1,.01,STEEL);}
+ else{box(m,-.03,-.082,.014,.08,.008,.008,STEEL);box(m,-.03,-.082,0,.08,.008,.008,STEEL);box(m,-.03,-.082,-.014,.08,.008,.008,STEEL);}
+ return m;
+}
 
 /* ---- the GL pass ---------------------------------------------------------------------------------------- */
 let G: any=null;
@@ -116,6 +152,28 @@ float shade=.5+.42*sun+.12*clamp(n.z,0.,1.);outColor=vec4(haze(finish(vC.rgb*sha
  function poseOf(d: any,s: any,t: number){
   const down=d.state==='DOWN',terminal=d.state==='TERMINAL',lost=d.state==='LOST';
   const flown=d.pitch!=null&&!down&&!lost;
+  /* (The halter 7.330) carried: as his head is. On a man flat on the ground his crown points along him, so it is on its
+     end there, its legs back along his head, not standing on the side of it. */
+  if(d.state==='ON'){const h=d.heading||0;
+   /* (Shot at 7.331) on his head as his head is drawn: where the men's own drawing last put it and how it lay (gl-world.ts
+      headDrawn: its middle, its up, his gaze), standing on its crown, its nose where he looks. A man lying has his head
+      on its side or face down, at whatever angle his neck has it, and the halter is on it at that angle. Only a head too
+      far off to be drawn as a solid falls back on the rule below. */
+   const SS=CinderSim.Simulation,who=d.on!=null&&s.unitById?s.unitById(d.on):null,F=who&&GL.headDrawn?GL.headDrawn(who):null;
+   if(F&&performance.now()-F.t<300){
+    const HS=SS.headShape,k=SS.headOf?SS.headOf(who,s).scale:1,hel=!d.bare&&SS.helmetOf?SS.helmetOf(who,s):null;
+    /* from the middle of his skull to the top of what is on it (helmets.ts: the skull's own half height, or his shell's crown) */
+    const rise=(hel&&HS?SS.helmetTop(who,s)-HS.B0[2]*k:(HS?HS.RA[2]:.112)*k)+.095;
+    const u=F.up,q=F.fwd[0]*u[0]+F.fwd[1]*u[1]+F.fwd[2]*u[2];
+    let f=[F.fwd[0]-u[0]*q,F.fwd[1]-u[1]*q,F.fwd[2]-u[2]*q],fl=Math.hypot(f[0],f[1],f[2]);
+    if(fl<1e-4){f=Math.abs(u[2])<.9?[-u[1],u[0],0]:[1,0,0];fl=Math.hypot(f[0],f[1],f[2])||1;}
+    f=[f[0]/fl,f[1]/fl,f[2]/fl];
+    const r=[f[1]*u[2]-f[2]*u[1],f[2]*u[0]-f[0]*u[2],f[0]*u[1]-f[1]*u[0]],m=new Float32Array(16);
+    m[0]=f[0];m[1]=f[1];m[2]=f[2];m[4]=u[0];m[5]=u[1];m[6]=u[2];m[8]=r[0];m[9]=r[1];m[10]=r[2];
+    m[12]=F.c[0]+u[0]*rise;m[13]=F.c[1]+u[1]*rise;m[14]=F.c[2]+u[2]*rise;m[15]=1;
+    return m;
+   }
+   return d.lie?frame(d.x+Math.cos(h)*(d.lie.out+.055),d.y+Math.sin(h)*(d.lie.out+.055),d.lie.z,h,-Math.PI/2,0):frame(d.x,d.y,d.z+.055,h,0,0);}
   const pitch=down?0:flown?d.pitch:d.kind==='wing'?0:terminal?-.7:-clamp((d.speed||0)/30,0,.45);
   const roll=down?1.2:lost?Math.sin(t*9+d.seed)*.6:flown?(d.roll||0)+Math.sin(t*1.7+d.seed)*.02:d.kind==='wing'?.25:Math.sin(t*1.7+d.seed)*.04;
   return frame(d.x,d.y,down?(s.heightAt?s.heightAt(d.x,d.y):0)+.1:d.z,d.heading||0,pitch,roll);
@@ -125,13 +183,13 @@ float shade=.5+.42*sun+.12*clamp(n.z,0.,1.);outColor=vec4(haze(finish(vC.rgb*sha
  const BAS=new Map();
  GL.scene.add('veil',()=>{
   const s=window.sim,D=s&&s.drones,RL=window.CinderRotorLook,BK=window.CinderBattleAir&&CinderBattleAir.kit;
-  if(!D||!D.level||!D.list.length||!RL||!BK)return;
+  if(!D||!(D.level||D.halters)||!D.list.length||!RL||!BK)return;
   gl.useProgram(prog.p);I.setCommon(prog,true);
   const t=performance.now()/1000,A=GL.api,tau=A&&A.exposure||RL.STILL,tD=A&&A.dT?A.dT():s.time,pov=window.CinderGL&&CinderGL.pov;
   for(const d of D.list){
-   const P=PROPS[d.kind];if(!P||d.state==='GONE'||d.state==='RELOAD'||d.state==='DOWN'||d.x<-120||d.x>s.map.w+120)continue;
+   const P=PROPS[d.kind];if(!P||d.state==='GONE'||d.state==='RELOAD'||d.state==='DOWN'||d.quiet||d.x<-120||d.x>s.map.w+120)continue;
    if(pov&&pov.on&&pov.droneId===d.id)continue;
-   const M=poseOf(d,s,t),om=P.spec.rpm/60*Math.PI*2;
+   const M=poseOf(d,s,t),om=(d.rpm!=null&&d.kind==='halter'?Math.max(600,d.rpm):P.spec.rpm)/60*Math.PI*2;
    for(const [x,y,z,hand] of P.at){
     const dth=om*tau;if(RL.solid(P.spec,dth))continue;
     let B=BAS.get(hand);if(!B){B=RL.basis([1,0,0],[0,hand>0?1:-1,0]);BAS.set(hand,B);}
@@ -143,7 +201,7 @@ float shade=.5+.42*sun+.12*clamp(n.z,0.,1.);outColor=vec4(haze(finish(vC.rgb*sha
  },'drone props');
  GL.scene.add('opaque',()=>{
   const s=window.sim,D=s&&s.drones;
-  if(!D||!D.level||(!D.list.length&&!D.munitions.length))return;
+  if(!D||!(D.level||D.halters)||(!D.list.length&&!D.munitions.length))return;
   gl.useProgram(prog.p);I.setCommon(prog,true);
   gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(true);
   const t=performance.now()/1000;
@@ -152,7 +210,7 @@ float shade=.5+.42*sun+.12*clamp(n.z,0.,1.);outColor=vec4(haze(finish(vC.rgb*sha
    if(d.state==='GONE'||d.state==='RELOAD'||d.x<-120||d.x>s.map.w+120)continue;
    /* Not the one whose camera we are looking through. */
    if(pov&&pov.on&&pov.droneId===d.id)continue;
-   const h=upload(d.kind==='wing'?'wing':d.kind);
+   const h=upload(d.kind==='wing'?'wing':d.kind==='halter'&&d.state==='ON'?(d.bare?'halterBare':'halterOn'):d.kind);
    const M=poseOf(d,s,t);
    gl.uniformMatrix4fv(prog.u.uModel,false,M);gl.uniform1f(prog.u.uAlpha,1);
    gl.bindVertexArray(h.vao);gl.drawElements(gl.TRIANGLES,h.count,gl.UNSIGNED_INT,0);
@@ -175,7 +233,7 @@ if(typeof appendTacticalEntries==='function'){
  const baseEntries=appendTacticalEntries;
  appendTacticalEntries=function(entries: any){
   baseEntries(entries);
-  const D=sim.drones;if(!D||!D.level)return;
+  const D=sim.drones;if(!D||!(D.level||D.halters))return;
   /* Ours, always; theirs once one of ours has heard it — a speck is not seen from the map. */
   const show=(d: any)=>sim.autoplay||d.team===0||debug||d.heardBy&&sim.time-(d.heardBy[0]??-99)<8;
   for(const d of D.list){
@@ -223,21 +281,29 @@ if(AM&&SS&&AM.bed){
  const VOICE: any={
   isr:{level:66,make:(sr: any)=>rotors(sr,11,190,4,.2,1.6),key:'drone-isr'},
   drop:{level:78,make:(sr: any)=>rotors(sr,23,118,6,.35,1.8),key:'drone-drop'},
-  fpv:{level:90,make:(sr: any)=>rotors(sr,37,330,4,1,1.2),key:'drone-fpv'}
+  fpv:{level:90,make:(sr: any)=>rotors(sr,37,330,4,1,1.2),key:'drone-fpv'},
+  /* (The halter 7.330) four small ducted rotors, heavily loaded: blade-pass near 580 Hz in the hover, harsh (the ducts'
+     stators chop each blade's wake), and what is heard of it goes as how hard they are working (d.loud, d.rpm): all but
+     nothing as it falls, a shriek for the second it stops itself in */
+  halter:{level:86,make:(sr: any)=>rotors(sr,53,584,4,1.3,1.4),key:'drone-halter'}
  };
  AM.add(function(L: any){
   const s=window.sim,D=s&&s.drones;
-  if(!D||!D.level)return;
+  if(!D||!(D.level||D.halters))return;
   for(const d of D.list){
-   const v=VOICE[d.kind];
+   /* (Its voice 7.333) the halter has a voice of its own (halter-audio.ts: its rotors' model); this loop only without it */
+   const v=d.kind==='halter'&&window.CinderHalterAudio&&window.CinderHalterAudio.on()?null:VOICE[d.kind];
    if(!v||d.state==='GONE'||d.state==='DOWN'||d.state==='RELOAD'){AM.quiet('drone-'+d.id);continue;}
-   const pl=SS.heard({x:d.x,y:d.y,z:d.z},v.level,.004,d.z);
+   /* (The halter 7.330) its level by its thrust: sound power as the square of thrust, 20 dB a tenfold */
+   const lvl=d.kind==='halter'?v.level+20*Math.log10(Math.max(.02,d.loud||0)):v.level;
+   if(d.kind==='halter'&&d.quiet){AM.quiet('drone-'+d.id);continue;}
+   const pl=SS.heard({x:d.x,y:d.y,z:d.z},lvl,.004,d.z);
    if(!pl){AM.quiet('drone-'+d.id);continue;}
    AM.bed('drone-'+d.id,v.make,pl,clamp((d.kind==='fpv'?.75:.5)*pl.audible,0,.9),v.key);
    /* Pitch: the motors working harder, and coming towards the listener raises it. */
    const toward=L?((L.x-d.x)*Math.cos(d.heading||0)+(L.y-d.y)*Math.sin(d.heading||0))/Math.max(1,Math.hypot(L.x-d.x,L.y-d.y)):0;
-   const work=d.kind==='fpv'?.9+clamp((d.speed||0)/30,0,1)*.35:d.state==='HOVER'||d.state==='STATION'?1:1.08;
-   AM.rate('drone-'+d.id,clamp(work*(1+toward*(d.speed||0)/343),.6,1.8));
+   const work=d.kind==='halter'?clamp((d.rpm||0)/11690,.3,2.2):d.kind==='fpv'?.9+clamp((d.speed||0)/30,0,1)*.35:d.state==='HOVER'||d.state==='STATION'?1:1.08;
+   AM.rate('drone-'+d.id,clamp(work*(1+toward*(d.speed||0)/343),d.kind==='halter'?.3:.6,d.kind==='halter'?2.4:1.8));
   }
  });
 }

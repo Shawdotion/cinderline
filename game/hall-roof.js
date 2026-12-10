@@ -70,7 +70,10 @@ const baseBake=P.interiorBake;
 if(baseBake)P.interiorBake=function(){
  const r=baseBake.call(this),H=hallOf(this);
  if(!H||!IL||IL.on===false)return r;
- const G=this.interiorLight||(this.interiorLight={res:IL.res||.5,blds:new Map(),index:new Map(),serial:1,cell:16,top:0});
+ /* a hall with no building's light beside it makes the grid itself, with the sets the texture's packing keeps (the
+    buildings to pack again, the pieces to send): without them the first 3D picture of an arena round threw, every frame */
+ const G=this.interiorLight||(this.interiorLight={res:IL.res||.5,blds:new Map(),index:new Map(),serial:1,cell:16,top:0,
+  stale:new Set(),dirty:new Set()});
  const R=G.res,W=Math.ceil((H.x1-H.x0)/R),D=Math.ceil((H.y1-H.y0)/R),g=(this.heightAt?this.heightAt((H.x0+H.x1)/2,(H.y0+H.y1)/2):0)||0;
  const B     ={b:-1,x0:H.x0,y0:H.y0,W,H:D,top:H.h+.1,g,df:new Float32Array(W*D).fill(HR.df),lamp:new Float32Array(W*D),hall:true};
  if(H.grid)for(let j=0;j<D;j++)for(let i=0;i<W;i++)B.lamp[j*W+i]=lampLux(H,{x:H.x0+(i+.5)*R,y:H.y0+(j+.5)*R});

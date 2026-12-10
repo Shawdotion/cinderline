@@ -340,7 +340,7 @@ function floorPlan(R     ,s     ,ox     ,oy     ,outer     ,shut     ){
   const v=w.axis==='v',c=w.c-(v?ox:oy),at=w.at-(v?oy:ox);
   if(doors.some(d=>d.axis===w.axis&&d.c===c&&Math.abs(d.at-at)<d.w/2+w.w/2+.15))continue;
   if(closed(w.axis,c,at))continue;
-  windows.push({axis:w.axis,c,at,w:w.w,room,open:w.open||null});
+  windows.push({axis:w.axis,c,at,w:w.w,room,open:w.open||null,...(w.display?{sill:w.sill,head:w.head,display:true}:null)});
  }
  return{rooms,solid:[],doors,windows,courtyard:null,outer};
 }

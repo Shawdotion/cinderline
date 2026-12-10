@@ -1084,7 +1084,14 @@ if(SIM){
         battle point's place up through its beds is z + dipX x + dipY y + c, a strong bed where that over `period` is
         within `thick` of a whole number (landform.ts W.landformFine's beds) */
      const BD=FW&&FW.beds;
-     if(BD)sim.rockBeds={dipX:BD.dipX,dipY:BD.dipY,c:b+d+BD.dipX*(x0-BD.x0)+BD.dipY*(y0-BD.y0),period:BD.period,thick:BD.thick,band:BD.band||0,brow:BD.brow||0};}
+     /* (The country's rock) with the rock (rock.ts): its lie in the battle's metres (the tilt, the folds' waves and the
+        column's sixteen beds, each {a, T, s, show}), and the rock itself as sim.rock: what it is, how it looks, and its
+        climate, the warmest month's mean at the battle's nought (warm0) for the cover's change with height */
+     if(BD&&BD.rock&&W.rock){const fr=W.rock.frame(BD.rock,BD.X0+x0,BD.Y0-y0),span=BD.col?16*BD.period:1e4;
+      sim.rockBeds={dipX:fr.bx,dipY:fr.by,c:(((fr.c+b+d)%span)+span)%span,period:BD.period||80,thick:BD.thick,band:BD.band||0,brow:BD.brow||0,browFrac:BD.browFrac||0,waves:fr.waves,col:BD.col||null};
+      const CL={...BD.climate};CL.warm0=+(CL.warm-CL.lapse*(b+d-BD.elev)).toFixed(2);CL.byHeight=true;
+      sim.rock=W.rock.describe(BD.rock,CL,sim.rockBeds);sim.rock.ice=BD.ice||null;}
+     else if(BD)sim.rockBeds={dipX:BD.dipX,dipY:BD.dipY,c:b+d+BD.dipX*(x0-BD.x0)+BD.dipY*(y0-BD.y0),period:BD.period,thick:BD.thick,band:BD.band||0,brow:BD.brow||0};}
     if(L.datum!=null&&sim.reliefBake){sim._groundBake=sim.reliefBake((r: any)=>r.world===true,1,fineFn);sim._reliefIdx=null;}
     /* (High ground) the ground past the window's edges is its world's, at the world's height over the window's datum
        (read by the drawing's skirt, gl-world.js buildSkirt; nothing in the battle reads it) */

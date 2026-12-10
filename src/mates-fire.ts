@@ -179,7 +179,8 @@ P.reflex=function(u: any){
  if(u.seen&&u.seen.length)return r;
  const m=u.memory,reach=this.weaponSpec?this.weaponSpec(u,'range').range:300;
  const known=m&&m.x!=null&&now-m.time<F.sand.memory&&(m.source==='sight'||m.source==='report'&&(m.spread||0)<=F.sand.told)&&dist(u,m)<=reach?m:null;
- const s=u.slot,area=s&&s.fire&&s.fire.mode==='area'&&s.fire.at&&!s.fire.lifted&&dist(u,s.fire.at)<=reach?s.fire.at:null;
+ const s=u.slot,area=s&&s.fire&&s.fire.mode==='area'&&s.fire.at&&!s.fire.lifted&&dist(u,s.fire.at)<=reach&&
+  !(this.firmFire&&!this.firmFire(u,s.fire.at))?s.fire.at:null;   // (Heard twice 7.325) not on one man's hearing
  if(!known&&!area){if(mine)u.fireAt=null;return r;}
  const low=u.ammoState==='RED'||u.ammoState==='BLACK'?1:u.ammoState==='AMBER'?.5:0,st=stressOf(this,u);
  const opts=[];

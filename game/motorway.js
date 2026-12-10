@@ -73,6 +73,13 @@
     /* the vertical curves where it must pass under a crossing or over a river (m, their radius): a sag v^2 / R at most about
        0.3 m/s^2 at its speed, a crest for seeing over it (EST, in the band of the design standards' K-values) */
     vc: { sag: 3600, crest: 10000 },
+    /* (Into the hill) where its level lies deeper than `depth` m under the country it is in a tunnel, not a cutting: a
+       cutting's land is 2 (f + 2 D) across at its 1 in 2 slopes, 200 m at 40 m deep, and the deepest motorway cuttings
+       are some 40 to 60 m (EST: deeper, a bore costs less than the earth it would move). Open ground between two bores
+       shorter than `join` m is bored as well (a portal each side for a few hundred metres of daylight is not built;
+       EST). The depth is read against the window's own country where it has one (the fine country, W.landformFine), the
+       world's elsewhere. depth 0: no tunnels, every stretch a cutting however deep, as before */
+    tunnel: { depth: 40, join: 300 },
     /* the route: a city passed at its radius and this more (m); the costs of a square by what it is, of the grade over
        2 per cent (per unit of grade over it) and over 5 (its square), of a turn of 45 and of 90 degrees */
     bypass: 900,
@@ -600,19 +607,48 @@
     const all = motorwaysOf(map);
     for (let mw = 0; mw < all.length; mw++) layOne(L, map, all, mw);
   }
+  /* (Into the hill) each point of motorway M bored (1) or open (0) for window L: bored where its level lies more than
+     MW.tunnel.depth under the country (the window's fine country where it reaches, the world's elsewhere), and the open
+     gaps between two bores shorter than MW.tunnel.join bored too. A ring's seam is not joined across. */
+  function boreOf(M     , map     , L     )             {
+    const n = M.line.length, out = new Uint8Array(n), T = MW.tunnel;
+    if (!T || !(T.depth > 0)) return out;
+    const FW = map.landform && W.landformFine ? W.landformFine(map.landform, L.x0, L.y0, L.size) : null, base = map.base || 0;
+    const inFine = (x        , y        ) => !!FW && x > FW.ox + 2 * FW.cell && y > FW.oy + 2 * FW.cell && x < FW.ox + (FW.gw - 2) * FW.cell && y < FW.oy + (FW.gh - 2) * FW.cell;
+    for (let i = 0; i < n; i++) {
+      const p = M.line[i], g = inFine(p[0], p[1]) ? FW.hAt(p[0], p[1]) - base : M.g[i];
+      if (g - M.z[i] > T.depth) out[i] = 1;
+    }
+    const gap = Math.max(0, Math.round(T.join / MW.ds));
+    for (let i = 0; i < n;) {
+      if (out[i] === 1) { i++; continue; }
+      let j = i; while (j < n && out[j] === 0) j++;
+      if (i > 0 && j < n && j - i <= gap) out.fill(1, i, j);
+      i = j;
+    }
+    return out;
+  }
+  W.motorwayBore = boreOf;
   function motorwaysOf(map     )        { const M = W.motorwayOf(map); return M ? [M].concat(W.ringsOf ? W.ringsOf(map) : []) : []; }
   W.motorwaysOf = motorwaysOf;
   function layOne(L     , map     , all       , mw        )       {
     const M = all[mw];
     const x0 = L.x0, y0 = L.y0, SZ = L.size, dz = L.datum, R = 100, sec = M.section, n = M.line.length;
     const inBox = (p          ) => p[0] >= x0 - R && p[1] >= y0 - R && p[0] <= x0 + SZ + R && p[1] <= y0 + SZ + R;
-    /* the stretches in the window: runs of the line's points */
+    /* (Into the hill) which of its points are bored (MW.tunnel): nothing of a bore is laid in the battle, and the country
+       over it is the country */
+    const bore = boreOf(M, map, L);
+    /* (how much of it the window holds in a bore, km, for whoever measures it) */
+    let nb = 0; for (let i = 0; i < n; i++) if (bore[i] === 1 && inBox(M.line[i])) nb++;
+    if (nb) L.motorwayBored = +((L.motorwayBored || 0) + nb * MW.ds / 1000).toFixed(2);
+    /* the stretches in the window: runs of the line's open points, each from the point before it came in to the point
+       after it left (not into a bore: its portal is its end) */
     const runs        = [];
     let i0 = -1;
     for (let i = 0; i <= n; i++) {
-      const ins = i < n && inBox(M.line[i]);
-      if (ins && i0 < 0) i0 = Math.max(0, i - 1);
-      if (!ins && i0 >= 0) { runs.push([i0, Math.min(n - 1, i)]); i0 = -1; }
+      const ins = i < n && bore[i] === 0 && inBox(M.line[i]);
+      if (ins && i0 < 0) i0 = i > 0 && bore[i - 1] === 0 ? i - 1 : i;
+      if (!ins && i0 >= 0) { const i1 = i < n && bore[i] === 0 ? i : i - 1; if (i1 > i0) runs.push([i0, i1]); i0 = -1; }
     }
     if (!runs.length) return;
     const MWL      = L.motorway = L.motorway || { decks: [], stretches: [], slips: [], bridges: [], junctions: [], section: sec, lanes: MW.lanes, datum: dz,

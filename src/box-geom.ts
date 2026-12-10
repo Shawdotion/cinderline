@@ -1278,6 +1278,16 @@ const FONT: any=(()=>{
  g('У',[17,17,17,15,1,17,14]);g('Ф',[4,14,21,21,21,14,4]);g('Ц',[18,18,18,18,18,31,1]);g('Ч',[17,17,17,15,1,1,1]);g('Ш',[21,21,21,21,21,21,31]);
  g('Щ',[21,21,21,21,21,31,1]);g('Ъ',[24,8,8,14,9,9,14]);g('Ы',[17,17,17,29,19,19,29]);g('Ь',[16,16,16,30,17,17,30]);g('Э',[14,17,1,7,1,17,14]);
  g('Ю',[18,21,21,29,21,21,18]);g('Я',[15,17,17,15,5,9,17]);g('Ё',[10,31,16,30,16,16,31]);
+ /* (Town lights 7.332) what the shop boards of the war's other tongues need (brands.ts). An accented capital is its
+    mark in the top row (two for a circumflex) over the same letter a row or two shorter, the row taken out one of two
+    alike; then the letters Danish, Norwegian and French have of their own, the four Ukrainian has beyond Russian's, and
+    the apostrophe of KELLER'S and КАВ’ЯРНЯ. */
+ const sq=(rows: any,n: any)=>{const r=rows.slice();for(let k=0;k<n;k++){let i=r.findIndex((v: any,j: any)=>j>0&&j<r.length-1&&v===r[j-1]);if(i<0)i=r.length>>1;r.splice(i,1);}return r;};
+ const acc=(pairs: any,mark: any)=>{for(let i=0;i<pairs.length;i+=2)F[pairs[i]]=mark.concat(sq(F[pairs[i+1]],mark.length));};
+ acc('ÁAÉEÍIÓOÚU',[2]);acc('ÀAÈEÙU',[8]);acc('ÄAËEÏIÖOÜUЇI',[10]);acc('ÂAÊEÎIÔOÛU',[4,10]);acc('ÅA',[4]);acc('ÑN',[13]);
+ g('Æ',[15,20,20,31,20,20,23]);g('Ø',[15,19,19,21,25,25,30]);g('Ç',[14,17,16,16,17,14,4]);
+ F['І']=F.I;g('Є',[14,17,16,28,16,17,14]);g('Ґ',[1,31,16,16,16,16,16]);
+ g('\'’',[4,4,8,0,0,0,0]);g('&',[12,18,20,8,21,18,13]);g('!',[4,4,4,4,4,0,4]);g('/',[1,1,2,4,8,16,16]);g(':',[0,12,12,0,12,12,0]);
  return F;
 })();
 BG.FONT=FONT;

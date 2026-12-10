@@ -86,7 +86,7 @@ ok('the lamps read the battle\'s own records; no names over the battle; the radi
  for(const rec of ['droneCrews','drones','support','incoming','aircraft','vehicles','radioLog'])assert.match(d,new RegExp('s\\.'+rec+'\\b'),'reads s.'+rec);
  assert.match(d,/R\.saying\(\)/,'the director asks the radio what it is playing');
  const c=fs.readFileSync(base+'comms-ui.js','utf8'),v=fs.readFileSync(base+'voice-live.js','utf8');
- assert.match(c,/window\.CinderRadio=\{.*\bsaying\};/,'the radio says it');
+ assert.match(c,/window\.CinderRadio=\{.*\bsaying\b.*\};/,'the radio says it');
  assert.match(c,/o\.at<=t&&t<o\.at\+o\.duration/,'by the line\'s own start and length on the speaker\'s clock');
  assert.match(v,/pending:true/);assert.match(v,/out\.at=start;out\.duration=said;out\.pending=false;/,'a live line\'s times are its own once it starts');
 });

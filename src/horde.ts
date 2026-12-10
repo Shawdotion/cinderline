@@ -74,6 +74,13 @@ Object.assign(HD,{
  flat:60,                   // row-seconds pressed into two metres of wire before the bodies have it flat (FICTION)
  build:1.5,                 // a piece set by a man who knows how is so much stronger, at his level (EST)
  spent:.3,                  // a horde with no more than this share of it left in the town, scattered and far off, is spent
+ /* (The road out 7.323) THE CITY'S EDGE on country kilometres across: a window of the world with a city's last streets
+    at one side, its road out down the middle and the motorway's junction behind the line (country-scale.ts
+    W.cityEdgeOf). size: the window's side (m); forward: how far towards the city from the junction the line stands,
+    the junction and its slip roads behind it (STARTING CONDITION); road: from the road's middle to the first position
+    either side of it, the road itself the tanks'; gap: between positions (m); off: the set piece on its old 520 m
+    district. */
+ edge:{on:true,size:2000,forward:230,road:11,gap:7.5},
  stats:{battles:0,reads:0,lines:0,fallbacks:0,wire:0,mines:0,rowMines:0,flattened:0,passed:0,standTo:0,held:0}
 });
 const on=(sim: any)=>HD.on===true&&!!(sim&&sim.outbreak&&sim.outbreak.mission==='horde'&&sim.outbreak.hd);
@@ -154,9 +161,13 @@ S.hordeSettings=function(spec: any,seed: any){
  if(s.variant==='edge'){s.ground='CITY EDGE';if(!SIDES.includes(s.side))s.side='south';}
  if(!SIDES.includes(s.side))s.side=SIDES[Math.floor(hash(sd,0x51de)*4)];
  const size=(MAPS[s.map]||MAPS.medium).size;
- return{mode:'skirmish',scenario:'outbreak',outbreak:{mission:'horde',men:s.n},horde:s,squads:Math.max(3,Math.ceil(s.n/6)),mapSize:size,
+ const set: any={mode:'skirmish',scenario:'outbreak',outbreak:{mission:'horde',men:s.n},horde:s,squads:Math.max(3,Math.ceil(s.n/6)),mapSize:size,
   timeOfDay:s.timeOfDay,weather:'CLEAR',armour:'none',transport:'none',fireSupport:'none',drones:0,obstacles:'none',biome:'summer',country:'off',
   districtStyle:s.ground,compactLayout:'',landingPrep:{},factions:[K.faction,'federation']};
+ /* (The road out 7.323) the city's edge is fought on a window of the world: a real city, its road out, the motorway */
+ if(s.variant==='edge'&&HD.edge.on===true&&S.compactLayouts&&S.compactLayouts.country){
+  set.mapSize=HD.edge.size;set.compactLayout='country';set.groundPlace='cityedge';s.scale=true;}
+ return set;
 };
 
 /* ---- the mission, as a plug-in of the outbreak's ------------------------------------------------------------------ */
@@ -179,6 +190,8 @@ OB.missions.horde={title:'The Horde',men:[1,80,8],tod:'day',map:300,density:0,li
 const SKILLS=['marksmanship','fieldcraft','discipline','composure','leadership','fitness','observation','acquisition','handling','tactics'];
 /* A point at share f of the way across from the horde's edge, and share l along it. */
 function at(X: any,W: any,H: any,f: any,l: any){const s=X.side;return s==='east'?{x:W*(1-f),y:H*l}:s==='west'?{x:W*f,y:H*l}:s==='north'?{x:W*l,y:H*f}:{x:W*l,y:H*(1-f)};}
+/* (The road out 7.323) How far in from the horde's edge a point of the ground is, as a share of the way across. */
+function inFrom(side: any,W: any,H: any,p: any){return side==='east'?(W-p.x)/W:side==='west'?p.x/W:side==='north'?p.y/H:(H-p.y)/H;}
 P.hordeSetup=function(O: any,force: any){
  const set=S.settings||{},spec={...DEF,...(set.horde||{})};
  const K=S.hordeDefenders[spec.who]||S.hordeDefenders.survivors;
@@ -186,13 +199,17 @@ P.hordeSetup=function(O: any,force: any){
  const Q=QUALITY[spec.quality]||QUALITY[K.q];
  const seed=(this.operationSeed||this.seed||1)>>>0;
  const W=this.map.w,H=this.map.h;
- const side=SIDES.includes(spec.side)?spec.side:SIDES[Math.floor(hash(seed,0x51de)*4)];
+ /* (The road out 7.323) at the city's edge the horde comes from the city: the side of the window the city is on */
+ const CE=spec.variant==='edge'&&this.countryWorld&&this.countryWorld.edge||null;
+ const side=CE?CE.side:SIDES.includes(spec.side)?spec.side:SIDES[Math.floor(hash(seed,0x51de)*4)];
  const dir=side==='east'?{x:-1,y:0}:side==='west'?{x:1,y:0}:side==='north'?{x:0,y:1}:{x:0,y:-1};
- const lat=.5+(hash(seed,0x1a7)-.5)*.3;
- const X: any=O.hd={spec,who:spec.who,kitKey:spec.kit,q:Q.level,side,dir,lat,phase:'PREP',standAt:null,leader:null,k:0,read:null,keep:null,hid:null,
+ /* ...and everything is laid about the road out: across the side, where the junction is */
+ const lat=CE?clamp((side==='north'||side==='south'?CE.junction.x/W:CE.junction.y/H),.2,.8):.5+(hash(seed,0x1a7)-.5)*.3;
+ const X: any=O.hd={ground:CE,spec,who:spec.who,kitKey:spec.kit,q:Q.level,side,dir,lat,phase:'PREP',standAt:null,leader:null,k:0,read:null,keep:null,hid:null,
   line:null,wire:[],mines:[],events:[],ids:force.map((u: any)=>u.id),horde:spec.horde,muster:null,from:null,timber:[],fire:'free',
   herd:null,passed:0,quietSince:null,startRounds:0,rows:null,report:null};
- X.muster=this.standable(at(X,W,H,HD.muster,lat),.4);
+ /* at the city's edge they are where the junction is: the headquarters by the bridge, the line forward of it */
+ X.muster=this.standable(at(X,W,H,CE?inFrom(side,W,H,CE.junction):HD.muster,lat),.4);
  X.from=at(X,W,H,-.6,lat);
  HD.stats.battles++;
  /* the men: who they are, what they carry, where they are when it starts */
@@ -556,14 +573,31 @@ P.hordeSetPiece=function(O: any,force: any){
  const X=O.hd,dir=X.dir,W=this.map.w,H=this.map.h,px={x:dir.y,y:-dir.x};
  const ns=X.side==='north'||X.side==='south';
  const hw=(this.roads||[]).find((r: any)=>r.highway);
- const mid=hw?(ns?hw.points[0][0]:hw.points[0][1]):(ns?W/2:H/2),front=ns?W:H;
+ const mid0=hw?(ns?hw.points[0][0]:hw.points[0][1]):(ns?W/2:H/2),front=ns?W:H;
  /* the line: where the town gives out, two fifths of the way in, across the road and the open ground */
  const at=(f: any,l: any)=>X.side==='east'?{x:W*(1-f),y:l}:X.side==='west'?{x:W*f,y:l}:X.side==='north'?{x:l,y:H*f}:{x:l,y:H*(1-f)};
+ /* (The road out 7.323) on the world's ground the line stands HD.edge.forward metres towards the city from the
+    junction, across the road out where the road is there (the road bends: its own point nearest, not the junction's
+    place across the map) */
+ const G=X.ground,depth=ns?H:W;
+ const fL=G?clamp(inFrom(X.side,W,H,G.junction)-HD.edge.forward/depth,.15,.85):.4;
+ let mid=mid0;
+ if(G){
+  const c=at(fL,ns?G.junction.x:G.junction.y);let bd=60;
+  for(const r of this.roads||[]){if(!(r.width<20)||!r.points)continue;
+   for(let i=1;i<r.points.length;i++){const a=r.points[i-1],b=r.points[i],vx=b[0]-a[0],vy=b[1]-a[1],L2=vx*vx+vy*vy||1;
+    const t=clamp(((c.x-a[0])*vx+(c.y-a[1])*vy)/L2,0,1),qx=a[0]+vx*t,qy=a[1]+vy*t,d=Math.hypot(qx-c.x,qy-c.y);
+    if(d<bd){bd=d;mid=ns?qx:qy;}}}
+  if(bd>=60)mid=ns?G.junction.x:G.junction.y;
+ }
  const nPos=Math.ceil(force.length/2),span=Math.min(front-24,40+nPos*5.5);
  const posts: any[]=[];
  for(let i=0;i<nPos;i++){
-  const l=clamp(mid+(nPos>1?(i/(nPos-1)-.5)*span:0),12,front-12);
-  let p=at(.4,l),ok=false;
+  /* (The road out 7.323) on the world's ground the road is left to the tanks: the positions stand either side of it,
+     the first HD.edge.road metres from its middle and one every HD.edge.gap after (a tank parked across a wall of
+     bags kept every bag of it awake and falling, a third of the battle's cost before a shot was fired) */
+  const l=G?clamp(mid+(i%2?1:-1)*(HD.edge.road+(i>>1)*HD.edge.gap),12,front-12):clamp(mid+(nPos>1?(i/(nPos-1)-.5)*span:0),12,front-12);
+  let p=at(fL,l),ok=false;
   for(const d of [0,4,-4,8,-8,12]){const q={x:p.x-dir.x*d,y:p.y-dir.y*d};if(!this.blocked(Math.round(q.x),Math.round(q.y),1.4)&&!(this.indoors&&this.indoors(q))){p=q;ok=true;break;}}
   if(!ok)continue;
   /* a fighting position: sandbags chest high across the front, the men a metre behind */
@@ -583,8 +617,10 @@ P.hordeSetPiece=function(O: any,force: any){
  X.fire='free';
  /* armour in the line: tanks on the road, carriers on the flanks */
  const veh=[];
- const vp=(l: any,back: any)=>{const p=at(.4,clamp(l,10,front-10));return this.standable({x:p.x+dir.x*back,y:p.y+dir.y*back},2);};
- for(const [cls,l,back] of [['tank',mid-5,4],['tank',mid+5,4],['carrier',mid-span*.42,5],['carrier',mid+span*.42,5]]){
+ const vp=(l: any,back: any)=>{const p=at(fL,clamp(l,10,front-10));return this.standable({x:p.x+dir.x*back,y:p.y+dir.y*back},2);};
+ /* ...and the carriers beyond the last position on either flank */
+ const flank=G?HD.edge.road+Math.ceil(nPos/2)*HD.edge.gap+4:span*.42;
+ for(const [cls,l,back] of [['tank',mid-5,4],['tank',mid+5,4],['carrier',mid-flank,5],['carrier',mid+flank,5]] as any[]){
   const p=vp(l,back);
   if(this.blocked(Math.round(p.x),Math.round(p.y),2.2))continue;
   /* each its own name: made at the first tick, two tanks were both tank-0-0, and whatever looked one up found the other */
@@ -597,7 +633,7 @@ P.hordeSetPiece=function(O: any,force: any){
   for(const [k,n] of [['mortar',A.mortar?A.mortar.missions:6],['gun',A.gun?A.gun.missions:6],['air',1]])if(A[k]){s0.available[k]=n;s0.readyAt[k]=0;}}
  /* the press behind the line, by their vans */
  X.press=[];X.refugees=[];
- const pr=at(.4,mid+span*.18);
+ const pr=at(fL,mid+span*.18);
  for(let i=0;i<2;i++){const p=this.standable({x:pr.x+dir.x*(24+i*7)+px.x*(8+i*3),y:pr.y+dir.y*(24+i*7)+px.y*(8+i*3)},2.5);
   const o=Math.abs(dir.x)>.5?this.object(p.x,p.y,5.2,2.1,2.4,'steel',260):this.object(p.x,p.y,2.1,5.2,2.4,'steel',260);o.fixture='van';o.label='TV';}
  for(let i=0;i<4;i++){const p=this.standable({x:pr.x+dir.x*(14+i%2*3)+px.x*(4+i*2.5),y:pr.y+dir.y*(14+i%2*3)+px.y*(4+i*2.5)},.4);
@@ -614,7 +650,7 @@ P.hordeSetPiece=function(O: any,force: any){
   X.refugees.push(u.id);
  }
  this.rebuildSpatial&&this.rebuildSpatial();
- this.hordeEvent('setpiece','The company is dug in across the highway at the edge of the town: '+Math.round(posts.length/2)+' fighting positions'+(veh.length?', '+veh.filter(v=>v.vehicleClass==='tank').length+' tanks and '+veh.filter(v=>v.vehicleClass==='carrier').length+' carriers in the line':'')+
+ this.hordeEvent('setpiece',(G?'The company is dug in across the road out of '+G.city+', '+HD.edge.forward+' m forward of the motorway junction: ':'The company is dug in across the highway at the edge of the town: ')+Math.round(posts.length/2)+' fighting positions'+(veh.length?', '+veh.filter(v=>v.vehicleClass==='tank').length+' tanks and '+veh.filter(v=>v.vehicleClass==='carrier').length+' carriers in the line':'')+
   ', a battery and mortars on call and aircraft once. The press are behind the line. The last of the refugees are still coming up the road.');
 };
 /* The refugees walk on through the line and out of the far side; the press stay by their cameras until the dead are on
@@ -666,8 +702,12 @@ P.hordeRaise=function(O: any){
  const runners=(mix.runner||0)>.02;
  const vHead=runners?(2.6+3.6)/2/1.3:(1.2+1.6)/2/1.3;
  const d0=Math.max(15,spec.prep*60*vHead);
- const width=front*lerp(HD.herd.width[0],HD.herd.width[1],hash(seed,0x77d));
- const axis=front*clamp(X.lat+(hash(seed,0x77e)-.5)*.2,.25,.75);
+ /* (The road out 7.323) out of a city the herd is as broad as the city is, and comes from where the city is: its
+    breadth the city's own across the window's side (what of it the window's side spans), its middle the city's */
+ const G=X.ground,gl=G?(across?G.place.y:G.place.x):0;
+ const g0=G?clamp(gl-G.place.r,0,front):0,g1=G?clamp(gl+G.place.r,0,front):0;
+ const width=G&&g1-g0>200?g1-g0:front*lerp(HD.herd.width[0],HD.herd.width[1],hash(seed,0x77d));
+ const axis=G&&g1-g0>200?(g0+g1)/2:front*clamp(X.lat+(hash(seed,0x77e)-.5)*.2,.25,.75);
  const depth=spec.horde/(HD.herd.density*width);
  const pick=(r: any)=>{let acc=0;for(const [k,w] of Object.entries<any>(mix)){acc+=w;if(r<=acc)return k;}return'walker';};
  const i0=C.n;

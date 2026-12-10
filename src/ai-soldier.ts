@@ -676,7 +676,9 @@ P.firePlan=function(u: any,s: any,far: any){
     walking: a moving man withholds unaimed fire at range, which the weapon layer already knows. */
  /* ...and never with a pistol: fifteen rounds is not a weight of fire, and a duellist who laid his on the
     crate the other man had gone behind was out of ammunition when he came round it (Combined Arms 3.0). */
- if(s.fire&&s.fire.mode==='area'&&s.fire.at&&!u.conserving&&!far&&u.weapon!=='PISTOL'&&u.activeSlot!=='secondary'){
+ /* (Heard twice 7.325) ...and never on a place only one of his section's men heard, or a crack's guess: he watches it. */
+ const guess=!!(s.fire&&s.fire.mode==='area'&&s.fire.at&&this.firmFire&&!this.firmFire(u,s.fire.at));
+ if(s.fire&&s.fire.mode==='area'&&s.fire.at&&!guess&&!u.conserving&&!far&&u.weapon!=='PISTOL'&&u.activeSlot!=='secondary'){
   /* A man laying fire on a position keeps his point of aim on it: the report it came from moves by
      metres every time somebody says it again, and every move was a new target — so he began aiming
      again from nothing, and never fired (Honours 2.8). He re-lays when it has really moved. */
@@ -687,7 +689,8 @@ P.firePlan=function(u: any,s: any,far: any){
  u.roe=s.fire&&s.fire.mode==='hold'?'hold':(u.roeOrder||'free');
  const down=u.rush&&!u.rush.up||u.peek&&!u.peek.up&&!far;
  if(!down){
-  if(s.why&&(!u.seen.length||far))u.intent=far&&u.crouchAlong?'Keeping low along the cover: '+s.why.charAt(0).toLowerCase()+s.why.slice(1):s.why;
+  if(guess&&!u.seen.length&&!far)u.intent='Watching where it was heard, not firing on a guess';
+  else if(s.why&&(!u.seen.length||far))u.intent=far&&u.crouchAlong?'Keeping low along the cover: '+s.why.charAt(0).toLowerCase()+s.why.slice(1):s.why;
   else if(u.seen.length&&!far)u.intent=s.fire&&s.fire.lifted?'Fire lifted: aimed shots only, clear of our assault':u.leanTo?'Engaging round the edge of his cover':'Engaging from his position';
  }
  if(s.grenade||!far)this.considerGrenade(u);

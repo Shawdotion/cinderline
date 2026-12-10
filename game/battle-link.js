@@ -47,7 +47,8 @@
                  
                                                                                        
                                                                              
-                                         
+                                                        
+                                                                                                     
                                
                                                 
                                                       
@@ -129,7 +130,8 @@
       const handle         = {
         mode: 'worker', reason: null, ready: null, picture: null, sim: null,
         clock(c) { worker.postMessage({ t: 'clock', speed: c.speed ?? 1, paused: !!c.paused, timeScale: c.timeScale ?? 1 }); },
-        call(op, args = []) { worker.postMessage({ t: 'call', op, args }); },
+        call(op, args = [], touched) { worker.postMessage(touched ? { t: 'call', op, args, touched } : { t: 'call', op, args }); },
+        ack(step, lead) { worker.postMessage({ t: 'ack', step, lead }); },
         watch(ids) { worker.postMessage({ t: 'watch', ids }); },
         ask(view, args) {
           const id = nextAsk++;
@@ -200,6 +202,7 @@
       picture: CS.picture(snap),
       clock(c) { Object.assign(clockState, c); },
       call(op, args = []) { sim[op].apply(sim, args); },
+      ack() { /* stepped here, by the page's own clock */ },
       watch() { /* the page has the men themselves */ },
       ask(view, args) {
         if (view === 'householdOutcome') return Promise.resolve(JSON.parse(JSON.stringify(sim.householdOutcome())));

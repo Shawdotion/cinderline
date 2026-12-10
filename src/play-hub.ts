@@ -352,7 +352,7 @@ function write(form: any){
  else if(held){for(const k of OWN){const c=q('#'+k);if(c&&c.value===held.wrote[k])back[k]=held.was[k];}held=null;}
  const values={...BASE,...back,...form};
  const map={gameMode:'#gameMode',forceSize:'#forceSize',mapSize:'#mapSize',scenario:'#scenario',compactLayout:'#compactLayout',timeOfDay:'#timeOfDay',obstacles:'#obstacles',landingPrep:'#landingPrep',
-  factionBlue:'#factionBlue',factionRed:'#factionRed',drones:'#drones',landingScale:'#landingScale',
+  factionBlue:'#factionBlue',factionRed:'#factionRed',drones:'#drones',halters:'#halters',landingScale:'#landingScale',
   coast:'#landingCoast',landingDoctrine:'#landingDoctrine',landingDefence:'#landingDefence',landingWeight:'#landingWeight',
   /* The Foundry 7.0.20 (ui-shell.js): the sizes, then the year, then what a card changes by hand — in that order, since
      writing the year refills everything under it. */

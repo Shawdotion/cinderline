@@ -96,6 +96,8 @@ function launchOperation(seed=freshSeed(),auto=true,overrides={}){if(autoAlways)
  /* Factions 4.3: the armies, and the drones over the fight. */
  factions:[(document.querySelector('#factionBlue')       )?.value||'coalition',(document.querySelector('#factionRed')       )?.value||'federation'],
  drones:Number((document.querySelector('#drones')       )?.value??1),
+ /* (Shot at 7.331) the halters, 0 to 3; left unset, the Foundry's year decides (halter.ts fieldLevel) */
+ ...((v     )=>v===''||v==null?{}:{halters:Number(v)})((document.querySelector('#halters')       )?.value),
  /* (The G90 7.191) the HF set the company commander and the headquarters carry (radio-net.ts): the Merlin, or the G90 */
  hfKit:(document.querySelector('#hfKit')       )?.value||'merlin',...overrides};loopWith=(overrides       ).loopSame?overrides:null;sim=new Simulation(seed);sim.onSound=playSound;sim.setAutoplay(auto);paused=!auto;acc=0;pan={x:0,y:0};zoom=1;rotation=0;nextRoundAt=0;roundNumber++;rebuildRoster();select([]);document.querySelector('#result') .classList.add('hidden');setupPanel.classList.add('hidden');sync();}
 function toggleAuto(){sim.setAutoplay(!sim.autoplay);if(sim.autoplay)paused=false;autoBtn.textContent=sim.autoplay?'Ⅱ TAKE COMMAND':'▶ AUTOPLAY';sync();}

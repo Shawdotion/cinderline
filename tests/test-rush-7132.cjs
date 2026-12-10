@@ -14,6 +14,9 @@ const assert = require('node:assert/strict'), path = require('node:path'), fs = 
 const TREE = path.resolve(process.env.TREE || GAME);
 for (const [, f] of fs.readFileSync(path.join(TREE, 'index.html'), 'utf8').matchAll(/<script src="([^"]+)"/g)) { if (f === 'portraits.js') break; require(path.join(TREE, f)); }
 const S = CinderSim.Simulation, L = S.locomotionModel, RM = S.raiseModel, H = L.post.h;
+/* (From life 7.336) These are the quickest a man does each: he is rushing. What he takes with nothing pressing him
+   (locomotion.ts post.ease) is tests/test-from-life-7333.cjs's. */
+L.post.ease.on = false;
 const tests = []; const test = (n, f) => tests.push([n, f]);
 
 /* one rifleman on cleared flat ground, under the player's hands (so nothing but this test decides his posture), a

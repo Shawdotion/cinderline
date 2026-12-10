@@ -183,7 +183,26 @@
      the gullies, as the soil creeping down them does, and keep gullies some 20 m across */
   const FINE = { cell: 10, margin: 300, rounds: 6, match: 20, smooth: 8, march: false, dinf: true, inflow: true, rough: 4, roughL: 0.1, start: 15, fail: true,
     crag: { on: true, period: 80, thick: 0.35, edge: 0.06, dip: 0.08, maskL: 0.9, mask: [0.47, 0.6], steep: [1.7, 2.8],
-      cliff: { on: true, face: 0.2, ledge: 0.15, bend: 0.06, gate: [0.5, 0.9] } } };
+      cliff: { on: true, face: 0.2, ledge: 0.15, bend: 0.06, gate: [0.5, 0.9] } },
+    ice: { on: true, cool: 6.5, summer: 2, head: [0.04, 0.5], mid: 0.15, share: 0.5, spacing: 600, below: 100, lee: [1, -1],
+      trough: { area: 1.5, below: 900, half: [120, 450], grow: 0.35, pow: 2.2 } } };
+  /* (The country's rock) ice: what the glaciers of the last cold time left on the high ground (EST throughout, as glaciated
+     mountains stand; to be cited). The snowline is where the warmest month means `summer` C (a glacier's own line runs
+     near there in a wet climate); with the world `cool` C colder it lay cool / 6.5 km lower, and that old line is read
+     off the place's climate (rock.ts climateLook: the pass, its warmest month 7 C at 2311 m, has its snowline near
+     3080 m now and had it near 2080 m then). Above the old line (less `below` m) the head of every valley held a
+     glacier of its own, which cut it into a corrie: the hollow's own shape (a catchment of `head` km2, most likely near
+     `mid`), the lower `share` of its reach a floor, nearly level, and from the floor's edge a wall as steep as the rock
+     there will stand, running inside the hollow's divides; the hollows
+     that face the lee of the weather and away from the sun (`lee`: north-east, x east and y south) hold the most snow
+     and are cut first, no two within `spacing` m. Where two corries back onto one ridge, what is left between them is
+     an arete, with nothing here told to make one. Below them the ice gathered into the valleys: one that carried more
+     than `trough.area` km2 of it, down to `trough.below` m under the old line, is a trough, its cross-section the
+     power curve glaciated valleys keep (height over the floor as (d / half)^pow, pow near 2: a U, where water cuts a V),
+     its half-width growing with the ice it carried (`half`, as area^grow). The ice only takes rock away. It is cut
+     each round before the rock's failure and the match, so its walls stand only as steep as their own rock lets them
+     (sound rock a wall, weak rock a slope of scree) and the country still matches the atlas. Needs the rock (its
+     climate); off: no ice, the valleys as their water left them. */
   /* (Answering hills) crag: the rock that stands. In bedded rock (limestone, sandstone: EST, the country's rock is not
      known) a strong bed `thick` of every `period` metres of height stands as a cliff where it comes out on a hillside, its
      rest angle 60 to 70 degrees (`steep`, rise over run) where the broken rock and soil round it rest at 31 to 40; the beds
@@ -218,12 +237,21 @@
   }
   W.landformFine = function (LF     , x0        , y0        , S        )      {
     if (!LF || !LF.z) return null;
-    const ckey = LF.at.sheet + ':' + LF.at.x + ':' + LF.at.y + ':' + LF.gw + ':' + LF.gh + ':' + x0 + ':' + y0 + ':' + S + (FINE.crag.on && FINE.crag.cliff && FINE.crag.cliff.on ? ':cliff' : '');
+    const wW = LF.gw * CELL - 2 * PAD, hW = LF.gh * CELL - 2 * PAD;
+    const kmX = (wx        ) => LF.at.x + (wx - wW / 2) / 1000, kmY = (wy        ) => LF.at.y - (wy - hW / 2) / 1000;
+    /* (The country's rock) the rock this window stands in (rock.ts): the unit at its middle, its climate there, its
+       column of beds under that climate, and its lie in the world's metres. One unit a window: a contact between two
+       rocks is not yet drawn through a battle. Off (W.rockModel.on false, or a crag model without the rock): one rock
+       everywhere, as 7.327 had it. */
+    const RKM = W.rockModel, RKA = W.rock, RK      = FINE.crag.on && RKM && RKM.on && RKA ? (() => {
+      const xk = kmX(x0 + S / 2), yk = kmY(y0 + S / 2), unit = RKA.at(LF.at.sheet || 'vir', xk, yk); if (!unit) return null;
+      const elev = cubicOf(LF.z, LF.gw, LF.gh, LF.ox, LF.oy, CELL, x0 + S / 2, y0 + S / 2), CL = RKA.climateLook(RKA.climateAt(LF.at.sheet || 'vir', xk, yk, elev));
+      return { unit, rock: unit.rock, CL, elev, col: RKA.column(unit, CL.cover), fr: RKA.frame(unit, 1000 * LF.at.x - wW / 2, 1000 * LF.at.y + hW / 2) };
+    })() : null;
+    const ckey = LF.at.sheet + ':' + LF.at.x + ':' + LF.at.y + ':' + LF.gw + ':' + LF.gh + ':' + x0 + ':' + y0 + ':' + S + (FINE.crag.on && FINE.crag.cliff && FINE.crag.cliff.on ? ':cliff' : '') + (RK ? ':' + RK.unit.key + ':' + RK.CL.cover.toFixed(3) + ':' + RK.CL.warm : '') + (FINE.ice && FINE.ice.on ? ':ice' : '');
     const hit = fineCache.get(ckey); if (hit) return hit;
     const t0 = Date.now(), CF = FINE.cell, M = FINE.margin;
     const ox = x0 - M, oy = y0 - M, gw = Math.ceil((S + 2 * M) / CF), gh = gw, N = gw * gh;
-    const wW = LF.gw * CELL - 2 * PAD, hW = LF.gh * CELL - 2 * PAD;
-    const kmX = (wx        ) => LF.at.x + (wx - wW / 2) / 1000, kmY = (wy        ) => LF.at.y - (wy - hW / 2) / 1000;
     const B = new Float64Array(N), fixedZ = new Float64Array(N).fill(NaN), Ac = new Float64Array(N);
     const kq = new Float64Array(N), sc = new Float64Array(N);
     for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
@@ -291,19 +319,101 @@
     /* the crags' rock: where it comes out (cm), how steep it stands (cs), the beds' tilt, and each round's strong rock (rk) */
     const CR = FINE.crag, sc0 = Float64Array.from(sc), cm = new Float64Array(N), cs = new Float64Array(N), rk = new Float64Array(N);
     const dipA = (LF.at.x * 12.9898 + LF.at.y * 78.233) % (2 * Math.PI), dipX = CR.dip * Math.cos(dipA), dipY = CR.dip * Math.sin(dipA);
+    /* (The country's rock) with the rock: where its sound rock comes out and how steep it stands are the unit's; each
+       cell's place in the rock less its height (off: the layering's own height there, rock.ts frame); and its joints,
+       along which it wears readily (a gully) and does not stand. kq0: how hard each cell is to wear before its beds */
+    const RR = RK ? RK.rock : null, off = RK ? new Float64Array(N) : null, kq0 = RK ? new Float64Array(N) : null;
+    const mL = RR ? RR.maskL : CR.maskL, mk = RR ? RR.mask : CR.mask, stp = RR ? RR.steep : CR.steep;
     if (CR.on) for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
-      const c = j * gw + i, x = kmX(ox + (i + 0.5) * CF), y = kmY(oy + (j + 0.5) * CF), m = fbm(x / CR.maskL, y / CR.maskL, NOISE_SEED + 47, 3);
-      cm[c] = clamp((m - CR.mask[0]) / (CR.mask[1] - CR.mask[0]), 0, 1);
-      cs[c] = CR.steep[0] + (CR.steep[1] - CR.steep[0]) * fbm(x / 0.2, y / 0.2, NOISE_SEED + 53, 2);
+      const c = j * gw + i, wx = ox + (i + 0.5) * CF, wy = oy + (j + 0.5) * CF, x = kmX(wx), y = kmY(wy), m = fbm(x / mL, y / mL, NOISE_SEED + 47, 3);
+      cm[c] = clamp((m - mk[0]) / (mk[1] - mk[0]), 0, 1);
+      cs[c] = stp[0] + (stp[1] - stp[0]) * fbm(x / 0.2, y / 0.2, NOISE_SEED + 53, 2);
+      if (RK) {
+        const jz = RKA.jointAt(RK.unit, RK.fr.X0 + wx, RK.fr.Y0 - wy);
+        off [c] = RK.fr.off(wx, wy); cm[c] *= 1 - jz; kq0 [c] = kq[c] * (1 - 0.6 * jz);
+      }
     }
+    /* the bed a place in the rock falls in: bU metres over its foot, bT thick, standing out bS (0 to 1) */
+    const col = RK ? RK.col : null, Pp = RK ? RK.unit.P : CR.period, edgeM = CR.edge * CR.period;
+    let bU = 0, bT = 0, bS = 0;
+    const bedOf = (h        ) => { const n = Math.floor(h / Pp), b = col [((n % 16) + 16) % 16]; bU = h - n * Pp - b.a; bT = b.T; bS = b.show; };
     const crags = () => {
       if (!CR.on) return;
+      /* a rock with beds stands where a strong bed comes out; one without stands wherever it is sound. Its strong rock
+         wears less readily too (resist), so a hard bed or rib is left standing proud of the soft rock beside it */
+      if (RK) {
+        for (let c = 0; c < N; c++) {
+          let band = 1;
+          if (col) { bedOf(z[c] + off [c]); band = bS > 0 && bU >= 0 && bU <= bT ? clamp(Math.min(bU, bT - bU) / Math.min(edgeM, bT / 4), 0, 1) * bS : 0; }
+          rk[c] = cm[c] * band; sc[c] = sc0[c] + (cs[c] - sc0[c]) * rk[c]; kq[c] = kq0 [c] * (1 + RR.resist * rk[c]);
+        }
+        return;
+      }
       for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
         const c = j * gw + i; if (!(cm[c] > 0)) { rk[c] = 0; continue; }
         const h = z[c] + dipX * (i * CF) + dipY * (j * CF), u = ((h / CR.period) % 1 + 1) % 1;
         const band = clamp(Math.min(u, CR.thick - u) / CR.edge, 0, 1);
         rk[c] = cm[c] * band; sc[c] = sc0[c] + (cs[c] - sc0[c]) * rk[c];
       }
+    };
+    /* (The country's rock) the ice's cut (FINE.ice): the old snowline from the place's climate; the corries, best hollow
+       first; then the troughs. It only takes away, so the side a hollow's ground already falls away on is left open
+       (the corrie's lip) */
+    const IC = FINE.ice, iceOn = !!(IC && IC.on && RK), elaOld = iceOn ? RK.elev + (RK.CL.warm - IC.summer) / RK.CL.lapse - IC.cool / RK.CL.lapse : Infinity;
+    const iceStats = { ela: iceOn ? Math.round(elaOld) : null, corries: 0, trough: 0 }, wallS = RR ? RR.steep[1] : 2;
+    const ice = () => {
+      if (!iceOn) return;
+      const zb = blur(z, gw, gh, 4), lx = IC.lee[0] / Math.hypot(IC.lee[0], IC.lee[1]), ly = IC.lee[1] / Math.hypot(IC.lee[0], IC.lee[1]);
+      const cand             = [], lm = Math.log(IC.mid * 1e6), edge = 8;
+      for (let j = edge; j < gh - edge; j++) for (let i = edge; i < gw - edge; i++) {
+        const c = j * gw + i, A = Aw[c]; if (A < IC.head[0] * 1e6 || A > IC.head[1] * 1e6 || z[c] < elaOld - IC.below || !isNaN(fixedZ[c])) continue;
+        const gx = zb[c + 4] - zb[c - 4], gy = zb[c + 4 * gw] - zb[c - 4 * gw], g = Math.hypot(gx, gy); if (!(g > 0)) continue;
+        const lee = 0.5 - 0.5 * (gx * lx + gy * ly) / g, la = Math.log(A) - lm;
+        const sc1 = (0.25 + 0.75 * lee) * Math.exp(-la * la / 0.8); if (sc1 > 0.2) cand.push([sc1, c]);
+      }
+      cand.sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+      /* each corrie is its own hollow: the cells whose water comes down through its lowest point (up the fall's tree),
+         so its outline is the hollow's and its wall runs inside the divides round it. In each of 24 ways out from that
+         point the hollow reaches so far (dmax, smoothed round); the lower `share` of that reach is the floor, rising 4
+         in 100, and from the floor's edge (which wanders a fifth either way) the wall, joined to it over 60 m */
+      const took           = [], mark = new Int16Array(N), dm = DM(), NS = 24, dmax = new Float64Array(NS); let n = 0;
+      const sector = (di        , dj        ) => ((dm ? dm.atan2(dj, di) : Math.atan2(dj, di)) / (2 * Math.PI) + 1) % 1 * NS;
+      for (const [, c] of cand) {
+        const i = c % gw, j = (c - i) / gw; let ok = !mark[c];
+        for (const t of took) { const ti = t % gw, tj = (t - ti) / gw; if (Math.hypot(ti - i, tj - j) * CF < IC.spacing) { ok = false; break; } }
+        if (!ok) continue;
+        const id = took.length + 1, list           = [c]; mark[c] = id;
+        for (let m = rank[c] + 1; m < N && ok; m++) { const q = order[m], r = recv[q]; if (r >= 0 && mark[r] === id) { if (mark[q]) ok = false; else { mark[q] = id; list.push(q); } } }
+        if (!ok) { for (const q of list) mark[q] = 0; continue; }
+        took.push(c); n++;
+        dmax.fill(0);
+        for (const q of list) { const di = q % gw - i, dj = (q - q % gw) / gw - j, k = Math.floor(sector(di, dj)) % NS, d = Math.hypot(di, dj) * CF; if (d > dmax[k]) dmax[k] = d; }
+        for (let pass = 0; pass < 2; pass++) { const p = Float64Array.from(dmax); for (let k = 0; k < NS; k++) dmax[k] = (p[(k + NS - 1) % NS] + 2 * p[k] + p[(k + 1) % NS]) / 4; }
+        const zf = z[c];
+        for (const q of list) {
+          if (!isNaN(fixedZ[q])) continue;
+          const qi = q % gw, qj = (q - qi) / gw, di = qi - i, dj = qj - j, d = Math.hypot(di, dj) * CF, sk = sector(di, dj), k0 = Math.floor(sk) % NS, u = sk - Math.floor(sk);
+          const reach = dmax[k0] * (1 - u) + dmax[(k0 + 1) % NS] * u;
+          const df = IC.share * reach * (0.8 + 0.4 * fbm(kmX(ox + qi * CF) / 0.12, kmY(oy + qj * CF) / 0.12, NOISE_SEED + 71, 2)), e = d - df;
+          const b = zf + 0.04 * Math.min(d, df) + (e <= 0 ? 0 : e < 60 ? wallS * e * e / 120 : wallS * (e - 30));
+          if (z[q] > b) z[q] = b;
+        }
+      }
+      iceStats.corries = n;
+      /* the troughs: every cell of a valley that carried the ice lowers the ground beside it to its own cross-section */
+      const TR = IC.trough; let tn = 0;
+      if (TR) for (let c = 0; c < N; c++) {
+        if (Aw[c] < TR.area * 1e6 || z[c] < elaOld - TR.below || !isNaN(fixedZ[c])) continue;
+        const i = c % gw, j = (c - i) / gw, hw = clamp(TR.half[0] * Math.pow(Aw[c] / (TR.area * 1e6), TR.grow), TR.half[0], TR.half[1]);
+        const D = wallS * hw / TR.pow, reach = Math.ceil(1.5 * hw / CF), zt = z[c]; tn++;
+        for (let dj = -reach; dj <= reach; dj++) for (let di = -reach; di <= reach; di++) {
+          const ii = i + di, jj = j + dj; if (ii < 1 || jj < 1 || ii >= gw - 1 || jj >= gh - 1) continue;
+          const q = jj * gw + ii; if (!isNaN(fixedZ[q])) continue;
+          const d = Math.hypot(di, dj) * CF / hw, b = zt + (d <= 1 ? D * Math.pow(d, TR.pow) : D + wallS * hw * (d - 1));
+          if (z[q] > b) z[q] = b;
+        }
+      }
+      iceStats.trough = tn;
     };
     let fit = 0;
     for (let round = 0; round < FINE.rounds; round++) {
@@ -386,6 +496,7 @@
         z[c] = z[r] + s * CF * (diag ? Math.SQRT2 : 1);
         zroot[c] = zroot[r];
       }
+      ice();
       if (fh) {
         /* the rock's failure, each round before the match, so the country matched is the country that stands: lowest
            first, each cell's neighbours brought down to no more than its height plus their rest angle's rise over the
@@ -433,7 +544,7 @@
     }
     /* (Rock bands) each cell's share of a cliff: its rock's strength (the mask) where the ground round it stands steeper
        than the gate; read between cells, so a face fades out where the strong rock does */
-    const CL = CR.cliff, wcl = CR.on && CL && CL.on ? new Float32Array(N) : null;
+    const CL = CR.cliff, wcl = CR.on && CL && CL.on && (!RK || (RR.cliff && col)) ? new Float32Array(N) : null;
     let cells = 0;
     if (wcl) for (let j = 1; j < gh - 1; j++) for (let i = 1; i < gw - 1; i++) {
       const c = j * gw + i; if (!(cm[c] > 0)) continue;
@@ -451,9 +562,12 @@
       let J = 0; if (t >= fF + eB) J = t - fF; else if (t > a) { const u = (t - a) / (2 * eB); J = 2 * eB * u * u * u * (1 - u / 2); }
       return rb * t + (rf - rb) * (t - J);
     };
+    let bandMax = 0; if (col) for (const b of col) if (b.show > 0.5 && b.T > bandMax) bandMax = b.T;
     const cliffAt = (wx        , wy        , z        ) => {
       const w = clamp(cubicOf(wsm, gw, gh, ox, oy, CF, wx, wy), 0, 1);
       if (!(w > 1e-3)) return z;
+      /* (The country's rock) each bed its own thickness: the same profile over its own run, as far as it stands out */
+      if (RK) { bedOf(z + cubicOf(off, gw, gh, ox, oy, CF, wx, wy)); if (!(bS > 0) || bU < 0 || bU >= bT) return z; const t = bU / bT; return z + w * bS * bT * (Pt(t) - t); }
       const h = z + dipX * (wx - dx0) + dipY * (wy - dy0), b = ((h / CR.period) % 1 + 1) % 1;
       if (b >= CR.thick) return z;
       const t = b / CR.thick;
@@ -468,10 +582,14 @@
          full strength, the middle of the face's turn into the ledge (T P(face): 23.3 of 28 m, the face still 70
          degrees there, so a line drawn at that height lies on the steep and keeps still), the rest its ledge; no face
          with the cliff off */
-      beds: CR.on ? { period: CR.period, thick: CR.thick, dipX, dipY, x0: dx0, y0: dy0, cliffCells: cells,
-        band: T, brow: wcl ? T * Pt(fF) : 0 } : null,
+      /* (The country's rock) and the rock itself: its unit, climate and column, and its lie from the world's corner
+         (frame: hb = z + bx wx + by wy + c - the waves), for the battle to lay as its own (war-battle.ts) */
+      beds: !CR.on ? null : RK ? { rock: RK.unit, climate: RK.CL, elev: RK.elev, col, X0: RK.fr.X0, Y0: RK.fr.Y0, period: Pp, thick: CR.thick, dipX: RK.fr.bx, dipY: RK.fr.by, x0: 0, y0: 0,
+        c0: RK.fr.c, cliffCells: cells, ice: iceStats, band: bandMax, brow: wcl ? bandMax * Pt(fF) : 0, browFrac: wcl ? Pt(fF) : 0 }
+        : { period: CR.period, thick: CR.thick, dipX, dipY, x0: dx0, y0: dy0, cliffCells: cells,
+          band: T, brow: wcl ? T * Pt(fF) : 0 },
       coarseAt: (wx        , wy        ) => cubicOf(LF.z, LF.gw, LF.gh, LF.ox, LF.oy, CELL, wx, wy),
-      stats: { lo, hi, fit: +fit.toFixed(2), steepest: +(Math.atan(smax) * 180 / Math.PI).toFixed(1), cliffCells: cells, ms: Date.now() - t0 } };
+      stats: { lo, hi, fit: +fit.toFixed(2), steepest: +(Math.atan(smax) * 180 / Math.PI).toFixed(1), cliffCells: cells, ice: iceStats, ms: Date.now() - t0 } };
     fineCache.set(ckey, out); if (fineCache.size > 2) { const old = fineCache.keys().next().value; if (old !== undefined) fineCache.delete(old); }
     return out;
   };

@@ -83,8 +83,26 @@
     if (flip < (stunned ? EAR.reverse[1] : EAR.reverse[0]) * Math.abs(DM.cos(rel))) th = 2 * face + Math.PI - th;
     return wrap(th);
   }
+  /* (Heard twice 7.325) A place he judged past the edge of the battle's ground is brought back along the line he heard
+     it on, to the edge: the way he heard it stays the way he heard it. Clamped east and north apart, a guess 160 m
+     behind a man 11 m from the edge was put 12 m from him on a bearing he never heard, and every guess past a corner
+     was put in the corner, where two men's wrong guesses agreed with each other. */
+  function onGround(sim: any, v: any, th: number, range: number) {
+    const c = DM.cos(th), s = DM.sin(th), W = sim.map.w, H = sim.map.h;
+    let r = range;
+    if (c > 1e-9) r = Math.min(r, (W - 1 - v.x) / c); else if (c < -1e-9) r = Math.min(r, (1 - v.x) / c);
+    if (s > 1e-9) r = Math.min(r, (H - 1 - v.y) / s); else if (s < -1e-9) r = Math.min(r, (1 - v.y) / s);
+    r = Math.max(0, r);
+    return { x: clamp(v.x + c * r, 1, W - 1), y: clamp(v.y + s * r, 1, H - 1) };
+  }
+  S.earOnGround = onGround;   // the tests
   function place(sim: any, v: any, th: number, range: number, how: string, truth: any) {
-    const m = { x: clamp(v.x + DM.cos(th) * range, 1, sim.map.w - 1), y: clamp(v.y + DM.sin(th) * range, 1, sim.map.h - 1), time: sim.time, id: null, source: 'sound', how };
+    const twice = S.heardTwiceModel && S.heardTwiceModel.on === true;
+    const at = twice ? onGround(sim, v, th, range) : { x: clamp(v.x + DM.cos(th) * range, 1, sim.map.w - 1), y: clamp(v.y + DM.sin(th) * range, 1, sim.map.h - 1) };
+    const m: any = { x: at.x, y: at.y, time: sim.time, id: null, source: 'sound', how };
+    /* how much further off he judged it than the edge let it be put: "150 m behind us" is 150 m to whoever he tells,
+       though the ground ends 12 m behind him (ai-picture.ts primaryContact reads it) */
+    if (twice) { const beyond = range - DM.hypot(at.x - v.x, at.y - v.y); if (beyond > .5) m.beyond = beyond; }
     v.memory = m;
     if (EAR.tally) EAR.tally({ t: sim.time, v: v.id, how, x: m.x, y: m.y, tx: truth.x, ty: truth.y, vx: v.x, vy: v.y, training: v.person ? v.person.training : null });
     return m;

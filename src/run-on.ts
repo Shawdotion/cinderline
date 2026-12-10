@@ -14,11 +14,14 @@
    otherwise fill the reports).
 
    Page only, outermost on the step: a headless battle ends where it always ended, so page = headless holds up to the
-   result, which is as far as the proof sets and drills compare. */
+   result, which is as far as the proof sets and drills compare. The one other place: a watched battle fought in a worker
+   (ghost-thread.ts), which loads this after its battle's scripts and asks for it (runOnHere), so the battle the page
+   draws runs on there as it would have here. */
 (function(){
 'use strict';
-const SIM=typeof window!=='undefined'&&window.CinderSim&&CinderSim.Simulation;
-if(!SIM||typeof document==='undefined')return;
+const G: any=typeof globalThis!=='undefined'?globalThis:self;
+const SIM=G.CinderSim&&G.CinderSim.Simulation;
+if(!SIM||(typeof document==='undefined'&&!SIM.runOnHere))return;
 const P=SIM.prototype,base=P.step;
 const RUN=SIM.runOnModel={on:true,max:60};
 
@@ -43,6 +46,7 @@ P.step=function(dt: any){
  }
 };
 
+if(typeof document==='undefined')return;   // a worker's battle: the step only
 /* ---- the notice: the result card docked in the corner, no shade over the field ---------------------------------- */
 const css=`
 #result.overlay{position:fixed!important;inset:auto!important;top:58px!important;left:50%!important;right:auto!important;bottom:auto!important;transform:translateX(-50%);

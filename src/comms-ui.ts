@@ -251,7 +251,17 @@ function saying(){
  for(let i=SAID.length-1;i>=0;i--){const o=SAID[i].out;if(!o.dropped&&!o.pending&&o.at<=t&&t<o.at+o.duration&&!out.includes(SAID[i].rec))out.push(SAID[i].rec);}
  return out;
 }
-window.CinderRadio={enqueue,get listening(){return listening&&audioOn;},stop(){stopAll();pending.length=0;SAID.length=0;},setListening,saying};
+/* (Keyed 7.327) How loud the line of transmission id is in the player's ears now, 0 to 1 (radio-voice.ts levelTrack: the
+   sound itself, by the audio clock), or null when it is not being played. */
+function level(id: any){
+ if(!speaker||!listening||!audioOn)return null;
+ const t=speaker.ctx.currentTime,RV=(window as any).CinderRadioVoice,hz=RV&&RV.LEVEL?RV.LEVEL.hz:50;
+ for(let i=SAID.length-1;i>=0;i--){const o=SAID[i].out;if(SAID[i].rec.id!==id||o.dropped||o.pending||!o.env)continue;
+  if(t<o.at||t>=o.at+o.duration)return null;
+  const k=Math.floor((t-o.at)*hz);return k<o.env.length?o.env[k]:0;}
+ return null;
+}
+window.CinderRadio={enqueue,get listening(){return listening&&audioOn;},stop(){stopAll();pending.length=0;SAID.length=0;},setListening,saying,level};
 
 /* (7.316) The net's traffic and, where a side fields frames, its datalink's (machines-mind.ts datalinkTraffic): shown
    decoded in the transcript, heard as the modem bursts they are (radio-voice.ts renderBurst). */

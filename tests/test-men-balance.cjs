@@ -85,14 +85,27 @@ test('Balance: a punch sways, a bat to the face staggers, a tackle round the leg
  assert.equal(u.mbal.mode,'stagger','a bat to the face, from in front');
  const x0=u.x;run(.8);
  assert(u.x<x0-.05&&u.mbal.mode!=='stagger','he stepped back with it ('+(x0-u.x).toFixed(2)+' m) and caught himself');
- place(u,O.x,O.y);
  /* a tackle: 300 N·s at his hips with his legs wrapped (a grip on them: grapple.js's record) */
- const go=s.gripsOn;s.gripsOn=v=>v===u?[{holder:-1,held:u.id,part:'lKn',by:'hands'}]:go.call(s,v);
- s.manImpulse(u,{x:300,y:0},s.time,'tackle');run(1/30);s.gripsOn=go;
- assert.equal(u.mbal.mode,'falling','his legs held: no step to take');assert.equal(u.posture,'prone');
- const t0=s.time;let up=null;
- for(let i=0;i<30*8&&up==null;i++){s.step(1/30);if(u.mbal.mode==='steady'&&u._ph>=.78)up=s.time-t0;}
+ const tackled=()=>{
+  place(u,O.x,O.y);
+  const go=s.gripsOn;s.gripsOn=v=>v===u?[{holder:-1,held:u.id,part:'lKn',by:'hands'}]:go.call(s,v);
+  s.manImpulse(u,{x:300,y:0},s.time,'tackle');run(1/30);s.gripsOn=go;
+  assert.equal(u.mbal.mode,'falling','his legs held: no step to take');assert.equal(u.posture,'prone');
+  const t0=s.time;let up=null;
+  for(let i=0;i<30*10&&up==null;i++){s.step(1/30);if(u.mbal.mode==='steady'&&u._ph>=.78)up=s.time-t0;}
+  return up;
+ };
+ /* (From life 7.336) With nothing pressing him a man takes his own time over getting up (locomotion.js post.ease: from
+    lying to the knee 2.6 s, up off it 1.3 s), and nobody is near this one. The quickest his body does it is what the
+    first bound is for, so that is measured with the ease off; then his own time: longer, and up all the same. */
+ const E=S.locomotionModel&&S.locomotionModel.post&&S.locomotionModel.post.ease,was=E&&E.on;
+ if(E)E.on=false;
+ let up;try{up=tackled();}finally{if(E)E.on=was;}
  assert(up!=null&&up>1.4&&up<4.5,'down and up again on his own legs in '+(up&&up.toFixed(2))+' s');
+ if(E&&was!==false){
+  run(1);const own=tackled();
+  assert(own!=null&&own>up&&own<8,'unhurried, in his own time: '+(own&&own.toFixed(2))+' s against '+up.toFixed(2));
+ }
 });
 
 test('Balance: a body underfoot, a push he cannot hold, a wall, both sides, and the comrade in front of a fall',()=>{

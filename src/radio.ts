@@ -1136,7 +1136,28 @@
     const foF2 = io ? io.foF2 : 6;
     /* (the galaxy's noise comes down only above the critical frequency overhead; P.372 says as much) */
     const gate = smooth(0.9 * foF2, 1.3 * foF2, fMHz);
-    if (gate > 0) parts.galactic = 52 - 23 * lf + toDb(Math.max(gate, 1e-6));
+    let sunWhy = '';
+    if (gate > 0) {
+      /* (Stars 7.326) the Galaxy as it stands over the receiver this hour: P.372's figure is the whole sky's mean, and
+         the sky above the horizon is brighter or dimmer than that as the Milky Way's plane and its centre rise and set
+         (stars.ts radioSky), once a sidereal day: Jansky's hiss of 1932 */
+      const KS = root.CinderStars, own = E.lat != null && t != null && model.skyNoise !== false;
+      parts.galactic = 52 - 23 * lf + toDb(Math.max(gate, 1e-6)) + (own && KS && KS.radioSky ? KS.radioSky(E.lat, E.lon, t).dB : 0);
+      /* (Stars 7.326) the Sun's own radio noise where it is up (ionosphere.ts sunRadio: the quiet Sun, its spots' part,
+         a flare's bursts), a point in the antenna's pattern: T = S D lambda^2 / (8 pi k) for a flux S (W/m2/Hz in both
+         polarisations, the antenna taking one) and a directivity D toward it. The quiet Sun is a few kelvin on a whip
+         at 50 MHz against the Galaxy's thousands; a great flare's burst is a million, for its minutes. */
+      const IS = IONO();
+      if (own && IS && IS.sunRadio) {
+        const chiS = io ? io.chi : sunChi(E.lat, E.lon, t as number);
+        if (chiS < 90) {
+          const sr = IS.sunRadio(fMHz, t), lam = lamOf(fMHz), eff = Math.max(effOf(E.ant, fMHz), 1e-6);
+          const dir = E.ground ? fromDb(gainAt(E.ant, fMHz, Math.max(90 - chiS, 1) * RAD, E.ground, true, !!E.aloft)) / eff : 1.5;
+          const tS = sr.sfu * 1e-22 * dir * lam * lam / (8 * PI * 1.380649e-23) * gate;
+          if (tS > 3) { parts.sun = toDb(tS / 290); sunWhy = sr.burst > sr.quiet ? 'the Sun\'s radio burst (a flare of ' + sr.cls + ': ' + Math.round(sr.sfu) + ' solar flux units here)' : 'the Sun\'s own radio noise'; }
+        }
+      }
+    }
     let storm = false, lt: any = NO_LIGHT, quietAtm = -Infinity;
     if (fMHz < 30 && E.lat != null && t != null) {
       /* (the storm's own share is kept apart: a lost report can be laid at the storm's door only if she would have been
@@ -1157,7 +1178,7 @@
     let NQ = N;
     if (storm) { let fq = 0; for (const k in parts) fq += fromDb(k === 'atmospheric' ? quietAtm : parts[k]); NQ = KT0 + toDb(bw) + toDb(eta * fq + (1 - eta) + (frx - 1)); }
     let big = 'the receiver\'s own noise'; let bv = toDb(frx - 1);
-    for (const k in parts) if (parts[k] + toDb(eta) > bv) { bv = parts[k] + toDb(eta); big = k === 'manmade' ? cat + ' man-made noise' : k === 'galactic' ? 'the galaxy\'s noise' : k === 'local' ? 'sparks nearby' : storm ? 'a thunderstorm near (' + (lt.rate >= 1 ? r1(lt.rate) + ' flashes a minute' : Math.max(1, Math.round(lt.rate * 60)) + ' flash' + (lt.rate * 60 >= 1.5 ? 'es' : '') + ' an hour') + ' from cloud tops at ' + r1(lt.top) + ' km)' : 'the world\'s thunderstorms, as the sky brings them'; }
+    for (const k in parts) if (parts[k] + toDb(eta) > bv) { bv = parts[k] + toDb(eta); big = k === 'manmade' ? cat + ' man-made noise' : k === 'galactic' ? 'the galaxy\'s noise' : k === 'local' ? 'sparks nearby' : k === 'sun' ? sunWhy : storm ? 'a thunderstorm near (' + (lt.rate >= 1 ? r1(lt.rate) + ' flashes a minute' : Math.max(1, Math.round(lt.rate * 60)) + ' flash' + (lt.rate * 60 >= 1.5 ? 'es' : '') + ' an hour') + ' from cloud tops at ' + r1(lt.top) + ' km)' : 'the world\'s thunderstorms, as the sky brings them'; }
     return { N, NQ, parts, fsys: toDb(fsys), storm, lightning: lt, why: 'noise ' + r1(N) + ' dBm in ' + (bw >= 1e6 ? r1(bw / 1e6) + ' MHz' : Math.round(bw / 100) / 10 + ' kHz') + ', mostly ' + big };
   }
 
@@ -1236,7 +1257,8 @@
      are read each time (a wall can fall, leaves burn): the link's own cache keeps those a second or two. */
   const PROFS = new WeakMap<any, Map<number, Prof>>();
   const CELL = 8;
-  const model = { on: true, linkTTL: 1.5, profiles: 0, profileHits: 0, links: 0, linkHits: 0, skyModes: 0 };
+  /* (skyNoise, Stars 7.326: the Galaxy as it stands overhead and the Sun's own radio noise; false keeps P.372's whole-sky mean) */
+  const model = { on: true, linkTTL: 1.5, profiles: 0, profileHits: 0, links: 0, linkHits: 0, skyModes: 0, skyNoise: true };
   function battleProfile(sim: any, ax: number, ay: number, bx: number, by: number): Prof {
     let M = PROFS.get(sim); if (!M) { M = new Map(); PROFS.set(sim, M); }
     const ia = Math.floor(ax / CELL) & 1023, ja = Math.floor(ay / CELL) & 1023, ib = Math.floor(bx / CELL) & 1023, jb = Math.floor(by / CELL) & 1023;
@@ -1479,7 +1501,12 @@
     for (const p of paths) p.signal = Pt + gT + gR - p.loss - rxLoss;
     /* the sky wave on MF and HF, where the ends are on the planet at a world time */
     let muf: number | null = null;
-    if (isHF(f) && t != null && A.lat != null && B.lat != null && opts.sky !== false) {
+    /* (Stars 7.326) and above 30 MHz where the ends are far apart, by the same modes and the same law: sporadic E's
+       patches carry 30 to 100 MHz and more a thousand or two thousand kilometres on a summer's day, and a high Sun's
+       F2 layer the low VHF across an ocean. A mode far above its MUF is no path (modeAt), which is every one of them
+       on most days. Near ends are not asked: no layer turns so steep a ray back at these frequencies. */
+    const farSky = !isHF(f) && f <= 150 && A.lat != null && B.lat != null && gcDist(A.lat, A.lon as number, B.lat, B.lon as number) > 450;
+    if ((isHF(f) || farSky) && t != null && A.lat != null && B.lat != null && opts.sky !== false) {
       const G = skyGeom(A.lat, A.lon as number, B.lat, B.lon as number, t);
       if (G.modes.length) {
         model.skyModes += G.modes.length;
@@ -1491,6 +1518,19 @@
             why: m.n + ' hop' + (m.n > 1 ? 's' : '') + ' off ' + m.layer + ' at ' + Math.round(m.el / RAD) + ' degrees: MUF ' + r1(m.muf) + ' MHz, ' + r1(r.Lbf) + ' dB spreading, ' + r1(r.La) + ' dB in the D layer' + (r.Lg > 0.5 ? ', ' + r1(r.Lg) + ' dB at the ground between hops' : '') + (r.Lm > 0 ? ', ' + r1(r.Lm) + ' dB above its MUF' : '') + '; antennas ' + r1(gt) + ' and ' + r1(gr) + ' dBi toward it' });
         }
       } else if (G.why.length) why.push(G.why[0]);
+    }
+    /* (Stars 7.326) a meteor's trail, where one lies as a mirror between the two ends at this moment (meteors.ts): the
+       low VHF's one way far over the horizon, a ping of a fraction of a second, or seconds off a bright one. The
+       meteors are the world's own, so two sets a street apart get the same ping, and a watcher under the trail saw
+       the streak. */
+    const ME = root.CinderMeteors;
+    if (ME && ME.burst && f >= 25 && f <= 200 && t != null && A.lat != null && B.lat != null && opts.sky !== false && Math.abs(A.lat - B.lat) + Math.abs((A.lon as number) - (B.lon as number)) > 0.8) {
+      const mb = ME.burst(A.lat, A.lon as number, B.lat, B.lon as number, f, t);
+      if (mb) {
+        const gt = gainAt(A.ant, f, mb.el1, A.ground, true, A.aloft), gr = gainAt(B.ant, f, mb.el2, B.ground, true, B.aloft);
+        paths.push({ kind: 'meteor', d: mb.d1 + mb.d2, loss: -mb.db, signal: Pt + gt + gr + mb.db - rxLoss, elev: r1(mb.el1 / RAD), thick: mb.over,
+          why: 'the trail of a meteor (' + mb.m.name + ') ' + Math.round(mb.h) + ' km up and ' + r1(mb.age) + ' s old, ' + (mb.over ? 'thick enough to mirror for ' + r1(mb.last) + ' s' : 'fading by e every ' + (Math.round(mb.tau * 100) / 100) + ' s') + ': ' + r1(-mb.db) + ' dB; antennas ' + r1(gt) + ' and ' + r1(gr) + ' dBi toward it' });
+      }
     }
     paths.sort((a, b) => b.signal - a.signal);
     let sig = -Infinity; for (const p of paths) sig = psum(sig, p.signal);
@@ -1509,7 +1549,7 @@
       if (chT) why.push('at ' + S.name + ': ' + chT.why);
       if (chR && (R !== S || B.ant !== A.ant)) why.push('at ' + R.name + ': ' + chR.why);
     }
-    if (best) why.push('best by ' + (best.kind === 'sky' ? 'the sky: ' : best.kind === 'ground' ? 'the ground wave: ' : best.over ? 'the way over: ' : 'the direct way: ') + best.why);
+    if (best) why.push('best by ' + (best.kind === 'sky' ? 'the sky: ' : best.kind === 'meteor' ? '' : best.kind === 'ground' ? 'the ground wave: ' : best.over ? 'the way over: ' : 'the direct way: ') + best.why);
     /* (above the MUF the sky wave is either gone, or still comes down off the hour's edge and the scatter, weaker by the
        law modeAt charges: the words say which, as the map's chart and a lost report's reason do) */
     const skyP = paths.find((p) => p.kind === 'sky');
@@ -1908,7 +1948,20 @@
     /* the noise: the antenna's temperature and its amplifier's */
     const lf = lg(f), mm = MANMADE[B.noise] || MANMADE.rural;
     const tSky = 290 * (fromDb(52 - 23 * lf) + fromDb(mm[0] - mm[1] * lf)) + 280 * (1 - fromDb(-GAS_ZENITH)) + 2.7;
-    const tAnt = 0.875 * tSky + 0.125 * 290, tRx = 290 * (fromDb(R.nf) - 1), tSys = tAnt + tRx;
+    /* (Stars 7.326) the Sun in the antenna's pattern (ionosphere.ts sunRadio): a kelvin when quiet; in the rare great
+       burst at decimetres tens of thousands, which is every satellite's signal 15 dB and more down in the noise at
+       once, across the sunlit side (6 December 2006) */
+    let tSun = 0;
+    const IS = IONO();
+    if (IS && IS.sunRadio && t != null && model.skyNoise !== false) {
+      const elS = 90 - sunChi(B.lat, B.lon as number, t);
+      if (elS > 0) {
+        const sr = IS.sunRadio(f, t), gSun = patch ? gnssGain(90 - elS) : gainAt(R.ant, f, elS * RAD, B.ground, false, B.aloft);
+        tSun = sr.sfu * 1e-22 * fromDb(gSun) * lam * lam / (8 * PI * 1.380649e-23);
+        if (tSun > 30) why.push('the Sun\'s radio burst (a flare of ' + sr.cls + ': ' + Math.round(sr.sfu) + ' solar flux units): ' + Math.round(tSun) + ' K of noise in the antenna');
+      }
+    }
+    const tAnt = 0.875 * tSky + 0.125 * 290 + tSun, tRx = 290 * (fromDb(R.nf) - 1), tSys = tAnt + tRx;
     const n0 = KT0 + toDb(tSys / 290), cn0 = sig - n0, snr = cn0 - toDb(R.bw), margin = snr - R.req, rd = readOf(margin, R.mode);
     const loss = Lfs + gas + terrain + wallDb + leafDb + xpol - echo;
     why.unshift((sat.id || 'the satellite') + ' at ' + Math.round(el / RAD) + ' degrees, ' + Math.round(az / RAD) + ' true, ' + Math.round(rg / 1000) + ' km: ' + r1(Lfs) + ' dB of spreading, ' + r1(gas) + ' dB of air; its beam ' + r1(gS) + ' dBi at ' + r1(offNadir) + ' degrees off nadir, the antenna ' + r1(gR) + ' dBic');

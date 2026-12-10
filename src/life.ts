@@ -289,7 +289,7 @@ function blackout(sim: any,L: any){
  L.blacked=true;
  for(const l of Pw.lights){
   if(l.lifeWork||l.lifeSearch)continue;
-  if(l.kind==='street'||l.kind==='flood'||l.kind==='genset')l.on=false;
+  if(l.kind==='street'||l.kind==='flood'||l.kind==='genset'||l.kind==='column'||l.kind==='sign')l.on=false;   // (Town lights 7.332) and the lit signs and the road's columns
   if(l.kind==='room'){
    if(!l.lifeDim){if(l.applied&&sim.applyPatch){sim.applyPatch(l,-1);l.applied=false;}l.lit=false;l.I=(l.I||150)*.35;l.lifeDim=true;l.patch=null;
     if(sim.interiorLampChanged)sim.interiorLampChanged(l);}

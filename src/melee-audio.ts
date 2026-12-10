@@ -33,7 +33,15 @@ const A=SIM.meleeAudioModel=Object.assign(SIM.meleeAudioModel||{},{
  modes:[1,2.756,5.404,8.933,13.34],      // a free bar's partials over its lowest
  f1:[540,760],                           // Hz, the lowest ringing mode of a struck blade (EST: a sword's ring sits 0.5-6 kHz)
  swish:{vMin:9,vRe:4,st:.2,d:.008},      // m/s heard from, m/s to re-arm; Strouhal number; m, the blade's thickness
- variants:4
+ variants:4,
+ /* (From life 7.336) a blunt blow by fight-voice.ts, from the blow's own numbers. F0: the force the blunt level above stands
+    for (N: a trained man's fist, 2 kN, as the battle's own blows run); a blow's level goes with its force from there.
+    breathJ: the push to a man's body that drives the air out of him aloud (N s; EST), hardJ the one that takes his
+    voice with it; breath: that sound's level at a metre (dB; EST: a grunt, under speech); fallJ: the push the trunk of a
+    man put out on his feet meets the ground with (N s; the drawn fall's own: his pelvis, 23 kg at 1.8 m/s), which is heard
+    at the battle's level for a body going down; vol: the player's volume for a blow of F0 or a trunk on hard ground, the
+    rest louder or quieter as their force or their push is (a sound's pressure goes as the force that made it) */
+ fight:{on:true,F0:2000,breathJ:5,hardJ:11,breath:64,fallJ:40,vol:.7}
 });
 const STEEL=/knife|blade|axe|katana|machete|sword|bayonet|hatchet|halligan|crowbar|sledge|hammer|etool|spade/;
 const isSteel=(k: any)=>{if(!k)return false;const o=SIM.meleeObjects&&SIM.meleeObjects[k],kind=o&&o.kind||'';return STEEL.test(String(k))||/blade|knife|axe|pry|hammer/.test(kind);};
@@ -97,12 +105,65 @@ function play(kind: any,variant: any,extra: any,at: any,dB: any,vol: any){
  return true;
 }
 
+/* a sound made for the moment, placed and played as the takes above. Each is made once, for its own event, and not kept:
+   no two blows are the same take */
+function playMade(make: any,at: any,dB: any,vol: any){
+ const au=player(),SS=root.CinderSoundscape;
+ if(!au||!au.ac||!SS||!SS.heard)return false;
+ const pl=SS.heard({x:at.x,y:at.y,z:at.z},dB,.005,at.z);
+ if(!pl)return false;
+ const data=make(au.ac.sampleRate),buf=au.ac.createBuffer(1,data.length,au.ac.sampleRate);buf.copyToChannel(data,0);
+ au.player.play(buf,Object.assign({},pl,{volume:clamp(vol*pl.audible,0,1),reference:12,wet:.3,rate:1,skipDelay:false}));
+ ST.stats.made=(ST.stats.made||0)+1;
+ return true;
+}
+/* (From life 7.336) A blow that lands, as it is: what struck (a fist, a boot, wood, steel, a point, an edge), what it met (his
+   head, a helm on it, a plate, his chest, his belly, a limb; cloth over it or none), how long the two were together and,
+   for a blunt blow, how hard (its level, from its force). The battle's contact is a spring's half turn, so its push is
+   J = (2/pi) F Tc and Tc = (pi/2) J / F, from the battle's own two numbers. A blow to the body hard enough drives the air
+   out of him, in his own voice (voice-live.ts's record of him). */
+function blow(sim: any,e: any,at: any,i: any,k: any){
+ const FV=(root as any).CinderFightVoice,b=sim.unitById?sim.unitById(e.b):null;
+ const by=k==='stab'?'point':k==='cut'?'edge':e.obj==null?(e.tech==='stamp'||e.tech==='kick'?'boot':'fist'):isSteel(e.obj)?'steel':'wood';
+ const p=e.part,cov=e.cover,head=p==='brain'||p==='eye'||p==='face'||p==='jaw'||p==='neck';
+ const on=head?(cov==='helm'||cov==='helmet'?'helmet':'head'):cov==='plate'||cov==='harness'||cov==='coatofplates'?'plate':
+  p==='trunk'||p==='spine'||p==='pelvis'?(e.region==='abdomen'?'belly':'chest'):'limb';
+ const F=e.F>0?e.F:A.fight.F0,J=e.J>0?e.J:8,Tc=clamp(1.571*J/F,.003,.06),seed=(Math.round(e.t*1000)*7+i)|0;
+ if(e.z!=null)at.z=e.z;
+ const ok=playMade((sr: any)=>FV.render({sampleRate:sr,by,on,Tc,cloth:cov==='bare'?0:cov==null?null:cov==='jacket'?.85:.7,seed}),at,
+  A.level[k]+(k==='blunt'?20*Math.log10(clamp(F/A.fight.F0,.25,4)):0),k==='blunt'?clamp(A.fight.vol*F/A.fight.F0,.15,1):.9);
+ if(b&&k==='blunt'&&(on==='chest'||on==='belly')&&J>=A.fight.breathJ){
+  const VL=(root as any).CinderVoiceLive,vc=VL&&VL.who?VL.who(sim,b):null;
+  if(playMade((sr: any)=>FV.breath({sampleRate:sr,J,hz:vc?vc.hz:120,tract:vc?vc.tract:1,breathy:vc?vc.breathy:.4,rasp:vc?vc.rasp:0,seed:seed+3}),
+   {x:at.x,y:at.y,z:(e.z!=null?e.z:1.2)+.25},A.fight.breath+(J>=A.fight.hardJ?6:0),.9))ST.stats.breath=(ST.stats.breath||0)+1;
+ }
+ return ok;
+}
+/* (From life 7.336) A limp man's part meeting the ground (melee-figure.ts's landings, as he is drawn): the part's own sound with
+   the ground as what struck it. They are together for the part's give and then the ground's (s, EST); how loud is the
+   battle's level for a body going down on that ground (melee-sound.ts), shared among his parts by the momentum each
+   lands with (A.fight.fallJ: the trunk's own). */
+const GIVE: any={hard:.004,setts:.004,ice:.004,boards:.008,gravel:.012,ballast:.012,pebbles:.012,rubble:.012,soil:.018,grass:.02,meadow:.022,
+ forest:.025,sand:.03,reeds:.03,plough:.035,mud:.045,marsh:.05};
+const FLESH: any={head:.006,chest:.02,belly:.024,limb:.006};
+const LANDON=['belly','chest','chest','head','chest','limb','limb','chest','limb','limb','belly','limb','limb','belly','limb','limb'];   // by joint, in body.ts's order
+function landing(sim: any,L: any){
+ const FV=(root as any).CinderFightVoice,f=sim.footingAt?sim.footingAt(L.x,L.y,L.m*9.81/1000):null,g=f&&f.ground||'soil';
+ const snow=!!(f&&f.snow>.02),wet=!!(f&&f.water>=.01),rigid=!snow&&!wet&&(g==='hard'||g==='setts'||g==='ice'||g==='boards'||!!(f&&f.frozen));
+ const on=LANDON[L.j]||'limb',Tc=FLESH[on]+(wet?.06:snow?.05:GIVE[g]!=null?GIVE[g]:.018);
+ const LV=SIM.meleeSoundModel&&SIM.meleeSoundModel.levels,hard=LV&&LV.fallHard?LV.fallHard:A.level.fall;
+ const L1=(LV&&LV.fallHard?(rigid?LV.fallHard:LV.fallSoft):A.level.fall)+20*Math.log10(clamp(L.m*L.v/A.fight.fallJ,.03,1.6));
+ return playMade((sr: any)=>FV.render({sampleRate:sr,by:g==='boards'&&!snow&&!wet?'boards':'ground',on,Tc,seed:(L.n*13+L.j)|0}),{x:L.x,y:L.y,z:L.z},L1,
+  clamp(A.fight.vol*Math.pow(10,(L1-hard)/20),0,1));
+}
+
 /* ---- what to play, as it is drawn -------------------------------------------------------------------------------------- */
 const ST: any={sim:null,clashT:-1,logN:0,swish:new WeakMap(),stats:{clang:0,knock:0,swish:0,blow:0,scrape:0,fall:0}};
 const LAND: any={landed:1,killed:1,stuck:1,down:1};
 function frame(sim: any){
  if(!A.on||!sim||!sim.units)return;
  if(ST.sim!==sim){ST.sim=sim;ST.clashT=-1;ST.logN=sim.meleeLog?sim.meleeLog.base+sim.meleeLog.events.length:0;ST.swish=new WeakMap();
+  {const M0=(root as any).CinderMeleeFigure,l0=M0&&M0.lands;ST.landN=l0&&l0.length?l0[l0.length-1].n:0;}
   for(const c of sim._mmClash||[])ST.clashT=Math.max(ST.clashT,c.t);}
  const TW=root.CinderTween,now=TW&&TW.valid?TW.time:sim.time;
  /* the clashes, at the moment drawn */
@@ -110,7 +171,21 @@ function frame(sim: any){
   if(!(c.t>ST.clashT)||c.t>now)continue;ST.clashT=c.t;
   if(now-c.t>.3)continue;
   const v=hv(c.t,1)*A.variants|0,both=isSteel(c.objA)&&isSteel(c.objB),k=clamp((c.v||5)/18,.15,1.3);
+  /* (From life 7.336) an arm in the way of a fist, a butt or a blade is flesh struck, not wood on wood: the fight's voice */
+  const FVc=(root as any).CinderFightVoice;
+  if((c.objA==null||c.objB==null)&&A.fight.on&&FVc){
+   const o=c.objA!=null?c.objA:c.objB,by=o==null?'fist':isSteel(o)?'steel':'wood';
+   if(playMade((sr: any)=>FVc.render({sampleRate:sr,by,on:'limb',Tc:.006,seed:(Math.round(c.t*1000)*5+1)|0}),{x:c.x,y:c.y,z:c.z},A.level.knock-(o==null?10:0),
+    Math.min(1,.25+.5*k)))ST.stats.knock++;
+   continue;
+  }
   if(play(both?'clang':'knock',v,null,{x:c.x,y:c.y,z:c.z},both?A.level.clang:A.level.knock,Math.min(1,.35+.55*k)))ST.stats[both?'clang':'knock']++;
+ }
+ /* (From life 7.336) men going down, as they are drawn: each part as it meets the ground */
+ const MFG=(root as any).CinderMeleeFigure;
+ if(MFG&&MFG.lands&&A.fight.on&&(root as any).CinderFightVoice)for(const L of MFG.lands){
+  if(L.n<=ST.landN)continue;ST.landN=L.n;
+  if(landing(sim,L))ST.stats.fall++;
  }
  /* the log: blows that land, binds, men going down */
  const Lg=sim.meleeLog;
@@ -124,10 +199,10 @@ function frame(sim: any){
    const at={x:e.x!=null?e.x:0,y:e.y!=null?e.y:0,z:1.2},v=hv(e.t,i)*A.variants|0;
    if(e.kind==='contact'&&LAND[e.out]&&e.src!=='old'){
     const mech=SIM.meleeMechOf&&e.obj?SIM.meleeMechOf(e.obj):e.mech||'blunt',k=mech==='cut'||mech==='chop'?'cut':mech==='stab'?'stab':'blunt';
-    if(play(k,v,null,at,A.level[k],.9))ST.stats.blow++;
+    if(A.fight.on&&(root as any).CinderFightVoice?blow(sim,e,at,i,k):play(k,v,null,at,A.level[k],.9))ST.stats.blow++;
    }
    if(e.kind==='bind'&&(e.out==='bound'||e.tech==='press'||e.tech==='push')){if(play('scrape',v,null,at,A.level.scrape,.8))ST.stats.scrape++;}
-   if((e.out==='fell'||e.out==='down')&&e.b!=null){
+   if((e.out==='fell'||e.out==='down')&&e.b!=null&&!(A.fight.on&&MFG&&MFG.lands)){
     const s=root.CinderSoundscape&&root.CinderSoundscape.surfaceAt?root.CinderSoundscape.surfaceAt(at.x,at.y):'hard';
     const surf=s==='snow'?'snow':s==='water'?'water':'hard';
     if(play('fall',v,surf,{x:at.x,y:at.y,z:.3},A.level.fall,.9))ST.stats.fall++;

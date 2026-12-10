@@ -977,9 +977,17 @@ function designOf(roads     ,R     ){
    const ax=+p[i][0],ay=+p[i][1],bx=+p[i+1][0],by=+p[i+1][1];if(!(ax===ax&&ay===ay&&bx===bx&&by===by))continue;
    const za=+r.zs[i],zb=+r.zs[i+1],ea=r.es?+r.es[i]:0,eb=r.es?+r.es[i+1]:0;
    /* how far its slopes may reach: the formation, and twice the most the country stands off its level at either end */
-   const ga=rawAt(R,ax,ay)-HK,gb=rawAt(R,bx,by)-HK,off=Math.max(Math.abs(za-ga),Math.abs(zb-gb))+1.5;
-   const cut=r.cut>0?+r.cut:RB.slope,fill=r.fill>0?+r.fill:RB.slope;
-   a.push(ax,ay,bx,by,za,zb,ea,eb,form,paved,res,mw?1:2,form+off/Math.min(cut,fill)+4,cut,fill);n++;
+   const ga=rawAt(R,ax,ay)-HK,gb=rawAt(R,bx,by)-HK,cut=r.cut>0?+r.cut:RB.slope,fill=r.fill>0?+r.fill:RB.slope;
+   let off=Math.max(Math.abs(za-ga),Math.abs(zb-gb))+1.5,reach=form+off/Math.min(cut,fill)+4;
+   /* (Into the hill) and as far again as the country beside it stands further off its level: on a hillside the ground
+      rises (or falls) away from the line, and a reach read at the line alone ended the slope short of where it met the
+      country, the rest a wall: a 300 m cutting's edge stood as a face of 85 m. The country at the reach, either side, at
+      each end and the middle, read again until the slope meets it there (or 6 times) */
+   {const l=Math.hypot(bx-ax,by-ay)||1,ux=-(by-ay)/l,uy=(bx-ax)/l;
+    for(let it=0;it<6;it++){let o2=off;
+     for(let t=0;t<=1;t+=.5)for(let sd=-1;sd<=1;sd+=2){const x=ax+(bx-ax)*t+ux*sd*reach,y=ay+(by-ay)*t+uy*sd*reach,g=rawAt(R,x,y)-HK,d=Math.abs(za+(zb-za)*t-g)+1.5;if(d>o2)o2=d;}
+     if(!(o2>off+.5))break;off=o2;reach=form+off/Math.min(cut,fill)+4;}}
+   a.push(ax,ay,bx,by,za,zb,ea,eb,form,paved,res,mw?1:2,reach,cut,fill);n++;
   }
  }
  return n?{a,n}:null;

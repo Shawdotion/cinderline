@@ -67,6 +67,7 @@ const C=MM.contact=Object.assign(MM.contact||{},{
  scanEvery:.25,                // s: the near-scan's call keeps a pair he means to fight fresh this often
  forget:2.5,leave:6,           // s without a reason to stay, m apart: the pair closes
  slack:.08,                    // m: a blow still meets a body this far past its reach (the body's own breadth)
+ depth:.14,                    // m: from a standing man's middle to his front (his chest's box, below): a reach is measured to his front
  touch:.03,                    // m: the striking point meets a body this far outside its box (a bat's barrel, a fist, an axe's cheek: EST)
  sweep:[.08,.08],sweepDt:.004, // s before and after the planned contact the striking point's path is followed; s between its samples
  fine:.1,                      // rad: the sd of the angle off the surface finer than the body's boxes resolve (the skull's curve, hair; EST)
@@ -146,7 +147,7 @@ P.mcGauss=function(u: any){const D=DM(),a=Math.max(1e-12,this.mcRand(u)),b=this.
 const ent=(sim: any,id: any)=>id==null?null:sim.entity?sim.entity(id):sim.units[id];
 const alive=(u: any)=>!!(u&&u.alive&&!u.dead&&!u.editorRemoved);
 const d2=(a: any,b: any)=>{const x=a.x-b.x,y=a.y-b.y;return Math.sqrt(x*x+y*y);};
-function fightOf(u: any){return u._mf||(u._mf={busyUntil:0,plan:null,stuck:null,answer:null,n:0});}
+function fightOf(u: any){return u._mf||(u._mf={busyUntil:0,plan:null,stuck:null,answer:null,n:0,openKey:undefined,openR:0,openOld:0});}   // open*: meleeReadyScan's
 P.meleeFight=function(u: any){return u?fightOf(u):null;};
 
 /* ---- the registry ----------------------------------------------------------------------------------------------- */
@@ -166,6 +167,26 @@ P.mcPairOf=function(a: any,b: any){
  for(const pid of l){const p=s.pairs.get(pid);if(p&&p.closed==null&&(p.a===b||p.b===b))return p;}
  return null;
 };
+/* (From life 7.336) whether a man is in a fight that somebody in it means: an open pair of his where either man means to
+   strike (it closes when they are apart or a while has passed with no reason to stay: C.leave, C.forget) */
+/* (From life 7.336) whether his hands are about to be wanted for a fight: he cannot shoot, and a man of the other side he
+   knows of (or one of the infected) is within what he holds can reach and C.readyAt more */
+P.mcHandsWanted=function(u: any){
+ if(!on()||!u||u.zombie||!u.seen||!u.seen.length||(this.canShoot&&this.canShoot(u)))return false;
+ const arm=this.meleeWeapon?this.meleeWeapon(u):null,R=(arm?arm.reach+.35:1)+C.readyAt;
+ for(const id of u.seen){
+  const v=ent(this,id);
+  if(!v||v===u||!alive(v)||!(v.zombie||v.team!==u.team&&!v.civilian&&!v.pw))continue;
+  if(Math.abs(v.x-u.x)<R&&Math.abs(v.y-u.y)<R&&d2(u,v)<R)return true;
+ }
+ return false;
+};
+P.mcInFight=function(u: any){
+ const s=this._mc;if(!s||!u)return false;
+ const l=s.of.get(u.id);if(!l)return false;
+ for(const pid of l){const p=s.pairs.get(pid);if(p&&p.closed==null&&(p.want[p.a]||p.want[p.b]))return true;}
+ return false;
+};
 P.meleePairs=function(){
  if(!on()||!this._mc)return[];
  const out=[];for(const p of this._mc.pairs.values())if(p.closed==null)out.push(p);return out;
@@ -178,6 +199,11 @@ P.meleeEngage=function(a: any,b: any,why: any){
  let p=this.mcPairOf(A.id,B.id);
  /* a man means to strike what he engages, unless the pair was opened by its reach, a grip or a touch (bookkeeping) */
  const means=!A.zombie&&why!=='zReach'&&why!=='grip'&&why!=='contact';
+ /* (From life 7.336) The handset goes down for a fight, as it does for an enemy close by (hands.ts radioDown, fire-pace.ts): a
+    man who means to strike, and the man he means to strike. Two duellists made their contact report as they closed and
+    fought the whole fight with it on the air: the act held their legs, so neither kept his distance, and a hand at
+    the handset is not one that can raise a sword. */
+ if(means&&this.radioDown){this.radioDown(A);if(!B.zombie)this.radioDown(B);}
  if(p){p.last=this.time;if(means)p.want[A.id]=true;return p;}
  p={id:++s.seq,a:A.id,b:B.id,why:why||'engage',opened:this.time,measure:'long',heap:s.heap,plans:{},grips:[],want:{},
   scene:null,closed:null,last:this.time,lastD:null,lastT:null,vClose:0};
@@ -336,9 +362,20 @@ function lyingOf(v: any){
  return!!(b&&(b.mode==='down'||b.mode==='falling'));
 }
 /* Its boxes in its own frame: f forward, s to its left, z up from its ground; half-extents hf, hs (wounds.js's scaling) */
+const SHB: any={head:[0,0,0],chest:[0,0,0],abdomen:[0,0,0]};
+/* (From life 7.336) how far a man's front is from his middle, toward one who faces him: C.depth as he stands square, and a
+   fighter's head is before his hips by his stance (body.ts bodyFront). A reach is measured to it. */
+P.mcFront=function(v: any){return C.depth+(this.bodyFront?this.bodyFront(v):0);};
+/* (From life 7.336) In reach: his reach and the slack it always had, to one standing square, and further by as much as the
+   other's stance brings his front toward him. The one measure for throwing a blow, answering with one and opening the
+   fight; his stopping place (meleeStandOff) lies C.slack + C.standIn - C.depth inside it (4 cm). */
+P.mcInReach=function(v: any,der: any){return der.reach+C.slack+(this.mcFront(v)-C.depth);};
 function boxesOf(sim: any,v: any,down: any){
  const B=sim.bodyBox?sim.bodyBox(v):null,Bz=B?B.z:1,Bw=B?B.w:1,Bd=B?B.d:1,Bh=B?B.head:1;
  const k=!down&&v.posture==='crouch'?.7:1,out=[];
+ /* (From life 7.336) a standing man's head and trunk are where his body has them (body.ts bodyShift), not over his feet: df, ds,
+    dz, how far that box is off where it stands upright (his limbs' boxes are still as he stands) */
+ const sh=!down&&sim.bodyShift?sim.bodyShift(v,SHB):null;
  /* (Blows 7.80) a frame is struck on what it still has, as machines.js bodyVolumes draws it for a round: no head once its
     head is off, no arm or leg lost at its root (its left is s >= 0) */
  const mb=v.mech&&v.form!=='hound'&&sim.mechBody?sim.mechBody(v):null;
@@ -346,7 +383,10 @@ function boxesOf(sim: any,v: any,down: any){
   if(mb&&(region==='brain'&&mb.headOff||(region==='arms'||region==='legs')&&mb.limbs&&
    (mb.limbs[(sd>=0?'l':'r')+(region==='arms'?'a':'l')]||{}).lost==='root'))continue;
   const hd=region==='brain',fa=down?Bz:hd?Bh:Bd,la=hd?Bh:down?Bz:Bd,sa=hd?Bh:Bw,za=(down?(hd?Bh:Bd):Bz)*k;
-  out.push({region,f:fw*fa,s:sd*sa,hf:len*la/2,hs:wid*sa/2,z0:z*za,z1:(z+h)*za});
+  const bx={region,f:fw*fa,s:sd*sa,hf:len*la/2,hs:wid*sa/2,z0:z*za,z1:(z+h)*za,df:0,ds:0,dz:0};
+  const d=sh?(region==='brain'?sh.head:region==='chest'?sh.chest:region==='abdomen'?sh.abdomen:null):null;
+  if(d){bx.df=d[0];bx.ds=d[1];bx.dz=k===1?d[2]:0;bx.f+=bx.df;bx.s+=bx.ds;bx.z0+=bx.dz;bx.z1+=bx.dz;}
+  out.push(bx);
  }
  return out;
 }
@@ -370,6 +410,17 @@ function enterBox(boxes: any,a: any,b: any,sl: any){
 }
 /* A man's part where the point entered, by its height in the box (zbody.js's figure: the head's parts from the chin, the
    neck from 1.45 m, the thigh below 0.85 m, the upper arm above 1.25 m and the forearm above 1.07 m, the knee 0.45-0.55 m) */
+/* (From life 7.336) the joint of his body nearest the part a blow met (body.ts's joints): its momentum goes in there */
+function jointOfPart(part: any,region: any,side: any){
+ const L=side==='l'||side==='L';
+ if(part in HZ)return'head';
+ if(part==='neck')return'neck';
+ if(part==='humerus')return L?'lEl':'rEl';
+ if(part==='forearm'||part==='hand')return L?'lWr':'rWr';
+ if(part==='femur'&&region==='legs'||part==='knee')return L?'lKn':'rKn';
+ if(part==='tibia')return L?'lAn':'rAn';
+ return region==='abdomen'?'pelvis':'chest';
+}
 function manPart(m: any){
  const b=m.box,f=clamp((m.zr-b.z0)/Math.max(1e-6,b.z1-b.z0),0,1);
  if(m.down)return m.region==='brain'?'brain':m.region==='arms'?'forearm':m.region==='legs'?'femur':'trunk';
@@ -443,7 +494,10 @@ P.mcMeet=function(u: any,v: any,plan: any){
      me=plan.me*clamp((s0/sp)*(s0/sp),.3,6);
      const z=strikeZone(o);haft=!!z&&(a<z[0]-1e-6||a>z[1]+1e-6);
     }
-    return{down:false,x:v.x+e[0]*ca+e[1]*sa,y:v.y+e[0]*sa-e[1]*ca,z:e[2]+gv,zr:e[2],f:e[0],lat:e[1],region:b.region,box:b,
+    /* where it landed on him is said as he stands (the box where it stands upright, and the place in it), so what reads
+       it (the part by its height, a harness's gaps) reads his body, not where his body was leaning */
+    const b0=b.df||b.ds||b.dz?{region:b.region,f:b.f-b.df,s:b.s-b.ds,hf:b.hf,hs:b.hs,z0:b.z0-b.dz,z1:b.z1-b.dz,df:0,ds:0,dz:0}:b;
+    return{down:false,x:v.x+e[0]*ca+e[1]*sa,y:v.y+e[0]*sa-e[1]*ca,z:e[2]+gv,zr:e[2]-b.dz,f:e[0]-b.df,lat:e[1]-b.ds,region:b.region,box:b0,
      speed:sp,cos:Math.abs(vx*nx+vy*ny+vz*nz)/(nl*sp),dir:[(vx*ca+vy*sa)/sp,(vx*sa-vy*ca)/sp,vz/sp],t:ta+dt*best.tau,
      along:a!=null?a-o.hit:0,me,haft};
    }
@@ -490,12 +544,16 @@ P.mcConsiderStrike=function(u: any,v: any,p: any,d: any){
  const vc=Math.max(0,p.vClose||0),vin=p.vIn&&p.vIn[u.id]!=null?Math.max(0,p.vIn[u.id]):vc,vown=Math.max(0,vc-vin);
  /* one coming on, he holds once it is within his reach and C.measure (meleeStandOff): his own way left is to there, and
     then his braking */
- const own=Math.min(vown*lead,vin>C.comingOn?Math.max(0,d-der.reach-C.measure)+vown*vown/(2*C.brake):Math.max(0,d-Math.max(.5,der.reach-C.standIn)));
+ const own=Math.min(vown*lead,vin>C.comingOn?Math.max(0,d-der.reach-C.measure)+vown*vown/(2*C.brake):Math.max(0,d-Math.max(.5,der.reach-C.standIn+this.mcFront(v))));
  const dPred=d-own-vin*lead*J[u.id]-(1-skill)*fear*.3;
  /* not in reach yet and not raised: raising it first costs nothing (the blow from the guard would make the same wind-up)
     and lets him time the blow from up there */
- const raise=sw&&this.bodyIntent&&d>der.reach+C.slack&&!(pl&&pl.kind==='ready'&&bp.objKey===key);
- if(raise||dPred>der.reach+C.slack){
+ /* (From life 7.336) "In reach" is measured as his stopping place is (meleeStandOff): to the other's front (mcInReach). It
+    was measured to his middle, while the men now stop a front's depth further out: a man stood 3 cm beyond what he
+    would throw from, and struck only as the other came onto him. */
+ const inR=this.mcInReach(v,der);
+ const raise=sw&&this.bodyIntent&&d>inR&&!(pl&&pl.kind==='ready'&&bp.objKey===key);
+ if(raise||dPred>inR){
   /* not yet: what he swings he raises as it comes (6.4.1, body.js 'ready'), and holds it up, so that only the blow is
      left when it is in reach; his arms are not taken from anything else they are doing */
   /* ...and not while his hands are busy with a weapon (hands.js): the act has the arms until it is done */
@@ -566,13 +624,22 @@ P.mcStrike=function(u: any,v: any,p: any,key: any,tech: any,part: any,at: any){
  /* where the part is: on one standing, over its feet; on one lying, where that part of it lies (its own boxes); the
     height in his frame, above his own ground (a man on a step strikes down at one below it) */
  const gh=this.heightAt?(x: any,y: any)=>this.heightAt(x,y)||0:()=>0,down=lyingOf(v);
- let ax=v.x,ay=v.y;
+ let ax=v.x,ay=v.y,dzAim=0;
+ /* (From life 7.336) on one standing whose body is known, where that part of him is now (his head forward in his stance,
+    further as he leans into a blow of his own): he is aimed at where he is */
+ if(!down&&this.bodyShift&&part!=='forearm'&&part!=='femur'&&part!=='knee'){
+  const sh=this.bodyShift(v,SHB),d=sh?(part in HZ||part==='neck'?sh.head:sh.chest):null;
+  if(d){const D=DM(),a=v.angle||0,c=D.cos(a),s=D.sin(a);ax+=d[0]*c+d[1]*s;ay+=d[0]*s-d[1]*c;if(v.posture!=='crouch')dzAim=d[2];}
+ }
  if(down){const b=boxesOf(this,v,true).find(x=>x.region===(part in HZ?'brain':'chest'));
   if(b){const D=DM(),a=v.angle||0,c=D.cos(a),s=D.sin(a);ax=v.x+b.f*c+b.s*s;ay=v.y+b.f*s-b.s*c;}}
  /* a swing is laid to bring its head onto the near face of what it strikes, not its middle (6.4.1: aimed at the middle,
     the arc met the near face early and the haft a hand behind the head met it too) */
  if(!down&&(tech==='swing'||tech==='cut')){const dx=ax-u.x,dy=ay-u.y,dd=Math.hypot(dx,dy)||1,k=Math.min(C.aimIn,dd*.5)/dd;ax-=dx*k;ay-=dy*k;}
- const target={x:ax,y:ay,z:zAim+gh(ax,ay)-gh(u.x,u.y)};
+ /* (From life 7.336) a fist or a butt is laid on the near face too. It was sent to the middle of what it struck, as a point
+    is: drawn, it stopped inside his head. A blunt thing stops at the surface (the body gives a little under it). */
+ if(!down&&(tech==='punch'||tech==='butt')){const dx=ax-u.x,dy=ay-u.y,dd=Math.hypot(dx,dy)||1,k=Math.min(part in HZ?C.aimIn:C.depth-.02,dd*.5)/dd;ax-=dx*k;ay-=dy*k;}
+ const target={x:ax,y:ay,z:zAim+dzAim+gh(ax,ay)-gh(u.x,u.y)};
  /* a gap he chose (melee-steel.js, Steel 6.6: the armpit, the groin, the eye-slit), laid off the part's middle in the
     other man's own frame: lat to his left, dz up */
  const AX=u._aimAt;
@@ -649,7 +716,7 @@ HANDLERS.contact=function(e: any){
  if(!plan||f.n!==P_.n)return;
  C.stats.contacts++;
  const key=P_.key,o=key&&OBJ[key]?OBJ[key].phys:OBJ.fist.phys;
- const ev: any={kind:'contact',a:u.id,b:v.id,tech:P_.tech,obj:key,part:null,side:null,mech:null,E:null,depth:null,F:null,out:null,x:v.x,y:v.y,t};
+ const ev: any={kind:'contact',a:u.id,b:v.id,tech:P_.tech,obj:key,part:null,side:null,mech:null,E:null,depth:null,F:null,out:null,x:v.x,y:v.y,t,J:null,z:null,cover:null};   // J: the push it gave (N s); z: how high it met him (m); cover: what lay over the part
  if(!alive(v)){ev.out='miss';ev.why='down already';if(this.meleeEvent)this.meleeEvent(ev);return;}
  /* 1. the geometry: where the striking point goes about its planned contact, off his aim by his own error, and the
     first place it meets the body where the body is now (mcMeet); one that has stepped out of its path is missed */
@@ -708,7 +775,7 @@ HANDLERS.contact=function(e: any){
  if(th>1.1)res.glanced=true;
  res.dir=m.dir;res.at=[m.x,m.y,m.z];           // (Blows 7.80) the blow's line and where it met, for a frame's own parts (machines.js mechStruck)
  if(m.harn&&this.harnessStruck)this.harnessStruck(v,m,res,key,u);   // (Harness 6.8) what the blow did to what he wears
- ev.part=part;ev.side=side==='l'?'L':'R';ev.mech=res.mech;ev.E=Math.round(res.E);ev.depth=+res.depth.toFixed(3);ev.F=Math.round(res.F);
+ ev.part=part;ev.cover=cover||null;ev.side=side==='l'?'L':'R';ev.mech=res.mech;ev.E=Math.round(res.E);ev.depth=+res.depth.toFixed(3);ev.F=Math.round(res.F);
  /* 4. into the body: the infected through their seam, men through seam 1 */
  const wasAlive=alive(v);
  if(v.zombie)this.zStrike(v,part,res.E,res,u.id);
@@ -718,9 +785,19 @@ HANDLERS.contact=function(e: any){
  if(key==null&&P_.tech!=='stamp'&&res.mech==='blunt'&&res.F>0&&this.meleeFistBack)this.meleeFistBack(u,res,v,plan);
  /* the push: the blow's momentum, little of a cut's (EST: most of it goes into the cutting), along the striking point's
     path (a chop down onto the crown drives down, not back) */
- if(alive(v)&&this.bodyImpulse){
+ /* (From life 7.336) the blow that puts a man out sends him down as well (men-balance.ts keeps which way): only a man still in
+    the fight was given it, so the one blow that felled a man moved him nowhere */
+ const FI=S.fighter,imp=!!(FI&&FI.on&&FI.impact&&FI.impact.on);
+ if((alive(v)||imp&&!down&&v&&!v.editorRemoved)&&this.bodyImpulse){
   const k=res.mech==='blunt'?1+C.rest:res.mech==='stab'?.8:.3,J=mu*vel*k*cosT;
-  this.bodyImpulse(v,'com',{x:m.dir[0]*J,y:m.dir[1]*J,why:'blow'},t);
+  /* (From life 7.336) into the part it met, with its rise or fall, not level into his middle: body.ts keeps it for that
+     joint (the drawn body's struck part takes J over its own mass: a head of 5.6 kg and 14 N·s leave at 2.5 m/s),
+     and his balance takes it by its height above his ankles (a blow to the head tips him 1.6 times as far as the
+     same blow to his middle). Every landed blow went to his middle: measured on the drawn body, a 2 to 3 kN fist on
+     the jaw moved his head nowhere it was not already going. */
+  const jn=!down&&imp?jointOfPart(part,ev.region,side):'com';
+  ev.J=+J.toFixed(1);ev.z=+(+m.z).toFixed(2);
+  this.bodyImpulse(v,jn,{x:m.dir[0]*J,y:m.dir[1]*J,z:m.dir[2]*J,p:[m.x,m.y,m.z],why:'blow'},t);
  }
  /* 5. what became of the object */
  /* snapped: the blade is gone from his hands, and falls (6.4.1: it was still drawn whole) */
@@ -1116,7 +1193,7 @@ P.meleeStandOff=function(u: any,v: any,d: any){
  if(!on()||!u||u.zombie||!v)return null;
  const key=this.meleeObjOf(u),tech=techFor(this,u,key,v,d,0),der=this.meleeDerive(u,key,tech);
  if(!der)return null;
- const stop=Math.max(.5,der.reach-C.standIn),p=this.mcPairOf(u.id,v.id),vin=p&&p.vIn?p.vIn[u.id]||0:0;
+ const stop=Math.max(.5,der.reach-C.standIn+this.mcFront(v)),p=this.mcPairOf(u.id,v.id),vin=p&&p.vIn?p.vIn[u.id]||0:0;
  /* it is coming on: he holds his ground where he is and lets it come into his reach */
  if(vin>C.comingOn&&d<der.reach+C.measure)return{stop:Math.max(stop,d+.01),pace:'walk',hold:true};
  return{stop,pace:d<der.reach+C.measure?'walk':d<6?'run':null};
@@ -1132,12 +1209,31 @@ P.meleeReadyScan=function(u: any){
     and what is in his hands and how he would strike with it are only read (meleeObjOf, techFor with no one to strike:
     nothing moved or drawn), so the answer is known before they are asked: nothing. */
  if(SU.on&&!this.duelYard&&!(this.Z&&this.Z.open&&this.forInfectedNear))return;
- const key=this.meleeObjOf(u),O=key&&OBJ[key];
- if(!O||!(O.phys.m>=C.readyMass)||techFor(this,u,key,null,9,0)!=='swing')return;
- const R=C.leave-.2,yard=!!this.duelYard;
- let best=null,bd=R;
- const look=(v: any)=>{if(!alive(v)||v===u||v.team===u.team||!v.zombie&&!yard)return;const d=d2(u,v);if(d<bd){bd=d;best=v;}};
- if(this.Z&&this.Z.open&&this.forInfectedNear)this.forInfectedNear(u.x,u.y,R,look);
+ const key=this.meleeObjOf(u),O=key&&OBJ[key],yard=!!this.duelYard;
+ const heavy=!!(O&&O.phys.m>=C.readyMass&&techFor(this,u,key,null,9,0)==='swing');
+ /* (From life 7.336) The scan that calls this looks as far as the old exchange's table of reaches (melee.ts), and a man
+    stops where what he holds strikes (meleeStandOff). With a sword, a mace, a baton or a spear that is further out than
+    the scan looks: he stood at his striking distance with the fight never opened and never struck (two spearmen never
+    had; with the stop measured to a man's front, as far out as a fist lands, the swords stopped too). So a man
+    whose stopping place lies beyond the scan's reach looks as far as that himself. His reach with what he holds is
+    worked out once (the fight's record), and a rifle, a knife or his fists, which the scan covers, cost nothing more. */
+ let R=C.leave-.2;
+ if(!heavy){
+  const f=fightOf(u);
+  if(f.openKey!==key){
+   const der=this.meleeDerive(u,key,techFor(this,u,key,null,9,0)),arm=this.meleeWeapon?this.meleeWeapon(u):null;
+   f.openKey=key;f.openR=der?der.reach-C.standIn+C.slack:0;f.openOld=arm?arm.reach+.35:0;
+  }
+  R=f.openR;                                          // and the front of whoever it is, below
+  if(!(R>0)||!yard&&R+C.depth<=f.openOld)return;      // (the infected stand square: the scan has looked that far)
+ }
+ let best=null,bd=Infinity;
+ const look=(v: any)=>{
+  if(!alive(v)||v===u||v.team===u.team||!v.zombie&&!yard)return;
+  const d=d2(u,v);
+  if(d<bd&&d<(heavy?R:R+this.mcFront(v))){bd=d;best=v;}
+ };
+ if(this.Z&&this.Z.open&&this.forInfectedNear)this.forInfectedNear(u.x,u.y,heavy?R:R+C.depth,look);
  if(yard)for(const v of this.units)look(v);
  if(best)this.meleeEngage(u,best,'near');
 };
@@ -1227,7 +1323,7 @@ P.mcAnswerReach=function(u: any,h: any,t0: any,tC: any,n: any,tele: any){
   tech=techFor(this,u,key,h,d,fear);
   const der=this.meleeDerive(u,key,tech),lat=Math.max(0,C.lat.base-C.lat.skill*skill+C.lat.fear*fear);
   const k=MM.grapple&&MM.grapple.stop&&MM.grapple.stop[OBJ[key].kind]||[.1,.2];
-  if(der&&lat+der.T<tl+.05&&d<=der.reach+C.slack)opts.push({kind:'strike',H:(1-est(k[0]+k[1]*skill))*AN.harm.grip+AN.cost.strike});
+  if(der&&lat+der.T<tl+.05&&d<=this.mcInReach(h,der))opts.push({kind:'strike',H:(1-est(k[0]+k[1]*skill))*AN.harm.grip+AN.cost.strike});
  }
  let best: any=opts[0];for(const o of opts)if(o.H<best.H)best=o;
  const R=S.meleeRungs&&S.meleeRungs.get?S.meleeRungs.get('answer'):null;

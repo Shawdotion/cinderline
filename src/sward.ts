@@ -68,7 +68,7 @@ const clamp=(v: any,a: any,b: any)=>v<a?a:v>b?b:v;
 
 /* ---- the kinds (ground-kind.js's numbers) ------------------------------------------------------------------------- */
 const K: any={none:0,asphalt:1,slabs:2,airfield:3,setts:4,flags:5,gravel:6,grass:7,meadow:8,earth:9,plough:10,quay:11,ballast:12,
- sand:13,deck:14,forest:15,snow:16,reeds:17,rock:20};
+ sand:13,deck:14,forest:15,snow:16,reeds:17,rock:20,fell:21};
 /* (Crags 7.276) bare rock where the battle's ground stands past `rock` (rise over run, 50 degrees: the soil's rest is 31 to
    40, a crag's 60 to 70) over `over` metres, read off the bake of its country (sim._groundBake); no soil lies there, nothing
    grows, and snow slides off it. Off: none, as before. */
@@ -241,6 +241,16 @@ S.swardPlaces=S.swardPlaces||{
 };
 /* Paint the ground's kinds into G {w, h, data: Uint8Array w*h} over the map; returns false where the map is not to be
    painted here (a film place; a map its own file paints, for whom only its listed places are laid) */
+/* (What grows) the battle's height at a point for the law (rock.ts grows), off the bake of its country where it has one */
+const growsOf=(s: any)=>{const CR=(root as any).CinderRock,GR=CR&&CR.grows?CR.grows(s):null;if(!GR)return null;
+ const B=s._groundBake,ok=B&&B.h&&B.s>0;
+ const z=GR.lapse>0?ok?(x: number,y: number)=>B.h[Math.min(B.ny-1,Math.max(0,Math.round(y*B.inv)))*B.nx+Math.min(B.nx-1,Math.max(0,Math.round(x*B.inv)))]:(x: number,y: number)=>s.heightAt(x,y):()=>0;
+ return{GR,z};};
+/* the share t of the ground the patches' field lies under: its t-th quantile, read once off 4096 points of it (value
+   noise crowds round a half, so a plain threshold of t would leave far less than 1 - t bare) */
+let FELLQ: Float32Array|null=null;
+const fellQ=(t: number)=>{if(!FELLQ){const a=new Float32Array(4096);for(let i=0;i<4096;i++){const x=(i%64)*7.31+.5,y=Math.floor(i/64)*5.77+.5;a[i]=vn(x/14,y/14,1)*.6+vn(x/4.5,y/4.5,1^0x77)*.4;}FELLQ=a.sort();}
+ return FELLQ[Math.min(4095,Math.max(0,Math.floor(t*4096)))];};
 function groundPaint(s: any,G: any,opts: any){
  const L=opts&&opts.look||groundLook(s),D=painter(G,s),W=G.w,H=G.h,data=G.data;
  if(s.duelScenery||s.scenery)return false;
@@ -274,13 +284,31 @@ function groundPaint(s: any,G: any,opts: any){
  /* (Lie of the land) a field ploughed or in ridges (lie.ts, by its crop and the date): bare turned soil, nothing grows
     on it; a stubble, a drilled field and a fallow keep the open ground's kind */
  for(const f of s.lieFields||[])if(f&&(f.state==='ploughed'||f.state==='ridged'))D.rect(f.box[0],f.box[1],f.box[2],f.box[3],open(K.plough));
+ /* (What grows) stony ground, where the summer is too cold or the country too dry for turf to close over it: the open
+    ground's grass in patches a few metres to a few tens across (the share the law gives at the cell's height), stones
+    between them; and a wood's floor above the last trees is open ground like the rest */
+ const GW=growsOf(s);
+ if(GW){const cw=s.map.w/W,ch=s.map.h/H,seed=((s.operationSeed|0)^0x5fe11)>>>0,GR=GW.GR;
+  for(let j=0;j<H;j++){const o=j*W,y=(j+.5)*ch;
+   for(let i=0;i<W;i++){let k=data[o+i];if(k!==K.grass&&k!==K.meadow&&k!==K.forest)continue;
+    const x=(i+.5)*cw,z=GW.z(x,y);
+    if(k===K.forest){if(GR.tree(z)>0)continue;k=data[o+i]=K.grass;}
+    const t=GR.turf(z);if(t>=.98)continue;
+    if(vn(x/14,y/14,seed)*.6+vn(x/4.5,y/4.5,seed^0x77)*.4>fellQ(t))data[o+i]=K.fell;}}
+ }
  /* (Crags 7.276) the rock: each cell's slope off the bake's nodes either side of it, `over` metres apart; over the snow too */
+ /* (The country's rock) and by its climate (rock.ts, sim.rock): a country bare of soil and plants (a desert, or the cold
+    of the heights: the warmest month's mean 6.5 C lower a km up, little growing under 3 C) holds none on ground a
+    covered one would, and stands bare from 42 degrees (0.62 of the slope) */
  const B=s._groundBake;
  if(ROCK.on&&B&&B.h&&B.s>0){
   const sx=W/s.map.w,sy=H/s.map.h,d=Math.max(1,Math.round(ROCK.over/(2*B.s))),T=ROCK.rock*2*d*B.s,T2=T*T,h=B.h,nx=B.nx;
+  const CR=(root as any).CinderRock,RK=CR&&CR.of?CR.of(s):null,CL=RK&&RK.climate,w0=CL?(CL.warm0!=null?CL.warm0:CL.warm):0;
   for(let j=0;j<H;j++){const bj=Math.min(B.ny-1-d,Math.max(d,Math.round((j+.5)/sy*B.inv))),o=j*W;
    for(let i=0;i<W;i++){const bi=Math.min(nx-1-d,Math.max(d,Math.round((i+.5)/sx*B.inv))),k=bj*nx+bi;
-    const gx=h[k+d]-h[k-d],gy=h[k+d*nx]-h[k-d*nx];if(gx*gx+gy*gy>T2)data[o+i]=K.rock;}}
+    const gx=h[k+d]-h[k-d],gy=h[k+d*nx]-h[k-d*nx];let t2=T2;
+    if(CL){const q=Math.max(0,Math.min(1,(w0-.0065*h[k]-3)/7)),f=1-.38*(1-CL.humid*q*q*(3-2*q));t2=T2*f*f;}
+    if(gx*gx+gy*gy>t2)data[o+i]=K.rock;}}
  }
  /* the rivers: their banks trodden and wet, nothing in the channel; the sea to its beach's end */
  for(const ch of s.channels||[]){if(!ch.points||ch.points.length<2)continue;D.line(ch.points,(ch.width||6)+6,open(K.earth),true);D.line(ch.points,(ch.width||6)+.5,K.none,true);}
@@ -342,6 +370,8 @@ P.swardGrid=function(){
     rejected clumps 20 to 40); a cell takes the pasture it is in */
  const grazed=(this.grounds||[]).filter((g: any)=>g&&g.graze>0&&g.poly),gmask=grazed.length?new Uint8Array(w*h):null;
  if(gmask){const D=painter({w,h,data:gmask},this);grazed.slice(0,255).forEach((g: any,i: any)=>D.poly(g.poly,i+1));}
+ /* (What grows) and what turf there is stands shorter the colder its summer (rock.ts grows: tall) */
+ const GW=growsOf(this);
  let maxH=0;
  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
   const q=j*w+i,g=kind[q]===K.snow?null:byKind[kind[q]];if(!g||!(g.len>0)||!N.leaf[kind[q]])continue;
@@ -349,6 +379,7 @@ P.swardGrid=function(){
   /* the tussock: a patch a few metres across, 0.55 to 1.15 of the kind's height */
   const t=vn(x/2.6,y/2.6,seed)*.7+vn(x/.9,y/.9,seed^0x51ed)*.3;let top=g.len*ratio*(.55+.6*(1-g.patch+g.patch*t));
   if(gmask&&gmask[q]){const gz=grazed[gmask[q]-1].graze;top=Math.min(top,gz*(.5+.8*t)+(t>.7?(t-.7)/.3*gz*1.6:0));}
+  if(GW)top*=GW.GR.tall(GW.z(x,y));
   const cm=Math.round(top*100);hgt[q]=cm>255?255:cm;if(top>maxH)maxH=top;
  }
  /* (Breaking trail) Under the snow (snow.ts sim.snow), last year's grass: its kinds and heights as the open ground would be

@@ -49,7 +49,10 @@
   const PI = Math.PI, RAD = PI / 180, C = 299792458, OMEGA_E = 7.2921151467e-5, L1 = 1575.42e6, LC = C / 1.023e6;
   const model      = S ? (S.gnssModel || (S.gnssModel = {})) : {};
   if (model.on === undefined) model.on = true;
-  Object.assign(model, Object.assign({ every: 1, channels: 12, track: 28, reacq: 31, acq: 33, impl: 2.0, mask: 5 * RAD, ionoEvery: 20 }, model));
+  Object.assign(model, Object.assign({ every: 1, channels: 12, track: 28, reacq: 31, acq: 33, impl: 2.0, mask: 5 * RAD, ionoEvery: 20,
+    /* (Stars 7.326) scint: the F layer's irregularities on each line; phaseDb: what a radian of the phase's wander costs
+       the carrier loop of its margin (EST) */
+    scint: true, phaseDb: 6 }, model));
   const hash = (n        , k        , j        )         => { let h = Math.imul(n | 0, 374761393) ^ Math.imul(k | 0, 668265263) ^ Math.imul(j | 0, 1274126177) ^ 0x7a3c19; h = Math.imul(h ^ (h >>> 13), 1103515245); h ^= h >>> 16; h = Math.imul(h ^ (h >>> 15), 2246822519); h ^= h >>> 13; return ((h >>> 0) + 0.5) / 4294967296; };
   const gauss = (n        , k        , j        )         => Math.sqrt(-2 * DM.ln(hash(n, k, j))) * DM.cos(2 * PI * hash(n, k, j + 7919));
   /* the complementary error function (Abramowitz and Stegun 7.1.26), for the bits' error rate */
@@ -81,13 +84,17 @@
       const lk = O.look(ctx.site, e.st.re, e.st.ve); if (lk.el < -5 * RAD) continue;
       const L = R.spaceLink({ id: e.sat.id, re: e.st.re, ve: e.st.ve, W: e.sat.W, gain: e.sat.gain, f: e.sat.f }, ctx.end, { sim: ctx.sim, t, bore: ctx.bore, site: ctx.site });
       if (!L.visible) continue;
-      sky.set(e.sat.index, { sat: e.sat, st: e.st, lk, cn0: L.cn0 - model.impl, healthy: e.status === 'healthy' && !Xc.adjusting(e.sat, t) });
+      /* (Stars 7.326) the F layer's irregularities on this line (ionosphere.ts scint): the fade this second off its
+         signal, and the phase's wander against what its carrier loop can hold. The world's own, so two receivers side
+         by side lose the same satellite in the same second. */
+      const sc = I && I.scint && model.scint !== false && lk.el > 0 && ctx.lat != null ? I.scint(ctx.lat, ctx.lon, t, lk.el, lk.az, e.sat.index) : null;
+      sky.set(e.sat.index, { sat: e.sat, st: e.st, lk, cn0: L.cn0 - model.impl + (sc ? sc.fade : 0), need: model.track + (sc ? model.phaseDb * sc.sigPhi : 0), s4: sc ? sc.s4 : 0, healthy: e.status === 'healthy' && !Xc.adjusting(e.sat, t) });
     }
     /* the channels: hold what the loops can hold, lose the rest */
     for (const [k, c] of r.ch) {
       const s = sky.get(k);
       c.cn0 = s ? s.cn0 : -99;
-      if (c.state === 'track' && !(c.cn0 >= model.track)) { r.log.push({ t, lost: c.id, cn0: +c.cn0.toFixed(1) }); r.ch.delete(k); r.tried.delete(k); }
+      if (c.state === 'track' && !(c.cn0 >= (s ? s.need : model.track))) { r.log.push(s && s.s4 > 0.2 ? { t, lost: c.id, cn0: +c.cn0.toFixed(1), s4: +s.s4.toFixed(2) } : { t, lost: c.id, cn0: +c.cn0.toFixed(1) }); r.ch.delete(k); r.tried.delete(k); }
       else if (c.state === 'search' && t >= c.until) {
         if (s && s.cn0 >= (c.again ? model.reacq : model.acq)) { c.state = 'track'; c.since = t; c.sf = [false, false, false]; c.iode = -1; c.eph = null; r.log.push({ t, acquired: c.id, cn0: +c.cn0.toFixed(1) }); }
         else { r.ch.delete(k); }

@@ -636,10 +636,37 @@
     return best >= 1.5 ? best : 0;
   }
 
+  /* ---- an eclipse (Stars 7.326) ----------------------------------------------------------------------------------------- */
+  /* The Moon over the Sun takes its share of the light that makes the layers (stars.ts sunShare: the disc's share left
+     uncovered at the place, by area). The light is not all the disc's: of the E and F layers' soft X-rays and far
+     ultraviolet some eighth is the corona's, which stands beyond the Moon's edge (ECL.e, EST: the E layer's electrons
+     fall to a third at totality, as the eclipse ionosondes found); of the D layer's Lyman alpha, the chromosphere's, a
+     twenty-fifth (ECL.d, EST). The D and E layers follow the light by their recombination, some three minutes behind
+     (ECL.lag, EST); the F2 layer by its own slow loss, in the day's march. A flare's X-rays come from one place on the
+     disc, covered or not: left as they are. */
+  const ECL = { e: 0.12, d: 0.04, lag: 180 };
+  const eclMemo = new Map<number, boolean>();
+  /* whether the Moon comes over the Sun anywhere on the Earth in the day before a moment (found once for each six hours) */
+  function eclNear(t: number): boolean {
+    const K = root.CinderStars; if (!K || !K.eclipseAbout) return false;
+    const k = Math.floor(t / (6 * HOUR));
+    let v = eclMemo.get(k);
+    if (v === undefined) {
+      v = false;
+      for (let tt = k * 6 * HOUR - DAY; tt <= (k + 1) * 6 * HOUR && !v; tt += 600) v = !!K.eclipseAbout(tt);
+      if (eclMemo.size > 4000) eclMemo.clear();
+      eclMemo.set(k, v);
+    }
+    return v;
+  }
+  const sunShareAt = (lat: number, lon: number, t: number): number => { const K = root.CinderStars; return K && K.sunShare ? K.sunShare(lat, lon, t) : 1; };
+  /* the ionising light's share left at a place and moment */
+  const shareE = (lat: number, lon: number, t: number): number => { const s = sunShareAt(lat, lon, t); return s + (1 - s) * ECL.e; };
+
   /* ---- the D layer at a place ------------------------------------------------------------------------------------------- */
   interface DPt { lat: number; lon: number; chi: number; cosChi: number; lt: number; mlat: number; mlt: number; fL: number; fH: number; dip: number; mlon: number;
     r12: number; kp: number; kpSlot: number; ap: number; absI: number; haf: number; hafBg: number; pcaA30: number; aaA30: number; inOval: number; oval: { eq: number; pole: number };
-    xr: Xr; sp: Space }
+    xr: Xr; sp: Space; sunLeft: number; sunE: number }
   function dAt(lat: number, lon: number, t: number): DPt {
     ensure();
     const sol = solarAt(t), mg = mag(lat, lon), R = r12(t), sp = spaceAt(t), xr = xray(t, R);
@@ -647,11 +674,15 @@
     const cosChi = clamp(DM.sin(lat * RAD) * sol.sd + DM.cos(lat * RAD) * sol.cd * DM.cos(ha * RAD), -1, 1);
     const chi = DM.acos(cosChi) / RAD, lt = mod(ha / 15 + 12, 24);
     const mlt = mod(12 + (mg.mlon - sol.mlonSun) / 15, 24);
+    /* (Stars 7.326) the Sun's share left by an eclipse: the D layer's electrons go as the root of what makes them (they
+       are lost in pairs), so its absorption does */
+    const sunLeft = cosChi > -0.2 && eclNear(t) ? sunShareAt(lat, lon, t - ECL.lag) : 1;
+    const sunE = sunLeft + (1 - sunLeft) * ECL.e, sunDl = sunLeft + (1 - sunLeft) * ECL.d;
     /* the quiet D layer (George 1971): nothing past chi 102 but the night's floor */
-    const g = 0.881 * chi < 90 ? pw(DM.cos(0.881 * chi * RAD), 1.3) : 0;
+    const g = 0.881 * chi < 90 ? pw(DM.cos(0.881 * chi * RAD), 1.3) * Math.sqrt(sunDl) : 0;
     const absI = (1 + 0.0037 * R) * (g + 0.02);
     const sunD = cosChi > 0 ? pw(cosChi, 0.75) : 0;
-    const haf = haf0(xr.flux) * sunD, hafBg = haf0(xr.bg) * sunD;
+    const haf = haf0(xr.bg * sunE + (xr.flux - xr.bg)) * sunD, hafBg = haf0(xr.bg * sunE) * sunD;
     /* (the sky answers ap as it is this quarter hour, not the slot's index: kp here is the quarter hour's) */
     const kp = sp.kpNow, am = Math.abs(mg.mlat), ov = oval(kp, mlt);
     const inOval = smooth(ov.eq - 1.5, ov.eq + 0.5, am) * (1 - smooth(ov.pole - 0.5, ov.pole + 1.5, am));
@@ -660,7 +691,7 @@
     if (sp.pfu > 1) { const cut = 63.5 - 1.1 * kp; pcaA30 = 0.115 * Math.sqrt(sp.pfu) * smooth(cut - 2, cut + 2, am) * (0.2 + 0.8 * (1 - smooth(90, 100, chi))); }
     /* auroral absorption: the oval's falling electrons, most in the morning sector (EST) */
     const aaA30 = inOval > 0 && kp > 1 ? 0.35 * pw(kp - 1, 1.2) * (0.4 + 0.6 * gss(wrap12(mlt - 5), 3.5)) * inOval : 0;
-    return { lat, lon, chi, cosChi, lt, mlat: mg.mlat, mlon: mg.mlon, mlt, dip: mg.dip, fL: mg.fL100, fH: mg.fH300, r12: R, kp, kpSlot: sp.kp, ap: sp.apNow, absI, haf, hafBg, pcaA30, aaA30, inOval, oval: ov, xr, sp };
+    return { lat, lon, chi, cosChi, lt, mlat: mg.mlat, mlon: mg.mlon, mlt, dip: mg.dip, fL: mg.fL100, fH: mg.fH300, r12: R, kp, kpSlot: sp.kp, ap: sp.apNow, absI, haf, hafBg, pcaA30, aaA30, inOval, oval: ov, xr, sp, sunLeft, sunE };
   }
 
   /* ---- the layers at a place ------------------------------------------------------------------------------------------- */
@@ -709,10 +740,12 @@
     let ha = mod(sol.utMin + sol.eqt + 4 * lon, 1440) / 4 - 180 - NSTEP * DHA;
     let c = DM.cos(ha * RAD), sn = DM.sin(ha * RAD);
     let N = 0, m = 0, nEq = 0;
+    /* (Stars 7.326) an eclipse in the past day took its share of the light at each of its half hours */
+    const ecl = eclNear(t);
     for (let k = 0; k <= NSTEP; k++) {
       const cosChi = A + B * c;
       const S = look(tabF as Float64Array, cosChi), sw = smooth(0.11, 0.25, S);
-      const nd = N0 * S;
+      const nd = N0 * S * (ecl && cosChi > -0.2 ? shareE(lat, lon, t - (NSTEP - k) * STEP) : 1);
       const target = sw * Math.max(nd, nFloor) + (1 - sw) * nFloor;
       const dec = EN + (ED_LT[Math.floor(mod(ha / 15 + 12, 24) * 4) % 96] - EN) * sw;
       if (k === 0) { N = target; m = sw; } else { N = target + (N - target) * dec; m = sw + (m - sw) * EM; }
@@ -740,7 +773,7 @@
 
     /* E: the CCIR's day formula through Chapman's function at 110 km, the night's floor, the oval's own by night */
     const invChE = look(tabE as Float64Array, d.cosChi);
-    const foEday = invChE > 0 ? 0.9 * pw((180 + 1.44 * R) * invChE, 0.25) : 0;
+    const foEday = invChE > 0 ? 0.9 * pw((180 + 1.44 * R) * invChE * d.sunE, 0.25) : 0;   /* (an eclipse's share of the light under the same quarter power) */
     const foEnight = 0.2515 * Math.sqrt(1 + 0.021 * PHI);   /* (0.004 (1 + 0.021 F10.7)^2)^(1/4) */
     const aurE = (1 + 0.45 * kp) * d.inOval * smooth(90, 100, d.chi);   /* only where the sun's own E layer has gone */
     const foE = Math.max(foEday, foEnight, aurE);
@@ -748,7 +781,7 @@
     let foF1 = 0;
     if (d.cosChi > 0.5 + 0.3 * Math.max(0, -season) * midW * Rp / 150) {
       const fs = 4.35 + 0.0058 * am - 0.00012 * am * am + 0.01 * R, n = 0.093 + 0.00461 * am - 0.000054 * am * am + 0.0003 * R;
-      foF1 = fs * pw(d.cosChi, n);
+      foF1 = fs * pw(d.cosChi, n) * pw(d.sunE, 0.25);
       if (foF1 > 0.92 * foF2) foF1 = 0;
     }
     /* the peak's height: M(3000)F2 by day and night, lower over the magnetic equator after sunset (EST), then Bradley and Dudeney */
@@ -775,6 +808,7 @@
     const hh = Math.floor(p.lt), mm = Math.floor((p.lt - hh) * 60);
     out.push('local time ' + String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0') + ', the sun ' + (p.chi < 90 ? Math.round(90 - p.chi) + ' degrees up' : Math.round(p.chi - 90) + ' degrees below the horizon') + '; sunspot number ' + Math.round(p.r12) + ' (smoothed)');
     out.push('F2 ' + p.foF2.toFixed(1) + ' MHz at ' + Math.round(p.hmF2) + ' km: ' + (p.sunlit > 0.6 ? 'built by the sun' : p.sunlit > 0.15 ? 'the sun leaving it or returning' : 'night: decaying since the sun left it, held up by the plasmasphere above'));
+    if (p.sunLeft < 0.99) out.push('an eclipse: the Moon covers ' + Math.round((1 - p.sunLeft) * 100) + '% of the Sun here; the E layer and the D layer\'s absorption fall with the light, the F2 layer behind them');
     if (p.parts.winter > 1.08) out.push('winter: the oxygen-rich winter air lifts the day\'s F2 (the winter anomaly)');
     else if (p.parts.winter < 0.93) out.push('summer: the nitrogen-rich summer air keeps the day\'s F2 down');
     if (p.parts.ea > 1.08) out.push('on a crest of the equatorial anomaly (magnetic latitude ' + Math.round(p.mlat) + ')');
@@ -1022,7 +1056,139 @@
      advanced by as much) */
   const ionoDelay = (tecu: number, fMHz: number): number => 40.3 * tecu * 1e16 / (fMHz * 1e6 * fMHz * 1e6);
 
-  const api = { at, dAt, absorb, hop, mufE, mufEs, mufF1, mufF2, dmaxF2, path, sun, space, events, mag, why, r12: (t: number): number => { ensure(); return r12(t); },
+  /* ---- the Sun on the radio (Stars 7.326) ------------------------------------------------------------------------------ */
+  /* The Sun's radio flux at the Earth at f MHz, in solar flux units (1e-22 W/m2/Hz), from this Sun's own state:
+       THE QUIET SUN   the corona's million degrees at metre waves, the chromosphere's ten thousand at centimetres (QS_S:
+                       its flux by frequency, as recalled from the standard curve: 0.6 sfu at 50 MHz, 68 at 2800 MHz).
+       ITS SPOTS       the slowly varying part over the active regions, strongest from 3 to 10 cm. F10.7 is this Sun's
+                       reading at 2800 MHz (f107); its excess over the quiet Sun is spread by frequency (SV_S, EST).
+       ITS BURSTS      each flare on the side we see (eruptions). At centimetres the flare's fast electrons spiralling
+                       in its loops (gyrosynchrotron): a hump near 8 GHz while the X-rays rise (Neupert: the radio
+                       follows the X-rays' rate of rise), some 700 sfu for an X1, scattered threefold either way (EST).
+                       At metres, plasma emission: the electron beams of the flare's start (type III); then with a CME
+                       its shock's slow sweep down through the frequencies (type II: a band at the plasma frequency
+                       where the shock has reached, and at twice it, leaving 150 MHz as the X-rays peak and falling by
+                       e every 300 s for a cloud of 1000 km/s, half the first beams' strength) and an hour of continuum a
+                       thirtieth of it (type IV); some 2000 sfu at
+                       100 MHz for an X1, scattered fivefold (EST: the great ones pass 1e5). And rarely at decimetres
+                       a storm of spikes very much greater (the maser's: 6 December 2006's million sfu at 1.4 GHz,
+                       which took GPS receivers across the sunlit side down together): a long tail (EST).
+     {sfu, quiet, burst, cls: the class of the flare whose burst is the greatest now} */
+  const QS_F = [20, 30, 50, 100, 200, 400, 1000, 1500, 2800, 5000, 10000, 30000];
+  const QS_S = [0.07, 0.2, 0.6, 1.6, 5, 16, 40, 50, 68, 110, 270, 1800], SV_S = [0, 0, 0.005, 0.02, 0.05, 0.15, 0.5, 0.75, 1, 1.1, 0.9, 0.5];
+  function byLogF(V: number[], f: number, logV: boolean): number {
+    const n = QS_F.length;
+    if (f <= QS_F[0]) return logV ? V[0] * pw(f / QS_F[0], 2.6) : V[0];
+    if (f >= QS_F[n - 1]) return V[n - 1];
+    let i = 0; while (f > QS_F[i + 1]) i++;
+    const u = DM.ln(f / QS_F[i]) / DM.ln(QS_F[i + 1] / QS_F[i]);
+    return logV ? V[i] * pw(V[i + 1] / V[i], u) : V[i] + (V[i + 1] - V[i]) * u;
+  }
+  const S_RAD = 0x52ad1, S_SCI = 0x5c193;
+  function sunBurst(e: Eru, f: number, t: number): number {
+    const dt = t - e.t;
+    if (dt < 0 || dt > e.tr + 12 * e.td) return 0;
+    const key = Math.floor(e.t), big = e.flux / 1e-4;
+    /* the impulsive phase: up with the X-rays' rate of rise to their peak, gone in a third of the rise after it */
+    const imp = dt < e.tr ? dt / e.tr : DM.exp(-(dt - e.tr) / (0.3 * e.tr));
+    const sMu = 700 * pw(big, 0.9) * DM.exp(1.1 * gauss(key, 1, S_RAD)), x = f / (8000 * pw(big, 0.15));
+    let s = sMu * imp * (x < 1 ? pw(x, 2.5) : pw(x, -2.5));
+    let m = imp;
+    if (e.cme && dt > e.tr) {
+      const fII = 150 * DM.exp(-(dt - e.tr) * Math.max(e.v, 300) / 3e5), lf = DM.ln(f / fII);
+      if (fII > 12) m += 0.5 * (gss(lf, 0.2) + 0.6 * gss(lf - Math.LN2, 0.2));
+      m += 0.03 * DM.exp(-(dt - e.tr) / (1.5 * e.td));
+    }
+    s += 2000 * pw(big, 0.7) * DM.exp(1.6 * gauss(key, 2, S_RAD)) * pw(Math.max(f, 20) / 100, -1.5) * (f > 500 ? pw(f / 500, -1.5) : 1) * m;
+    s += 0.3 * sMu * DM.exp(2.0 * gauss(key, 3, S_RAD)) * imp * gss(DM.ln(f / 1400), 0.6);
+    return s;
+  }
+  function sunRadio(f: number, t: number): { sfu: number; quiet: number; burst: number; cls: string } {
+    ensure();
+    const quiet = byLogF(QS_S, f, true) + Math.max(0, f107(r12(t)) - 68) * byLogF(SV_S, f, false);
+    const k = Math.floor(t / BIN);
+    let burst = 0, topS = 0, topC = '';
+    for (let kk = k - 3; kk <= k; kk++) for (const e of eruptions(kk)) {
+      if (!visible(e)) continue;
+      const s = sunBurst(e, f, t); burst += s; if (s > topS) { topS = s; topC = cls(e.flux); }
+    }
+    return { sfu: quiet + burst, quiet, burst, cls: topC };
+  }
+
+  /* ---- scintillation (Stars 7.326) ------------------------------------------------------------------------------------- */
+  /* What the F layer's irregularities do to a line up through them at L band: S4 (the signal's power wandering: its
+     standard deviation over its mean), the phase's wander (rad) and the fade this second (dB), where the line pierces
+     the layer 350 km up.
+       THE EQUATOR'S PLUMES  after sunset the layer over the magnetic equator, lifted by the evening's field, overturns
+                       (Rayleigh-Taylor) and bubbles of thin plasma rise through it, drawn out along the field to the
+                       anomaly's crests. From 19:30 local time to past midnight, most at the crests (15 degrees of
+                       magnetic latitude), at the equinoxes and at solar maximum, on some evenings and not others
+                       (the evening's own draw for each 15 degrees of longitude), in plumes some 250 km apart
+                       drifting east at 100 m/s, each a cluster of channels some 40 km apart, so a line through one
+                       has minutes of deep fading and minutes of little. S4 to 1 at a crest at solar maximum, a few
+                       tenths at minimum (EST, after WBMOD and ITU-R P.531 in shape).
+       THE OVAL        the aurora's own irregularities and the polar cap's patches: the phase wanders (tenths of a
+                       radian, a radian in a great storm), the power little at L band (EST).
+     The fade is the diffraction pattern's own and the same for every receiver under it: a pattern of the Fresnel scale
+     (sqrt(2 lambda z): 365 m at L1) frozen in the drifting plasma, so a receiver a kilometre east has the same fade ten
+     seconds on. Its power is Rician: a steady part and a scattered part of S4's making, their mean one. */
+  function noise1(x: number, seed: number): number { const i = Math.floor(x), u = x - i, w = u * u * (3 - 2 * u); return h3(i % 1000003, seed, S_SCI) * (1 - w) + h3((i + 1) % 1000003, seed, S_SCI) * w; }
+  /* a unit normal field over a plane, smooth between its lattice's draws and of the same spread everywhere */
+  function gfield(x: number, y: number, seed: number): number {
+    const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v);
+    const w00 = (1 - a) * (1 - b), w10 = a * (1 - b), w01 = (1 - a) * b, w11 = a * b, ii = i % 1000003, jj = (j % 1000003) * 131 + seed;
+    const g = w00 * gauss(ii, jj, S_SCI) + w10 * gauss(ii + 1, jj, S_SCI) + w01 * gauss(ii, jj + 131, S_SCI) + w11 * gauss(ii + 1, jj + 131, S_SCI);
+    return g / Math.sqrt(w00 * w00 + w10 * w10 + w01 * w01 + w11 * w11);
+  }
+  interface Scint { s4: number; sigPhi: number; fade: number; why: string }
+  const NO_SCINT: Scint = { s4: 0, sigPhi: 0, fade: 0, why: '' };
+  function scint(lat: number, lon: number, t: number, el: number, az: number, sat = 0): Scint {
+    ensure();
+    if (!(el > 0)) return NO_SCINT;
+    const ce = RE * DM.cos(el) / (RE + 350), se = Math.sqrt(1 - ce * ce), secz = 1 / se, psi = PI / 2 - el - DM.atan2(ce, se);
+    const la = lat * RAD, sp = clamp(DM.sin(la) * DM.cos(psi) + DM.cos(la) * DM.sin(psi) * DM.cos(az), -1, 1), cp = Math.sqrt(1 - sp * sp);
+    const sdl = clamp(DM.sin(psi) * DM.sin(az) / Math.max(cp, 1e-6), -1, 1);
+    const plat = DM.atan2(sp, cp) / RAD, plon = lon + DM.atan2(sdl, Math.sqrt(1 - sdl * sdl)) / RAD;
+    const mg = mag(plat, plon), am = Math.abs(mg.mlat), kp = spaceAt(t).kpNow;
+    if (am >= 35 && (am <= 45 || kp <= 2)) return NO_SCINT;
+    let s4 = 0, sig = 0, why = '';
+    if (am < 35) {
+      const sol = solarAt(t), ha = mod(sol.utMin + sol.eqt + 4 * plon, 1440) / 4 - 180, lt = mod(ha / 15 + 12, 24), x = lt < 12 ? lt + 24 : lt;
+      const night = smooth(19, 20.5, x) * (1 - smooth(24.5, 28, x));
+      if (night > 0) {
+        const solF = 0.25 + 0.75 * clamp(r12(t) / 150, 0, 1), c2 = DM.cos(2 * PI * (sol.doy - 80) / 365.25), seas = 0.55 + 0.45 * c2 * c2;
+        /* this evening's own draw for these 15 degrees of longitude */
+        const eve = Math.floor((t + plon * 240 - 12 * HOUR) / DAY), sec = Math.floor(mod(plon, 360) / 15);
+        if (h3(eve, sec, S_SCI) < (0.15 + 0.75 * solF) * seas) {
+          const amp = 0.4 + 0.6 * h3(eve, sec + 97, S_SCI);
+          const xk = mg.mlon * 111.2 * DM.cos(mg.mlat * RAD) - 0.1 * (t - eve * DAY);
+          const plume = smooth(0.42, 0.7, noise1(xk / 250, eve * 31 + sec));
+          /* a plume is not one thing: its bubbles rise as channels some 40 km apart, the irregularities thick in a
+             channel and thin in the whole plasma between two, so the line meets them in spells of minutes */
+          const chan = 0.3 + 0.7 * smooth(0.25, 0.75, noise1(xk / 40, eve * 31 + sec + 5003));
+          s4 = Math.min(1.1, night * (0.5 * gss(mg.mlat, 6) + gss(am - 15, 6)) * (0.3 + 0.7 * solF) * amp * plume * chan * pw(secz, 0.9));
+          sig = 0.6 * s4;
+          if (s4 > 0.1) why = 'the evening\'s plumes over the magnetic equator';
+        }
+      }
+    }
+    if (am > 45 && kp > 2) {
+      const d = dAt(plat, plon, t), cap = smooth(d.oval.pole - 1, d.oval.pole + 3, am), act = Math.max(d.inOval, 0.4 * cap);
+      const s2 = (0.06 + 0.11 * (kp - 2)) * act * Math.sqrt(secz);
+      if (s2 > sig) { sig = s2; if (s2 > 0.15) why = d.inOval >= 0.4 * cap ? 'the aurora\'s oval on the line' : 'the polar cap\'s patches on the line'; }
+      s4 = Math.max(s4, Math.min(0.5, 0.04 * Math.max(0, kp - 3) * d.inOval * pw(secz, 0.9)));
+    }
+    let fade = 0;
+    if (s4 > 0.02) {
+      const s = Math.min(s4, 0.999), a2 = Math.sqrt(1 - s * s), sg = Math.sqrt((1 - a2) / 2), LF = 0.365 * Math.sqrt(secz);
+      const u = (lon * 111.2 * DM.cos(lat * RAD) - 0.1 * t) / LF, v = lat * 111.2 / LF, sd = Math.abs(sat | 0) % 60;
+      const re = Math.sqrt(a2) + sg * gfield(u, v, 2 * sd + 1), im = sg * gfield(u, v, 2 * sd + 2);
+      fade = 10 * DM.log10(Math.max(re * re + im * im, 1e-4));
+    }
+    return { s4, sigPhi: sig, fade, why };
+  }
+
+  const api = { at, dAt, absorb, hop, sunRadio, scint, ECL, mufE, mufEs, mufF1, mufF2, dmaxF2, path, sun, space, events, mag, why, r12: (t: number): number => { ensure(); return r12(t); },
     ne, slantTec, ionoDelay, layersAt,
     kp: (t: number): number => { ensure(); return spaceAt(t).kp; }, oval, apOfKp, kpOfAp, kpText, gScale, cls, chapman, f107,
     cycles: (): Cyc[] => { ensure(); return CYC; }, POLE, B0, ELEV_MIN, NF,

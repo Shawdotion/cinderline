@@ -147,6 +147,46 @@ P.transmit=function(spec: any){
  return record;
 };
 
+/* (Keyed 7.327) HOW LOUD A TRANSMISSION IS AT A MOMENT, 0 to 1: the net's own account of a man talking, for anything that
+   shows or uses it (the Pulse's green caps, director.ts). The air time above is 0.38 s a word and 0.55 s more, which is
+   his switch: down a little before he speaks (lead) and let go a little after (tail). Between them each word has the same
+   share of the time. A word is its syllables (EST: its groups of vowels, a silent last e not counted, a figure one each),
+   each a rise and fall of the voice; a short gap closes the word, a longer one a comma or a stop. How hard he speaks is
+   his effort in dB over a quiet voice: handed in where the page knows it (voice-live.ts radioEffort: the noise round
+   him, his arousal and composure), else from the record's own stress and precedence. A hard-pressed man is louder and
+   less even: his syllables differ more one from the next. The same record at the same time gives the same level, on
+   every machine: the unevenness is counted from the record's id, not drawn. */
+S.airSpeech={lead:.3,tail:.25,gap:.2,stop:.5,        // s, s; the share of a word's time that is its gap, and after a comma or stop
+ effort:{base:3,stress:15,flash:3,quiet:.5,per:.02},  // dB: on any net, at full stress, a flash; the level of a quiet voice, and a dB's rise
+ uneven:{calm:.15,pressed:.45}};                      // how much a syllable's height differs from the next
+const AIR_WORDS=new WeakMap<any,any>();
+function airWords(r: any){
+ let W=AIR_WORDS.get(r);
+ if(!W){
+  const ws=String(r.text||'').trim().split(/\s+/);
+  W=ws.map((w: string)=>{const core=w.toLowerCase().replace(/[^a-z0-9]/g,''),dg=(core.match(/[0-9]/g)||[]).length;
+   let n=(core.replace(/[0-9]/g,' ').replace(/e$/,'').match(/[aeiouy]+/g)||[]).length+dg;
+   return{n:Math.max(1,n),stop:/[,.;:!?]$/.test(w)};});
+  AIR_WORDS.set(r,W);
+ }
+ return W;
+}
+const airHash=(a: number,b: number,c: number)=>{let h=Math.imul(a|0,374761393)^Math.imul(b|0,668265263)^Math.imul(c|0,2246822519);h=Math.imul(h^(h>>>13),1274126177);return((h^(h>>>16))>>>0)/4294967296;};
+S.airEffort=function(r: any){const E=S.airSpeech.effort;return E.base+E.stress*clamp(r.stress||0,0,1)+(r.priority==='flash'?E.flash:0);};
+S.airLevel=function(r: any,t: number,effort?: number){
+ const M=S.airSpeech,secs=r.seconds||1,tt=t-r.time;
+ if(!(tt>=0&&tt<secs))return 0;
+ const talk=Math.max(.2,secs-M.lead-M.tail),x=(tt-M.lead)/talk;
+ if(x<0||x>=1)return 0;
+ const W=airWords(r),i=Math.min(W.length-1,Math.floor(x*W.length)),w=W[i],u=x*W.length-i;
+ const said=1-(w.stop?M.stop:M.gap);
+ if(u>=said)return 0;
+ const v=u/said*w.n,k=Math.min(w.n-1,Math.floor(v)),hump=Math.sin(Math.PI*(v-k));
+ const E=effort!=null?effort:S.airEffort(r),press=clamp(r.stress||0,0,1);
+ const loud=clamp(M.effort.quiet+M.effort.per*E,0,1),un=M.uneven.calm+(M.uneven.pressed-M.uneven.calm)*press;
+ return loud*(1-un*airHash(r.id,i,k))*Math.sqrt(hump);
+};
+
 /* (7.316) Who spoke for a station, kept by the voice his records name (voiceId), with his side and, for a man of the field,
    his unit: what the page needs to find his voice and tongue, as a man's are found from his unit. spec.by is a person or
    a unit. */

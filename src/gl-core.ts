@@ -469,7 +469,7 @@ float level(float E){return .28+.72*clamp(log(max(E,1e-6)*20.)/10.5966,0.,1.);}
 float gSunT=1.;
 vec3 staticLux(vec3 p,vec3 n){
  vec3 lamp=vec3(0.);
- float up=0.;
+ float up=0.,outer=0.,roof=0.;
  gDF=1.;
  gSunT=cloudSunT(p)*leafT(p);
  if(uIntMap.x>0.){
@@ -492,7 +492,14 @@ vec3 staticLux(vec3 p,vec3 n){
     c=c2;ks=float(s);
    }
    float a=c.a;
-   if(a>.25&&a<.75&&dot(n.xy,n.xy)>.25)a=texelFetch(uInt,ivec2(clamp(iu+n.xy*.3*uIntMap.xy,0.,.9999)*sz)+ivec2(0,int(ks*sz.y)),0).a;
+   if(a>.25&&a<.75&&dot(n.xy,n.xy)>.25){
+    a=texelFetch(uInt,ivec2(clamp(iu+n.xy*.3*uIntMap.xy,0.,.9999)*sz)+ivec2(0,int(ks*sz.y)),0).a;
+    if(a<.25)outer=1.;   // a building's wall, the face that looks at the street
+   }
+   /* and the same face where it stands a hand outside the wall's own texel: a step back through it finds the wall */
+   else if(a<.25&&dot(n.xy,n.xy)>.25&&texelFetch(uInt,ivec2(clamp(iu-n.xy*.4*uIntMap.xy,0.,.9999)*sz)+ivec2(0,int(ks*sz.y)),0).a>.25)outer=1.;
+   /* (Town lights 7.332) a roof: a face that looks up, on or over the top of the building it stands over */
+   if(a>.25&&n.z>.5&&p.z>=uIntZ.x+c.b*uIntZ.y)roof=1.;
    if(a>.25&&p.z<uIntZ.x+c.b*uIntZ.y){
     /* the light there, filtered: the factor (R squared) and the lamps (G squared, 2000 lux), within its storey's layer */
     vec2 fu=clamp(iu+n.xy*.12*uIntMap.xy,vec2(0.,.5/sz.y),vec2(1.,1.-.5/sz.y));
@@ -506,7 +513,18 @@ vec3 staticLux(vec3 p,vec3 n){
  if(up>.5)return lamp;
  if(uLuxMap.z<.5)return lamp;
  vec2 q=p.xy+n.xy*.35;
- return texture(uLux,vec2(q.x*uLuxMap.x,q.y*uLuxMap.y)).rgb+lamp;
+ vec4 t=texture(uLux,vec2(q.x*uLuxMap.x,q.y*uLuxMap.y));
+ /* (Town lights 7.332) The map is the light on a man's chest a metre over the ground, whichever way it came. Under a
+    roof that is the light on the floor of the room below (the street's, come in at the windows), none of it the
+    roof's: a roof takes nothing from the map. A lamp that stands over a roof does not light it yet. */
+ if(roof>.5)return lamp;
+ /* What came out of a building's windows, or off a lit sign on its front (the map's fourth number: that share's
+    three colours summed), left the wall going outward: the wall it came through has it behind its face, so a
+    building's outer wall takes none of it. A lit shop's front was otherwise drawn as bright as the pavement under
+    its window, to the roof. What crosses the street from the windows opposite, a few lux, is lost to the walls
+    with it. */
+ if(outer>.5){float m=t.r+t.g+t.b;if(m>1e-5)t.rgb*=1.-clamp(t.a/m,0.,1.);}
+ return t.rgb+lamp;
 }
 /* (In the flash) A beam (a man's weapon light): its line packed into the light's fourth number as its bearing and its
    height in tenths of a degree, 1 + a + 3601 e (exact in a float), and the battle's own law for how it falls off the line
@@ -1278,6 +1296,11 @@ void main(){
   float day=clamp((level(uAmbLux)-.28)/.72,0.,1.);
   if(!mull&&lh(cell+vMat.y*97.)<vMat.z*(1.-day))glow=vec3(1.,.78,.5)*mix(1.,.16,day)*.6;
   refl=.3;spec=1.;
+ }else if(mat>13.5&&mat<14.5){
+  /* (Town lights 7.332) a face lit from within (a shop's lit sign, dress-fx.ts): it gives its own colour, the night's
+     full; by day a lightbox's 300 cd/m2 is a small part of what the sun puts on its paint */
+  float day=clamp((level(uAmbLux)-.28)/.72,0.,1.);
+  glow=base*mix(.9,.08,day);
  }else if(mat>12.5&&mat<13.5){
   /* standing corn (7.33, gl-world.js cropCanopy): from above, the ears' surface. vMat.y how ripe it is; on the top vUV.x how far in
      from the field's edge (0 at the stalks, 1 a metre and more in). What makes a field of wheat read as one, largest first:
@@ -1484,6 +1507,16 @@ uniform sampler2D uSnowD;uniform vec4 uSnowM;uniform vec4 uSnowP;uniform vec4 uS
    foot to top, its brow's height over its foot (nought where the beds stand as no cliffs), and the metres of height
    under its foot where what has fallen from the face lies and where the slope's rock comes back */
 uniform vec4 uRockB;uniform vec4 uRockS;uniform vec4 uRockF;
+/* (The country's rock) the rock itself (rock.ts, sim.rock and sim.rockBeds; gl-world.js rockBind). uRockW: the folds, three
+   waves each (kx, ky, phase, height): a point's place in its rock is hb = z + x dipX + y dipY + c less each wave's height
+   times sin(kx x + ky y + phase). uRockT: the column's sixteen beds, each (its foot over its period's start, its thickness,
+   how far it stands out 0 to 1), the place's bed the one of its period; uRockF: the thickest bed standing, the brow's
+   share of a bed's thickness (nought where the beds stand as no cliffs), and the debris's metres as before. uRockK: the
+   climate: how humid (0 a desert, 1), the warmest month's mean at the battle's nought (C), how wet the rock (lichen,
+   moss, running water), a desert's varnish; uRockS.w: the climate's part on. uRockG: the rock's fabric on a face: a set
+   of beds' thickness (m of hb), how open its partings, its master joints' spacing (m), its grain; uRockCa, Cb its two
+   shades weathered, Cs its stain, Cf its fresh break. */
+uniform vec4 uRockW[3];uniform vec4 uRockT[16];uniform vec4 uRockK;uniform vec4 uRockG;uniform vec3 uRockCa;uniform vec3 uRockCb;uniform vec3 uRockCs;uniform vec3 uRockCf;
 ${TRAIL_GLSL}
 /* Pristan 7.10: what the ground is made of (ground-kind.js, the kind in the red channel, nearest, over the map with the
    district texture's UVs; gl-world.js kindTexture), and on (x), its texels across (y) and down (z), and (7.38) the kind
@@ -1668,7 +1701,7 @@ vec3 scree(vec2 p,float px){
  float near=1.-smoothstep(.02,.12,px),mid=1.-smoothstep(.1,.5,px);
  vec2 q=p*2.6+vec2(tn(p*1.3),tn(p*1.3+5.))*.8,ci=floor(q),f=fract(q);
  float r=length(f-.5-(vec2(kh(ci+1.7),kh(ci+3.1))-.5)*.4);
- vec3 c=mix(vec3(.46,.44,.40),vec3(.56,.52,.46),kh(ci))*(.86+.22*tn(p*.15));
+ vec3 c=mix(mix(uRockCa,uRockCf,.2)*.95,mix(uRockCb,uRockCf,.45)*.98,kh(ci))*(.86+.22*tn(p*.15));
  c*=1.-.35*smoothstep(.3,.48,r)*mid;
  return c*(1.+(kh(floor(p*14.))-.5)*.2*near);
 }
@@ -1901,6 +1934,17 @@ vec3 swardLook(int k,vec3 c,vec2 p,float px){
    the ground round the rock, the highest other kind among the four texels, nought where all four are rock) */
 vec2 rockKv(int k){return vec2((k&127)==20?1.:0.,k>=128?1.:0.);}
 float rockOther(int k){int q=k&127;return q==20?0.:float(q);}
+/* (What grows) stony ground (kind 21) near here: its share between the four texels round the point, and the kind beside
+   it (what the stones lie among) */
+vec2 fellNear(vec2 uv){
+ vec2 f=uv*uKindMap.yz-.5,fr=fract(f);ivec2 i=ivec2(floor(f)),mx=ivec2(uKindMap.yz)-1;
+ #define KT(o) (int(texelFetch(uKind,clamp(i+o,ivec2(0),mx),0).r*255.+.5)&127)
+ int a=KT(ivec2(0,0)),b=KT(ivec2(1,0)),c=KT(ivec2(0,1)),d=KT(ivec2(1,1));
+ #undef KT
+ vec4 s=vec4(a==21?1.:0.,b==21?1.:0.,c==21?1.:0.,d==21?1.:0.);
+ vec4 o=vec4(a==21||a==20?0.:float(a),b==21||b==20?0.:float(b),c==21||c==20?0.:float(c),d==21||d==20?0.:float(d));
+ return vec2(mix(mix(s.x,s.y,fr.x),mix(s.z,s.w,fr.x),fr.y),max(max(o.x,o.y),max(o.z,o.w)));
+}
 vec3 rockNear(vec2 uv){
  vec2 f=uv*uKindMap.yz-.5,fr=fract(f);ivec2 i=ivec2(floor(f)),mx=ivec2(uKindMap.yz)-1;
  #define KT(o) int(texelFetch(uKind,clamp(i+o,ivec2(0),mx),0).r*255.+.5)
@@ -1912,9 +1956,12 @@ vec3 rockNear(vec2 uv){
 /* how much of this pixel is rock: its slope past the edge's, the edge wandering over some 10 m, 2 m and half a metre
    (EST: snow and soil hold a little steeper here, a little less there, by the rock's joints and the drifts; with the
    half metre the edge is ragged, as an outcrop's is, where it ran round a patch of steep ground as one smooth line) */
+float gGreen=0.;    // (The country's rock) how far soil and plants cover what is not too steep here (0 to 1; nought with the climate's part off)
+float gBare=0.;     // and how far the climate strips it (a desert, or the cold of the heights)
 float rockShare(float sl,float slw,vec3 p){
  float wob=(tn(p.xy*.11+vec2(p.z*.07,3.))-.5)*.7+(tn(p.xy*.53+vec2(7.,p.z*.3))-.5)*.3+(tn(p.xy*1.9+vec2(p.z*.9,1.))-.5)*.45;
- float t=uRockS.y*(1.+uRockS.z*wob),w=max(slw*.7,.04);
+ /* (The country's rock) bare country holds no soil on ground a covered one would: rock shows from 42 degrees, not 55 */
+ float t=uRockS.y*mix(1.,.62,gBare)*(1.+uRockS.z*wob),w=max(slw*.7,.04);
  return smoothstep(t-w,t+w,sl);
 }
 /* (Rock bands) where a band stands as a cliff, its parts told by height: the drawn ground's place up through its beds
@@ -1925,14 +1972,31 @@ float rockShare(float sl,float slw,vec3 p){
    teeth, hanging down the face; height runs on over the triangles, so an edge drawn by height is level along the face.
    The brow and the fallen rock's edge wander a metre or so, as a weathered brow and a fan of scree do. */
 float gDebris=0.;   // how much of this pixel is what has fallen from a face above it (rockBand), drawn as scree
+float gFell=0.;     // (What grows) how much of it is stony ground (the kinds' fell), between texels
 float gScree=0.;    // how much of it is the broken rock of steep ground where no snow lies (the kind's rock not drawn as rock)
+/* (The country's rock) a point's place in its rock: its height less the height of the rock's layering there (the tilt,
+   and the folds' three waves) */
+float rockHb(vec3 p){
+ float h=p.z+uRockB.x*p.x+uRockB.y*p.y+uRockB.z;
+ for(int i=0;i<3;i++){vec4 w=uRockW[i];h-=w.w*sin(w.x*p.x+w.y*p.y+w.z);}
+ return h;
+}
+/* (The country's rock) each bed its own: the place's period n holds one bed (its foot b0.x over the period's start, b0.y
+   thick, standing out b0.z), the next period up the bed whose fallen rock may lie here. In the bed: its face up to its
+   brow, its ledge above (bare of soil in a bare climate: broken rock lies on it); a bed that does not stand out is the
+   slope's own rock. Out of it: the slope's rock, less what lies fallen under the foot of the bed next above. */
 float rockBand(vec3 p,float sr){
- float hb=p.z+uRockB.x*p.x+uRockB.y*p.y+uRockB.z,P=uRockB.w,m=mod(hb+.5*P,P)-.5*P,aa=max(fwidth(hb),.03);
- float wb=tn(p.xy*.19+vec2(2.,hb*.02))-.5,bw=uRockF.y+wb*1.6;
- float face=smoothstep(-aa,aa,m)*(1.-smoothstep(bw-aa,bw+aa,m));
- float under=m<0.?smoothstep(uRockF.z,uRockF.w,-m+wb*2.):m>=uRockF.x?1.:0.;
- gDebris=m<0.?1.-under:0.;
- return face+under*sr;
+ float hb=rockHb(p),P=uRockB.w,n=floor(hb/P),l=hb-n*P,aa=max(fwidth(hb),.03);
+ vec4 b0=uRockT[int(mod(n,16.))],b1=uRockT[int(mod(n+1.,16.))];
+ float m=l-b0.x,wb=tn(p.xy*.19+vec2(2.,hb*.02))-.5,bw=b0.y*uRockF.y+wb*min(1.6,.12*b0.y);
+ if(m>=0.&&m<b0.y){
+  float face=smoothstep(-aa,aa,m)*(1.-smoothstep(bw-aa,bw+aa,m));
+  gDebris=(1.-face)*b0.z*gBare*.8;
+  return mix(sr,face,b0.z);
+ }
+ float dn=m<0.?-m:P+b1.x-l,sh=m<0.?b0.z:b1.z,under=smoothstep(uRockF.z,uRockF.w,dn+wb*2.);
+ gDebris=(1.-under)*sh;
+ return sr*(1.-sh*(1.-under));
 }
 /* q: along the face (m), up through the beds (m). The rock as a crag of bedded rock stands (EST, as limestone and
    sandstone crags do): sets of beds some 2 to 4 m thick, parted by bedding planes that wander a little along the face
@@ -1942,8 +2006,9 @@ float rockBand(vec3 p,float sr){
    light. (7.276's first look laid one bed a joint's length with every joint offset, and from a hundred metres it read
    as a wall of bricks.) rockSet: the set's number, how far up it (0 to 1), its thickness (m) */
 vec3 rockSet(vec2 q){
- float u=(q.y+.9*tn(vec2(q.x*.021,q.y*.013+2.1)))/3.2+1.5*tn(vec2(q.y*.09,7.3));
- float si=floor(u);return vec3(si,fract(u),3.2*(.6+.8*kh(vec2(si,1.9))));
+ /* (The country's rock) a set's thickness the rock's own (uRockG.x: 3.2 m in limestone, a hand's width of slate) */
+ float st=uRockG.x,u=(q.y+.28*st*tn(vec2(q.x*.021,q.y*.013+2.1)))/st+1.5*tn(vec2(q.y*.29/st,7.3));
+ float si=floor(u);return vec3(si,fract(u),st*(.6+.8*kh(vec2(si,1.9))));
 }
 /* the metres to the nearest master joint and to the nearest lesser one here, how open the master one stands, and the
    block's own number: a block a set's height between two master joints. Not every lesser joint shows, and those that
@@ -1951,9 +2016,10 @@ vec3 rockSet(vec2 q){
    from a hundred metres as the courses of a wall). */
 vec3 rockJoint(vec2 q,vec3 S,out vec2 blk){
  float x=q.x+(kh(vec2(S.x,3.7))-.5)*.25*q.y;
- float mx=x/6.5+.3*tn(vec2(q.y*.05,x*.01)),mi=floor(mx+.5);
- float dm=kh(vec2(mi,floor(S.x*.5)))<.8?abs(mx-mi)*6.5:1e3;
- float js=1.4+2.6*kh(vec2(S.x,2.3)),ja=x/js+kh(vec2(S.x,7.7)),ji=floor(ja+.5);
+ /* (The country's rock) the joints' spacing the rock's own (uRockG.z: 6.5 m in limestone, 11 in granite) */
+ float jm=uRockG.z,mx=x/jm+.3*tn(vec2(q.y*.05,x*.01)),mi=floor(mx+.5);
+ float dm=kh(vec2(mi,floor(S.x*.5)))<.8?abs(mx-mi)*jm:1e3;
+ float js=(1.4+2.6*kh(vec2(S.x,2.3)))*jm/6.5,ja=x/js+kh(vec2(S.x,7.7)),ji=floor(ja+.5);
  float dl=kh(vec2(S.x*3.1+ji,6.1))<.55?abs(ja-ji)*js:1e3;
  blk=vec2(S.x,mi);
  return vec3(dm,dl,.4+.6*kh(vec2(mi,4.4)));
@@ -1971,40 +2037,48 @@ float rockBig(vec2 q){
 /* and its small relief: the blocks a hand or so out or back of each other, the sets too, the planes and master joints
    open (some planes deep, most shallow), the lesser joints barely, and the rock's own roughness near */
 float rockBump(vec2 q,float px){
- vec3 S=rockSet(q);vec2 blk;vec3 J=rockJoint(q,S,blk);float d=min(S.y,1.-S.y)*S.z,po=kh(vec2(S.x,6.6));
+ vec3 S=rockSet(q);vec2 blk;vec3 J=rockJoint(q,S,blk);float d=min(S.y,1.-S.y)*S.z,po=kh(vec2(S.x,6.6))*uRockG.y;
  return .12*(kh(blk)-.5)+.1*(kh(vec2(S.x,5.5))-.5)
   -.2*po*(1.-smoothstep(0.,.14+px,d))-.16*J.z*(1.-smoothstep(0.,.1+px,J.x))-.04*(1.-smoothstep(0.,.05+px,J.y))
   +.03*(tn(q*vec2(1.3,2.6))-.5)*(1.-smoothstep(.1,.4,px));
 }
 vec3 rockFace(vec2 q,float px){
- vec3 S=rockSet(q);vec2 blk;vec3 J=rockJoint(q,S,blk);float d=min(S.y,1.-S.y)*S.z,po=kh(vec2(S.x,6.6));
+ vec3 S=rockSet(q);vec2 blk;vec3 J=rockJoint(q,S,blk);float d=min(S.y,1.-S.y)*S.z,po=kh(vec2(S.x,6.6))*uRockG.y;
  float near=1.-smoothstep(.03,.25,px),mid=1.-smoothstep(.15,.9,px),far=1.-smoothstep(.5,3.,px);
- /* each set its own stone (grey to buff, a few rust where iron stains them), its blocks a shade apart, the weathering
-    in broad patches, and here and there paler, warmer rock where a block has come away of late */
- vec3 c=mix(vec3(.50,.50,.48),vec3(.60,.54,.45),kh(vec2(S.x,5.1)));
- c=mix(c,vec3(.58,.45,.33),smoothstep(.7,.95,kh(vec2(S.x,8.3)))*.7);
+ float wet=uRockK.z,sp=uRockG.x/3.2;
+ /* each set its own stone (the rock's two weathered shades, a few stained where iron marks them), its blocks a shade
+    apart, the weathering in broad patches, and here and there the rock's fresh colour where a block has come away of
+    late (rarer where it is wet: lichen takes a scar in a few years) */
+ vec3 c=mix(uRockCa,uRockCb,kh(vec2(S.x,5.1)));
+ c=mix(c,uRockCs,smoothstep(.7,.95,kh(vec2(S.x,8.3)))*.7*uRockG.y);
  c*=(.93+.1*kh(blk+.37))*(.86+.28*tn(q*vec2(.05,.03)+2.));
- c=mix(c,vec3(.68,.60,.50),smoothstep(.78,.9,tn(q*vec2(.13,.1)+17.))*.5);
- /* thin beds within a set, and the grain, near */
- c*=1.-.08*near*smoothstep(.6,.9,fract(S.y*S.z/.35+.2*tn(q*.7)));
+ c=mix(c,uRockCf,smoothstep(.78,.9,tn(q*vec2(.13,.1)+17.))*.5*(1.-.4*wet));
+ /* thin beds within a set, and the grain, near; a crystalline rock's own speckle (its dark and pale grains) */
+ c*=1.-.08*near*uRockG.y*smoothstep(.6,.9,fract(S.y*S.z/(.35*sp)+.2*tn(q*.7)));
  c*=.94+.12*tn(q*vec2(2.3,5.1))*near;
+ c*=1.+uRockG.w*((kh(floor(q*vec2(55.,55.)))-.5)*.3*near+(tn(q*vec2(1.7,1.7)+41.)-.5)*.12*mid);
  /* the master joints and the deep planes dark in their depth, the shallow planes and lesser joints faint */
  c*=1.-.6*J.z*(1.-smoothstep(.03,.07+max(px,.01),J.x))*far;
  c*=1.-.18*(1.-smoothstep(.015,.03+max(px,.01),J.y))*mid;
  c*=1.-(.05+.5*po*po)*(1.-smoothstep(.03,.06+max(px,.01),d))*far;
- /* water's dark streaks down from the planes; rust's under a few */
- c*=1.-.28*smoothstep(.55,.85,tn(vec2(q.x*1.1,q.y*.04+3.)))*(.5+.5*tn(vec2(q.x*.3,q.y*.2)));
- c=mix(c,vec3(.55,.38,.25),smoothstep(.8,.95,tn(vec2(q.x*.7,q.y*.03+9.)))*.35*(1.-S.y));
- /* lichen: grey-green broad, orange in spots */
- c=mix(c,vec3(.50,.52,.38),smoothstep(.62,.78,tn(q*.4+11.))*.35);
- c=mix(c,vec3(.66,.52,.28),smoothstep(.82,.93,tn(q*1.1+31.))*.3*mid);
+ /* water's dark streaks down from the planes (few where it seldom rains); the stain's under a few; and in a desert the
+    dark varnish that skins a face left long alone */
+ c*=1.-.28*mix(.25,1.,wet)*smoothstep(.55,.85,tn(vec2(q.x*1.1,q.y*.04+3.)))*(.5+.5*tn(vec2(q.x*.3,q.y*.2)));
+ c=mix(c,uRockCs,smoothstep(.8,.95,tn(vec2(q.x*.7,q.y*.03+9.)))*.35*(1.-S.y));
+ c=mix(c,c*vec3(.42,.34,.3),uRockK.w*.75*smoothstep(.35,.7,tn(vec2(q.x*.45,q.y*.05+5.))));
+ /* lichen: grey-green broad, orange in spots; more of both the wetter the rock */
+ c=mix(c,vec3(.50,.52,.38),smoothstep(.62,.78,tn(q*.4+11.))*.35*mix(.2,1.,wet));
+ c=mix(c,vec3(.66,.52,.28),smoothstep(.82,.93,tn(q*1.1+31.))*.3*mid*mix(.3,1.,wet));
+ /* where soil and plants cover the country: grass and moss along the top of a set whose parting stands open (a ledge) */
+ if(gGreen>0.&&uSnowP.z<.5){float lg=(.05+.25*kh(vec2(S.x,3.3)))*po/S.z*sp;
+  c=mix(c,vec3(.25,.33,.16)*(.8+.4*tn(q*vec2(2.1,3.3))),smoothstep(1.-lg-.03,1.-lg+.01,S.y)*smoothstep(.3,.5,tn(vec2(q.x*.35,S.x*1.7)))*.85*gGreen*mix(.5,1.,wet));}
  /* where snow lies: a line along a set's top where the plane over it stands open (a ledge) */
  if(uSnowP.z>.5){float lw=(.04+.22*kh(vec2(S.x,3.3)))*po/S.z;
   c=mix(c,vec3(.92,.94,.96),smoothstep(1.-lw-.03,1.-lw+.01,S.y)*smoothstep(.3,.5,tn(vec2(q.x*.35,S.x*1.7)))*.9);}
  return c;
 }
 vec3 rockLook(vec3 n,vec3 p,float px,out vec3 rn){
- float hb=p.z+uRockB.x*p.x+uRockB.y*p.y+uRockB.z;
+ float hb=rockHb(p);
  vec2 w=pow(abs(n.xy)+.001,vec2(4.));w/=w.x+w.y;
  vec3 c=vec3(0.),g=vec3(0.);
  float e=max(px,.02),fade=1.-smoothstep(.1,.5,px);
@@ -2053,11 +2127,19 @@ void main(){
    float ra=0.,rs=0.;vec4 ri=vec4(0.);
    vec2 rside=vec2(0.);gRoad=onMap&&uRoadM.x>.5&&(k==1||k==2||k==4||k==6||k==9)&&roadAt(vPos.xy,ra,rs,ri,rside)&&abs(ra)<ri.x+.3;
    gPolish=gRoad&&mod(ri.z,2.)<.5?roadWear(ra,rs,ri).x:0.;
+   /* (What grows) stony ground: its share here wandering a metre or so, as the scree's does; drawn over the turf it
+      lies among (below, after the grass's own look) */
+   if(onMap&&!gRoad&&(k==21||k==7||k==8||k==9||k==15)){vec2 fl=fellNear(vUV);
+    if(fl.x>0.)gFell=smoothstep(.42,.58,fl.x+(tn(vPos.xy*1.1+7.)-.5)*.5+(tn(vPos.xy*3.7+2.)-.5)*.25);
+    if(k==21)k=fl.y>.5?int(fl.y+.5):7;}
    /* (Rock bands) rock where the drawn ground stands too steep to hold soil or snow, by its own slope here, near ground
       the kinds mark rock; a texel marked rock whose ground here is not that steep is what lies under a crag: snow where
       it lies, else scree */
    if(onMap&&uRockS.x>.5&&!gRoad&&(k==7||k==8||k==9||k==13||k==15||k==16||k==17||k==20)){
     vec3 rn2=rockNear(vUV);gRockM=rn2.x;
+    /* (The country's rock) the cover here: the climate's, less with the cold of the height (the warmest month's mean
+       6.5 C lower a km up: little grows where it is under 3 C, trees end near 10) */
+    if(uRockS.w>.5){gGreen=uRockK.x*smoothstep(3.,10.,uRockK.y-.0065*vPos.z);gBare=1.-gGreen;}
     float sr=gRockM>0.?rockShare(gSl,gSlW,vPos)*smoothstep(0.,.25,gRockM):0.;
     /* near a cliff's face, its face and ledge by height (rockBand), wherever the drawn face strays */
     if(uRockF.y>0.&&rn2.y>0.){float cz=smoothstep(0.,.5,rn2.y);gRockW=mix(sr,rockBand(vPos,sr),cz);gDebris*=cz;}else gRockW=sr;
@@ -2065,6 +2147,9 @@ void main(){
        between texels and wandering a metre or so (a texel's own edge, seen aslant, came out a row of diamonds), over
        the ground round it */
     if(uSnowP.z<.5)gScree=smoothstep(.42,.58,gRockM+(tn(vPos.xy*1.3+3.)-.5)*.5+(tn(vPos.xy*4.1)-.5)*.25);
+    /* (The country's rock) under cover most of what has fallen is grown over: old scree is turf with stones in it, and
+       only the fans still fed stay bare, in tongues down the slope */
+    if(gGreen>0.){float fed=.2+.6*smoothstep(.5,.72,tn(vPos.xy*vec2(.05,.05)+9.));gScree*=mix(1.,fed,gGreen);gDebris*=mix(1.,.45+.55*fed,gGreen);}
     if(k==20)k=uSnowP.z>.5?16:rn2.z>.5?int(rn2.z+.5):21;
    }
    base=groundKind(k,base,vPos.xy,px);
@@ -2084,6 +2169,7 @@ void main(){
    /* the sward from above (Thick and thin 7.37.3) reads the battle's own grass, which lies on the map only */
    if(onMap)if(uSwardMap.z>.5)base=swardLook(k,base,vPos.xy,px);
    if(onMap&&uLeaves.w>.5)base=leafLitter(k,base,vPos.xy,px,vUV);
+   if(gFell>0.&&gSnowD<=0.)base=mix(base,scree(vPos.xy,px),gFell);
    /* (Green) grass by how it is seen. Looked along, the eye meets the blades' sides and tips and the sky's sheen on their
       wax, not the shade down among them: paler and a little yellower, by the square of how low the eye's line is
       (EST, as a field's far side is). With the sun at the eye's back nothing it sees is in shadow (the hot spot, a

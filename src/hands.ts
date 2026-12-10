@@ -1375,7 +1375,12 @@ function radioHands(sim: any,u: any,kind: any){
  return RM.on===true&&on()&&!!u&&u.alive===true&&!u.incapacitated&&!u.station&&!u.vehicle&&!u.zombie&&u.radio===true&&!u.mounted&&
   !u.possessed&&!u.embarkedUnit&&onAir(kind);
 }
-function canRadio(sim: any,u: any){return !u.hands&&!((u.downUntil||0)>sim.time)&&!(u.melee&&u.melee.grappledBy!=null);}
+/* (From life 7.336) ...nor in a fight: a blow of his own within the last second, a grip on him or by him (inMelee), or a
+   fight still open that either man means (mcInFight), or one coming that will want his hands (mcHandsWanted). Two
+   duellists squaring up at arm's length made call after call, a new one each time the last ended, for ten seconds,
+   and neither ever went in. */
+function canRadio(sim: any,u: any){return !u.hands&&!((u.downUntil||0)>sim.time)&&!(u.melee&&u.melee.grappledBy!=null)&&!(sim.inMelee&&sim.inMelee(u))&&
+ !(sim.mcInFight&&sim.mcInFight(u))&&!(sim.mcHandsWanted&&sim.mcHandsWanted(u));}
 /* A call added to an act whose handset is up or on its way up: after the pressel, after what he is already saying, and
    when the net lets it go (the record's own time); then a moment's listening. Returns when its words start. */
 /* (7.37.15) A call that cannot start within the net's patience for its precedence is not sent, as the net drops it

@@ -221,8 +221,88 @@
       f.bn = f.X * cb + f.Y * sb; f.be = -f.X * sb + f.Y * cb; f.bd = f.Z; f.placed = pl.placed;
       if (C) { if (C.size > 4096) C.clear(); C.set(key, f); }
     }
+    /* (Stars 7.326) and the storm's own field on it as it is this moment: never kept, it moves by the minute */
+    if (M.storm !== false && pl.placed && sim) {
+      const A = sim.atlas, tw = A && A.when && typeof A.when.t === 'number' ? A.when.t + (t === undefined ? (sim.time || 0) : t) : null;
+      if (tw != null) {
+        const sd = storm(pl.lat, pl.lon, tw, SD, f.D);
+        if (sd.range > 0) {
+          const o = LIVE; Object.assign(o, f);
+          o.X = f.X + sd.dn; o.Y = f.Y + sd.de; o.Z = f.Z + sd.dd;
+          o.H = Math.hypot(o.X, o.Y); o.F = Math.hypot(o.H, o.Z); o.I = Math.atan2(o.Z, o.H); o.D = Math.atan2(o.Y, o.X);
+          const b = pl.bearing, cb = Math.cos(b), sb = Math.sin(b);
+          o.bn = o.X * cb + o.Y * sb; o.be = -o.X * sb + o.Y * cb; o.bd = o.Z; o.stormRange = sd.range; o.dst = sd.dst;
+          return o;
+        }
+      }
+    }
     return f;
   }
-  Object.assign(MAG, { WMM, at, placeOf, yearOf, fieldOf });
+
+  /* ---- a magnetic storm's own field (Stars 7.326) ------------------------------------------------------------------ */
+  /* What the currents overhead add to the main field at a place and moment (nT: true north, east, down), from the space
+     weather the ionosphere keeps (ionosphere.ts dAt: ap by the quarter hour, its filtered ap, the oval):
+       THE RING CURRENT  ions drifting round the Earth some four radii out, their field southward along the dipole's
+                       axis: Dst = -1.6 (the ap filtered over its eleven hours, less 4) nT (EST: a Kp 9 of six hours
+                       some -270, the great storms' -300 to -400). Its north part Dst cos(mlat), down -Dst sin(mlat).
+       THE ELECTROJETS   the currents the aurora's oval carries. ap is, by its definition, half the range in nanotesla
+                       an observatory at some 50 degrees of magnetic latitude sees its horizontal field move through
+                       in three hours; under the oval the range is some four times that, toward the equator six
+                       tenths, in the polar cap not quite twice (the K scales' own lower limits for K 9: 500 nT at
+                       Niemegk, 2000 and more at the auroral stations, 300 at low latitudes). The field wanders within
+                       its range: bays of a quarter of an hour and pulsations of a few minutes, a smooth wander that is
+                       the same for every reader (a function of the moment and the magnetic longitude: places forty
+                       degrees apart have their own). The range is taken as four and a half of its spreads.
+     A compass points along the horizontal field, so its swing is the east part over H: half a degree at Kp 7 in the
+     middle latitudes, two or three in a great storm, ten under the oval where H is small.
+     {dn, de, dd, dst, range, kp}. The slow part is kept by the tenth of a degree and the minute. */
+  if (M.storm === undefined) M.storm = true;
+  if (M.ground === undefined) M.ground = 1e-3;     /* S/m: the deep ground under the place (EST: old continental crust; a basin of sediments ten times that) */
+  if (M.period === undefined) M.period = 300;      /* s: the wander's period that drives the ground's currents (EST) */
+  const IO = ()      => root.CinderIono;
+  const LIVE      = {}, SD      = {}, GA      = {}, GB      = {};
+  function imix(a        , b        )         {
+    let h = Math.imul(a | 0, 0x2c1b3c6d) ^ Math.imul(b | 0, 0x297a2d39) ^ 0x3c6ef372;
+    h = Math.imul(h ^ (h >>> 16), 0x7feb352d); h = Math.imul(h ^ (h >>> 15), 0x846ca68b); h ^= h >>> 16;
+    return ((h >>> 0) + 0.5) / 4294967296;
+  }
+  const gdraw = (i        , k        )         => Math.sqrt(-2 * Math.log(imix(i, k))) * Math.cos(2 * Math.PI * imix(i, k + 7919));
+  /* a unit normal wander along a line: smooth between the whole numbers' own draws, of the same spread everywhere */
+  function wander(x        , k        )         {
+    const i = Math.floor(x), u = x - i, w = u * u * (3 - 2 * u), j = i % 1000003;
+    return (gdraw(j, k) * (1 - w) + gdraw(j + 1, k) * w) / Math.sqrt((1 - w) * (1 - w) + w * w);
+  }
+  const sm = (a        , b        , x        )         => { const q = Math.min(1, Math.max(0, (x - a) / (b - a))); return q * q * (3 - 2 * q); };
+  const SLOW = new Map             ();
+  function storm(latD        , lonD        , t        , out      , decl = 0)      {
+    const o = out || {}, I = IO();
+    o.dn = 0; o.de = 0; o.dd = 0; o.dst = 0; o.range = 0; o.kp = 0;
+    if (!I || !I.dAt || M.storm === false) return o;
+    const key = Math.round(latD * 10) + '|' + Math.round(lonD * 10) + '|' + Math.floor(t / 60);
+    let s = SLOW.get(key);
+    if (!s) {
+      const d = I.dAt(latD, lonD, t), am = Math.abs(d.mlat), oc = (d.oval.eq + d.oval.pole) / 2, q = (am - oc) / 5;
+      const L = 0.6 + 0.4 * sm(20, 50, am) + 3 * Math.exp(-q * q) + 0.8 * sm(oc, oc + 8, am);
+      s = { dst: -1.6 * Math.max(0, d.sp.apEff - 4), cl: Math.cos(d.mlat * DEG), sl: Math.sin(d.mlat * DEG), range: 2 * d.ap * L, kp: d.kp, ph: d.mlon / 40 };
+      if (SLOW.size > 512) SLOW.clear();
+      SLOW.set(key, s);
+    }
+    const sp = s.range / 4.5, xb = t / 900 + s.ph, xp = t / 150 + 3 * s.ph;
+    const bn = s.dst * s.cl + sp * (0.85 * wander(xb, 11) + 0.5 * wander(xp, 12)), be = 0.7 * sp * (0.85 * wander(xb, 13) + 0.5 * wander(xp, 14));
+    const cd = Math.cos(decl), sd = Math.sin(decl);
+    o.dn = bn * cd - be * sd; o.de = bn * sd + be * cd; o.dd = -s.dst * s.sl + 0.6 * sp * (0.85 * wander(xb, 15) + 0.5 * wander(xp, 16));
+    o.dst = s.dst; o.range = s.range; o.kp = s.kp;
+    return o;
+  }
+  /* The electric field the changing field drives along the ground (V/km), which is what pushes current through a long
+     grounded line: over a flat Earth of one conductivity sigma, a wave of period T has E = (dB/dt) / sqrt(2 pi mu0
+     sigma / T). 500 nT a minute over old rock (1e-3 S/m) at five minutes is 1.6 V/km: the field that put Quebec's
+     grid out in 90 seconds on 13 March 1989. {e (V/km), rate (the horizontal field's, nT a minute), range, kp} */
+  function geoE(latD        , lonD        , t        , sigma         )      {
+    const a = storm(latD, lonD, t - 30, GA), an = a.dn, ae = a.de, b = storm(latD, lonD, t + 30, GB);
+    const rate = Math.hypot(b.dn - an, b.de - ae);
+    return { e: rate * 1e-9 / 60 / Math.sqrt(2 * Math.PI / M.period * 4e-7 * Math.PI * (sigma ?? M.ground)) * 1000, rate, range: b.range, kp: b.kp };
+  }
+  Object.assign(MAG, { WMM, at, placeOf, yearOf, fieldOf, storm, geoE });
   if (typeof module !== 'undefined') module.exports = MAG;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

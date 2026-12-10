@@ -246,14 +246,14 @@
      low down, where the sky changes fastest. */
   const W = 64, H = 48, NV = 28;
   const rowEl = (j: number): number => (PI / 2) * ((j + 0.5) / H) * ((j + 0.5) / H);
-  interface Sky { key: string; el: number; h: number; lut: Float32Array; up: number[]; toward: number[]; away: number[]; hor: number[]; horSun: number[]; horAway: number[]; horN: number; zen: number[]; Lsky: number; sun: number[] }
+  interface Sky { key: string; el: number; h: number; lut: Float32Array; up: number[]; toward: number[]; away: number[]; hor: number[]; horSun: number[]; horAway: number[]; horN: number; zen: number[]; Lsky: number; sun: number[]; ind?: Sky }
   const SKIES = new Map<string, Sky>();
   function sky(A: Air, elDeg: number, h0?: number): Sky {
     const hb = Math.max(0, h0 || 0), hk = hb < 30 ? 0 : Math.round(Math.log2(1 + hb / 50) * 4) / 4, hq = hk ? 50 * (Math.pow(2, hk) - 1) : 0;
     const elq = Math.round(clamp(elDeg, -30, 90) * 10) / 10, key = A.key + '|' + elq + '|' + hk;
     let S = SKIES.get(key);
     if (S) return S;
-    const lut = new Float32Array(W * H * 4), el = elq * RAD, sx = Math.cos(el), sz = Math.sin(el), r0 = RE + hq, dS = [0, 0, 0], ps = [0, 0, 0];
+    const lut = new Float32Array(W * H * 4), lutM = new Float32Array(W * H * 4), el = elq * RAD, sx = Math.cos(el), sz = Math.sin(el), r0 = RE + hq, dS = [0, 0, 0], ps = [0, 0, 0];
     msTable(A);
     for (let j = 0; j < H; j++) {
       const e = rowEl(j), ce = Math.cos(e), vz = Math.sin(e);
@@ -261,7 +261,7 @@
         const ph = PI * (i + 0.5) / W, vx = ce * Math.cos(ph), cs = vx * sx + vz * sz;
         const pR = 3 / (16 * PI) * (1 + cs * cs), pM = 3 / (8 * PI) * (1 - G_A * G_A) * (1 + cs * cs) / ((2 + G_A * G_A) * Math.pow(1 + G_A * G_A - 2 * G_A * cs, 1.5));
         const b = r0 * vz, D = -b + Math.sqrt(Math.max(0, b * b - r0 * r0 + RT * RT));
-        let vR = 0, vA = 0, vO = 0, Lr = 0, Lg = 0, Lb = 0;
+        let vR = 0, vA = 0, vO = 0, Lr = 0, Lg = 0, Lb = 0, Mr = 0, Mg = 0, Mb = 0;
         for (let k = 0; k < NV; k++) {
           const u = (k + 0.5) / NV, t = D * u * u, dt = 2 * D * u / NV, r = Math.sqrt(r0 * r0 + t * t + 2 * r0 * t * vz), h = Math.max(0, r - RE);
           const eR = Math.exp(-h / HR), eA = Math.exp(-h / HA), mus = (r0 * sz + t * cs) / r;
@@ -271,16 +271,21 @@
           for (let c = 0; c < 3; c++) {
             const sR = A.kR[c] * eR, sA = W_A * A.kA[c] * eA, tv = Math.exp(-(A.kR[c] * vR + A.kA[c] * vA + A.kO[c] * vO));
             let v = (sR + sA) * ps[c];
+            const vm = v * tv * dt * E0[c];
             if (lit) v += (sR * pR + sA * pM) * Math.exp(-(A.kR[c] * dS[0] + A.kA[c] * dS[1] + A.kO[c] * dS[2]));
             v *= tv * dt * E0[c];
-            if (c === 0) Lr += v; else if (c === 1) Lg += v; else Lb += v;
+            if (c === 0) { Lr += v; Mr += vm; } else if (c === 1) { Lg += v; Mg += vm; } else { Lb += v; Mb += vm; }
           }
           vR += eR * dt * 0.5; vA += eA * dt * 0.5; vO += o3At(h) * dt * 0.5;
         }
         const o = (j * W + i) * 4; lut[o] = Lr; lut[o + 1] = Lg; lut[o + 2] = Lb; lut[o + 3] = 1;
+        lutM[o] = Mr; lutM[o + 1] = Mg; lutM[o + 2] = Mb; lutM[o + 3] = 1;
       }
     }
     S = measure({ key, el: elq, h: hq, lut, up: [0, 0, 0], toward: [0, 0, 0], away: [0, 0, 0], hor: [0, 0, 0], horSun: [0, 0, 0], horAway: [0, 0, 0], horN: 2, zen: [0, 0, 0], Lsky: 0, sun: sunE(A, elq, hq) });
+    /* the same sky's light that has been scattered more than once, alone: the shape of what is left where the sun's own
+       beam does not reach (under the moon's shadow). It has no beam and no bright surround where the sun stands. */
+    S.ind = measure({ key: key + '|ind', el: elq, h: hq, lut: lutM, up: [0, 0, 0], toward: [0, 0, 0], away: [0, 0, 0], hor: [0, 0, 0], horSun: [0, 0, 0], horAway: [0, 0, 0], horN: 2, zen: [0, 0, 0], Lsky: 0, sun: [0, 0, 0] });
     if (SKIES.size > 24) SKIES.clear();
     SKIES.set(key, S);
     return S;
@@ -358,7 +363,21 @@
        air     an air, or what makes one ({visKm} or {beta})
        cover   the share of the sky under cloud (0 to 1) and tau its optical depth: what the deck lets down
        keepBeam  the beam left whole under that cover (a picture that shadows each point by the cloud itself)
-       moon    the moon's height and how much of its face is lit
+       moon    the moon's height and how much of its face is lit; gain, its light against a full moon's at its mean
+               distance (nearer is brighter; less in the Earth's shadow: stars.ts)
+       floor   the night's own light (the stars, the zodiacal light, the airglow) as a share of the floor here (stars.ts
+               floorAt: brighter at solar maximum and with the Milky Way up); 1 if not said
+       dim     the share of the sun's own light an eclipse leaves (1 if not said: the uncovered part of its disc, and
+               under the whole moon its corona): the beam and the sky's light fall together
+       ind     under the moon's shadow, the light that comes round from the lit air beyond it, as a share of the whole
+               day's light on level ground (0 if not said): it has no sun in it, neither a beam nor the bright surround
+               where the sun stands
+       aurora  an aurora's light on level ground, {lux}: it lights the ground and the eye adapts to it, but it is not in
+               the sky's table (its shape over the sky is the picture's own, stars-fx.ts)
+       glow    the lamps' glow in the air and on the cloud (sky-glow.ts), {lux, col, mean}: its light on level ground,
+               that light's colour (luminance one) and the mean brightness of the sky's lowest 30 degrees from it (cd/m2:
+               what an eye looking about on the ground has before it, as a sky's own Lsky is); it comes from under
+               the cloud, so the cloud takes nothing more from it, and its shape over the sky is the picture's own
      Gives, in shares of the reference and in its white:
        body    'sun', 'moon' or 'none': whose beam it is, and bodyEl its height
        sun     the beam on a face square to it (after the cloud's share, where there is cover)
@@ -366,20 +385,26 @@
                (up + down) / 2 + (up - down) / 2 n.z + side (n . toward the sun's bearing) + belt (1 - n.z^2)
        hor, horSun, horAway, horN, zen   the low sky's colour by bearing and the high sky's, for the air between
        lut, W, H   the sky by direction (radiance, as shares of the reference white's luminance), for the dome
-       disc    the sun's own disc, the same way; discCos the cosine of its half-width
+       disc    the sun's own disc, the same way (whole: an eclipse covers it, it does not dim what shows); discCos the
+               cosine of its half-width; moonBeam the moon's own beam on a face square to it (at its mean distance, out
+               of the Earth's shadow), for its drawn face
        expo    the eye's exposure for it all, and Lbar the mean luminance (cd/m2) it adapted to
        sat, con   what the picture's colour and contrast are to be multiplied by to look on a screen as the scene did
        lux     what a light meter on level ground would read: {sun, sky, all}; skyL the zenith's luminance (cd/m2) */
   const SUN_OMEGA = 6.794e-5;
+  const AURORA = [0.3, 1.25, 0.2];   /* an aurora's light on the ground, by colour, its luminance one (EST: the green line, a little of the red and the violet) */
   let LAST: any = null, LASTKEY = '';
   function light(spec: any): any {
     const A: Air = spec.air && spec.air.kR ? spec.air : air(spec.air), h = Math.max(0, spec.h || 0), R = REF();
     const cover = clamp(spec.cover || 0, 0, 1), tau = Math.max(0, spec.tau != null ? spec.tau : 15), M = spec.moon || null;
     const elq = Math.round(clamp(spec.el, -90, 90) * 10) / 10, mq = M ? Math.round(M.el * 5) / 5 + ':' + (+M.illum).toFixed(2) : '-';
-    const key = A.key + '|' + elq + '|' + mq + '|' + cover.toFixed(2) + '|' + tau.toFixed(0) + '|' + (h < 30 ? 0 : Math.round(Math.log2(1 + h / 50) * 4)) + '|' + (spec.ground ? spec.ground.join(',') : '') + (spec.keepBeam ? '|beam' : '');
+    const fl = spec.floor != null ? Math.max(0, +spec.floor) : 1, dim = spec.dim != null ? clamp(+spec.dim, 0, 1) : 1, ind = spec.ind != null ? Math.max(0, +spec.ind) : 0, mg = M && M.gain != null ? Math.max(0, +M.gain) : 1;
+    const au = spec.aurora && spec.aurora.lux > 0 ? +spec.aurora.lux : 0, gw = spec.glow && spec.glow.lux > 0 ? spec.glow : null;
+    const key = A.key + '|' + elq + '|' + mq + '|' + cover.toFixed(2) + '|' + tau.toFixed(0) + '|' + (h < 30 ? 0 : Math.round(Math.log2(1 + h / 50) * 4)) + '|' + (spec.ground ? spec.ground.join(',') : '') + (spec.keepBeam ? '|beam' : '') +
+      (fl !== 1 || dim !== 1 || mg !== 1 || ind > 0 ? '|' + fl.toFixed(2) + ':' + dim.toPrecision(2) + ':' + mg.toPrecision(2) + ':' + ind.toPrecision(2) : '') + (au > 0 ? '|au' + au.toPrecision(2) : '') + (gw ? '|gw' + (+gw.lux).toPrecision(2) + ':' + (+gw.mean || 0).toPrecision(2) : '');
     if (LAST && LASTKEY === key) return LAST;
     const alb = spec.ground || A.alb, lutP = new Float32Array(W * H * 4);
-    const sunP = [0, 0, 0], upP = [0, 0, 0], twP = [0, 0, 0], awP = [0, 0, 0], horP = [0, 0, 0], horSP = [0, 0, 0], horAP = [0, 0, 0], zenP = [0, 0, 0];
+    const sunP = [0, 0, 0], moonP = [0, 0, 0], upP = [0, 0, 0], twP = [0, 0, 0], awP = [0, 0, 0], horP = [0, 0, 0], horSP = [0, 0, 0], horAP = [0, 0, 0], zenP = [0, 0, 0];
     let LskyP = 0, horN = 2, gotN = false, body = 'none', bodyEl = elq;
     /* a sky to the sum, k of it; first is the body whose beam it is */
     const add = (S: Sky, k: number[], first: boolean): void => {
@@ -392,19 +417,33 @@
       LskyP += S.Lsky * lum(k); if (first || !gotN) { horN = S.horN; gotN = true; }
     };
     const sunUp = elq > -0.3;
-    if (elq > -18) add(sky(A, elq, h), [1, 1, 1], sunUp);
+    if (elq > -18) {
+      const S = sky(A, elq, h);
+      add(S, [dim, dim, dim], sunUp);
+      /* under the moon's shadow: the light that comes round from the lit air beyond it, as much of the sky's
+         many-times-scattered light as puts that share of the whole day's light on level ground */
+      if (ind > 0 && S.ind && lum(S.ind.up) > 0) { const k = ind * (lum(S.sun) * Math.max(0, Math.sin(elq * RAD)) + lum(S.up)) / lum(S.ind.up); add(S.ind, [k, k, k], false); }
+    }
     if (sunUp) body = 'sun';
     if (M && M.el > -1 && M.illum > 0.02) {
       /* the moon by its phase (Allen: 0.026 mag a degree, and more toward the new) */
       const al = Math.acos(clamp(2 * M.illum - 1, -1, 1)) / RAD, f = Math.pow(10, -0.4 * (0.026 * al + 4e-9 * al * al * al * al));
       const first = !sunUp;
-      add(sky(A, M.el, h), MOON.map((v) => v * f), first);
+      add(sky(A, M.el, h), MOON.map((v) => v * f * mg), first);
       if (first) { body = 'moon'; bodyEl = Math.round(M.el * 5) / 5; }
     }
-    /* the night's own light, the same from everywhere */
-    for (let o = 0; o < W * H * 4; o += 4) for (let c = 0; c < 3; c++) lutP[o + c] += FLOOR[c];
-    for (let c = 0; c < 3; c++) { upP[c] += PI * FLOOR[c]; twP[c] += PI / 2 * FLOOR[c]; awP[c] += PI / 2 * FLOOR[c]; horP[c] += FLOOR[c]; horSP[c] += FLOOR[c]; horAP[c] += FLOOR[c]; zenP[c] += FLOOR[c]; }
-    LskyP += lum(FLOOR);
+    /* the moon's own beam where it stands, at its mean distance and out of the Earth's shadow, whatever its phase and
+       whether or not the beam is its (its drawn face is made from it: stars-fx.ts) */
+    if (M && M.el > -1) { const al = Math.acos(clamp(2 * M.illum - 1, -1, 1)) / RAD, f = Math.pow(10, -0.4 * (0.026 * al + 4e-9 * al * al * al * al)); sunE(A, M.el, h, moonP); for (let c = 0; c < 3; c++) moonP[c] *= MOON[c] * f; }
+    /* the night's own light, the same from everywhere here (its shape over the sky is the picture's: stars.ts) */
+    const FL = FLOOR.map((v) => v * fl);
+    for (let o = 0; o < W * H * 4; o += 4) for (let c = 0; c < 3; c++) lutP[o + c] += FL[c];
+    for (let c = 0; c < 3; c++) { upP[c] += PI * FL[c]; twP[c] += PI / 2 * FL[c]; awP[c] += PI / 2 * FL[c]; horP[c] += FL[c]; horSP[c] += FL[c]; horAP[c] += FL[c]; zenP[c] += FL[c]; }
+    LskyP += lum(FL);
+    /* an aurora's light: mostly its green line, from the whole sky at once as far as the ground is concerned (an
+       upright face has half of what level ground has); the mean brightness of the sky the eye adapts to rises by it */
+    if (au > 0) for (let c = 0; c < 3; c++) { const v = au * AURORA[c]; upP[c] += v; twP[c] += v / 2; awP[c] += v / 2; }
+    LskyP += au / PI;
     /* cloud overhead: the beam only where it is not, and under it the share of all that falls on the deck that comes
        through (two-stream, the drops throwing 0.85 of what they scatter forward), as the overcast sky's even light */
     const sb = Math.max(0, Math.sin(bodyEl * RAD));
@@ -420,6 +459,8 @@
       }
       LskyP = LskyP * k + lum(Lz) * 0.5 * cover;
     }
+    /* the lamps' glow: it lights the ground with its own colour, an upright face by half, and the eye adapts to it */
+    if (gw) { const gc = gw.col || [1, 1, 1]; for (let c = 0; c < 3; c++) { const v = +gw.lux * gc[c]; upP[c] += v; twP[c] += v / 2; awP[c] += v / 2; } LskyP += +gw.mean > 0 ? +gw.mean : +gw.lux / PI; }
     const luxSun = lum(sunP) * sb, luxSky = lum(upP), all = luxSun + luxSky;
     /* the ground's light thrown back up, on a face turned down */
     const dnP = [0, 1, 2].map((c) => alb[c] * (sunP[c] * sb + upP[c]));
@@ -432,7 +473,7 @@
     const out: any = { body, bodyEl, el: elq, sun: E3(sunP), up, down,
       side: [0, 1, 2].map((c) => (tw[c] - aw[c]) / 2), belt: [0, 1, 2].map((c) => (tw[c] + aw[c] - up[c]) / 2),
       hor: L3(horP), horSun: L3(horSP), horAway: L3(horAP), horN, zen: L3(zenP), lut: lutP, W, H,
-      disc: sunP.map((v, c) => v / SUN_OMEGA * kL(c)), discCos: Math.cos(0.267 * RAD),
+      disc: sunP.map((v, c) => v / (body === 'sun' ? Math.max(dim, 1e-9) : 1) / SUN_OMEGA * kL(c)), discCos: Math.cos(0.267 * RAD), moonBeam: moonP.map((v, c) => v * kL(c)), floor: fl, dim,
       expo, Lbar, sat: appear(Lbar).sat, con: appear(Lbar).con, lux: { sun: luxSun, sky: luxSky, all }, skyL: lum(zenP), air: A, kE: 1 / R.lux, wb: R.wb };
     for (let o = 0; o < W * H * 4; o += 4) for (let c = 0; c < 3; c++) lutP[o + c] *= kL(c);
     LAST = out; LASTKEY = key;
@@ -476,8 +517,8 @@
     }
     return Math.max(EYE_FLOOR, Math.pow(10, Math.max(eye.lc, eye.lr)));
   }
-  const api = { air, sunE, sky, light, adapt, appear, keyOf, visOfRh, beamShare, shadowShare, REF, depths, betaOf, rowEl, W, H, LAM, TAU_R, E0, HR, HA, ELS,
-    moonFor, eyeStep, EYE_FLOOR };
+  const api = { air, sunE, sky, light, adapt, appear, keyOf, visOfRh, beamShare, shadowShare, REF, depths, betaOf, rowEl, W, H, LAM, TAU_R, E0, HR, HA, W_A, G_A, ELS,
+    moonFor, moonF, eyeStep, EYE_FLOOR, FLOOR, MOON, LUM };
   root.CinderSkylight = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

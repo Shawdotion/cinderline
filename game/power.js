@@ -76,8 +76,55 @@ const POWER     ={
   flood: {I:8000,z:5.5,cut:.45,half:.62,colour:[.93,.96,1]}, // metal halide: blue-white
   room:  {I:150,z:2.6,cut:.4,colour:[1,.86,.62]},            // a bulb: warm
   work:  {I:3000,z:2.4,cut:.45,colour:[.95,.97,1]},          // a military work light on a stand
-  genset:{I:3500,z:4.5,cut:.45,half:.8,colour:[.95,.97,1]}
+  genset:{I:3500,z:4.5,cut:.45,half:.8,colour:[.95,.97,1]},
+  /* (Town lights 7.332) a shop's lit sign over its front: a box of opal sheet with tubes behind it, candela square to its
+     face (EST: two square metres at 250 cd/m2, the usual brightness of a lit sign by night) */
+  sign:  {I:500,z:2.7,cut:.45,colour:[1,.95,.86]},
+  /* a motorway's lighting column (decks.ts stands them): a 250 W sodium lantern on each arm, 12 m up (EST: 28,000 lm
+     from the lamp, the cut-off beam's peak 9,300 cd by the street lamp's own law) */
+  column:{I:9300,z:12,cut:.45,colour:[1,.72,.42]}
  },
+ /* (Town lights 7.332) A STREET LANTERN BY ITS BUILD. The lamp is an arc tube that shines all round. The housing over
+    it has a reflector, which turns what goes up back down as the beam the network always had (I cos^1.6 about the
+    lantern's own axis), a rim that hides the arc from above, perhaps a glass bowl under the rim, and a bracket that
+    tilts the whole head out over the road. What a build is (EST throughout, from the usual drawings of road lanterns):
+      arc     how far the arc hangs below the rim (m), rim the rim's half width (m): the arc is seen directly from every
+              direction within 90 degrees + atan(arc / rim) of the lantern's axis
+      mirror  the share of the light meeting the reflector that it sends down
+      bowl    the share of the light passing the bowl that it scatters, as a lit surface would; pass what it lets through
+      tilt    the head's tilt on its bracket (rad)
+    'flat' is the lantern the network had: all of its light by the reflector through flat glass, level, 0.8 of the
+    lamp's own (lor), nothing above its level. The others have the same lamp: a lantern's lamp gives its flat build's
+    lumens over lor. */
+ lantern:{
+  lor:.8,p:1.6,
+  flat:null,
+  bowl:{arc:0,rim:.15,mirror:.8,bowl:.08,pass:.9,tilt:.175},     // a shallow bowl, the arc at the rim, ten degrees up
+  deep:{arc:.04,rim:.14,mirror:.8,bowl:.1,pass:.88,tilt:.26}     // a deep bowl with the lamp hanging in it, fifteen degrees
+ },
+ /* Which lantern a street has, all of one street's alike: the shares of deep, bowl and flat by how built up the place
+    is (density 1 to 3: a village keeps its old lanterns longest. EST) */
+ lanternShare:[null,[.5,.35,.15],[.25,.45,.3],[.1,.4,.5]],
+ /* (Town lights 7.332) SHOPS. A building that keeps hours and has a public front room (town-kinds.ts: a kind's `hours`,
+    and the room its programme marks '>'; build-kit.ts: use 'shop') lights that room while it is open to the lux its
+    trade is kept at (`room`, by what the room is. EST, after the usual practice: a shop 300, a supermarket's or a
+    chemist's floor 500, a dining room 150, a bar 80; a living room has 50 to 100), by lamps that put `use` of their
+    light on the floor, one fitting to every `per` square metres. After closing, one shop in `night` leaves a bulb
+    burning (EST). A share `sign` of them has a lit sign over the front: opal sheet with tubes behind it, `cdm2`
+    candela a square metre of face (EST), `signH` tall and `signW` of the front wide, lit while the shop is open and
+    from dusk until `signOff` (a time switch: seconds of the day. EST). `hours` is what a shop keeps where its kind
+    gives none. */
+ /* (Town lights 7.332) the switch: false leaves every lantern cut off flat, no shop lit by its hours, no sign and no
+    motorway column lit, as the edition before (for a before-and-after frame; brands.ts and town-kinds.ts have their own) */
+ town:true,
+ paneClear:true,   // clear glass passes the lamps' light on the ground map (false: as the editions before)
+ /* a drawn lamp post as a lamp of the battle (P.yardLights): near, the network's own lamp within this of its head
+    is the post's lamp (m); reach, how far its cable runs to a pole of the network, else to the feed (m, EST) */
+ yard:{near:3,reach:120,street:10},
+ shop:{use:.5,per:9,night:.3,
+  room:{shop:300,'sales floor':500,'front store':500,'bar room':80,'dining room':150,lobby:200,reception:200,'waiting room':150},
+  trade:{coffee:200,diner:150,grill:150,pizza:150,bank:200,supermarket:500,hardware:500,pharmacy:500},
+  sign:.5,signHouse:1,cdm2:300,signH:.6,signW:.6,signOff:23*3600,hours:[9*3600,18*3600]},
  /* A lamp head is about the size of a football; a transformer can a little bigger. */
  bakeFloor:.06,             // lux below which a source is not baked (subtracted, so its pool fades out)
  headR:.32,xfmr:{r:.36,h:.9,z:5.4,hp:60},
@@ -150,6 +197,10 @@ function bandAdd(R     ,k     ,a     ,b     ){
 function rasterBox(sim     ,o     ,w     ,h     ){
  if(o.hp<=0||o.wreck||o.editorRemoved)return null;
  if(o.h<.25)return null;
+ /* (Town lights 7.332) a clear pane is no wall to light. Since the panes became things of the battle (Glass and
+    windows) each lay on this raster as a solid band from its sill to its head, which shut every glazed window: no lit
+    room put any light on the ground outside it. The tenth or so the glass keeps is not taken here. */
+ if(o.pane&&o.clear&&POWER.paneClear!==false)return null;
  const b=sim.worldBox?sim.worldBox(o):o,z0=b.z||0,z1=z0+b.h;
  const x0=Math.max(0,Math.floor((b.x-b.w/2)/RC)),x1=Math.min(w-1,Math.floor((b.x+b.w/2-1e-6)/RC));
  const y0=Math.max(0,Math.floor((b.y-b.d/2)/RC)),y1=Math.min(h-1,Math.floor((b.y+b.d/2-1e-6)/RC));
@@ -251,7 +302,7 @@ P.buildPower=function(){
  const node=(kind     ,x     ,y     ,z     ,up     ,extra      )=>{const n={id:Pw.nodes.length,kind,x,y,z,up,hp:kind==='pole'?POWER.poleHp:kind==='xfmr'?POWER.xfmr.hp:POWER.serviceHp,
   dead:false,cut:false,live:false,fuse:false,...extra};Pw.nodes.push(n);return n;};
  const light=(kind     ,x     ,y     ,z     ,nodeId     ,extra     )=>{const s=POWER.source[kind];const l={id:Pw.lights.length,kind,x,y,z,node:nodeId,
-  I:s.I,colour:s.colour,cut:s.cut,on:true,broken:false,hp:POWER.lampHp,lit:false,patch:null,flicker:0,team:null,...extra};
+  I:s.I,colour:s.colour,cut:s.cut,on:true,broken:false,hp:POWER.lampHp,lit:false,patch:null,flicker:0,team:null,lan:null,ox:0,oy:0,shop:false,hours:null,Iopen:0,Ishut:0,open:false,spots:null,...extra};
   Pw.lights.push(l);return l;};
  const inMap=(x     ,y     )=>x>1&&y>1&&x<this.map.w-1&&y<this.map.h-1;
  /* A building on its service: a bulb in each room, some burning, and floodlights over an industrial yard. */
@@ -261,12 +312,54 @@ P.buildPower=function(){
   /* (Glass and windows) its storeys, each the house's height over the ground floor's (interior-light.ts bakes them so):
      hz is a bulb's height over its own floor, storey and sh which floor it is on and how tall they are */
   const ups=Array.isArray(b.upper)?b.upper:[],SH=ups.length?(b.top-.4)/(1+ups.length):0;
+  /* (Town lights 7.332) a shop: its front room lit by its hours, and its sign (POWER.shop) */
+  const BRD=S.brandOf?S.brandOf(this,b):null,SHP=shopOf(b,BRD),tDay=SHP?dayClock(this):0;
   for(const r of b.rooms){
    if(r.kind==='stairs')continue;
    const g=this.heightAt?.(r.cx,r.cy)||0,hz=Math.min(POWER.source.room.z,(b.ceiling||2.8)-.2);
    const l=light('room',r.cx,r.cy,g+hz,svc.id,{building:b.id,room:r.id,storey:0,hz,sh:SH,
     on:rnd()<chance,rx0:r.x0,ry0:r.y0,rx1:r.x1,ry1:r.y1});
    if(b.ceiling>3)l.I*=4;                      // a hall has more than one bulb
+   if(SHP&&r===SHP.room){
+    /* its fittings as the one lamp the network knows: the lumens that keep the floor at the room's lux, as the
+       candela of a bulb (2.5 pi lumens a candela); and the fittings themselves for the light inside, evenly over
+       the ceiling (interior-light.ts takes a room's own lamps) */
+    const A=(r.x1-r.x0)*(r.y1-r.y0),n=clamp(Math.round(A/POWER.shop.per),1,12),nx=Math.max(1,Math.round(Math.sqrt(n*(r.x1-r.x0)/Math.max(1,r.y1-r.y0)))),ny=Math.max(1,Math.ceil(n/nx));
+    let spots     =null;
+    if(!r.lamps){spots=[];for(let i=0;i<nx;i++)for(let j=0;j<ny;j++)spots.push({x:r.x0+(i+.5)/nx*(r.x1-r.x0),y:r.y0+(j+.5)/ny*(r.y1-r.y0),cd:0});r.lamps=spots;}
+    Object.assign(l,{shop:true,hours:SHP.hours,Iopen:SHP.lux*A/(POWER.shop.use*2.5*Math.PI),Ishut:hash(b.id,7,0x5109)<POWER.shop.night?l.I:0,spots});
+    /* cast on the ground by its fittings and its panes (partsOf): baked as far as the panes' glow is worth, open */
+    const fits=spots||r.lamps;
+    if(fits&&fits.length){
+     l.fit='panel';l.fits=fits.map((s     )=>({x:s.x,y:s.y}));
+     let Ig=0;for(const q of paneGlow(this,l,l.Iopen)||[])Ig+=q.I;
+     l.far=clamp(Math.sqrt(Math.max(1,Ig/POWER.bakeFloor))*.55,6,52);
+    }
+    l.on=false;shopSet(l,tDay);(Pw.shops||(Pw.shops=[])).push(l);
+   }
+  }
+  /* its sign. Where the shop has its board (brands.ts) the sign is that board lit from within: every house's (a chain
+     lights its name) and POWER.shop.sign of the families'. The lamp is the board's face: as wide and as tall, a hand
+     out from the wall, facing the street, its light the board's own colour and as bright as its paint lets through
+     (POWER.shop.cdm2 is a white face's: a dark ground with pale letters shows about a third of it). */
+  const rec=BRD&&BRD.rec;
+  if(SHP&&rec&&hash(b.id,3,0x516e)<(BRD.house?POWER.shop.signHouse:POWER.shop.sign)){
+   const fx=Math.round(Math.cos(rec.a)),fy=Math.round(Math.sin(rec.a)),x=rec.x+fx*(rec.d+.02),y=rec.y+fy*(rec.d+.02);
+   if(inMap(x,y)){
+    const s     =light('sign',x,y,(this.heightAt?.(rec.x,rec.y)||0)+rec.z+rec.h/2,svc.id,{yaw:CinderDMath.atan2(fy,fx),building:b.id,shop:true,hours:SHP.hours,wide:rec.w,
+     colour:S.brandLight&&S.brandLight(BRD)||POWER.source.sign.colour});
+    s.I=POWER.shop.cdm2*rec.h*rec.w*(S.brandLum?S.brandLum(BRD):1);s.on=false;shopSet(s,tDay);(Pw.shops||(Pw.shops=[])).push(s);rec.lamp=s.id;
+   }
+  }else if(SHP&&!S.brandOf&&hash(b.id,3,0x516e)<POWER.shop.sign){
+   /* (no names here: a build without brands.ts) a plain lit sign over the middle of its front */
+   const f=b.front,fx=f==='e'?1:f==='w'?-1:0,fy=f==='s'?1:f==='n'?-1:0;
+   if(fx||fy){
+    const x=b.x+fx*(b.w/2+.35),y=b.y+fy*(b.d/2+.35),wide=clamp((fx?b.d:b.w)*POWER.shop.signW,1.2,8);
+    if(inMap(x,y)){
+     const s     =light('sign',x,y,(this.heightAt?.(x,y)||0)+POWER.source.sign.z,svc.id,{yaw:CinderDMath.atan2(fy,fx),building:b.id,shop:true,hours:SHP.hours,wide});
+     s.I=POWER.shop.cdm2*POWER.shop.signH*wide;s.on=false;shopSet(s,tDay);(Pw.shops||(Pw.shops=[])).push(s);
+    }
+   }
   }
   /* (Glass and windows) and a bulb in each room of the storeys over it, under its own ceiling (the next floor's slab,
      0.22 m, under the storey's top): the flats over the shops and the bedrooms upstairs had none, and every window
@@ -277,13 +370,27 @@ P.buildPower=function(){
    light('room',cx,cy,g+(i+1)*SH+hz,svc.id,{building:b.id,room:r.id,storey:i+1,hz,sh:SH,
     on:rnd()<chance,rx0:r.x0,ry0:r.y0,rx1:r.x1,ry1:r.y1});
   }});
-  /* Floodlights over the yard of an industrial building, on the wall facing the street. */
+  /* Floodlights over the yard of an industrial building, on one of its walls.
+     (Town lights 7.332) A wall with open ground before it: the face drawn, then the others round from it, and not
+     a face that has one. A flood on the party wall of a row hung inside the next house and lit its floor (six of a
+     grown town's twenty), and the roof over that floor was drawn lit by it. And a yard is not the street: the
+     building's own front (its door and its windows), where a road runs within yard.street metres of it, is left to
+     its sign and its windows. A burger bar on a main street had its yard's flood over its front door, 400 lux on
+     the pavement; it lights the back door and the alley now. A works set back behind its forecourt lights that. */
   if(D.flood&&['factory','warehouse','station','yard'].includes(b.kind)){
-   const count=Math.min(D.flood,1+Math.floor(rnd()*D.flood));
+   const count=Math.min(D.flood,1+Math.floor(rnd()*D.flood));let hung=0;
+   const front=b.front==='e'?0:b.front==='w'?1:b.front==='s'?2:b.front==='n'?3:-1,reach=POWER.yard?POWER.yard.street:0;
+   const street=(x        ,y        ,fx        ,fy        )=>{if(this.onRoad)for(let d=2;d<=reach;d+=2)if(this.onRoad(x+fx*d,y+fy*d))return true;return false;};
    for(let k=0;k<count;k++){
-    const face=(Math.floor(rnd()*4)+k)%4,fx=face===0?1:face===1?-1:0,fy=face===2?1:face===3?-1:0;
-    const x=b.x+fx*(b.w/2+.4),y=b.y+fy*(b.d/2+.4);
-    if(!inMap(x,y))continue;
+    const f0=(Math.floor(rnd()*4)+k)%4,free=POWER.town!==false&&!!this.buildingAt;let x=0,y=0,fx=0,fy=0,ok=false;
+    for(let t=0;t<(free?4:1)&&!ok;t++){
+     const face=(f0+t)%4;if(free&&hung&1<<face)continue;
+     fx=face===0?1:face===1?-1:0;fy=face===2?1:face===3?-1:0;
+     x=b.x+fx*(b.w/2+.4);y=b.y+fy*(b.d/2+.4);
+     ok=inMap(x,y)&&(!free||!this.buildingAt(x,y)&&!this.buildingAt(x+fx*4,y+fy*4)&&!(face===front&&street(x,y,fx,fy)));
+     if(ok)hung|=1<<face;
+    }
+    if(!ok)continue;
     light('flood',x,y,(this.heightAt?.(x,y)||0)+POWER.source.flood.z,svc.id,{yaw:CinderDMath.atan2(fy,fx),half:POWER.source.flood.half,building:b.id});
    }
   }
@@ -295,7 +402,7 @@ P.buildPower=function(){
  const G=S.gridModel;let lay     =null;
  if(G&&G.on&&this.layGrid){
   for(const b of this.buildings||[])if(b.service!=null)b.service=null;
-  lay=this.layGrid(Pw,D,rnd,{node,light,lampZ:(p     )=>POWER.source.street.z+(this.heightAt?.(p.x,p.y)||0)});
+  lay=this.layGrid(Pw,D,rnd,{node,light,lampZ:(p     )=>POWER.source.street.z+(this.heightAt?.(p.x,p.y)||0),lantern:(road     )=>lanternKey(this,density,road)});
   if(!lay)return this.emptyPower(density,condition);
   for(const b of this.buildings||[])if(b.service!=null)dress(b,Pw.nodes[b.service]);
  }
@@ -394,7 +501,7 @@ P.buildPower=function(){
   if(i%D.lamp===0||hash(p.id,3,11)<.12){
    const L=lines[p.line],ax=L.vertical?(L.c-p.x):0,ay=L.vertical?0:(L.c-p.y),al=Math.hypot(ax,ay)||1;
    /* The lamp on its bracket, a metre and a half out over the road. */
-   light('street',p.x+ax/al*1.5,p.y+ay/al*1.5,POWER.source.street.z+(this.heightAt?.(p.x,p.y)||0),p.id,{pole:p.id});
+   light('street',p.x+ax/al*1.5,p.y+ay/al*1.5,POWER.source.street.z+(this.heightAt?.(p.x,p.y)||0),p.id,{pole:p.id,lan:lanternKey(this,density,p.line),ox:ax/al,oy:ay/al});
   }
  });
  /* Every building within reach of a transformer is on it; a house stands on its own service. */
@@ -493,8 +600,10 @@ P.energise=function(){
   /* A lamp on a pole whose transformer has gone is still on the primary; lamps are fed from the
      low-voltage side of the nearest can, so it goes too. (The grid as built: a lamp is on its pole's secondary.) */
   if(live&&l.pole!=null&&!Pw.mvOrder){const p=Pw.nodes[l.pole];if(p&&p.lampFeedDead)live=false;}
+  /* (Town lights 7.332) a motorway column's lantern goes with its column */
+  if(live&&l.column){const M=COLUMNS.get(this),o=M&&M.get(l.id);if(o&&(o.hp<=0||o.cleared))live=false;}
   /* Street lamps and floods are on photocells; rooms and military lights are on switches. */
-  const wanted=l.on&&(l.kind==='room'||l.kind==='work'||dark);
+  const wanted=l.on&&(l.kind==='room'||l.kind==='work'||l.kind==='sign'||dark);
   const lit=live&&wanted&&!l.broken&&dark;
   if(lit!==l.lit){l.lit=lit;this.lightChanged(l);}
  }
@@ -567,24 +676,197 @@ P.powerFault=function(node     ,why     ,persistent     ,circuit      ,feeder   
 
 /* ---- light on the ground ----------------------------------------------------------------------- */
 
+/* (Town lights 7.332) ONE LAW FOR A LAMP: the candela it sends along the unit vector (ux, uy, uz) from it, before walls.
+   The light on the ground (sourceLux, which keeps the old arithmetic of the lamps the network had), the sky over the
+   lamp (sky-glow.ts) and the eye that looks at the lamp (gl-world.ts) read the one law.
+
+   A LANTERN OF A BUILD (POWER.lantern), for a lamp of one candela down its flat build's beam, about the lantern's own
+   axis (straight down, leant out over the road by its tilt): the arc seen directly, the same all round, down to the
+   rim's line (dir, while the cosine from the axis is over cc); the reflector's beam (beam cos^p); and what the bowl
+   scatters, as a lit half ball under the rim shows from each side (sc (1 + cos) / 2: a quarter of it goes above the
+   rim's own level). lm is its lumens. */
+const LANB     ={};
+function lanternOf(key     ){
+ let B=LANB[key];if(B)return B;
+ const L=POWER.lantern,b=L[key];if(!b)return null;
+ const p=L.p,lamp=2*Math.PI/(p+1)/L.lor,cc=-CinderDMath.sin(CinderDMath.atan2(b.arc,b.rim));
+ const direct=lamp*(1-cc)/2,turned=lamp*b.mirror*(1+cc)/2,clear=b.pass*(1-b.bowl);
+ B=LANB[key]={cc,dir:clear*lamp/(4*Math.PI),beam:clear*turned*(p+1)/(2*Math.PI),sc:b.pass*b.bowl*(direct+turned)/(2*Math.PI),
+  st:CinderDMath.sin(b.tilt),ct:CinderDMath.cos(b.tilt),p,lm:b.pass*(direct+turned)};
+ return B;
+}
+/* A floodlight's ground law (0.35 of its candela at its level, all of it straight down) is a round beam's, cos^2 about
+   an axis this far below the level (59 degrees: its cosine and sine); the same beam goes on above the level to its edge. */
+const FLOOD={cd:Math.sqrt(.35/1.35),sd:Math.sqrt(1/1.35)};
+function candela(l     ,ux     ,uy     ,uz     ){
+ const k=l.kind;
+ if(k==='street'||k==='column'){
+  const B=l.lan?lanternOf(l.lan):null;
+  if(!B)return uz<0?l.I*Math.pow(-uz,1.6):0;                  // the level cut-off lantern: nothing above its level
+  const cg=(ux*l.ox+uy*l.oy)*B.st-uz*B.ct;
+  let c=B.sc*(1+cg)*.5;
+  if(cg>B.cc)c+=B.dir;
+  if(cg>0)c+=B.beam*Math.pow(cg,B.p);
+  return l.I*c;
+ }
+ if(k==='flood'||k==='genset'){
+  const a=CinderDMath.atan2(uy,ux),off=Math.abs(CinderDMath.atan2(CinderDMath.sin(a-l.yaw),CinderDMath.cos(a-l.yaw)));
+  const beam=off<l.half?1:Math.max(0,1-(off-l.half)/.35);
+  if(!(beam>0))return 0;
+  if(uz<=0)return l.I*beam*(.35-.65*uz);
+  const c=FLOOD.cd*Math.sqrt(Math.max(0,1-uz*uz))-FLOOD.sd*uz;
+  return c>0?l.I*beam*.35*c*c/(FLOOD.cd*FLOOD.cd):0;
+ }
+ if(k==='sign'){const c=ux*CinderDMath.cos(l.yaw)+uy*CinderDMath.sin(l.yaw);return c>0?l.I*c:0;}   // a lit face: by the cosine from square to it
+ /* a shop's fittings: lit faces in the ceiling, the bulb's lumens (2.5 pi a candela) all below it by the cosine */
+ if(l.fit==='panel')return uz<0?-2.5*l.I*uz:0;
+ return l.I*(.5-.5*Math.min(0,uz));                             // a bulb: all round, a little more below
+}
+S.lampCandela=candela;S.lanternOf=lanternOf;
 /* Lux a source puts on a man's chest at (x,y), before walls. */
 function sourceLux(l     ,x     ,y     ,z     ){
  const dx=x-l.x,dy=y-l.y,dz=l.z-z,d2=dx*dx+dy*dy+dz*dz;
  if(d2<.25)return l.I*4;
  const d=Math.sqrt(d2),down=Math.max(0,dz)/d;
  let E;
- if(l.kind==='street')E=l.I*Math.pow(down,1.6)/d2;          // a cut-off luminaire: little sideways
+ if(l.kind==='street'||l.kind==='column')E=l.lan?candela(l,dx/d,dy/d,-dz/d)/d2:l.I*Math.pow(down,1.6)/d2;   // a cut-off luminaire: little sideways
  else if(l.kind==='flood'||l.kind==='genset'){
   const a=CinderDMath.atan2(dy,dx),off=Math.abs(CinderDMath.atan2(CinderDMath.sin(a-l.yaw),CinderDMath.cos(a-l.yaw)));
   const beam=off<l.half?1:Math.max(0,1-(off-l.half)/.35);
   E=l.I*beam*(.35+.65*down)/d2;
- }else E=l.I*(.5+.5*down)/d2;                                  // a bulb: all round, a little more below
+ }else if(l.kind==='sign')E=candela(l,dx/d,dy/d,-dz/d)/d2;
+ else E=l.I*(.5+.5*down)/d2;                                  // a bulb: all round, a little more below
  return E;
 }
-/* How far out a source is worth baking, metres: where it has fallen to its cut-off. */
+/* (Town lights 7.332) WHAT A LIT ROOM SHOWS THE STREET. Its walls hand its light round: of the lamp's lumens (2.5 pi a
+   candela) the share rho comes back off them each time (interior-light.ts rho), which leaves them shining
+   M = lm rho / (S (1 - rho)) lumens a square metre (S the room's surfaces). A pane shows that: a lit face of its own
+   area A, I = M tau A / pi candela square to it (tau what the glass passes), by the cosine to the side. One entry a
+   pane of the lamp's room: where it shines from (0.6 m out from the wall's line, so the wall's own cells do not stop
+   it), its outward normal, its area and candela, and the pane's own place (wx, wy). Null for a room with no roof
+   over it. The ground map (shop fronts, below) and the sky over the town (sky-glow.ts) read this one function. */
+function paneGlow(sim     ,l     ,I     ){
+ const b=sim.buildings&&sim.buildings[l.building];
+ if(!b||b.roofless||b.ruined)return null;
+ const IL=S.interiorLightModel||{},rho=IL.rho!=null?+IL.rho:.45,tauG=IL.glassTau!=null?+IL.glassTau:.85;
+ const st=l.storey|0,F=st>0?b.upper&&b.upper[st-1]:b,wins=F&&F.windows,out       =[];
+ const Lr=Math.max(.5,l.rx1-l.rx0),Dr=Math.max(.5,l.ry1-l.ry0),Hc=st>0?Math.max(2,(l.sh||3)-.22):+b.ceiling||2.8;
+ const surf=2*(Lr*Dr+Lr*Hc+Dr*Hc),M=I*2.5*Math.PI*rho/(surf*(1-rho));
+ const cx=(l.rx0+l.rx1)/2,cy=(l.ry0+l.ry1)/2,fz=l.z-(+l.hz||2.4);
+ if(wins)for(const w of wins){
+  if(w.room!==l.room)continue;
+  const sill=+w.sill||.9,head=+w.head||2.1,A=(+w.w||1.2)*Math.max(.2,head-sill),tau=w.glass===false?1:tauG;
+  const v=w.axis==='v',nx=v?(w.x>=cx?1:-1):0,ny=v?0:(w.y>=cy?1:-1);
+  out.push({x:w.x+nx*.6,y:w.y+ny*.6,z:fz+(sill+head)/2,wx:w.x,wy:w.y,nx,ny,A,tau,I:M*tau*A/Math.PI});
+ }
+ return out;
+}
+S.paneGlow=paneGlow;
+/* A SHOP'S FRONT ROOM ON THE GROUND MAP. A bulb's room is one source, the bulb, seen through its windows. A shop's is
+   lit from the ceiling, and a ceiling fitting sends nothing level: across the street its light is what the room shows
+   through the glass. So its lamp is cast as its parts, each by its own way out: every fitting (the lamp's candela
+   shared among them, lit faces looking down; outside its own room its light has come through the glass and lost
+   what the glass keeps, interior-light.ts glassTau), and every pane (paneGlow). A pane is not a point to a man a step from
+   it: a lit disc of the pane's area gives I cos / (d^2 + A / pi) square to it, which is the pane's whole face at the
+   glass and the point's law a few of its widths off. Null for every other lamp. */
+function partsOf(sim     ,l     ){
+ if(l.kind!=='room'||l.fit!=='panel'||!l.fits||!l.fits.length)return null;
+ const out       =[],n=l.fits.length,IL=S.interiorLightModel||{},tau=IL.glassTau!=null?+IL.glassTau:.85;
+ for(const s of l.fits)out.push({t:0,x:s.x,y:s.y,z:l.z,I:2.5*l.I/n,nx:0,ny:0,R2:0,tau,x0:l.rx0,y0:l.ry0,x1:l.rx1,y1:l.ry1});
+ const G=paneGlow(sim,l,l.I);
+ /* a pane shines from its own glass (the march to a cell passes over its sill and under its head; a man hard
+    against the wall beside it stands in the wall's own shadow) */
+ if(G)for(const g of G)out.push({t:1,x:g.wx,y:g.wy,z:g.z,I:g.I,nx:g.nx,ny:g.ny,R2:g.A/Math.PI});
+ return out;
+}
+/* Lux one part puts on a man's chest at (x,y,z), before walls. */
+function partLux(q     ,x     ,y     ,z     ){
+ const dx=x-q.x,dy=y-q.y,dz=q.z-z,d2=Math.max(.25,dx*dx+dy*dy+dz*dz),d=Math.sqrt(d2);
+ if(q.t===0)return dz>0?q.I*dz/(d*d2)*(x<q.x0||x>q.x1||y<q.y0||y>q.y1?q.tau:1):0;
+ const c=(dx*q.nx+dy*q.ny)/d;
+ return c>0?q.I*c/(d2+q.R2):0;
+}
+/* A cell's lux from a lamp cast as parts, less the floor: each part that gives a hundredth of a lux and has a clear
+   way to the cell (clear: the march from a point to a point). */
+function partsCell(parts     ,cx     ,cy     ,z     ,floor     ,clear     ){
+ let E=-floor;
+ for(let i=0;i<parts.length;i++){const q=parts[i],e=partLux(q,cx,cy,z);if(e>.01&&clear(q.x,q.y,q.z,cx,cy,z))E+=e;}
+ return E;
+}
+/* How far out a source is worth baking, metres: where it has fallen to its cut-off. A lantern of a build that shows its
+   arc is baked to where the arc's own light, toward its level, falls to the floor. */
 function reachOf(l     ){
+ if(l.far)return l.far;                      // a shop's front room: as far as its panes' glow goes (dress)
  const h=Math.max(1,l.z);
- return clamp(Math.sqrt(Math.max(1,l.I/POWER.bakeFloor))*.55,4,l.kind==='room'?18:52);
+ if(l.lan){const B=lanternOf(l.lan);if(B)return clamp(Math.sqrt(l.I*(B.dir+B.sc*.5+B.beam*Math.pow(B.st,B.p))/POWER.bakeFloor),4,90);}
+ return clamp(Math.sqrt(Math.max(1,l.I/POWER.bakeFloor))*.55,4,l.kind==='room'?18:l.kind==='column'?80:52);
+}
+/* The lantern a street has (a key of POWER.lantern, null for the flat one): by a hash of the street and the battle's
+   ground, never the network's own stream, so laying it moves nothing else. */
+function lanternKey(sim     ,density     ,road     ){
+ const sh=POWER.town!==false&&POWER.lanternShare[density];if(!sh)return null;
+ const u=hash((sim.operationSeed||sim.seed||1)|0,(road|0)+1,0x1a27);
+ return u<sh[0]?'deep':u<sh[0]+sh[1]?'bowl':null;
+}
+/* (Town lights 7.332) The second of the day where the battle is fought: its town's own clock where it has one
+   (living.ts), else the battle's (beeps.ts beepClock: the atlas's time, or a time of its light by its seed). */
+function dayClock(sim     ){
+ const T=sim.town;
+ if(T&&T.clock&&typeof T.clock.t==='number')return((T.clock.t%86400)+86400)%86400;
+ return sim.beepClock?sim.beepClock():12*3600;
+}
+S.dayClock=dayClock;
+/* open at a second of the day (hours past 24 run into the next day: town-live.ts townWorkplaceOpen's rule) */
+const openAt=(h     ,t     )=>{const o=h[0],c=h[1];return c-o>=86400?true:c<=86400?t>=o&&t<c:t>=o||t<c-86400;};
+/* A building that keeps a lit front (POWER.shop): its front room, the lux that room is kept at and its hours. */
+function shopOf(b     ,B      ){
+ if(POWER.town===false)return null;
+ const SH=POWER.shop,K=S.buildingKinds&&b.type?S.buildingKinds[b.type]:null;
+ if(B===undefined)B=b.brand;
+ if(K&&K.hours&&K.programme&&K.programme.ground){
+  let lab=null;
+  for(const e of K.programme.ground){const m     =/^(.*?)([>!<*?]*)$/.exec(e);if(m[2].includes('>')){lab=m[1];break;}}
+  const lux=lab!=null?SH.room[lab]:0,r=lux?b.rooms.find((q     )=>q.label===lab&&q.kind!=='stairs'):null;
+  /* a main street's shop by what it sells (brands.ts): a diner is dimmer than a draper's */
+  return r?{room:r,lux:lab==='shop'&&B&&SH.trade[B.trade]||lux,hours:K.hours}:null;
+ }
+ /* (Town lights 7.332) a house that keeps shop (brands.ts: a town laid as houses alone): the room its street door opens
+    into, lit as its trade is and by its trade's hours */
+ if(b.shop&&B&&!B.civic){
+  const f=b.shop.side,fx=f==='e'?1:f==='w'?-1:0,fy=f==='s'?1:f==='n'?-1:0;
+  for(const d of b.doors||[]){
+   if(!d||!d.exterior||(d.axis==='v'?(d.x<b.x?'w':'e'):(d.y<b.y?'n':'s'))!==f)continue;
+   const px=d.x-fx,py=d.y-fy,r=b.rooms.find((q     )=>q.kind!=='stairs'&&px>=q.x0&&px<=q.x1&&py>=q.y0&&py<=q.y1);
+   if(r)return{room:r,lux:SH.trade[B.trade]||SH.room.shop,hours:S.brandHours?S.brandHours(B.trade):SH.hours};
+  }
+  return null;
+ }
+ if(b.use==='shop'){
+  const r=b.rooms.find((q     )=>q.use==='shop'&&q.kind!=='stairs')||b.rooms.find((q     )=>q.kind!=='stairs');
+  return r?{room:r,lux:SH.room.shop,hours:b.hours||SH.hours}:null;
+ }
+ return null;
+}
+S.shopOf=shopOf;
+/* A shop's lamp or sign at a second of the day: on or off, and how strong. True if it changed. */
+function shopSet(l     ,t     ){
+ const open=openAt(l.hours,t);
+ let on,I=l.I;
+ if(l.kind==='sign')on=open||t>=12*3600&&t<POWER.shop.signOff;
+ else{I=open?l.Iopen:l.Ishut;on=I>0;if(!on)I=l.I;}
+ const same=on===l.on&&I===l.I;
+ l.on=on;l.I=I;l.open=open;
+ if(l.spots)for(const s of l.spots)s.cd=I/l.spots.length;
+ return!same;
+}
+/* a lamp whose strength has changed: baked again where it is lit (moveLight's way) */
+function relight(sim     ,l     ){
+ const Pw=sim.power;
+ if(l.applied){sim.applyPatch(l,-1);l.applied=false;}
+ l.patch=null;
+ if(l.lit&&l.on){sim.bakeLight(l);sim.applyPatch(l,1);l.applied=true;}
+ Pw.changed=sim.time;Pw.serial++;
+ if(l.kind==='room'&&sim.interiorLampChanged)sim.interiorLampChanged(l);
 }
 /* (Glass and windows) a room's bulb in a building lit inside storey by storey (interior-light.ts: its lamps, on its own
    floor, with what the room's walls hand round): this map, one height over the whole ground, keeps what it throws
@@ -605,22 +887,27 @@ P.bakeLight=function(l     ){
  /* Down to a twentieth of a lux, less that twentieth, so that a pool of light fades out to nothing
     at its edge instead of stopping at a ring. */
  const floor=POWER.bakeFloor,own=ownOf(this,l);
+ const parts=partsOf(this,l),clearP=(ax     ,ay     ,az     ,bx     ,by     ,bz     )=>this.lightClear({x:ax,y:ay,z:az},{x:bx,y:by,z:bz});
  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
   const cx=x+.5,cy=y+.5;
   const dd=(cx-l.x)**2+(cy-l.y)**2;if(dd>reach*reach)continue;
   if(own&&cx>own[0]&&cx<own[1]&&cy>own[2]&&cy<own[3])continue;
   const g=this.heightAt?this.heightAt(cx,cy):0,z=g+1;
-  let E=sourceLux(l,cx,cy,z)-floor;
-  if(E<=.01)continue;
-  if(!this.lightClear(from,{x:cx,y:cy,z}))continue;
+  let E;
+  if(parts){E=partsCell(parts,cx,cy,z,floor,clearP);if(E<=.01)continue;}
+  else{
+   E=sourceLux(l,cx,cy,z)-floor;
+   if(E<=.01)continue;
+   if(!this.lightClear(from,{x:cx,y:cy,z}))continue;
+  }
   idx.push(y*W+x);val.push(E*(l.flicker?1-l.flicker*.4:1));
  }
  void R;
  /* src: the source as it was baked (Living 1): a light moved, turned or made brighter since is baked again. */
- l.patch={idx:Int32Array.from(idx),val:Float32Array.from(val),version:Pw.raster.version,src:[l.x,l.y,l.z,l.I,l.yaw,l.half,l.flicker,l.kind]};
+ l.patch={idx:Int32Array.from(idx),val:Float32Array.from(val),version:Pw.raster.version,src:[l.x,l.y,l.z,l.I,l.yaw,l.half,l.flicker,l.kind,l.lan,l.ox,l.oy]};
  return l.patch;
 };
-const srcSame=(p     ,l     )=>{const s=p.src;return!!s&&s[0]===l.x&&s[1]===l.y&&s[2]===l.z&&s[3]===l.I&&s[4]===l.yaw&&s[5]===l.half&&s[6]===l.flicker&&s[7]===l.kind;};
+const srcSame=(p     ,l     )=>{const s=p.src;return!!s&&s[0]===l.x&&s[1]===l.y&&s[2]===l.z&&s[3]===l.I&&s[4]===l.yaw&&s[5]===l.half&&s[6]===l.flicker&&s[7]===l.kind&&s[8]==l.lan&&s[9]==l.ox&&s[10]==l.oy;};
 /* ---- Stage 2 (W1): light that scales — baked in tiles, where it is read (STAGE2-PLAN §5.2; S.powerScaleModel) -------
 
    A night battle's first step baked every lit light whole: a march through the occlusion raster from the lamp to
@@ -721,6 +1008,31 @@ function clearRay(R     ,ax     ,ay     ,az     ,bx     ,by     ,bz     ){
  }
  return true;
 }
+/* (Town lights 7.332) How high the solid things stand round a point, on n bearings (the battle's own angle, from east
+   through south): the tangent of the elevation a ray from (x, y, z) needs on each to clear every band of the raster
+   within `far` metres, cell by cell for the first twelve and by the 4 m blocks beyond (0: open to the level). What a
+   lamp's light must clear to reach the sky (sky-glow.ts); null with no raster. */
+P.lightSkyline=function(x     ,y     ,z     ,n     ,far     ,out     ){
+ const Pw=this.power,R=Pw&&Pw.raster;if(!R)return null;
+ const O=occOf(R),BM=OBS*RC,bw=O.bw,bh=O.bh,top=O.hi,w=R.w,h=R.h,hi1=R.hi1,hi2=R.hi2,inv=1/RC;
+ for(let i=0;i<n;i++){
+  const a=(i+.5)/n*2*Math.PI,ca=CinderDMath.cos(a),sa=CinderDMath.sin(a);let t=0;
+  for(let d=RC;d<12&&d<=far;d+=RC){
+   const cx=((x+ca*d)*inv)|0,cy=((y+sa*d)*inv)|0;
+   if(cx<0||cy<0||cx>=w||cy>=h)break;
+   const k=cy*w+cx,tp=hi1[k]>hi2[k]?hi1[k]:hi2[k];
+   if(tp>z&&tp>=0){const s=(tp-z)/d;if(s>t)t=s;}
+  }
+  for(let d=12;d<=far;d+=BM*.5){
+   const bx=Math.floor((x+ca*d)/BM),by=Math.floor((y+sa*d)/BM);
+   if(bx<0||by<0||bx>=bw||by>=bh)break;
+   const tp=top[by*bw+bx];
+   if(tp>z){const s=(tp-z)/d;if(s>t)t=s;}
+  }
+  out[i]=t;
+ }
+ return out;
+};
 /* What the height of the ground depends on (sight-workers.js keys the ground the same way; THE RULE for the relief,
    battlefield.js, is that a feature is never changed where it lies without one of these changing). */
 function terrainKey(sim     ){
@@ -752,8 +1064,8 @@ function lazyBake(sim     ,l     ){
  const reach=reachOf(l),W=Pw.lw,H=Pw.lh,T=SCALE.tile;
  const x0=Math.max(0,Math.floor(l.x-reach)),x1=Math.min(W-1,Math.ceil(l.x+reach)),y0=Math.max(0,Math.floor(l.y-reach)),y1=Math.min(H-1,Math.ceil(l.y+reach));
  const p     =new LazyPatch();
- p.sim=sim;p.L={x:l.x,y:l.y,z:l.z,I:l.I,yaw:l.yaw,half:l.half,flicker:l.flicker,kind:l.kind,own:ownOf(sim,l)};
- p.src=[l.x,l.y,l.z,l.I,l.yaw,l.half,l.flicker,l.kind];p.version=Pw.raster.version;
+ p.sim=sim;p.L={x:l.x,y:l.y,z:l.z,I:l.I,yaw:l.yaw,half:l.half,flicker:l.flicker,kind:l.kind,own:ownOf(sim,l),lan:l.lan,ox:l.ox,oy:l.oy,parts:partsOf(sim,l)};
+ p.src=[l.x,l.y,l.z,l.I,l.yaw,l.half,l.flicker,l.kind,l.lan,l.ox,l.oy];p.version=Pw.raster.version;
  p.reach=reach;p.x0=x0;p.x1=x1;p.y0=y0;p.y1=y1;
  p.tx0=Math.floor(x0/T);p.tx1=Math.max(p.tx0-1,Math.floor(x1/T));p.ty0=Math.floor(y0/T);p.ty1=Math.max(p.ty0-1,Math.floor(y1/T));
  p.ntx=p.tx1-p.tx0+1;p.pieces=new Array(Math.max(0,p.ntx*(p.ty1-p.ty0+1))).fill(null);
@@ -767,15 +1079,20 @@ function pieceOf(sim     ,p     ,tx     ,ty     ){
  const Pw=sim.power,T=SCALE.tile,W=Pw.lw,L=p.L,reach=p.reach,floor=POWER.bakeFloor,hts=p.hts?p.hts.a:null;
  const ax=Math.max(p.x0,tx*T),bx=Math.min(p.x1,tx*T+T-1),ay=Math.max(p.y0,ty*T),by=Math.min(p.y1,ty*T+T-1);
  const R=Pw.raster,fast=sim.lightClear===coreLightClear,from={x:L.x,y:L.y,z:L.z},own=L.own;
+ const parts=L.parts,clearP=fast?(ax     ,ay     ,az     ,bx     ,by     ,bz     )=>clearRay(R,ax,ay,az,bx,by,bz):(ax     ,ay     ,az     ,bx     ,by     ,bz     )=>sim.lightClear({x:ax,y:ay,z:az},{x:bx,y:by,z:bz});
  const idx=[],val=[];
  for(let y=ay;y<=by;y++)for(let x=ax;x<=bx;x++){
   const cx=x+.5,cy=y+.5;
   const dd=(cx-L.x)**2+(cy-L.y)**2;if(dd>reach*reach)continue;
   if(own&&cx>own[0]&&cx<own[1]&&cy>own[2]&&cy<own[3])continue;
   const g=hts?hts[y*W+x]:0,z=g+1;
-  let E=sourceLux(L,cx,cy,z)-floor;
-  if(E<=.01)continue;
-  if(!(fast?clearRay(R,L.x,L.y,L.z,cx,cy,z):sim.lightClear(from,{x:cx,y:cy,z})))continue;
+  let E;
+  if(parts){E=partsCell(parts,cx,cy,z,floor,clearP);if(E<=.01)continue;}
+  else{
+   E=sourceLux(L,cx,cy,z)-floor;
+   if(E<=.01)continue;
+   if(!(fast?clearRay(R,L.x,L.y,L.z,cx,cy,z):sim.lightClear(from,{x:cx,y:cy,z})))continue;
+  }
   idx.push(y*W+x);val.push(E*(L.flicker?1-L.flicker*.4:1));
  }
  pc=p.pieces[j]={idx:Int32Array.from(idx),val:Float32Array.from(val)};
@@ -1418,6 +1735,13 @@ P.stepPower=function(dt     ){
  }
  this._torches=this.units.filter((u     )=>u.alive&&u.torch);
  if(this.tick%150===0)this.teamLights();
+ /* (Town lights 7.332) the shops' hours, looked at every twenty seconds of the battle: a shop that opens or shuts
+    switches its floor's lamps, and its sign goes by its time switch */
+ if(Pw.shops&&this.time>=(Pw.shopAt||0)){
+  Pw.shopAt=this.time+20;
+  const t=dayClock(this);
+  for(const l of Pw.shops)if(shopSet(l,t)){relight(this,l);Pw.dirty=true;}
+ }
  if(Pw.dirty||this.tick%60===0)this.energise();
 };
 
@@ -1476,7 +1800,7 @@ P.addLight=function(spec     ){
  let node=spec.node;
  if(node==null){node=Pw.nodes.length;Pw.nodes.push({id:node,kind:'battery',x:spec.x,y:spec.y,z:1,up:-1,hp:spec.hp||20,dead:false,cut:false,live:false,fuse:false,team:spec.team??null});}
  const l={id:Pw.lights.length,kind,x:spec.x,y:spec.y,z:(this.heightAt?.(spec.x,spec.y)||0)+(spec.z??s.z),node,I:spec.I??s.I,colour:spec.colour||s.colour,cut:s.cut,
-  on:spec.on!==false,broken:false,hp:POWER.lampHp,lit:false,patch:null,flicker:0,team:spec.team??null,...(spec.extra||{})};
+  on:spec.on!==false,broken:false,hp:POWER.lampHp,lit:false,patch:null,flicker:0,team:spec.team??null,lan:null,ox:0,oy:0,shop:false,hours:null,Iopen:0,Ishut:0,open:false,spots:null,...(spec.extra||{})};
  if(spec.yaw!=null)l.yaw=spec.yaw;
  if(spec.half!=null||s.half!=null)l.half=spec.half??s.half;
  Pw.lights.push(l);Pw.dirty=true;
@@ -1492,6 +1816,62 @@ P.moveLight=function(l     ,x     ,y     ,z     ){
  Pw.changed=this.time;Pw.serial++;
 };
 /* Where a source's generator is, for the sound. */
+/* (Town lights 7.332) THE MOTORWAY'S COLUMNS. decks.ts stands twin-arm lighting columns in the central reserve near a
+   junction and box-geom.ts draws them, and they lit nothing. Each arm's lantern is a lamp of the network now
+   (POWER.source.column), of one build the motorway over, on the district's feed: its own supply pillar off the line,
+   so a street's blown fuse leaves it burning and the feed's loss puts it out. Where there is no feed it stands dark,
+   and a column that is brought down takes its lanterns with it (energise). */
+const COLUMNS=new WeakMap                        ();
+P.columnLights=function(){
+ const Pw=this.power;if(POWER.town===false||!Pw||!Pw.feeds||!Pw.feeds.length||!this.objects)return 0;
+ const lan=lanternKey(this,Math.max(1,Pw.density|0),0x30a),arm=2.5,M=new Map            ();let n=0;
+ for(const o of this.objects){
+  if(o.fixture!=='lamp'||o.column!=='twin'||!o.lit)continue;
+  const yaw=o.yaw||0,px=-CinderDMath.sin(yaw),py=CinderDMath.cos(yaw);
+  for(const s of [-1,1]){
+   const l=this.addLight({kind:'column',x:o.x+px*s*arm,y:o.y+py*s*arm,z:(o.h||POWER.source.column.z)-.34,node:Pw.feeds[0],extra:{lan,ox:px*s,oy:py*s,column:true}});
+   M.set(l.id,o);n++;
+  }
+ }
+ if(n)COLUMNS.set(this,M);
+ return n;
+};
+/* (Town lights 7.332) THE DRAWN LAMP POSTS GIVE THEIR LIGHT. Where a place was laid out with lamp posts of its own (a
+   shopping centre's car park, the yards and the market square of Pristan, its quay, an airfield terminal's drive) the
+   dressing drew them (dress-fx.ts D.lamp) and they gave nothing: a car park was as dark as a field. Each is a lamp
+   of the battle, fed from the nearest pole of the network (within POWER.yard.reach, else from the feed), its lamp
+   under the head the dressing draws: v 0 a road lantern 1.8 m out on its arm and 0.2 m under the post's height (r.h,
+   or 9 m), of the one build the place's posts are (the map's own shares); v 1 a hooded work light 0.55 m out and
+   0.45 m under its 6 m, all of its light below it (the flat build). Not where the network already hangs a lamp
+   within POWER.yard.near of the head: the post is that lamp's. A bracket lamp on a wall (v 2) is laid by no map yet
+   and is left drawn. They are as worn as the network's own lamps (its condition's broken and flickering shares, by
+   dice of the post's place). */
+P.yardLights=function(){
+ const Pw=this.power,Y=POWER.yard;if(POWER.town===false||!Y||!Pw||!Pw.feeds||!Pw.feeds.length||!this.dressing)return 0;
+ const poles=Pw.nodes.filter((p     )=>p.kind==='pole'),lan=lanternKey(this,Math.max(1,Pw.density|0),0x9a7d),had=Pw.lights.length;let n=0;
+ const C=POWER.conditions[Pw.condition]||{},seed=(this.operationSeed||this.seed||1)|0;
+ for(const r of this.dressing){
+  if(r.k!=='lamp'||(r.v|0)>1)continue;
+  const v=r.v|0,a=r.a||0,fx=CinderDMath.cos(a),fy=CinderDMath.sin(a),out=v===1?.55:1.8,z=(r.h||(v===1?6:9))-(v===1?.45:.2);
+  const x=r.x+fx*out,y=r.y+fy*out;
+  let own=false;for(let i=0;i<had&&!own;i++){const l=Pw.lights[i];own=l.kind!=='room'&&l.kind!=='sign'&&(l.x-x)**2+(l.y-y)**2<Y.near*Y.near;}
+  if(own)continue;
+  let node=Pw.feeds[0],best=Y.reach*Y.reach;for(const p of poles){const d=(p.x-x)**2+(p.y-y)**2;if(d<best){best=d;node=p.id;}}
+  const l=this.addLight({kind:'street',x,y,z,node,extra:{lan:v===1?null:lan,ox:fx,oy:fy,yard:true}}),u=hash(seed,Math.round(x*4)+Math.round(y*4)*8191,0x9a7e);n++;
+  if(u<(C.broken||0)){l.broken=true;l.hp=0;}
+  else if(u<(C.broken||0)+(1-(C.broken||0))*(C.flicker||0))l.flicker=.35+hash(seed,l.id,0x9a7f)*.5;
+ }
+ return n;
+};
+/* (Town lights 7.332) The shops' lamps as at a second of the day, whatever the battle's clock says: the census of a
+   town's light takes one town through its day (scripts/make-townlight.cjs), and a test asks an hour. The battle's own
+   clock does this as it runs (stepPower). How many lamps changed. */
+P.shopsAt=function(t     ){
+ const Pw=this.power;if(!Pw||!Pw.shops)return 0;let n=0;
+ for(const l of Pw.shops)if(shopSet(l,t)){relight(this,l);n++;}
+ if(n){Pw.dirty=true;this.energise();}
+ return n;
+};
 P.setup=function(){
  setup.call(this);
  this.power=null;this._powerBuilt=false;this._torches=[];
@@ -1499,7 +1879,7 @@ P.setup=function(){
 P.step=function(dt     ){
  if(this.result)return;
  /* Built when the battle starts: modes and scenarios that lay their own ground do it after setup. */
- if(!this._powerBuilt){this._powerBuilt=true;this.buildPower();if(this.power){this.buildLightRaster();this.teamLights();this.energise();}}
+ if(!this._powerBuilt){this._powerBuilt=true;if(S.brandTown)S.brandTown(this);this.buildPower();if(this.power){this.columnLights();this.yardLights();this.buildLightRaster();this.teamLights();this.energise();}}
  step.call(this,dt);
  this.stepPower(dt);
 };

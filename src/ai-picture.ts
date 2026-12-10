@@ -64,7 +64,7 @@ P.observationsOf=function(u: any){
  const m=u.memory;
  if(m&&this.time-m.time<12&&(m.source!=='sight'||!out.some(r=>r.id===m.id))&&m.source!=='report'){
   out.push({id:m.id??null,x:m.x,y:m.y,time:m.time,source:m.source,confidence:m.source==='sound'?(m.how==='crack'?PICTURE.crack:.35):.8,how:m.how||null,
-   kind:m.id!=null?this.contactKind(this.entity(m.id)):'unknown',vehicle:!!m.vehicle,by:u.id,team:u.team});
+   kind:m.id!=null?this.contactKind(this.entity(m.id)):'unknown',vehicle:!!m.vehicle,by:u.id,team:u.team,beyond:m.beyond||0});
  }
  return out;
 };
@@ -226,15 +226,79 @@ P.contactMass=function(reports: any,near: any,radius: any){
  }
  return n?{x:x/n,y:y/n,weight:n}:null;
 };
-/* The freshest, nearest contact in a picture — what a section leader means by "the enemy". */
+/* ---- heard twice (7.325) -------------------------------------------------------------------------
+
+   A man's ears are often wrong about a shot he cannot see (ears.js): now and then front for back, a crack's direction for
+   the gun's, a range by loudness out by half. That is how ears are. What was not right was what his section did with it.
+   "The enemy" was the nearest report it held, a sighting worth ten metres more than a sound, so one man's reversed
+   hearing, put near him at the edge of the ground, beat every report of the real fire from 150 m off for as long as a
+   report lives, and the section laid its fire on its own back edge for most of a minute, over its own men (a 180 m
+   skirmish, seed 3: 510 of its first 580 rounds laid on the edge of the ground, 309 of them behind every enemy).
+
+   A section takes the enemy to be where it has reason to: a man seen, or a place two of its men heard (each heard
+   place within the other's gate, K1's rule: the larger of 8 m and three times the larger spread, a heard place's spread
+   the Ears' 4 m + 13 % of its range). One man's hearing is a place to watch; a crack's guess is never the gun's place
+   (7.310), however many men guessed alike, since each crack is the round's line beside the man who heard it. With
+   nothing firmer the section turns to the nearest such place, goes to ground facing it if it is being shot at, and holds
+   its fire on it: a man laying area fire lays it only where his section's enemy was seen or heard twice (firmFire).
+   Off (S.heardTwiceModel.on false): the nearest report, as before, and ears.js clamps as before. */
+const TWICE=S.heardTwiceModel=S.heardTwiceModel||{on:true};
+TWICE.stats={firm:0,once:0,none:0,held:0};
+/* The spread a report's place has, from the man who made it: a heard place the Ears', a sighting his eye's (pictureView). */
+function spreadOf(sim: any,r: any){
+ if(r.spread)return r.spread;
+ const by=r.by!=null&&sim.unitById?sim.unitById(r.by):null,range=by?Math.hypot(by.x-r.x,by.y-r.y):30;
+ return r.source==='sight'?Math.max(.5,range*.06):S.knowEarSpread?S.knowEarSpread(range):4+.13*range;
+}
+/* A heard place another of the section's men also put there: by his own report inside the gate, or merged into it when
+   the picture was taken in (pictureView counts each report it joins to another man's). One man's ears twice are one man. */
+function heardTwice(sim: any,reports: any,r: any){
+ if((r.merged|0)>0)return true;
+ const sr=spreadOf(sim,r);
+ for(const q of reports){
+  if(q===r||q.how==='crack'||sim.time-q.time>PICTURE.fresh)continue;
+  if(q.by!=null&&q.by===r.by)continue;
+  if(Math.hypot(q.x-r.x,q.y-r.y)<=Math.max(8,3*Math.max(sr,spreadOf(sim,q))))return true;
+ }
+ return false;
+}
+/* The freshest, nearest contact in a picture — what a section leader means by "the enemy". (7.325) Among what was seen
+   or heard twice; failing that, the nearest place one man heard, then the nearest crack's guess, marked `once`. */
 P.primaryContact=function(reports: any,from: any){
- let best=null,score=Infinity;
+ const twice=TWICE.on===true;
+ let best=null,score=Infinity,lone=null,ls=Infinity,crack=null,cs=Infinity;
  for(const r of reports){
   const age=this.time-r.time;if(age>PICTURE.fresh)continue;
-  const s=dist(r,from)+age*3-(r.kind==='MG'?15:0)-(r.source==='sight'?10:0);
+  /* (7.325) a place he heard past the edge of the ground is as far off as he judged it, not where the edge put it */
+  const s=dist(r,from)+(twice?r.beyond||0:0)+age*3-(r.kind==='MG'?15:0)-(r.source==='sight'?10:0);
+  if(twice&&r.source==='sound'){
+   if(r.how==='crack'){if(s<cs){cs=s;crack=r;}continue;}
+   if(!heardTwice(this,reports,r)){if(s<ls){ls=s;lone=r;}continue;}
+  }
   if(s<score){score=s;best=r;}
  }
- return best;
+ if(!twice)return best;
+ if(best){TWICE.stats.firm++;return best;}
+ const guess=lone||crack;
+ if(!guess){TWICE.stats.none++;return null;}
+ TWICE.stats.once++;
+ return{...guess,once:true};
+};
+/* Is a report one to put fire or an attack on: anything seen or said, or a place heard twice and not a crack's guess
+   (a base of fire's marks, an intermediate objective, the gun a pinned man's section fires on). Give `by`, the man it
+   came from, or his own report in the picture would be taken for a second man's. */
+P.firmReport=function(reports: any,r: any){
+ if(TWICE.on!==true||!r||r.source!=='sound')return true;
+ return!r.once&&r.how!=='crack'&&heardTwice(this,reports,r);
+};
+/* May a man lay area fire on `at`? Not where it is his section's enemy only one man heard (or a crack's guess): there he
+   watches, and fires on what he sees. Any other point is the drill's own affair, as before. */
+P.firmFire=function(u: any,at: any){
+ if(TWICE.on!==true||!u||!at)return true;
+ const c=this.plans?.[u.squad]?.contact;
+ if(!c||!c.once||Math.hypot(c.x-at.x,c.y-at.y)>3)return true;
+ TWICE.stats.held++;
+ return false;
 };
 /* Our own side, which a commander does know: where his men are and how many are standing. */
 P.ownStrength=function(team: any){
@@ -308,6 +372,7 @@ function viewOf(sim: any,holder: any,base: any,key: any){
    const wa=Math.max(.01,best.confidence||.5),wb=Math.max(.01,r.confidence||.5);
    best.x=(best.x*wa+r.x*wb)/(wa+wb);best.y=(best.y*wa+r.y*wb)/(wa+wb);
    best.time=Math.max(best.time,r.time);best.confidence=Math.max(wa,wb);best.spread=Math.min(best.spread||spread,spread);
+   best.merged=(best.merged|0)+1;   // (7.325) another man's report joined to it: heard twice (heardTwice)
    S.pictureViewModel.stats.merged++;continue;
   }
   if(r.id!=null&&out.some(e=>e.id===r.id)){r.id=-(1+((Math.imul(r0.by|0,40503)^Math.floor(r0.time*10))>>>1)%1e9);S.pictureViewModel.stats.split++;}
