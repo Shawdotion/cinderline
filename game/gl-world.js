@@ -14865,6 +14865,9 @@ function preparingCard(){
  ctx.fillText('The 3D view’s shaders are compiling'+(n?': '+n+' left':'')+'.',W/2,H*.47);
  ctx.fillStyle='#8fa0a6';ctx.font='12px system-ui,sans-serif';
  ctx.fillText('The battle is under way, and the view comes on by itself. The GL… button above gives the 2D map now.',W/2,H*.47+22);
+ /* a nudge toward the radio, which tells the opening minutes without a picture */
+ ctx.fillStyle='#ffffff';ctx.font='italic 13px Georgia,serif';
+ ctx.fillText('What are they saying on the radio?',W/2,H*.47+58);
  ctx.textAlign='left';
  drawMini();
 }
