@@ -156,17 +156,41 @@
 
   /* ---- the turboprop ------------------------------------------------------------------------------------------------ */
 
+  /* (Brought down 7.363) ITS WOUNDS. A round in its case (the part's vital, the case from its reduction gear back to its
+     tailpipe) wrecks a share of it: the energy the round brings over `wreck` (J, EST: the figure airframe.ts takes for a
+     turbojet's core, so a rifle round at 300 m wrecks some 1.5 % of it and a 12.7 mm round a tenth), a shell's burst
+     three-tenths (EST, the cooling effect's); past `seize` of it wrecked its spool locks (airframe.ts's 0.55). Its power is
+     what is left of it, (1 - wrecked) of the whole (EST, as the piston's). A strike in the front of it, low (`oilL` of its
+     length from the front, below its middle: the reduction gear's sump, the oil tank and its cooler under the nacelle's
+     lip), holes its oil, which runs out of the holes by orifice flow, Cd A sqrt(2 dp rho), its pump's pressure `po` while
+     it turns (held while the tank is over half full, falling away below; EST some 60 lb/in^2) and the head alone when it
+     does not; below a third of its oil its bearings run dry and it wears itself out in a minute (EST, the cooling
+     effect's). What lights it is its fuel, not a hole as such: a round through the band round its case where the fuel
+     manifold feeds the burners' heads (`ring` of its length from the front, `band` metres wide: the ring, its clamps and
+     the six nozzles' fittings) cuts it while it runs, and the fuel it sprays on the hot case burns at once. A hole in the
+     combustion case vents only the compressor's air round the liners (some 300 C), but one in the turbine's case (`turbine`
+     of its length from the front, back) lets its gas out as a torch into the nacelle while it runs: wings-struck.ts heats
+     the nacelle's lines by it, gives the crew their fire light by the nacelle's detector, and lights the fuel when the lines
+     burn through before the crew has shut the engine down. Shut down by its crew (shut, 1: the fuel off at its condition
+     lever or its fire handle) it gives no power, no torch, and the fire it was feeding has nothing more from it. The energy
+     a round leaves in it is the battle's when the battle says (H.dep: what it brings less what it goes on with), else all
+     it brings. Figures EST: its oil 40 kg (some 12 US gallons, the tank commonly given), oilL 0.3; ring 0.68, band 0.06 m,
+     turbine 0.86 (the T56's order from the front: reduction gear, struts and shaft, compressor, burners, turbine). */
   W.effect({
     name: 'turboprop',
     about: 'a single-spool turboprop at a fixed speed: its shaft power and its fuel by the Brayton cycle at the air it swallows, held to its gearbox',
-    figures: { PR: NaN, T4: NaN, T4i: 760, mdot: NaN, etac: 0.84, etat: 0.86, etam: 0.98, dpb: 0.05, ram: 0.97, cpa: 1005, cpg: 1150, LHV: 43.0e6, etab: 0.99, Pgb: NaN, rpm: NaN, fr: 0.02 },
-    states: 3,
+    figures: { PR: NaN, T4: NaN, T4i: 760, mdot: NaN, etac: 0.84, etat: 0.86, etam: 0.98, dpb: 0.05, ram: 0.97, cpa: 1005, cpg: 1150, LHV: 43.0e6, etab: 0.99, Pgb: NaN, rpm: NaN, fr: 0.02,
+      wreck: 160e3, seize: 0.55, oil: 40, po: 4.1e5, ro: 880, Cd: 0.6, oilL: 0.3, ring: 0.68, band: 0.06, turbine: 0.86 },
+    /* fuel flow (kg/s), fuel burnt (kg), shaft power (W); (Brought down) wrecked (0..1), oil (kg), oil's holes (m^2),
+       seized (0/1), on fire since (s, -1 not), shut down (0/1), its turbine's case holed (0/1); (Up at the transports) the
+       gas's temperature leaving the turbine (K), which is what a heat seeker sees of it */
+    states: 11,
     prepare(f: Figures, part: any) {
       if (!(f.PR > 1 && f.T4 > f.T4i && f.T4i > 0 && f.mdot > 0 && f.Pgb > 0 && f.rpm > 0)) throw new Error('wings: part ' + part.id + ': a turboprop wants its pressure ratio, its turbine entry temperatures, its air flow, its gearbox and its speed');
       const a0 = AIR.at(0, 0);
       return { dTc: a0.T * (DM.pow(f.PR, 1 / 3.5) - 1) / f.etac, rho0: a0.rho };
     },
-    init(s: Float64Array, off: number) { s[off] = 0; s[off + 1] = 0; s[off + 2] = 0; },
+    init(s: Float64Array, off: number, f: Figures) { s[off] = 0; s[off + 1] = 0; s[off + 2] = 0; s[off + 3] = 0; s[off + 4] = f.oil; s[off + 5] = 0; s[off + 6] = 0; s[off + 7] = -1; s[off + 8] = 0; s[off + 9] = 0; s[off + 10] = 0; },
     shaft(ctx: any, part: any, f: Figures, G: any, off: number, out: any, w?: number) {
       const b = ctx.b, wr = f.rpm * PI / 30, ws = w == null ? wr : w;
       const rx = part.at[0] - b.cgx, ry = part.at[1] - b.cgy, rz = part.at[2] - b.cgz;
@@ -185,11 +209,16 @@
       if (P > Pg && md > 0) { T4 = (Pg / (md * f.etam) + wc) / wt; P = Pg; held = 1; }
       const T3 = T2 + G.dTc;
       let fuel = T4 > T3 ? md * f.cpg * (T4 - T3) / (f.etab * f.LHV - f.cpg * T4) : 0;
-      if (!(fuelOf(b) > 0)) { P = -f.fr * f.Pgb * ws / wr; fuel = 0; }
+      if (!(fuelOf(b) > 0) || b.s[off + 8] > 0) { P = -f.fr * f.Pgb * ws / wr; fuel = 0; }
+      /* (Up at the transports) the gas leaving the turbine: T4 less the work the turbine took out of each kilogram over
+         its heat capacity, T5 = T4 (1 - eta_t (1 - (p / p4)^0.25)) (some 870 K at full power on the ground, 500 K at flight
+         idle). Burning no fuel, what goes through it is the air it swallows, at the intake's temperature. */
+      let T5 = fuel > 0 ? T4 * (1 - wt / f.cpg) : T2;
       out.raw = P;
       /* (what its wounds leave of it, as the piston's: seized, its friction; hurt, a share of its power and its fuel) */
-      const hl = W.engineHealth(b, part);
-      if (hl < 0) { P = -5 * f.fr * f.Pgb * ws / wr; fuel = 0; } else if (hl < 1) { P = hl * P; fuel = hl * fuel; }
+      let hl = W.engineHealth(b, part);
+      if (b.s[off + 6] > 0) hl = -1; else if (hl >= 0) { const k = 1 - b.s[off + 3]; hl *= k > 0 ? k : 0; }
+      if (hl < 0) { P = -5 * f.fr * f.Pgb * ws / wr; fuel = 0; T5 = T2; } else if (hl < 1) { P = hl * P; fuel = hl * fuel; }
       /* (On station) its generator's share of the mission's load, taken off the shaft before the propeller has it: the
          engines share the bus evenly (EST), so a turboprop gives its quarter of a four-engined aircraft's load whatever
          its own throttle, and its crew open the throttles a little more to hold their speed. An aircraft with no mission
@@ -197,25 +226,104 @@
       const LD = loadsOf(b.af);
       if (LD.list.length && LD.n > 0 && hl >= 0 && fuel > 0) P -= elecOf(b) / LD.n;
       out.P = P; out.n = ws; out.gear = 0; out.full = held;
-      b.s[off] = fuel; b.s[off + 2] = P;
+      b.s[off] = fuel; b.s[off + 2] = P; b.s[off + 10] = T5;
     },
-    /* (its fuel burnt from the store at the flow the last reckoning found) */
+    /* (its fuel burnt from the store at the flow the last reckoning found; and its oil going out of its holes) */
     advance(b: any, part: any, f: Figures, G: any, off: number, h: number) {
-      const ff = b.s[off];
-      if (ff > 0) b.s[off + 1] += draw(b, ff * h);
+      const s = b.s, ff = s[off];
+      if (ff > 0) s[off + 1] += draw(b, ff * h);
+      const A = s[off + 5], m = s[off + 4], turning = !s[off + 6] && !s[off + 8];
+      if (A > 0 && m > 0) {
+        const dp = (turning ? f.po * (m < 0.5 * f.oil ? m / (0.5 * f.oil) : 1) : 0) + f.ro * G0 * 0.3;
+        const q = f.Cd * A * Math.sqrt(2 * dp * f.ro) * h;
+        s[off + 4] = m > q ? m - q : 0;
+      }
+      if (turning && s[off + 4] < f.oil / 3) s[off + 3] += h / 60;
+      if (s[off + 3] >= f.seize) s[off + 6] = 1;
+    },
+    struck(b: any, part: any, f: Figures, G: any, off: number, H: any) {
+      if (H.dir === 'out') return;
+      /* (a burst's blast: 'burst' a shell's own in it, 'torn' the battle's blast tearing it as by a hole of H.R.cal) */
+      const s = b.s, burst = H.stopped === 'burst' || H.stopped === 'torn';
+      let v: any = null;
+      for (const e of part.fx) if (e.def.name === 'vital') v = e.fig;
+      const E = H.dep != null ? H.dep : H.E != null ? H.E : 0.5 * (H.R.m || 0) * H.speed * H.speed;
+      const running = s[off] > 0 && !s[off + 6] && !s[off + 8];
+      s[off + 3] += burst ? 0.3 : E / f.wreck;
+      if (s[off + 3] >= f.seize) s[off + 6] = 1;
+      if (!v) return;
+      /* where in its length it was struck: from its front (the reduction gear) back; through its case or not (the
+         battle's say, H.holed; a burst's always) */
+      const front = v.x + v.lx / 2, u = (front - H.p[0]) / v.lx, open = burst || H.holed !== false;
+      if (u <= f.oilL && H.p[2] > v.z) s[off + 5] += H.stopped === 'torn' ? W.holeArea(H.R, false, false) : W.holeArea(H.R, burst, false) * (burst ? 0.5 : 1);
+      if (Math.abs(u - f.ring) * v.lx <= f.band / 2 && running && s[off + 7] < 0) s[off + 7] = b.t;
+      else if (u >= f.turbine && open) s[off + 9] = 1;
     },
   });
+  /* (Brought down 7.363) a turboprop's wounds as they stand, for whoever reads them (the crew's drill, the fire, the
+     drawing): its share wrecked, its oil (kg), seized, on fire since (s, -1 not), shut down, its turbine's case holed, and
+     whether it burns fuel now */
+  function turbineOf(b: any, id: string): any {
+    for (const P of b.af.parts) if (P.id === id) for (const e of P.fx) if (e.def.name === 'turboprop') {
+      const s = b.s, o = e.off;
+      return { wrecked: s[o + 3], oil: s[o + 4], oil0: e.fig.oil, seized: s[o + 6] > 0, fire: s[o + 7], shut: s[o + 8] > 0, torch: s[o + 9] > 0, burning: s[o] > 0, P: s[o + 2], T5: s[o + 10], off: o };
+    }
+    return null;
+  }
+  /* (Brought down 7.363) a turboprop shut down by its crew: its fuel off (true if it was running) */
+  function shutDown(b: any, id: string): boolean {
+    const t = turbineOf(b, id);
+    if (!t || t.shut) return false;
+    b.s[t.off + 8] = 1;
+    return true;
+  }
+  /* (Brought down 7.363) its fire put out (the bottle, with its fuel off); its fire lit (its lines burnt through) */
+  function fireOut(b: any, id: string): void {
+    const t = turbineOf(b, id);
+    if (t) b.s[t.off + 7] = -1;
+  }
+  function lightEngine(b: any, id: string): void {
+    const t = turbineOf(b, id);
+    if (t && t.fire < 0) b.s[t.off + 7] = b.t;
+  }
 
   /* ---- the tank, the hold, the limits ------------------------------------------------------------------------------- */
 
+  /* (Brought down 7.363) ITS HOLES. A tank with a vital on its part (where it lies: a box) is holed where a round goes in
+     and comes out of it (the hole's size the round's: wings.ts holeArea; larger by `ram` where the battle says the
+     round's blow through the fuel tore its far wall, H.ram), each kept with its height over the tank's floor. Fuel runs
+     out of every hole under its level by Torricelli's law, Cd A rho sqrt(2 g h), h its depth over the hole (the fuel
+     lying flat on the floor of a box: EST), until it is down to the lowest hole. The fuel out (kg) and the rate it runs
+     now are kept for whoever reads them (the battle's fire: wings-struck.ts). Cd 0.6, a ragged hole (airframe.ts's);
+     rho 800 kg/m^3, JP-8's. */
   W.effect({
     name: 'tank',
-    about: 'a fuel tank: its fuel a state weighing where it hangs, one store with the aircraft\'s other tanks',
-    figures: { cap: NaN, fill: 1 },
+    about: 'a fuel tank: its fuel a state weighing where it hangs, one store with the aircraft\'s other tanks; (Brought down) holed, its fuel running out of its holes',
+    figures: { cap: NaN, fill: 1, rho: 800, Cd: 0.6 },
     states: 1,
-    prepare(f: Figures, part: any) { if (!(f.cap > 0 && f.fill >= 0 && f.fill <= 1)) throw new Error('wings: part ' + part.id + ': a tank wants its capacity, and a fill from nought to one'); return null; },
+    prepare(f: Figures, part: any, all: Record<string, Figures>) {
+      if (!(f.cap > 0 && f.fill >= 0 && f.fill <= 1)) throw new Error('wings: part ' + part.id + ': a tank wants its capacity, and a fill from nought to one');
+      const v = all && all.vital;
+      return v ? { zb: v.z + v.lz / 2, lz: v.lz } : null;
+    },
     init(s: Float64Array, off: number, f: Figures) { s[off] = f.cap * f.fill; },
     mass(b: any, part: any, f: Figures, G: any, off: number) { const m = b.s[off]; return m > 0 ? m : 0; },
+    advance(b: any, part: any, f: Figures, G: any, off: number, h: number) {
+      const L = G && b.wet && b.wet[part.id];
+      if (!L || !L.z.length) return;
+      const m = b.s[off], depth = (m > 0 ? m : 0) / f.cap * G.lz;
+      let q = 0;
+      for (let i = 0; i < L.z.length; i++) { const hd = depth - L.z[i]; if (hd > 0) q += f.Cd * L.A[i] * f.rho * Math.sqrt(2 * G0 * hd); }
+      const dm = q * h < m ? q * h : (m > 0 ? m : 0);
+      b.s[off] = m - dm; L.out += dm; L.rate = q;
+    },
+    struck(b: any, part: any, f: Figures, G: any, off: number, H: any) {
+      if (!G) return;
+      const L = (b.wet || (b.wet = {}))[part.id] || (b.wet[part.id] = { A: [], z: [], y: [], out: 0, rate: 0, last: null });
+      const z = G.zb - H.p[2], zc = z < 0 ? 0 : z > G.lz ? G.lz : z, depth = (b.s[off] > 0 ? b.s[off] : 0) / f.cap * G.lz;
+      L.A.push(W.holeArea(H.R, H.stopped === 'burst', H.dir === 'out') * (H.ram || 1)); L.z.push(zc); L.y.push(H.p[1]);
+      L.last = { t: b.t, wet: zc < depth, dir: H.dir };
+    },
   });
   W.effect({
     name: 'hold',
@@ -361,9 +469,13 @@
   const storkParts: any[] = [];
   /* (the engines first: the slipstream's readers, were any given it, read their propellers in the same reckoning) */
   const T56 = { PR: 9.5, T4: 1350, T4i: 760, mdot: 14.0, Pgb: 3.42e6, rpm: 13820 };
-  const PROP = { D: 4.1, B: 4, form: 3, gear: 1020 / 13820, rpm: 13820, fine: 15 * DEG, coarse: 75 * DEG, rate: 15 * DEG, rhoB: 2790, Ie: 1.2, He: 1.2, hand: 1, reverse: 0 };
+  /* (Brought down 7.363) the propellers feather at 86 degrees (EST, the type's); each engine is struck by its case, an
+     oval 3.9 m long from its reduction gear 0.35 m behind the propeller back to its tailpipe, 0.8 m across and 0.95 deep
+     (EST: the T56's 3.7 m by 0.7 by 1.1, gear case and all) */
+  const PROP = { D: 4.1, B: 4, form: 3, gear: 1020 / 13820, rpm: 13820, fine: 15 * DEG, coarse: 75 * DEG, rate: 15 * DEG, rhoB: 2790, Ie: 1.2, He: 1.2, hand: 1, reverse: 0, feather: 86 * DEG };
   for (const [nm, x, y] of [['eng1', 4.0, -9.9], ['eng2', 4.3, -4.9], ['eng3', 4.3, 4.9], ['eng4', 4.0, 9.9]] as [string, number, number][]) {
-    storkParts.push({ id: nm, kind: 'engine', at: [x, y, ZC], mass: 1850, effects: { turboprop: Object.assign({}, T56), propeller: Object.assign({}, PROP), drag: { area: 0.18 } } });
+    storkParts.push({ id: nm, kind: 'engine', at: [x, y, ZC], mass: 1850, effects: { turboprop: Object.assign({}, T56), propeller: Object.assign({}, PROP), drag: { area: 0.18 },
+      vital: { kind: W.VITAL.engine, shape: 1, x: x - 2.3, y, z: ZC + 0.1, lx: 3.9, ly: 0.8, lz: 0.95 } } });
   }
   for (let i = 0; i + 1 < CUTS.length; i++) for (const side of [-1, 1]) {
     const P = planform(CUTS[i], CUTS[i + 1]);
@@ -371,6 +483,8 @@
       panel: Object.assign({ S: P.S, c: P.c, phi: -side * DIH }, WINGF),
       stall: Object.assign({}, STALL),
       ground: { b: SPAN },
+      /* (Brought down 7.363) its skin keeps its holes: lift spoiled, drag added (wings.ts) */
+      skin: {},
     };
     /* (the inner panel's flap from the fuselage's side, 2.2 m out, to its edge) */
     if (i < 3) fx.surface = Object.assign({ sf: i === 0 ? (P.span - 2.2) / P.span : 1 }, FLAP);
@@ -381,13 +495,20 @@
     panel: { S: 17.7, CLa: 4.6, i: -1.5 * DEG, CD0: 0.008, k: 1 / (PI * 0.8 * 7.3), eta: 0.9, c: 2.2 },
     stall: { CLmax: 1.1, round: 3 * DEG, fall: 4 * DEG, A: 7.3 },
     surface: { cf: 0.3, sf: 0.9, ch: 0, gain: -1, up: 25 * DEG, dn: 15 * DEG },
-    downwash: { lt: 14.6, A: AR } } });
+    downwash: { lt: 14.6, A: AR }, skin: {} } });
   storkParts.push({ id: 'fin', kind: 'fin', at: [-14.0, 0, -5.4], effects: {
     panel: { S: 20.9, CLa: 2.7, phi: 90 * DEG, CD0: 0.008, k: 0.12, eta: 0.9, c: 3.4 },
     stall: { CLmax: 1.1, round: 4 * DEG, fall: 6 * DEG, A: 1.8 },
     surface: { cf: 0.35, sf: 0.9, ch: 2, gain: -1, up: 30 * DEG, dn: 30 * DEG },
-    sidewash: { k: 0.1 } } });
-  storkParts.push({ id: 'fuselage', kind: 'fuselage', at: [12.7, 0, 0], effects: { fuselage: { L: 29.8, W: 4.3, H: 4.6, sm: 0.25, end: 0.25, CDA: 1.9 } } });
+    sidewash: { k: 0.1 }, skin: {} } });
+  storkParts.push({ id: 'fuselage', kind: 'fuselage', at: [12.7, 0, 0], effects: { fuselage: { L: 29.8, W: 4.3, H: 4.6, sm: 0.25, end: 0.25, CDA: 1.9 }, bodyskin: {} } });
+  /* (Brought down 7.363) the control runs: the elevator's and the rudder's cables overhead in the hold from the flight deck
+     to the tail, a pair each 5 cm across, either side of the middle; the ailerons' from the flight deck up to their
+     boost unit in the wing's centre section (EST: places and sizes from the type's general arrangement). A run cut lets
+     its surface float (wings.ts b.cut). */
+  storkParts.push({ id: 'runE', kind: 'vital', at: [-2.0, -0.25, -1.95], effects: { vital: { kind: W.VITAL.cable, shape: 0, x: -2.0, y: -0.25, z: -1.95, lx: 23, ly: 0.05, lz: 0.05, ch: W.CH.elevator } } });
+  storkParts.push({ id: 'runR', kind: 'vital', at: [-2.0, 0.25, -1.95], effects: { vital: { kind: W.VITAL.cable, shape: 0, x: -2.0, y: 0.25, z: -1.95, lx: 23, ly: 0.05, lz: 0.05, ch: W.CH.rudder } } });
+  storkParts.push({ id: 'runA', kind: 'vital', at: [3.9, -0.5, -2.0], effects: { vital: { kind: W.VITAL.cable, shape: 0, x: 3.9, y: -0.5, z: -2.0, lx: 11.3, ly: 0.05, lz: 0.05, ch: W.CH.aileron } } });
   storkParts.push({ id: 'crew', kind: 'crew', at: [10.5, 0, ZC], mass: 450 });
   /* the hold, a pallet position at a time: five on its floor, 2.29 m apart from 7.15 m aft of the nose, each taking a
      463L-size pallet of 4,500 kg at most (some 10,000 lb), and one on the ramp, 2,000 kg (EST: the ramp's own lower
@@ -397,10 +518,17 @@
   for (let k = 0; k < 5; k++) storkParts.push({ id: 'pallet' + (k + 1), kind: 'cargo', at: [5.55 - 2.29 * k, 0, 0.6], effects: { hold: { max: 4500 } } });
   storkParts.push({ id: 'ramp', kind: 'cargo', at: [-6.2, 0, 0.9], effects: { hold: { max: 2000 } } });
   storkParts.push({ id: 'cabin', kind: 'cabin', at: [1.0, 0, 0.4], effects: { seats: { n: 92, side: 46 } } });
+  /* (Brought down 7.363) each tank is the wing's own box between its spars (integral: its skins are the tank's walls), struck
+     where it lies: the inner from the fuselage's side 2.4 m out to 7.4, the outer from 7.6 to 14.5; each as deep as the
+     wing is thick where a round meets it (wings.ts takes the wing as 12 % of its chord thick) and as long along the chord
+     as holds its fuel at that depth, 2.55 m and 1.73 (EST: 0.57 and 0.44 of the chord, behind a front spar 0.12 and 0.15
+     of it back) */
   for (const side of [-1, 1]) {
     const nm = side < 0 ? 'L' : 'R';
-    storkParts.push({ id: 'tank' + nm + '1', kind: 'tank', at: [-0.5, side * 4.7, ZW - 4.7 * DM.tan(DIH)], effects: { tank: { cap: 5500 } } });
-    storkParts.push({ id: 'tank' + nm + '2', kind: 'tank', at: [-0.5, side * 11.0, ZW - 11.0 * DM.tan(DIH)], effects: { tank: { cap: 4500 } } });
+    storkParts.push({ id: 'tank' + nm + '1', kind: 'tank', at: [-0.5, side * 4.7, ZW - 4.7 * DM.tan(DIH)], effects: { tank: { cap: 5500 },
+      vital: { kind: W.VITAL.fuel, shape: 0, x: -0.69, y: side * 4.9, z: ZW - 4.9 * DM.tan(DIH), lx: 2.55, ly: 5.0, lz: 0.54 } } });
+    storkParts.push({ id: 'tank' + nm + '2', kind: 'tank', at: [-0.5, side * 11.0, ZW - 11.0 * DM.tan(DIH)], effects: { tank: { cap: 4500 },
+      vital: { kind: W.VITAL.fuel, shape: 0, x: -0.47, y: side * 11.05, z: ZW - 11.05 * DM.tan(DIH), lx: 1.73, ly: 6.9, lz: 0.47 } } });
   }
   storkParts.push({ id: 'structure', kind: 'structure', at: [0, 0, 0], effects: { limits: { mtow: 70000, mzfw: 54000, mlw: 60000, nz: 2.5, xwind: 15 } } });
   /* the wheels: the centre of gravity 3.2 m over the ground, so each tyre's bottom 2.4 m under the axis */
@@ -840,6 +968,8 @@
   }
 
   root.CinderWingsLift = { MARKS: { transport: 'stork', tanker: 'stork-k2', aew: 'stork-aew3' }, HDU, figures, rotorFigures, body, load, loadAt, split, fuelOf, draw, remass, elecOf,
-    level, stall, refuel, climbAt, climb, cruise, maxLevel, breguet, takeoff, hdu, forget: () => { CACHE.clear(); BODIES.clear(); } };
+    level, stall, refuel, climbAt, climb, cruise, maxLevel, breguet, takeoff, hdu, forget: () => { CACHE.clear(); BODIES.clear(); },
+    /* (Brought down 7.363) a turboprop's wounds, and its crew's two hands on it */
+    turbineOf, shutDown, fireOut, lightEngine };
   if (typeof module !== 'undefined') module.exports = root.CinderWingsLift;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -1,0 +1,17 @@
+[package]
+name = "moves"
+version = "0.1.0"
+edition = "2021"
+description = "The recorded movement's search: the row of the recording nearest a query, exactly, by bounded boxes, and a pose read between two rows; its twin is moves-core.js"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+zrow = { path = "../zrow" }
+
+# What build-wasm.cjs needs to know of a core beyond its sources: the JavaScript files it translates (their hash is the
+# manifest's twinHash) and the prefix of its exports.
+[package.metadata.cinder]
+twin = ["moves-schema.js", "moves-core.js"]
+prefix = "mv_"

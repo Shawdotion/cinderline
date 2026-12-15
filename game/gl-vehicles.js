@@ -158,7 +158,10 @@ const STEEL=(live     )=>col(live?'#2c302d':'#2f3331'),DARK=col('#15191a');
    Under 6 pixels a metre the receiver, barrel and can; under 2.5 the receiver and barrel only. Returns the barrel's ends
    in the level frame (x0, y0, z0 its root, x1, y1, z1 its muzzle) and the bore's direction (dx, dy, dz). */
 const MGC={steel:col('#2b2f2c'),dark:col('#191c1b'),worn:col('#3d423e'),can:col('#4c5541'),brass:col('#b08a3c'),grip:col('#232625'),
- dead:col('#2f3331')};
+ dead:col('#2f3331'),ball:col('#a5673f'),tracer:col('#d2622a'),link:col('#24282a'),shell:col('#5d6650'),ogive:col('#c2a24a')};
+/* (One gun 7.375) A mounted gun's belt as its rounds: each round's length, its case's width, the belt's pitch (m), how much
+   of its length is the bullet, and how long the gun takes to draw one round across (s; about half its cycle). */
+const MG_BELT     ={m2hb:{len:.138,d:.02,pitch:.03,tip:.045,feed:.06},m240b:{len:.071,d:.012,pitch:.018,tip:.024,feed:.045},mk19:{len:.112,d:.04,pitch:.058,tip:.04,feed:.08}};
 function drawMG(t     ,m     ,T     ,yaw     ,g     ,live     ,o     ,px     ){
  const kind=m.mountGun,k=o.k||0,ST=live?MGC.steel:MGC.dead,DK=live?MGC.dark:MGC.dead,WN=live?MGC.worn:MGC.dead;
  const yw=yaw+(o.rb||0),q=K.wheelQ(yw,-(o.el||0));
@@ -204,11 +207,30 @@ function drawMG(t     ,m     ,T     ,yaw     ,g     ,live     ,o     ,px     ){
  }
  box(-B-.025,0,-G.drop+.005,.025,G.half*1.3,.025,DK);
  /* the bullet's way in: the belt from the can's mouth up to the feed tray on the receiver's left */
- const links=fine?6:3,bs=canS+canL*.25,bu=canU+canH/2,fs=-B*.55,fu=hh*.15;
- for(let i=0;i<links;i++){
-  const f=i/(links-1),s=bs+(fs-bs)*f,r=canR*(1-f)+(-hw/2-.005)*f,u=bu+(fu-bu)*(f*(2-f));
-  if(kind==='mk19')rod(s,s,r-.03,u,.042,live?col('#5d6650'):MGC.dead,u,r+.03);
-  else box(s,r,u,.018,.07,.012,live?MGC.brass:MGC.dead);
+ /* (One gun 7.375) THE BELT MOVES. It was a picture: the same links in the same places whether the gun fired or not.
+    The battle counts each round the gun fires (gunlay.ts gunKick.n) and when; the belt is drawn that many rounds along,
+    the last one drawn across over the time the gun takes to feed it, so it steps once a round and stands still
+    between bursts. Close, it is its rounds: each lying along the bore, case and bullet, a link between it and the next,
+    every fifth a tracer's tip (a grenade launcher's are its grenades); further off, the brass band it was. */
+ const BT=MG_BELT[kind]||MG_BELT.m240b,gk=live?m.gunKick:null,tau=gk?K.dT()-gk.t:9;
+ const drawn=gk?(gk.n||0)-(tau>=0&&tau<BT.feed?1-tau/BT.feed:0):0,ph=drawn-Math.floor(drawn),nth=Math.floor(drawn);
+ const bs=canS+canL*.25,bu=canU+canH/2,fs=-B*.55,fu=hh*.15,er=-hw/2-.005;
+ const way=(f     )=>[bs+(fs-bs)*f,canR*(1-f)+er*f,bu+(fu-bu)*(f*(2-f))];
+ if(px>=70){
+  const run=Math.hypot(fs-bs,er-canR,fu-bu),n=Math.max(3,Math.round(run/BT.pitch));
+  for(let i=0;i<n;i++){
+   const [s,r,u]=way((i+ph)/n),h=BT.len/2,tr=kind!=='mk19'&&((nth+n-i)%5+5)%5===0;
+   rod(s-h,s+h-BT.tip,r,u,BT.d,live?(kind==='mk19'?MGC.shell:MGC.brass):MGC.dead);
+   rod(s+h-BT.tip,s+h,r,u,BT.d*(kind==='mk19'?.92:.62),live?(kind==='mk19'?MGC.ogive:tr?MGC.tracer:MGC.ball):MGC.dead);
+   if(i<n-1){const [s2,r2,u2]=way((i+1+ph)/n);rod(s-h*.25,s2-h*.25,r,u,BT.d*.5,live?MGC.link:MGC.dead,u2,r2);}
+  }
+ }else{
+  const links=fine?6:3;
+  for(let i=0;i<links;i++){
+   const [s,r,u]=way((i+ph)/links);
+   if(kind==='mk19')rod(s-.03,s+.03,r,u,.042,live?MGC.shell:MGC.dead);
+   else box(s,r,u,kind==='m2hb'?.1:.06,.022,.012,live?MGC.brass:MGC.dead);
+  }
  }
  if(kind==='m2hb'){
   /* the barrel support with its jacket's holes, the front sight on it, the carrying handle, the flash hider */
@@ -229,7 +251,10 @@ function drawMG(t     ,m     ,T     ,yaw     ,g     ,live     ,o     ,px     ){
   if(fine)for(let i=0;i<3;i++)box(R-.06+i*.022,0,0,.008,.046,.046,ST);
   rod(.1,.22,0,.05,.012,DK,.05);rod(.1,.1,0,.02,.012,DK,.05);rod(.22,.22,0,.02,.012,DK,.05);
   rod(-B*.45,-B*.45,hw/2,-.02,.016,DK,-.02,hw/2+.045);
-  box(-B*.3,0,hh/2+.03,.01,.035,.04,DK);
+  /* (One gun 7.375) its rear sight on the back of the receiver, behind the feed cover, standing on it (it hung 5 mm over
+     the middle of the cover, on nothing); and the front sight on the barrel behind the flash suppressor, where the gun's has it */
+  box(r0+.05,0,hh/2+.012,.012,.035,.07,DK);
+  box(R-.1,0,.03,.012,.008,.035,DK);
  }else if(kind==='mk19'){
   /* the block at the receiver's front, the short barrel in its cooling fins, the charging handles out to either side, the
      leaf sight */
@@ -237,7 +262,10 @@ function drawMG(t     ,m     ,T     ,yaw     ,g     ,live     ,o     ,px     ){
   for(let i=0;i<5;i++){const s=r1+.12+i*.06;rod(s,s+.022,0,0,.095,ST);}
   rod(R-.05,R,0,0,.07,DK);
   for(const sd of [-1,1]){rod(-B*.35,-B*.35,sd*hw/2,-.02,.025,DK,-.02,sd*(hw/2+.06));rod(-B*.35,-B*.25,sd*(hw/2+.06),-.02,.03,MGC.grip,-.02,sd*(hw/2+.06));}
-  box(-B*.15,0,hh/2+.045,.012,.08,.07,DK);
+  /* (One gun 7.375) the leaf at the back of the top cover, standing on it (it hung 5 mm over the cover's front), and
+     the blade at the cover's front */
+  box(fc0+.04,0,hh/2+.035,.012,.08,.07,DK);
+  box(fc1-.02,0,hh/2+.018,.01,.008,.03,DK);
  }
  return out;
 }
@@ -315,6 +343,17 @@ LOOK.recce={
    and a split windscreen, a short cargo deck behind with its tailgate, mudguards over the wheels. On the cab roof the
    gunner's ring, turned with the gun, its shield a front plate and two wings, and in it the .50: its receiver and grips,
    the barrel in its perforated jacket. */
+/* Section flashes on the grille and tailboard. One bar for Rook, two for Bell.
+   These belong to the vehicle even after the last passenger has left it. */
+function watchFlash(t     ,T     ,a        ,g        ,live         ){
+ if(!t.airSection)return;
+ const bell=t.airSection.kind==='bell',ink=col(live?'#222c30':'#333533'),ochre=col(live?'#d5ae63':'#685e4d');
+ for(const side of [-1,1]){
+  const x=side>0?(bell?2.515:2.56):(bell?-2.46:-2.54),y=side>0?.35:-.67;
+  box(T,a,g,x,y,.71,.025,.44,.25,ink);
+  for(const dy of bell?[-.085,.085]:[0])box(T,a,g,x+side*.019,y+dy,.74,.018,.087,.19,ochre);
+ }
+}
 LOOK.utility={
  noHatches:true,
  /* (Aboard 7.37.16) its glass is glass: the men in its cab are seen through it (gl-world.js glAboard) */
@@ -392,6 +431,7 @@ LOOK.utility={
    for(const s of [-1,1])for(const x of [-.05,.9])box(T,a,g,x,s*1.0,sill+.06,.04,.03,bh-.02,dark);
    box(T,a,g,0,0,sill,2.0,W*2-.1,bh,hc);
   }
+  watchFlash(t,T,a,g,live);
   lamps(T,a,g,2.36,.78,.9,live);
   for(const s of [-1,1]){rod(T,a,g,[1.05,s*1.0,1.3],[1.15,s*1.25,1.32],.03,steel);box(T,a,g,1.15,s*1.27,1.25,.04,.14,.12,steel);}
   aerial(T,a,g,-2.2,.9,1.15,1.9);
@@ -450,6 +490,7 @@ LOOK.guntruck={
   for(let k=0;k<4;k++)box(T,a,g,-2.3,-.75+k*.5,1.12,.18,.32,.42,col(live?'#56603f':'#3a3f3a'));
   {const [x,y]=K.toWorld(T,-2.62,0,a);K.box(x,y,g+.7,.26,.8,.8,K.wheelQ(a,0),col(live?'#25292a':'#2e3230'));}
   for(const s of [-1,1])box(T,a,g,-.2,s*(W+.02),.82,1.4,.04,.25,col(live?'#6f6a4a':'#3a3f3a'));
+  watchFlash(t,T,a,g,live);
   lamps(T,a,g,2.46,.8,.92,live);
   aerial(T,a,g,-2.3,.95,1.12,2.0);
   return{side:1.13,hz:.62,panelX:-1.75,panelZ:.84};

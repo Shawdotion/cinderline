@@ -394,8 +394,10 @@ P.casevacVehicle=function(svc     ){
   if(this.vehicleUnderAI&&!this.vehicleUnderAI(v))continue;
   if((this.vehicleMobility?this.vehicleMobility(v):1)<.3)continue;
   if((v.occupants||[]).some((o     )=>!o.dismounted&&o.passenger))continue;
+  /* (Wheels and tracks 7.344) free to carry by the lift's own rule (embark.js liftFree): a Mule between lifts is up on a
+     gun job now, and comes for the wounded unless it is in a fight */
   const job=v.task&&v.task.type;
-  if(job&&!['STANDBY','RESERVE'].includes(job))continue;
+  if(this.liftFree?!this.liftFree(v):job&&!['STANDBY','RESERVE'].includes(job))continue;
   if((v.seen||[]).length)continue;
   const d=dist(v,svc.site);if(d>MED.casevac.range)continue;
   if(!best||d<best.d)best={v,d};

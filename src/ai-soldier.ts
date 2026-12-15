@@ -423,6 +423,13 @@ P.reflex=function(u: any){
   u.smokeRun=null;u.slotMoved=true;
  }
  if(!pinned||forced){if(u.pinned){u.pinned=false;u.slotMoved=true;}return false;}
+ /* (Flesh and bone) Going flat is his answer to fire. A man in a hand-to-hand fight (a blow on its way, a grip on him or
+    his on another: inMelee) cannot answer anything that way, and did: every wound, a bite too, adds 0.6 to his
+    suppression, so a man held and bitten lay down at the feet of what was biting him by his own wish, in 20 of 24 staged
+    fights with the infected, and that was most of the going prone seen in a fight. His fear in a fight is the fight's
+    own (melee-arms.ts meleeFear: he breaks off or he freezes). Off with S.fleshModel.inFight = false. */
+ const FB=S.fleshModel;
+ if(FB&&FB.on&&FB.inFight!==false&&this.inMelee&&this.inMelee(u)){if(u.pinned){u.pinned=false;u.slotMoved=true;}return false;}
  if(!u.pinned){u.pinned=true;u.path=[];u.pinnedAt=this.time;}
  u.posture='prone';
  const threat=this.soldierThreat(u);

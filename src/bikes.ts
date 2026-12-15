@@ -60,8 +60,10 @@
        (The race 7.91) vCap 70 m/s, was 25: held to 25 m/s's push, his lean came in tau u / 25, 1.9 s at 260 km/h, and his
        line's spring swung him 1.5 to 2.7 m across his lane at 250 km/h, four riders of six off; pushing as his speed asks
        to 70 m/s (250 km/h), his lean is as quick at 250 as at 90 and nobody weaved, 100 to 280 km/h, untrained to elite,
-       a lane change every 20 s (design-work/race/bench-line.cjs). EST */
-    hands: { tau: [0.9, 0.55], kt: 0.27, d: [0, 0], most: 120, vCap: 70, ki: 0.5 },
+       a lane change every 20 s (design-work/race/bench-line.cjs). EST
+       (Two wheels round 7.374) past: the lean past the one he wants that he feels as past it (rad: a degree, the least
+       tilt a man feels, EST); felt still going, he lets go of the push he had learnt (in tau), see bikeSteer. */
+    hands: { tau: [0.9, 0.55], kt: 0.27, d: [0, 0], most: 120, vCap: 70, ki: 0.5, past: 0.0175 },
     /* his grip at a walk, holding the bars where he means them (N m a radian, N m s a radian) */
     grip: { k: 150, c: 12 },
     /* m/s: under this his feet are down; (The evacuation 7.87) and once they are down, they stay down till he is over feetUp
@@ -236,7 +238,24 @@
       if (w >= 1) { st.I = 0; st.T = Tc; return Tc; }
     }
     /* the push he has learned this bend needs, summed from his error (held to what his arms can give) */
-    st.I = clamp((st.I || 0) + (1 - w) * h * (H.ki / tau) * k * (phF - want), -H.most, H.most);
+    /* (Two wheels round 7.374) summed against the lean he expects by now (st.ex: the lean he wants, come in tau as it
+       comes on a machine that needs no holding), not against the lean he wants: rolling it in he is behind what he
+       wants by the roll's own rate times tau, as he means to be, and that is no push his machine needs held. Summed
+       against what he wanted, it learnt the push the roll took (rolled into the circuit's first corner at 25 degrees a
+       second, some 40 N m), which was still on the bars when the roll should have stopped: the lean ran on 10 degrees
+       past the 37 he wanted, at 88 km/h, and the tyres could not stand it up again. Summed only while the lean was
+       still, it learnt too little in a long bend's slow roll, and he rode 3.7 m wide of his line in six seconds. */
+    if (st.ex == null) st.ex = phF;
+    st.ex += (want - st.ex) * Math.min(1, h / tau);
+    st.I = clamp((st.I || 0) + (1 - w) * h * (H.ki / tau) * k * (phF - st.ex), -H.most, H.most);
+    /* (Two wheels round 7.374) and he lets go of that push, in his own time (tau), when he feels the bike past the lean he
+       wants and still going (H.past) while the push is the way it is going: what he learnt the roll needed is not what
+       the lean needs held once it is there. The push a trail bike's roll into the hairpin took under the brakes, against
+       its front's spin (7 to 10 N m, chassis.ts steerFront), was still on the bars when the roll and the brakes were
+       done; unlearnt only as fast as its error (a degree is 1 N m a second at 30 km/h), it held the lean 5 degrees past
+       what he wanted, he cut 1.4 m inside his line and the front went onto the loam. */
+    const ov = phF - want;
+    if (ov * pF > 0 && ov * st.I < 0 && Math.abs(ov) > (H.past || 0)) st.I *= Math.max(0, 1 - h / tau);
     const T = clamp(k * (phF - want) + st.I + band(H.d, s) * pF, -H.most, H.most);
     st.T = w > 0 ? w * Tc + (1 - w) * T : T;
     return st.T;

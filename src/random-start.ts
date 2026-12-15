@@ -30,6 +30,16 @@
    Which side has the twist is a second coin: the player commands it as often as he faces it.
    Nothing in any of it is sized for a winner. A massacre is one of the things that happens.
 
+   Into contact (7.342). Before either coin, a third: half of all openings are an encounter (encounters.js), a fight
+   that opens with the two sides already close on the country's own ground. An even or uneven fight starts on lines at
+   the two edges of its ground, a kilometre or more apart, and its first shot could be a quarter of an hour away. An
+   encounter is patrols meeting in a wood, two companies behind facing ridges or climbing either side of one hill, an
+   attack with a wood on its flank, a village held against men 300 m out, a race for a crossing, or an ambush on a
+   road. It is small: two to four sections a side of two different armies of men, on 800 to 1,500 m of ground,
+   nothing on tracks, a Mule now and then (about one side in eight), no fire support or a company's mortars, a drone or
+   none. Its coin and everything it draws are on a stream of their own, so a seed that draws no encounter keeps its
+   old draw, and a seed whose armies the atlas sends back keeps its encounter.
+
    Each uneven fight is written as the settings of the battle, so it is the battle: what is one
    side's alone is in `settings.sides[team]` (its own supporting arms, drones, armour, wheels,
    length of service and gunships), read by the files that read the shared settings
@@ -122,6 +132,22 @@ const TITLES: any={
  foundry:'The Foundry against the guns and the drones',swarm:'A swarm on one side',armour:'Armour on one side',
  guns:'One side\'s guns',air:'One side\'s air',night:'A night raid',veterans:'Veterans against a levy',gunships:'Gunships over one side'
 };
+/* (Into contact 7.342) An encounter: which, and what it is fought with. */
+const MEET: any={
+ salt:0x2545f491,
+ share:.5,                                   // the first coin of all: an encounter, or the draw as before
+ kinds:[['wood',2],['ridges',1],['crest',2],['flank',2],['hamlet',1.5],['crossing',1.5],['ambush',2]],
+ /* each kind's ground (m): the close fights on 800 m, the wider ones on more */
+ ground:{wood:[800],ridges:[1500],crest:[800,1000],flank:[1000,1500],hamlet:[800,1000],crossing:[1000,1500],ambush:[800,1000]},
+ /* sections a side: [the side with the situation's active part (the attacker, the ambush; in an even one the west),
+    the other] */
+ sections:{wood:[[2,2],[3,3],[2,3]],ridges:[[3,3],[4,4]],crest:[[3,3],[3,4],[4,4]],flank:[[3,2],[4,2],[4,3]],
+  hamlet:[[3,2],[4,2],[4,3]],crossing:[[2,2],[3,3],[2,3]],ambush:[[3,3],[2,3],[3,4]]},
+ support:[['none',3],['mortars',1]],         // a fight of rifles; now and then a company's mortars, both sides
+ sky:[[0,2],[1,1]],                          // a drone over each side, or none
+ mule:.12,                                   // each side's chance of a Mule; none into a wood, where it could not follow
+ noMule:['wood']
+};
 const known=(list: any)=>list.filter((k: any)=>MEN.includes(k));
 function side(d: any,t: any,o: any){d.sides=d.sides||[{},{}];Object.assign(d.sides[t],o);}
 function army(d: any,t: any,k: any){if(t)d.factionRed=k;else d.factionBlue=k;}
@@ -173,12 +199,32 @@ const TWISTS: any={
  }
 };
 
-/* The whole draw: the old one, then the coin, then the sky and the armies, then the twist if the coin said so. `again`
-   draws afresh for the same seed (on a stream salted once more), for a draw the atlas says cannot happen. */
+/* An encounter written onto the draw. Its kind, the side with the active part, its ground, sections, support, sky and
+   wheels come from its own stream `m`; only the armies from the draw's `r`, so that `again` changes them alone. The
+   two armies are armies of men and never the same one: an encounter is two forces of the war meeting. */
+function meet(d: any,m: any,r: any){
+ const kind=pick(m,MEET.kinds),A=m()<.5?0:1,B=1-A,[na,nb]=one(m,MEET.sections[kind]);
+ Object.assign(d,{mapSize:one(m,MEET.ground[kind]),armour:'none',obstacles:'none',fireSupport:pick(m,MEET.support),
+  drones:pick(m,MEET.sky),squads:Math.max(3,Math.min(4,Math.max(na,nb)))});
+ sections(d,A,na);sections(d,B,nb);
+ const mules=[0,1].map(()=>m()<MEET.mule&&!MEET.noMule.includes(kind));
+ d.transport=mules[0]||mules[1]?'utility':'none';
+ if(mules[0]!==mules[1])side(d,mules[0]?1:0,{transport:'none'});
+ army(d,0,one(r,MEN));army(d,1,other(r,MEN,d.factionBlue));
+ d.encounter={kind,A};d.encounterKind=kind;
+ const K=(Sim&&Sim.encounterKinds||{})[kind]||{};
+ d.draw={half:'encounter',twist:kind,side:A,title:K.title||kind};
+}
+
+/* The whole draw: the encounter's coin first; else the old draw, then the coin, then the sky and the armies, then the
+   twist if the coin said so. `again` draws afresh for the same seed (on a stream salted once more), for a draw the atlas
+   says cannot happen. */
 function roll(seed: any,again=0){
  const d: any={...ground(seed),factionBlue:'coalition',factionRed:'federation',drones:1,timeOfDay:'day',
-  squadsBlue:'',squadsRed:'',foundryFrames:'',foundryYear:'four',sides:null,where:null,when:null};
+  squadsBlue:'',squadsRed:'',foundryFrames:'',foundryYear:'four',sides:null,where:null,when:null,encounter:null,encounterKind:'none'};
  const r=stream(seed,again?(DRAW.salt+Math.imul(again,0x9e3779b9))>>>0:DRAW.salt);
+ const m=stream(seed,MEET.salt);
+ if(Sim&&Sim.encounterKinds&&m()<MEET.share){meet(d,m,r);d.draw.line=describe(d);return d;}
  const even=r()<DRAW.even;
  d.drones=pick(r,DRAW.sky);
  if(even){
@@ -243,6 +289,7 @@ function describe(d: any){
  const ground=d.obstacles==='heavy'?' · the ground heavily mined and wired':d.obstacles==='some'?' · old minefields and wire':'';
  const sky=['no drones','a few drones over each side','many drones over each side','the sky full of drones on both sides'][d.drones];
  const D=d.draw||{};
+ if(D.half==='encounter')return told(d,D,keys,sec);
  const many=(n: any)=>cap(count(n,'section','sections'))+' a side';
  if(D.half!=='uneven'){
   const mirror=keys[0]===keys[1],year=(k: any)=>k==='machines'?' in year '+d.foundryYear:'';
@@ -263,7 +310,26 @@ function describe(d: any){
  }
  return '';
 }
-globalThis.CinderRandomSkirmish={roll,placed,ground,describe,called,model:RANDOM,draw:DRAW,twists:TWISTS,titles:TITLES};
+/* (Into contact 7.342) An encounter, as the card says it: who is where, and what they are about. */
+function told(d: any,D: any,keys: any,sec: any){
+ const A=D.side,B=1-A,of=(t: any)=>count(sec(t),'section','sections')+' of '+called(keys[t]);
+ const a=of(A),b=of(B),S0=d.sides||[{},{}];
+ const say: any={
+  wood:cap(a)+' and '+b+', each sent into the same wood from its own side to search it; neither knows the other is there.',
+  ridges:cap(a)+' just behind one crest and '+b+' behind the other, a valley between them; both are sent to take its low ground.',
+  crest:cap(a)+' and '+b+' climbing the two slopes of one hill, each a few hundred metres below its top and out of sight of the other.',
+  flank:cap(b)+' hold a rise or a village, open ground in front of it; '+a+' come at it, a section out in front and the rest already in the wood on its flank.',
+  hamlet:cap(b)+' hold a village; '+a+', who saw them go in, are formed up some 300 m out.',
+  crossing:cap(a)+' and '+b+', each sent down its own road to take the same crossing first.',
+  ambush:cap(a)+' lie in a wood beside a road; '+b+' are walking down it towards them.'
+ };
+ const mule=name('utility','utility vehicle'),wheels=d.transport==='none'?'':S0[0].transport==='none'||S0[1].transport==='none'?
+  ' · a '+mule+' with '+called(keys[S0[0].transport==='none'?1:0]):' · a '+mule+' a side';
+ const sup=d.fireSupport==='mortars'?' · mortars behind both sides':'',sky=d.drones?' · a drone over each side':'';
+ if(!say[D.twist])return'';
+ return say[D.twist]+' On '+d.mapSize+' m of ground'+wheels+sup+sky+'.';
+}
+globalThis.CinderRandomSkirmish={roll,placed,ground,describe,called,model:RANDOM,draw:DRAW,twists:TWISTS,titles:TITLES,meet:MEET};
 
 /* ---- the setup screen ------------------------------------------------------------------------------ */
 
@@ -294,6 +360,22 @@ if(mapLabel&&!q('#obstacles')){
   '<option value="heavy">Heavy &middot; the approaches mined and wired</option>'+
   '</select></label>');
 }
+/* (Into contact 7.342) The set-up: where the two sides start. The ground's own (start lines at its edges), or one of the
+   encounters (encounters.js), each on ground of its size unless the size is changed after it. */
+if(mapLabel&&!q('#encounter')){
+ const K=(Sim&&Sim.encounterKinds)||{};
+ mapLabel.insertAdjacentHTML('beforebegin','<label class="setup-label">SET-UP<select id="encounter">'+
+  '<option value="none" selected>At the edges &middot; each side on a start line at its own edge of the ground</option>'+
+  Object.keys(MEET.ground).map((k)=>'<option value="'+k+'">'+(K[k]?K[k].short+' &middot; '+K[k].title.toLowerCase():k)+'</option>').join('')+
+  '</select></label>');
+ /* a kind chosen by hand brings its own ground; back at the edges, ground the generator lays at scale */
+ q('#encounter').addEventListener('change',()=>{
+  if(writing)return;
+  const v=q('#encounter').value,ms=q('#mapSize');if(!ms)return;
+  const size=MEET.ground[v]?MEET.ground[v][0]:Number(ms.value)<1000?1000:null;
+  if(size){ms.value=String(size);ms.dispatchEvent(new Event('change',{bubbles:true}));}
+ });
+}
 const mission=q('#gameMode')&&q('#gameMode').closest('section');
 const heading=mission&&mission.querySelector('h3');
 if(heading&&!q('#randomSkirmish')){
@@ -301,7 +383,8 @@ if(heading&&!q('#randomSkirmish')){
   '<label class="setup-label setup-toggle"><input id="randomSkirmish" type="checkbox" checked> RANDOM SKIRMISH'+
   '<span>Every new operation is drawn. Half are an even fight between any two armies of the game, with every supporting arm '+
   'on both sides; half are uneven: the Foundry against the guns and the drones, one side\'s swarm, armour, guns, air or '+
-  'gunships, a night raid, veterans against a levy. Change any of it to choose for yourself.</span></label>');
+  'gunships, a night raid, veterans against a levy; and half of everything drawn is an encounter, the two sides already '+
+  'close: patrols in a wood, ridges, a hill, a flank, a village, a crossing, an ambush. Change any of it to choose for yourself.</span></label>');
 }
 const style=document.createElement('style');
 style.textContent='#operationSetup .setup-label.setup-toggle{cursor:pointer}'+
@@ -316,6 +399,8 @@ function armourAllowed(){
  const plain=q('#gameMode').value==='skirmish'&&(sv==='none'||!!(window.CinderScenarioOnDistrict&&window.CinderScenarioOnDistrict(sv)));
  const a=q('#armour');if(a)a.disabled=!plain;
  const o=q('#obstacles');if(o)o.disabled=!plain||!!(q('#compactLayout')?.value);
+ /* an encounter is laid on the generated country, without a scenario of its own */
+ const e=q('#encounter');if(e)e.disabled=q('#gameMode').value!=='skirmish'||sv!=='none'||!!(q('#compactLayout')?.value);
 }
 for(const id of ['#gameMode','#scenario','#compactLayout'])q(id)?.addEventListener('change',armourAllowed);
 armourAllowed();
@@ -327,7 +412,7 @@ armourAllowed();
    armour, wheels, service and gunships) goes into the battle's settings beside them, at the
    launch. */
 const FIELDS=[['mode','#gameMode'],['scenario','#scenario'],['compactLayout','#compactLayout'],
- ['squads','#forceSize'],['airborneHeld','#airborneHeld'],['mapSize','#mapSize'],['armour','#armour'],
+ ['squads','#forceSize'],['airborneHeld','#airborneHeld'],['encounterKind','#encounter'],['mapSize','#mapSize'],['armour','#armour'],
  ['transport','#transport'],['vehicleLoadout','#vehicleLoadout'],['obstacles','#obstacles'],['fireSupport','#fireSupport'],
  ['timeOfDay','#timeOfDay'],['factionBlue','#factionBlue'],['factionRed','#factionRed'],['drones','#drones'],['halters','#halters'],
  ['squadsBlue','#squadsBlue'],['squadsRed','#squadsRed'],['foundryFrames','#foundryFrames'],['foundryYear','#foundryYear']];
@@ -363,9 +448,17 @@ window.launchOperation=function(seed=freshSeed(),auto=true,overrides={}){
  const box=q('#randomSkirmish');
  const d=box&&box.checked&&!(overrides&&Object.keys(overrides).length)?placed(seed):null;
  if(d)write(d);
- const extra=d?{draw:d.draw,...(d.sides?{sides:d.sides}:{}),where:d.where,when:d.when}:null;
+ const extra=d?{draw:d.draw,...(d.sides?{sides:d.sides}:{}),where:d.where,when:d.when,encounter:d.encounter}:null;
  const out=baseLaunch(seed,auto,extra||overrides);
  if(d&&sim&&sim.operationSeed===seed){
+  /* (7.342) an encounter the world could not give is laid as the next kind it could (encounters.ts): the card says
+     what was laid */
+  const E=sim.encounter;
+  if(d.encounter&&E&&E.kind!==d.encounter.kind){
+   d.draw.twist=E.kind;d.draw.title=E.title;
+   const said=told(d,d.draw,[d.factionBlue,d.factionRed],(t: any)=>{const v=t?d.squadsRed:d.squadsBlue;return v===''||v==null?d.squads:+v;});
+   d.draw.line=said||cap(E.line)+'.';
+  }
   sim.randomSkirmish=d;
   sim.log?.('THE DRAW',d.draw.title.toUpperCase()+' · '+d.draw.line);
  }

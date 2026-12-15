@@ -71,6 +71,9 @@ const DRILL={
  coverSearch:14
 };
 S.drillModel=DRILL;
+/* (Bound 7.347) the section's drill under a name of its own: drills.ts, loaded later, puts the range's and the shoot
+   house's drills on S.drillModel, so that name never holds these once the page is loaded */
+S.sectionDrill=DRILL;
 
 const DRILL_STATE: any={TRAVEL:'ADVANCE',BOUND:'ADVANCE',REACT:'REACT',HASTY:'ASSAULT',SUPPORT:'SUPPRESS',
  ASSEMBLE:'ASSAULT',ASSAULT:'ASSAULT',CONSOLIDATE:'SECURE',DEFEND:'DEFEND',RESERVE:'RESERVE',
@@ -506,7 +509,9 @@ P.boundSlots=function(sec: any,teams: any,to: any,threat: any,opts: any){
  const fire=threat?{mode:'area',at:{x:threat.x,y:threat.y}}:{mode:'free'};
  for(const u of (b.moving==='A'?teams.A:teams.B)){
   const p=u.boundTo||this.standable(b.dest);
-  setSlot(u,{x:p.x,y:p.y,posture:'move',pace,fire:{mode:'free'},face,why:'Bounding forward: the other team has us covered'});
+  /* (Bound 7.347) marked on his slot as a mover in a bound, for the go-firm drill to pass him by while the other team
+     covers him (mates-firm.ts eligible) */
+  setSlot(u,{x:p.x,y:p.y,posture:'move',pace,fire:{mode:'free'},face,why:'Bounding forward: the other team has us covered',bound:true});
  }
  const overwatch=[],alone=!(b.moving==='A'?teams.A:teams.B).length;
  for(const u of (b.moving==='A'?teams.B:teams.A)){
@@ -978,7 +983,11 @@ P.moveDrill=function(sec: any,men: any,teams: any,contact: any,t: any){
     by the contact drill putting the section back on its feet (Landfall 3.2). */
  if(!wantBound&&sec.drill==='BOUND'&&(unseen||t.forced||t.bound==='never'||(how?how.how!=='bound':!near&&this.time-(sec.boundSince||0)>20))){sec.drill='TRAVEL';}
  if(sec.drill==='BOUND'){sec.boundSince??=this.time;
-  if(this.boundSlots(sec,teams,to,contact,{pace:t.pace==='sprint'?'sprint':'run'})){sec.done=true;}
+  /* (Bound 7.347) A move may be ordered by rushes, as an assault's last forty metres are (attackDrill): its legs and their
+     seconds from the task (t.rushLeg, t.rushTime), else the bound's own. The ordinary legs (26 m, or 14 or 38 to end in
+     cover) are for closing on an enemy a long way off: crossing the arena's floor 47 m from six rifles the first bound
+     took the 38 m leg, to a barricade six metres in front of their muzzles. */
+  if(this.boundSlots(sec,teams,to,contact,{pace:t.pace==='sprint'?'sprint':'run',leg:t.rushLeg,timeout:t.rushTime})){sec.done=true;}
   sec.status='BOUNDING';}
  else{if(this.travelSlots(sec,men,to,{pace:unseen?'slow':t.pace||(how?how.pace:'walk'),trail:how&&how.gap||0,stealth:unseen,spacing:this.stanceOf?this.stanceOf(sec.team).spacing:1,why:unseen?'Moving unseen: low and slow':how?how.why.replace(/:.*/,'')+' to '+(t.label||'the ordered position'):'Moving to '+(t.label||'the ordered position')}))sec.done=true;
   sec.status=unseen?'MOVING UNSEEN':'MOVING';}

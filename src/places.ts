@@ -83,6 +83,10 @@ const PLACE: any={
  drill:{cycle:96,legs:[[0,20,0,0],[20,27,0,8],[27,41,8,8],[41,55,8,-8],[55,69,-8,-8],[69,76,-8,0],[76,96,0,0]]},
  /* Walkers routed by the battle's own route-finder instead of the place's grid: for measuring, not for play. */
  battleRouter:false,
+ /* (By the cleared way 7.350) The place's ways priced by the snow that lies on them (placePathIn), so its people keep
+    to the roads and paths it clears. Off, a way is the shortest round what is solid, as it was. `slack`: a corner is
+    cut only by a line that costs no more than the way round it, to this share and these metres. */
+ snowWays:{on:true,slack:[1.02,.5]},
  /* The sky (lux) by the clock: night, the half hour each side of sunrise and sunset, day. */
  sky:{rise:6.2,set:19.4,twilight:.7,night:.05,day:2000},
  /* The base's generator: fuel in litres, and what it burns an hour. */
@@ -151,6 +155,13 @@ function raise(sim: any,PL: any,spec: any,rnd: any){
     windows.push({axis:f.axis,c:f.c,at:a,w:1.3,room:f.r.id});
    }
   }
+ }
+ /* (The mayfly 7.348) a window the plan writes out itself: [axis, line, along, width, sill, head], in any wall of the
+    plan, an inside wall's too (the laboratory's control room looks into its test bay through one). */
+ for(const [axis,c0,at0,w,sill,head] of spec.glazing||[]){
+  const c=c0+(axis==='h'?OY:OX),at=at0+(axis==='h'?OX:OY);
+  const r=axis==='h'?(roomAt(at,c+.5)||roomAt(at,c-.5)):(roomAt(c+.5,at)||roomAt(c-.5,at));
+  windows.push({axis,c,at,w:w||1.3,room:r?r.id:0,display:true,sill:sill??.95,head:head??2.05});
  }
  const plan={outer,rooms,solid:[],doors,windows,courtyard:null};
  const furnish=sim.furnish;sim.furnish=function(){};
@@ -425,6 +436,9 @@ function buildBase(sim: any,a: any,spec: any){
  /* The muster 7.25: the battalion's lines, the armoury, the range, the staging yard and the pickup zone
     (src/cantonment.ts), laid in the map's own figures after the field, whose rules they are sited by. */
  if(S.cantonmentLay&&LAYOUTS.base.cantonment!==false)S.cantonmentLay(sim,PL,a,spec);
+ /* (The mayfly 7.348) whatever else has a plan to lay on the base (S.placeLays: the laboratory, src/laboratory.ts), after
+    everything it must stand clear of. */
+ if(S.placeLays)for(const f of S.placeLays)f(sim,PL,a,spec,'base');
  return out;
 }
 
@@ -667,6 +681,14 @@ function basePeople(c: any){
    try{name=N&&N.personFor&&N.cultureOf?N.personFor(N.cultureOf(c),r,taken).name:N&&N.fullName?N.fullName(r,taken):name;}catch(e){}
    taken.add(name);return name;};
   for(const q of S.airbasePeople(c,named))out.push({campaignId:null,portraitKey:q.kind+':'+c.seed+':'+q.index+':'+q.name,...q});
+ }
+ /* (The mayfly 7.348) the people of whatever else stands on the base (S.placePeopleMore: the laboratory's), named as
+    the drivers are. */
+ if(S.placePeopleMore){
+  const named=(fallback: any)=>{let name=fallback;
+   try{name=N&&N.personFor&&N.cultureOf?N.personFor(N.cultureOf(c),r,taken).name:N&&N.fullName?N.fullName(r,taken):name;}catch(e){}
+   taken.add(name);return name;};
+  for(const f of S.placePeopleMore)for(const q of f(c,named,'base'))out.push({campaignId:null,portraitKey:q.kind+':'+c.seed+':'+q.index+':'+q.name,...q});
  }
  return out.slice(0,PLACE.maxPeople);
 }
@@ -1258,7 +1280,7 @@ P.placeRoute=function(p: any){
    once onto a half-metre grid — every solid's footprint, widened by a man's clearance — and the walkers'
    routes are found on that, with the corners taken out of them. The answer is the same shape of answer: a
    route through the doors, round the furniture, never through a wall. */
-const NAV={res:.5,clear:.3};
+const NAV={res:.5,clear:.3,coarse:8,parts:4,past:4};   // (7.350) coarse, parts, past: the look back from the far end where snow lies (navSnow)
 /* The airbase 7.23: one grid for the whole map was right at 160 metres and is 200 MB at 2.4 kilometres, nearly all of
    it runway and grass nobody walks on. So the ground is drawn by PRECINCT: the rectangles a place's people walk about
    in (PL.precincts: the compound, the flight line), each with its own grid from its own corner. A place that names
@@ -1297,7 +1319,11 @@ function hullsIn(sim: any,pr: any){
   const c=CinderDMath.cos(v.angle||0),sn=CinderDMath.sin(v.angle||0),hw=(v.w||4)/2,hd=(v.d||2)/2;
   /* (a third of a metre more than a wall is given: the battle keeps a walking man that much further off a hull than
      off a wall, and a way laid closer than that is a man leaning on a mudguard for the rest of the morning) */
-  add(v.x,v.y,Math.abs(c)*hw+Math.abs(sn)*hd+.35,Math.abs(sn)*hw+Math.abs(c)*hd+.35);
+  /* (and turned with it, as a helicopter's parts are: the square round a hull standing askew takes in its own doors.
+     A crash tender left bogged at 54 degrees had its driver's door 1.6 m inside its square; the fireman sent to it from
+     the far side was given the straight line through the hull, walked into its flank 3.8 m short of the door and stood
+     there, and the second emergency of the day waited on him for good: cable 7.24's long check) */
+  add(v.x,v.y,Math.abs(c)*hw+Math.abs(sn)*hd+.35,Math.abs(sn)*hw+Math.abs(c)*hd+.35,[v,v.angle||0,hw+.35,hd+.35]);
  }
  if(sim.placeHulls)for(const h of sim.placeHulls())add(h[0],h[1],h[2],h[3]);
  return out;
@@ -1315,15 +1341,24 @@ function openPath(sim: any,u: any,goal: any){
     judged by the wider box alone he was "inside it", was given the straight line, and stood against the side. */
  /* (a helicopter's parts are one box here, the square round them all: a line bent round her cabin onto the corner of her
     tail boom's box is no way round her) */
- const one=new Map<any,any>(),hulls: any[]=[];
+ /* (a vehicle, one box of its own, is gone round as it stands, turned: in its own frame, [x, y, its heading, half-length,
+    half-breadth]; a square is a box with no turn) */
+ const one=new Map<any,any>(),many=new Map<any,number>(),hulls: any[]=[];
+ for(const h of hullsIn(sim,near))if(h.length>4)many.set(h[4],(many.get(h[4])||0)+1);
  for(const h of hullsIn(sim,near)){
-  if(h.length<=4){hulls.push(h);continue;}
+  if(h.length<=4){hulls.push([h[0],h[1],0,h[2],h[3]]);continue;}
+  if(many.get(h[4])===1){hulls.push([h[0],h[1],h[5],h[6],h[7]]);continue;}
   const b=one.get(h[4]),x0=h[0]-h[2],y0=h[1]-h[3],x1=h[0]+h[2],y1=h[1]+h[3];
   if(!b)one.set(h[4],[x0,y0,x1,y1]);else{b[0]=Math.min(b[0],x0);b[1]=Math.min(b[1],y0);b[2]=Math.max(b[2],x1);b[3]=Math.max(b[3],y1);}
  }
- for(const b of one.values())hulls.push([(b[0]+b[2])/2,(b[1]+b[3])/2,(b[2]-b[0])/2,(b[3]-b[1])/2]);
- const boxes=hulls.map(h=>({c:[h[0]-h[2]+.25,h[1]-h[3]+.25,h[0]+h[2]-.25,h[1]+h[3]-.25],o:[h[0]-h[2]-.5,h[1]-h[3]-.5,h[0]+h[2]+.5,h[1]+h[3]+.5]}));
- /* does the line from a to b pass through the box (its inside, not its edge)? */
+ for(const b of one.values())hulls.push([(b[0]+b[2])/2,(b[1]+b[3])/2,0,(b[2]-b[0])/2,(b[3]-b[1])/2]);
+ /* each box in its own frame: a point is taken into it (`to`) to be tested, and its corners brought back out (`out`) */
+ const boxes=hulls.map(h=>{
+  const c=CinderDMath.cos(h[2]),sn=CinderDMath.sin(h[2]),x=h[0],y=h[1];
+  return{c:[-h[3]+.25,-h[4]+.25,h[3]-.25,h[4]-.25],o:[-h[3]-.5,-h[4]-.5,h[3]+.5,h[4]+.5],
+   to:(p: any)=>({x:(p.x-x)*c+(p.y-y)*sn,y:-(p.x-x)*sn+(p.y-y)*c}),out:(q: any)=>({x:x+q.x*c-q.y*sn,y:y+q.x*sn+q.y*c})};
+ });
+ /* does the line from a to b pass through the box (its inside, not its edge)? (a and b in its frame) */
  const cuts=(a: any,b: any,B: any)=>{
   let t0=0,t1=1;const dx=b.x-a.x,dy=b.y-a.y;
   for(const [p,d,lo,hi] of [[a.x,dx,B[0],B[2]],[a.y,dy,B[1],B[3]]]){
@@ -1339,8 +1374,9 @@ function openPath(sim: any,u: any,goal: any){
  for(let pass=0;pass<6;pass++){
   let bent=false;
   for(let i=0;i+1<path.length&&!bent;i++){
-   const a=path[i],b=path[i+1];
    for(const H of boxes){
+    /* (in the box's own frame, where its sides are square to the axes; lengths are the same there) */
+    const a=H.to(path[i]),b=H.to(path[i+1]);
     /* (a hull he is under, or going under, cannot be gone round: a man lifting a hook off a pendant is beneath her tail) */
     const B=H.c,O=H.o;
     if(inside(a,B)||inside(b,B)||!cuts(a,b,B))continue;
@@ -1354,7 +1390,7 @@ function openPath(sim: any,u: any,goal: any){
      const rev=[a,n,cs[k],b];
      if(!cuts(a,n,B)&&!cuts(cs[k],b,B)&&len(rev)<bl){bl=len(rev);best=[n,cs[k]];}
     }
-    if(best){path.splice(i+1,0,...best);bent=true;break;}
+    if(best){path.splice(i+1,0,...best.map(H.out));bent=true;break;}
    }
   }
   if(!bent)break;
@@ -1373,7 +1409,7 @@ P.placeNav=function(pr: any){
   const same=N&&N.W===W&&N.H===H;
   N=navs[pr.key]={key:null,gv,res,x0:pr.x0,y0:pr.y0,W,H,fixed,free:same?N.free:new Uint8Array(W*H),
    stamp:same?N.stamp:new Uint32Array(W*H),g:same?N.g:new Float32Array(W*H),parent:same?N.parent:new Int32Array(W*H),
-   closed:same?N.closed:new Uint32Array(W*H),gen:same?N.gen:0};
+   closed:same?N.closed:new Uint32Array(W*H),gen:same?N.gen:0,snowC:same?N.snowC:null,snowOf:same?N.snowOf:null,snow:null};
   const mark=navMark(N,fixed,r);
   /* the map's own edge, where the precinct reaches it */
   const m=2,w=this.map.w,h=this.map.h;
@@ -1422,6 +1458,136 @@ function navLine(N: any,a: any,b: any){
  const d=Math.hypot(b.x-a.x,b.y-a.y),n=Math.max(1,Math.ceil(d/(N.res*.5)));
  for(let k=1;k<n;k++){const t=k/n;if(!navFree(N,a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t))return false;}
  return true;
+}
+/* (By the cleared way 7.350) THE SNOW ON THE WAY. The grid knows what is solid and nothing of the ground, so a way across
+   the base in winter was the shortest line round the walls: along a road's plough bank two metres from the road, and
+   straight over 30 cm of snow beside the path the field keeps clear to its casualty pad. The men then did what the snow
+   law says of such a way (oversnow.ts): stopped and put their skis on to cross a compound. So a cell has the snow's
+   price as the battle's own route search has it (trail.ts TR.wayCost: the root of the terrain factor of the print a boot
+   presses there, less one; a metre of 28 cm snow is walked in the time of 2.6 on a road, a metre of a drift or a
+   plough's bank in the time of 3.9), for a man of the standard weight in his boots on the snow as it lies, kept by
+   the cell (the field is laid once). A step into a cell costs its length by one and that. Nothing where no snow lies:
+   the ways are then as they were, to the bit. What his own feet and the trodden snow make of it is his pace's
+   business as he goes (trail.ts).
+
+   WHAT IS LEFT TO GO. The search is drawn on by what is left to the far end (placePathIn). On bare ground that is the
+   distance, and a search goes nearly straight. In snow the distance says a metre costs one when it costs 2.6, so the
+   search believed every way round was worth a look: 360 000 cells opened for a 300 m walk, a third of a second, and
+   past its limit on a longer one. So where snow lies the far end is first looked back from on a coarse grid. Its
+   cells are NAV.coarse of the grid's (4 m), and each is in PARTS: the free cells of it that join one another inside it
+   (a wall across a coarse cell makes two of it), each at the least price found in it. Two parts of neighbouring cells
+   join where a free cell of one touches a free cell of the other across the edge between them, so the coarse grid has
+   every wall and every door the fine one has (what is parked is left out: it may be gone tomorrow). From the far end's
+   part, Dijkstra's search gives what is left to go from every part, by the snow and round the walls, out as far as
+   the part the walker stands in and a little past; a part it did not settle is at least as far as the furthest it did.
+   The fine search is drawn on by that, and by the plain distance where that is more, and opens little more than the
+   cells along its way. (The look back is between the middles of 4 m cells, so it may be out by a cell's width, and
+   the way found a little longer than the cheapest on the grid: as the weighted search already allowed.) Measured at
+   the base, corner to corner of the cantonment (832 m): 276 000 cells opened by the distance alone, 25 000 by this. */
+function navSnow(sim: any,N: any){
+ const TR=S.trailModel,fn=PLACE.snowWays.on===true&&TR&&TR.wayCost?TR.wayCost(sim,null,true):null;
+ if(!fn)return null;
+ const W=N.W,H=N.H;
+ /* the cells' prices are the snow's (kept while its field is the one laid); the parts are the grid's (made again with it) */
+ if(!N.snowC||N.snowOf!==sim.snow||N.snowC.length!==W*H){N.snowC=new Float32Array(W*H).fill(-1);N.snowOf=sim.snow;N.snow=null;}
+ let Q=N.snow;
+ if(!Q){
+  const CO=NAV.coarse,K=NAV.parts,CW=Math.ceil(W/CO),CH=Math.ceil(H/CO);
+  Q=N.snow={CO,K,CW,CH,lab:new Uint8Array(W*H),done:new Uint8Array(CW*CH),cp:new Float32Array(CW*CH*K),cd:new Float32Array(CW*CH*K),
+   cs:new Uint32Array(CW*CH*K),cz:new Uint32Array(CW*CH*K),stk:new Int32Array(CO*CO),gen:0,far:0,price:null};
+ }
+ const c=N.snowC,res=N.res,x0=N.x0,y0=N.y0;
+ Q.price=(k: number)=>{let v=c[k];if(v<0)v=c[k]=fn(x0+(k%W)*res,y0+((k/W)|0)*res);return v;};
+ return Q;
+}
+/* A coarse cell's parts: its free cells (the grid as built, N.fixed) numbered from 1 by the part each is in (Q.lab), and
+   each part's price, the least of its cells' looked at a metre apart (the snow's own field is 2 m). More parts than
+   NAV.parts: the rest are one, which joins more than is joined and so under-reckons, never over. */
+function coarseParts(N: any,Q: any,m: number){
+ if(Q.done[m])return;Q.done[m]=1;
+ const CO=Q.CO,K=Q.K,W=N.W,i0=(m%Q.CW)*CO,j0=((m/Q.CW)|0)*CO,i1=Math.min(W,i0+CO),j1=Math.min(N.H,j0+CO),fixed=N.fixed,lab=Q.lab,stk=Q.stk;
+ let n=0;
+ for(let j=j0;j<j1;j++)for(let i=i0;i<i1;i++){
+  const k=j*W+i;if(!fixed[k]||lab[k])continue;
+  const fresh=n<K,L=fresh?++n:K,id=m*K+L-1;
+  let top=0,least=Infinity;stk[top++]=k;lab[k]=L;
+  while(top){
+   const q=stk[--top],qi=q%W,qj=(q/W)|0;
+   if((qi&1)&&(qj&1)){const p=Q.price(q);if(p<least)least=p;}
+   if(qi>i0&&fixed[q-1]&&!lab[q-1]){lab[q-1]=L;stk[top++]=q-1;}
+   if(qi+1<i1&&fixed[q+1]&&!lab[q+1]){lab[q+1]=L;stk[top++]=q+1;}
+   if(qj>j0&&fixed[q-W]&&!lab[q-W]){lab[q-W]=L;stk[top++]=q-W;}
+   if(qj+1<j1&&fixed[q+W]&&!lab[q+W]){lab[q+W]=L;stk[top++]=q+W;}
+  }
+  if(least===Infinity)least=Q.price(k);
+  Q.cp[id]=fresh?least:Math.min(Q.cp[id],least);
+ }
+}
+/* What is left to go to fine cell t from each part (Q.cd, metres of firm walking; Q.cs, Q.cz: reached, settled in this search), out to
+   the part fine cell s is in and NAV.past coarse cells' worth beyond (Q.far: every part not settled is at least that
+   far). A step from a part to its neighbour costs the distance between their cells' middles by one and the mean of
+   their prices; aslant, by the corner the two cells share, where a man could step aslant (both cells beside it free). */
+function coarseFrom(N: any,Q: any,t: number,s: number){
+ const CO=Q.CO,K=Q.K,CW=Q.CW,CH=Q.CH,cd=Q.cd,cs=Q.cs,cz=Q.cz,cp=Q.cp,lab=Q.lab,fixed=N.fixed,W=N.W,H=N.H,step=CO*N.res,SQ=Math.SQRT2;
+ if(++Q.gen>=0xfffffff0){Q.gen=1;cs.fill(0);cz.fill(0);}
+ const gen=Q.gen;
+ const cellOf=(k: number)=>((((k/W)|0)/CO)|0)*CW+(((k%W)/CO)|0);
+ const partOf=(k: number)=>{const m=cellOf(k);coarseParts(N,Q,m);return lab[k]?m*K+lab[k]-1:-1;};
+ const T=partOf(t),S0=partOf(s);
+ Q.far=Infinity;HEAP.n=0;
+ if(T<0||S0<0)return;
+ cd[T]=0;cs[T]=gen;hpush(T,0);
+ let stop=Infinity,d0=0,p0=0;
+ /* into the part fine cell nk is in, len coarse steps from the part in hand */
+ const into=(nk: number,len: number)=>{
+  /* (kept as 32-bit floats: the sum is rounded to one before it is compared, or a sum equal to what is kept reads as
+     less than it and the part is put in again without end) */
+  const id=cellOf(nk)*K+lab[nk]-1,nd=Math.fround(d0+len*step*(1+(p0+cp[id])/2));
+  if(cz[id]===gen||cs[id]===gen&&nd>=cd[id])return;
+  cs[id]=gen;cd[id]=nd;hpush(id,nd);
+ };
+ while(HEAP.n){
+  const f=HEAP.f[0],id=hpop();
+  if(cz[id]===gen)continue;
+  if(f>stop){Q.far=f;break;}
+  cz[id]=gen;
+  if(id===S0&&stop===Infinity)stop=f+NAV.past*step;
+  const m=(id/K)|0,L=id-m*K+1,I=m%CW,J=(m/CW)|0,i0=I*CO,j0=J*CO,i1=Math.min(W,i0+CO)-1,j1=Math.min(H,j0+CO)-1;
+  d0=cd[id];p0=cp[id];
+  const w=I>0,e=I+1<CW&&i1+1<W,n=J>0,so=J+1<CH&&j1+1<H;
+  if(w)coarseParts(N,Q,m-1);if(e)coarseParts(N,Q,m+1);if(n)coarseParts(N,Q,m-CW);if(so)coarseParts(N,Q,m+CW);
+  for(let j=j0;j<=j1;j++){
+   if(w){const k=j*W+i0;if(lab[k]===L&&lab[k-1])into(k-1,1);}
+   if(e){const k=j*W+i1;if(lab[k]===L&&lab[k+1])into(k+1,1);}
+  }
+  for(let i=i0;i<=i1;i++){
+   if(n){const k=j0*W+i;if(lab[k]===L&&lab[k-W])into(k-W,1);}
+   if(so){const k=j1*W+i;if(lab[k]===L&&lab[k+W])into(k+W,1);}
+  }
+  if(n&&w){const k=j0*W+i0;if(lab[k]===L&&fixed[k-1]&&fixed[k-W]&&fixed[k-W-1]){coarseParts(N,Q,m-CW-1);into(k-W-1,SQ);}}
+  if(n&&e){const k=j0*W+i1;if(lab[k]===L&&fixed[k+1]&&fixed[k-W]&&fixed[k-W+1]){coarseParts(N,Q,m-CW+1);into(k-W+1,SQ);}}
+  if(so&&w){const k=j1*W+i0;if(lab[k]===L&&fixed[k-1]&&fixed[k+W]&&fixed[k+W-1]){coarseParts(N,Q,m+CW-1);into(k+W-1,SQ);}}
+  if(so&&e){const k=j1*W+i1;if(lab[k]===L&&fixed[k+1]&&fixed[k+W]&&fixed[k+W+1]){coarseParts(N,Q,m+CW+1);into(k+W+1,SQ);}}
+ }
+}
+/* ...and from fine cell k, in cells of the grid: its part's (nought where the look back says nothing of it) */
+function coarseLeft(N: any,Q: any,k: number): number{
+ const W=N.W,m=((((k/W)|0)/Q.CO)|0)*Q.CW+(((k%W)/Q.CO)|0);
+ if(!Q.done[m])coarseParts(N,Q,m);
+ const L=Q.lab[k];if(!L)return 0;
+ const id=m*Q.K+L-1,v=Q.cz[id]===Q.gen?Q.cd[id]:Q.far;
+ return v<Infinity?v/N.res:0;
+}
+/* ...and what a straight line costs by it, in metres of firm walking: Infinity once it is past `most`. */
+function navLineCost(N: any,price: (k: number)=>number,a: any,b: any,most: number){
+ const d=Math.hypot(b.x-a.x,b.y-a.y),n=Math.max(1,Math.ceil(d/(N.res*.5))),ds=d/n,W=N.W,H=N.H;
+ let s=0;
+ for(let k=0;k<n;k++){
+  const t=(k+.5)/n,i=Math.round((a.x+(b.x-a.x)*t-N.x0)/N.res),j=Math.round((a.y+(b.y-a.y)*t-N.y0)/N.res);
+  s+=i>=0&&j>=0&&i<W&&j<H?ds*(1+price(j*W+i)):ds;
+  if(s>most)return Infinity;
+ }
+ return s;
 }
 const HEAP={i:new Int32Array(1<<16),f:new Float32Array(1<<16),n:0};
 function hpush(i: any,f: any){if(HEAP.n>=HEAP.i.length){const ni=new Int32Array(HEAP.i.length*2),nf=new Float32Array(HEAP.f.length*2);ni.set(HEAP.i);nf.set(HEAP.f);HEAP.i=ni;HEAP.f=nf;}
@@ -1491,7 +1657,12 @@ P.placePathIn=function(pr: any,u: any,goal: any){
  if(++N.gen>=0xfffffff0){N.gen=1;N.stamp.fill(0);N.closed.fill(0);}
  const gen=N.gen,W=N.W,H=N.H,free=N.free,stamp=N.stamp,g=N.g,parent=N.parent,closed=N.closed;
  const ti=t%W,tj=(t/W)|0,SQ=Math.SQRT2;
- const hcost=(k: any)=>{const dx=Math.abs(k%W-ti),dy=Math.abs(((k/W)|0)-tj);return(dx+dy+(SQ-2)*Math.min(dx,dy));};
+ const dist=(k: any)=>{const dx=Math.abs(k%W-ti),dy=Math.abs(((k/W)|0)-tj);return(dx+dy+(SQ-2)*Math.min(dx,dy));};
+ /* (By the cleared way 7.350) where snow lies: the snow's price of the cell stepped into, and what is left to go by the
+    snow (navSnow: the far end looked back from on the coarse grid), where that is more than the distance */
+ const Q=navSnow(this,N),price: ((k: number)=>number)|null=Q?Q.price:null;
+ if(Q)coarseFrom(N,Q,t,s);
+ const hcost=Q?(k: any)=>{const d=dist(k),c=coarseLeft(N,Q,k);return c>d?c:d;}:dist;
  /* (the airbase 7.23) Across a precinct a walk is hundreds of metres, and on open ground every cell of every equally
     short way is opened before the far end is reached: a quarter of a million cells for a walk to the pads. So in a
     precinct the far end pulls a fifth harder than the distance gone (the weighted search): the way found may be a
@@ -1510,19 +1681,29 @@ P.placePathIn=function(pr: any,u: any,goal: any){
    const ni=i+di,nj=j+dj;if(ni<0||nj<0||ni>=W||nj>=H)continue;
    const nk=nj*W+ni;if(!free[nk]||closed[nk]===gen)continue;
    if(di&&dj&&(!free[j*W+ni]||!free[nj*W+i]))continue;
-   const ng=g[k]+(di&&dj?SQ:1);
+   const ng=g[k]+(price?(di&&dj?SQ:1)*(1+price(nk)):di&&dj?SQ:1);
    if(stamp[nk]===gen&&ng>=g[nk])continue;
    stamp[nk]=gen;g[nk]=ng;parent[nk]=k;hpush(nk,ng+hcost(nk)*pull);
   }
  }
  if(!found)return[];
- const cells=[];for(let k=t;k>=0;k=parent[k]){cells.push({x:N.x0+(k%W)*N.res,y:N.y0+((k/W)|0)*N.res});if(k===s)break;}
- cells.reverse();
- /* Corners only: from each point, on to the furthest one in a clear straight line. */
- const out=[];let at={x:u.x,y:u.y},idx=0;
+ const cells: any[]=[],gone: number[]=[];for(let k=t;k>=0;k=parent[k]){cells.push({x:N.x0+(k%W)*N.res,y:N.y0+((k/W)|0)*N.res});if(price)gone.push(g[k]);if(k===s)break;}
+ cells.reverse();gone.reverse();
+ /* Corners only: from each point, on to the furthest one in a clear straight line. (By the cleared way 7.350) Where snow
+    lies, a line that costs him no more than the way round it that the search found (gone: what each cell of it had cost
+    to reach, in cells): a corner of the road is not cut across the snow the road goes round. */
+ const out=[];let at={x:u.x,y:u.y},idx=0;const SL=PLACE.snowWays.slack;
+ const fits=(k: number)=>navLineCost(N,price as any,at,cells[k],(gone[k]-gone[idx])*N.res*SL[0]+SL[1])<Infinity;
  while(idx<cells.length-1){
   let far=idx+1;
   for(let k=cells.length-1;k>idx+1;k--){if(navLine(N,at,cells[k])){far=k;break;}}
+  /* (7.350) the furthest clear line costs more than the way round: the furthest that does not is found by halving
+     between (the next cell always fits; a line to a nearer point lies nearer the way found) */
+  if(price&&far>idx+1&&!fits(far)){
+   let lo=idx+1,hi=far;
+   while(hi-lo>1){const mid=(lo+hi)>>1;if(navLine(N,at,cells[mid])&&fits(mid))lo=mid;else hi=mid;}
+   far=lo;
+  }
   out.push(cells[far]);at=cells[far];idx=far;
  }
  out.push({x:goal.x,y:goal.y});

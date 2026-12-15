@@ -156,6 +156,13 @@ const POSTURE={
   /* A scene's pose (sitting, a prisoner held): as written, at once, with his body at about a kneeling man's height,
      so that getting up from it takes the time getting up takes. */
   if(h===undefined){this._pr=v;if(typeof v==='string')this._ph=LOCO.post.pose;return;}
+  /* (Flesh and bone) off his feet, his body is where it is (flesh-men.ts): what is written is what he wants, whoever
+     writes it and whenever. A casualty, or a man held and bitten whose reflex was to drop, was flat the step it was
+     written, a whole fall before his body lay. */
+  if(this._solid===2&&this._ph!==undefined){this._pr=cls(this._ph);return;}
+  /* ...and a man put out or killed while his body is held on its feet is let go at the end of this step: until then
+     he is as high as he stands (a round later in the step met a lying man who had not begun to fall) */
+  if(this._solid===1&&this._ph!==undefined&&(this.dead||this.alive===false)){this._pr=cls(this._ph);return;}
   const sim=FRAME.depth>0?FRAME.sim:null;
   if(!sim||this._pr===undefined||atOnce(this,sim.time)){
    /* Placed: so at once, and stamped (step-frame.js markPlaced). Between steps the battle is not to hand, so the
@@ -326,6 +333,9 @@ const hurryOf=(k     ,quick     ,easy     )=>easy>quick?Math.max(0,Math.min(1,(e
 S.paceOver=function(sim     ,u     ,quick     ,easy     ){return quick*takes(sim,u,quick,easy);};
 function stepPosture(sim     ,u     ,dt     ,c     ){
  if(!c.acc){const h=H[u.posture];if(h!==undefined)u._ph=h;return;}   // a man made some other way: as written, at once
+ /* (Flesh and bone) off his feet, his height is his body's (flesh-men.ts writes it each step): he is as low as he has
+    fallen, and no lower */
+ if(u._solid===2){if(u._ph!==undefined)u._pr=cls(u._ph);return;}
  const w=u._pw,want=H[w];
  if(want===undefined)return;                 // a scene's pose
  const h=u._ph;

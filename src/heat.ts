@@ -58,8 +58,16 @@
      counted, each with its own share of the belt, flown into the jet's parts and struck through airframe.ts; near the
      burst its blast tears the skin by the scaled distance. A helicopter is still struck by rotors.ts's burst.
 
-   Sim.heatModel.on is the switch; nothing runs in a battle without sim.heat (made by a mode that wants it, a gunner, or a
-   jet in the battle's sky). */
+   (Up at the transports) THE TRANSPORTS. A drop's transport (paratroopers.ts: the Stork, a body of Wings) is in the
+   seeker's sky as a jet is. Its light is each running turboprop's tailpipe at the temperature of the gas its own cycle
+   lets out of the turbine (wings-lift.ts), and the plume behind it; an engine shut down and feathered, or dry, gives
+   none and cools. Its outline for the fuze is its own shapes (wings-struck.ts frameOf: its wings, tail, fuselage and
+   nacelles), and a contact is its path through them. Its burst is the same warhead's: the charge's blast on its parts
+   and the belt's fragments flown through its shapes and its men (wings-struck.ts burstNear with this file's belt). Its
+   crew have no flares and no warning here: a transport's dispensers and its crew's drill are left out.
+
+   Sim.heatModel.on is the switch (Sim.heatModel.transports the transports' part of it, Up at the transports); nothing
+   runs in a battle without sim.heat (made by a mode that wants it, a gunner, or a jet in the battle's sky). */
 (function (root: any) {
   'use strict';
   const CS = root.CinderSim;
@@ -67,10 +75,14 @@
   const Sim = CS.Simulation, P = Sim.prototype, DM = root.CinderDMath, RZ = root.CinderRotors;
   /* (flight.ts, airframe.ts, pilot-look.ts and aircrew.ts load after this file: asked for when they are wanted) */
   const FL = () => root.CinderFlight, AFm = () => root.CinderAirframe, PLk = () => root.CinderPilotLook, ACr = () => root.CinderAircrew;
+  /* (Up at the transports: wings-struck.ts, the transports' bodies of Wings, and wings.ts load after this file too) */
+  const WSt = () => root.CinderWingsStruck, WG = () => root.CinderWings;
   const DEG = Math.PI / 180;
   const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
   const HM = Sim.heatModel || (Sim.heatModel = {});
   if (HM.on === undefined) HM.on = true;
+  /* (Up at the transports) the drop's transports in the seekers' sky, their fuzes and their bursts; off, they are not */
+  if (HM.transports === undefined) HM.transports = true;
 
   interface V3 { x: number; y: number; z: number }
   /* A launcher's kind: its seeker (half the cone's width, rad; how fast its head turns, rad/s; how far off the missile's
@@ -219,6 +231,20 @@
         flanker: { T: [570, 800], A: .55, eps: .9, plume: [.84, 4, .05], asp: { rear: 1, side: .35, front: .03, below: .75, above: .4 } },
       } as Record<string, { T: [number, number]; A: number; eps: number; plume: [number, number, number]; asp: Record<string, number> }>,
     },
+    /* (Up at the transports) A TRANSPORT'S LIGHT. A drop's transport (paratroopers.ts: a body of Wings, the Stork's four
+       turboprops, wings-lift.ts) shows a seeker each running engine's tailpipe, the hot cavity at the back of its case
+       where its vital ends, at the temperature of the gas its own cycle lets out of its turbine (wings-lift.ts T5, some
+       870 K at full power, 500 K at flight idle), and the plume behind it: the same sums as a jet's nozzle (radiant),
+       against the same Mi-8 engine. A turboprop's turbine takes nearly all the gas's work for the propeller, so its
+       tailpipe is cooler than a turbojet's and its plume slow and short. An engine its crew has shut down and feathered
+       (wings-struck.ts: on fire, seized, dry of oil), or one out of fuel, burns nothing: its gas is the air it swallows
+       and its pipe cools as a jet's does. The tailpipe (EST, from the drawing's: stork-model.ts, 0.4 m across, so 0.126
+       m^2) under the wing's trailing edge, the propeller, gearbox and nacelle ahead of it: hidden from ahead, half seen
+       from the side, open from below, the wing over it from above (EST). The plume: the hot core 0.4 m wide, three widths
+       long, its gas's emissivity in the band 0.04 (EST, a little under a jet's: slower, cooler gas). A burning tank or
+       engine is a fire, as a burning jet's is. */
+    turboprop: { A: .126, eps: .9, plume: [.4, 3, .04] as [number, number, number], asp: { rear: 1, side: .35, front: .03, below: .9, above: .35 } as Record<string, number> },
+    trStats: { bursts: 0, hits: 0, fragments: 0, strikes: 0, sources: 0 },
     /* (Hot metal 7.37.8) THE JETS' CREWS. A pair every so often (s) through the pull-off, keeping this share; within this
        distance of the target (m) and for this long into the climb away (s). Which types have a missile warner (the A-10C's
        AAR-47, the F/A-18C's; the F-16C's EST; none on the Su-25 or the Su-27 here). Where his eyes see a launch is the
@@ -406,6 +432,59 @@
       }
     }
   }
+  /* (Up at the transports) Each transport's tailpipes, step by step, as a jet's nozzles (jetHeat): the metal takes up the
+     gas's temperature (its turbine's exit, wings-lift.ts) as fast as a jet pipe's does while the engine burns fuel, and
+     cools toward the air's as a dead engine's does once it burns none; the plume is the gas, gone in a fraction of a
+     second once it is the air's. Kept on the crew's record (ac.w, which nothing copies). */
+  function transportHeat(sim: any, dt: number) {
+    const X = WSt(), L = sim.airborne && sim.airborne.aircraft;
+    if (!X || !L || HM.transports !== true) return;
+    const amb = (AFm() && AFm().dayC ? AFm().dayC(sim) : 15) + 273.15;
+    for (const ac of L) {
+      const w = ac.w, b = w && w.b;
+      if (!b || w.crashed) continue;
+      const hm = w.hm || (w.hm = { T: {} as Record<string, number>, G: {} as Record<string, number> });
+      for (const e of X.enginesOf(b.af)) {
+        const runs = b.s[e.off] > 0, gas = b.s[e.off + 10] > 0 ? b.s[e.off + 10] : amb, want = runs ? gas : amb;
+        const was = hm.T[e.id] ?? want, g0 = hm.G[e.id] ?? want;
+        hm.T[e.id] = want + (was - want) * DM.exp(-dt / (runs ? HM.jet.spool : HM.jet.cool));
+        hm.G[e.id] = want + (g0 - want) * DM.exp(-dt / (runs ? HM.jet.spool : HM.jet.plumeGone));
+      }
+    }
+  }
+  /* the transports' sources, after the jets': each tailpipe (seen by HM.turboprop's table in the aircraft's own axes, its
+     nose and its top: the body's x and the negative of its z, its reference axes being x forward, y to starboard, z down)
+     and its plume, and a fire aboard */
+  const MW = new Float64Array(9);
+  function transportScene(sim: any, out: any[]) {
+    const X = WSt(), L = sim.airborne && sim.airborne.aircraft, Wg = WG();
+    if (!X || !L || !Wg || HM.transports !== true) return;
+    const Tp = HM.turboprop, ref = refLight(), [D, Lp, ep] = Tp.plume;
+    for (const ac of L) {
+      const w = ac.w, b = w && w.b;
+      if (!b || w.crashed || !w.hm) continue;
+      const M = Wg.dcm(b, MW);
+      const F = [M[3], -M[0], -M[6]], U = [-M[5], M[2], M[8]];
+      const toW = (l: number[]) => { const rx = l[0] - b.cgx, ry = l[1] - b.cgy, rz = l[2] - b.cgz; return [b.e + M[3] * rx + M[4] * ry + M[5] * rz, -(b.n + M[0] * rx + M[1] * ry + M[2] * rz), -(b.d + M[6] * rx + M[7] * ry + M[8] * rz)]; };
+      for (const e of X.enginesOf(b.af)) {
+        const T = w.hm.T[e.id];
+        if (!(T > 0)) continue;
+        const I = radiant(T, Tp.A, Tp.eps) / ref;
+        if (I < 1e-4) continue;
+        const p = toW(e.at);
+        out.push({ x: p[0], y: p[1], z: p[2], I, law: 2, F, U, asp: Tp.asp, cy: 1, sy: 0, key: ac.id + ':noz' + e.id, kind: 0, owner: ac.id });
+        HM.trStats.sources++;
+        const Tg = w.hm.G[e.id] ?? T, Ip = Tg > 0 ? radiant(Tg, D * D * Lp, ep) / ref : 0, c = toW([e.at[0] - D * Lp / 2, e.at[1], e.at[2]]);
+        if (Ip > 1e-4) out.push({ x: c[0], y: c[1], z: c[2], I: Ip, law: 0, cy: 1, sy: 0, key: ac.id + ':plume' + e.id, kind: 0, owner: ac.id });
+      }
+      /* a fire aboard: each burning tank or engine as much as a burning helicopter's whole fire, at the first one's part */
+      const ids = w.fires ? Object.keys(w.fires) : [];
+      if (ids.length) {
+        const P0 = b.af.parts.find((q: any) => q.id === ids[0]), p = toW(P0 ? P0.at : [b.cgx, b.cgy, b.cgz]);
+        out.push({ x: p[0], y: p[1], z: p[2], I: HM.burning * ids.length, law: 0, cy: 1, sy: 0, key: ac.id + ':fire', kind: 3, owner: ac.id });
+      }
+    }
+  }
   /* Everything hot this step, once a step, in a fixed order (the aircraft, the flares, the fires), so every seeker adds
      them up the same way. Kinds: 0 an exhaust, 1 a flare, 2 a fire, 3 a burning aircraft. */
   function scene(sim: any): any[] {
@@ -434,6 +513,7 @@
       }
     }
     jetScene(sim, out);
+    transportScene(sim, out);
     for (const d of H.decoys) {
       const I = decoyLight(d, sim.time);
       if (I > 0) out.push({ x: d.x, y: d.y, z: d.z, I, law: 0, cy: 1, sy: 0, key: 'd' + d.id, kind: 1, owner: d.from });
@@ -594,6 +674,16 @@
         toW: (l: number[]) => [o0[0] + Ax.F[0] * l[0] + Ax.R[0] * l[1] + Ax.U[0] * l[2], o0[1] + Ax.F[1] * l[0] + Ax.R[1] * l[1] + Ax.U[1] * l[2], o0[2] + Ax.F[2] * l[0] + Ax.R[2] * l[1] + Ax.U[2] * l[2]],
         toL: (w: number[]) => { const d = [w[0] - o0[0], w[1] - o0[1], w[2] - o0[2]]; return [d[0] * Ax.F[0] + d[1] * Ax.F[1] + d[2] * Ax.F[2], d[0] * Ax.R[0] + d[1] * Ax.R[1] + d[2] * Ax.R[2], d[0] * Ax.U[0] + d[1] * Ax.U[1] + d[2] * Ax.U[2]]; } });
     }
+    /* (Up at the transports) a drop's transport: its outline and its own shapes, from its body of Wings (wings-struck.ts
+       frameOf); its contact is its path through those shapes */
+    const X = WSt();
+    if (X && X.frameOf && HM.transports === true) for (const ac of (sim.airborne && sim.airborne.aircraft) || []) {
+      const w = ac.w, b = w && w.b;
+      if (!b || w.crashed || Math.hypot(b.e - M0.x, -b.n - M0.y, -b.d - M0.z) > (b._reach || 30) + reach) continue;
+      const f = X.frameOf(ac);
+      if (!f || Math.hypot(f.o[0] - M0.x, f.o[1] - M0.y, f.o[2] - M0.z) > f.R + reach) continue;
+      out.push({ c: ac, id: ac.id, callsign: ac.id, R: f.R, o: f.o, vel: f.vel, pts: f.pts, parts: [], toW: f.toW, toL: f.toL, touch: f.touch, wings: true });
+    }
     for (const h of sim.rotors || []) {
       if (h.state === 'GONE' || h.state === 'WAITING' || h.state === 'DOWN') continue;
       const gz = sim.rotorBase(h), R = h.type.len / 2 + 2;
@@ -640,7 +730,8 @@
          that the burst the round loop makes of it is known for a contact on an aircraft */
       const a = tg.toL([M0.x, M0.y, M0.z]), e = tg.toL([M0.x - w[0], M0.y - w[1], M0.z - w[2]]);
       let touch = Infinity;
-      for (const q of tg.parts) { const g = AFm() ? AFm().slab(a, e, q) : null; if (g && g.t0 < touch) touch = g.t0; }
+      if (tg.touch) touch = tg.touch(a, e);
+      else for (const q of tg.parts) { const g = AFm() ? AFm().slab(a, e, q) : null; if (g && g.t0 < touch) touch = g.t0; }
       if (touch <= 1) m.touch = { id: tg.id, t: sim.time };
       if (!(first < best)) continue;
       if (touch < first) continue;
@@ -675,36 +766,57 @@
     const at = A.toLocal(Ax, o, { x: b.x, y: b.y, z: b.z ?? FL().ground(sim, b.x, b.y) });
     const loc = (v: number[]) => [v[0] * Ax.F[0] + v[1] * Ax.F[1] + v[2] * Ax.F[2], v[0] * Ax.R[0] + v[1] * Ax.R[1] + v[2] * Ax.R[2], v[0] * Ax.U[0] + v[1] * Ax.U[1] + v[2] * Ax.U[2]];
     const vm = loc([b.vx || 0, b.vy || 0, b.vz || 0]), vj = loc([(o1[0] - o0[0]) / dt, (o1[1] - o0[1]) / dt, (o1[2] - o0[2]) / dt]);
-    const Vm = Math.hypot(vm[0], vm[1], vm[2]) || 1, ax = [vm[0] / Vm, vm[1] / Vm, vm[2] / Vm];
-    const e1 = Math.abs(ax[2]) < .9 ? unit3([ax[1], -ax[0], 0]) : unit3([0, ax[2], -ax[1]]);
-    const e2 = [ax[1] * e1[2] - ax[2] * e1[1], ax[2] * e1[0] - ax[0] * e1[2], ax[0] * e1[1] - ax[1] * e1[0]];
     /* (the air the fragments fly through: the battle's own at the burst's height, 7.38's one air; its switch off, the old) */
-    const vg = gurney(K), mf = Wh.casing / Wh.frags, Af = 1.5 * Math.pow(mf / HM.steel, 2 / 3), rho = FL().rho(b.z || 0, sim);
-    const Lf = 2 * mf / (rho * HM.fragCd * Af), cal = Math.sqrt(4 * Af / Math.PI), calK = Math.pow(cal / A.model.d0, 1.5);
-    const sw = DM.sin(Wh.belt), golden = Math.PI * (3 - Math.sqrt(5));
+    const rho = FL().rho(b.z || 0, sim);
     let into = 0, Esum = 0;
     A.burstIn(sim, q, at, K.blast, 'a missile\'s warhead, ' + (b.fuze || 'contact'), {
       W: Wh.charge * HM.tnt,
       frags: (af2: any, fly: (dir: number[], mk: (d: number) => any) => boolean) => {
-        const phi0 = 2 * Math.PI * FL().rand(af2);
-        for (let i = 0; i < Wh.frags; i++) {
-          const ct = -sw + 2 * sw * (i + .5) / Wh.frags, st = Math.sqrt(1 - ct * ct), ph = phi0 + i * golden, cp = DM.cos(ph), sp = DM.sin(ph);
-          const n = [ax[0] * ct + (e1[0] * cp + e2[0] * sp) * st, ax[1] * ct + (e1[1] * cp + e2[1] * sp) * st, ax[2] * ct + (e1[2] * cp + e2[2] * sp) * st];
-          const Wf = [vm[0] + vg * n[0], vm[1] + vg * n[1], vm[2] + vg * n[2]], u = [Wf[0] - vj[0], Wf[1] - vj[1], Wf[2] - vj[2]];
-          const U = Math.hypot(u[0], u[1], u[2]) || 1, Wa = Math.hypot(Wf[0], Wf[1], Wf[2]);
-          if (fly([u[0] / U, u[1] / U, u[2] / U], (d: number) => {
-            const k = DM.exp(-Wa * (d / U) / Lf), ua = [Wf[0] * k - vj[0], Wf[1] * k - vj[1], Wf[2] * k - vj[2]];
-            const E = .5 * mf * (ua[0] * ua[0] + ua[1] * ua[1] + ua[2] * ua[2]);
+        const B = belt(K, vm, vj, rho, 2 * Math.PI * FL().rand(af2)), F: any = {};
+        for (let i = 0; i < B.n; i++) {
+          B.frag(i, F);
+          if (fly(F.dir, (d: number) => {
+            const E = F.E(d);
             Esum += E;
-            return { energy: E, mass: mf, kind: 'fragment', cal, calK, ignored: new Set(), round: 'fragment' };
+            return { energy: E, mass: B.mf, kind: 'fragment', cal: B.cal, calK: B.calK, ignored: new Set(), round: 'fragment' };
           })) into++;
         }
-        return { frags: Wh.frags, vg: Math.round(vg), mf, Lf: Math.round(Lf * 10) / 10, belt: Math.round(DM.atan2(vg, Math.max(1, ax[0] * vm[0] + ax[1] * vm[1] + ax[2] * vm[2] - (ax[0] * vj[0] + ax[1] * vj[1] + ax[2] * vj[2]))) / DEG), into, Emean: 0, tau, at: at.map((x: number) => Math.round(x * 100) / 100) };
+        return { frags: B.n, vg: Math.round(B.vg), mf: B.mf, Lf: Math.round(B.Lf * 10) / 10, belt: B.angle(), into, Emean: 0, tau, at: at.map((x: number) => Math.round(x * 100) / 100) };
       },
     });
     if (af.lastBurst) af.lastBurst.Emean = into ? Math.round(Esum / into) : 0;
     HM.jetStats.fragments += into;
     return af.lastBurst;
+  }
+  /* (Up at the transports) The warhead's belt, as the aircraft it bursts beside sees it: the missile's velocity vm and the
+     aircraft's vj in the aircraft's own axes (any right-handed axes will do: a jet's airframe.ts's, a transport's Wings
+     reference axes), the air's density at the burst, and the turn of the whole pattern (phi0, a draw from the aircraft's
+     own stream). frag(i, out) puts fragment i's line relative to the aircraft into out.dir and what it arrives with at a
+     distance d along that line into out.E(d); n fragments of mass mf, calibre cal; angle() the belt's sweep off the nose
+     (degrees). One law for every aircraft a missile meets (warheadOn's above, and wings-struck.ts burstNear). */
+  function belt(K: Kind, vm: number[], vj: number[], rho: number, phi0: number): any {
+    const A = AFm(), Wh = K.warhead;
+    const Vm = Math.hypot(vm[0], vm[1], vm[2]) || 1, ax = [vm[0] / Vm, vm[1] / Vm, vm[2] / Vm];
+    const e1 = Math.abs(ax[2]) < .9 ? unit3([ax[1], -ax[0], 0]) : unit3([0, ax[2], -ax[1]]);
+    const e2 = [ax[1] * e1[2] - ax[2] * e1[1], ax[2] * e1[0] - ax[0] * e1[2], ax[0] * e1[1] - ax[1] * e1[0]];
+    const vg = gurney(K), mf = Wh.casing / Wh.frags, Af = 1.5 * Math.pow(mf / HM.steel, 2 / 3);
+    const Lf = 2 * mf / (rho * HM.fragCd * Af), cal = Math.sqrt(4 * Af / Math.PI), calK = Math.pow(cal / A.model.d0, 1.5);
+    const sw = DM.sin(Wh.belt), golden = Math.PI * (3 - Math.sqrt(5));
+    return {
+      n: Wh.frags, vg, mf, Lf, cal, calK,
+      frag(i: number, out: any) {
+        const ct = -sw + 2 * sw * (i + .5) / Wh.frags, st = Math.sqrt(1 - ct * ct), ph = phi0 + i * golden, cp = DM.cos(ph), sp = DM.sin(ph);
+        const n = [ax[0] * ct + (e1[0] * cp + e2[0] * sp) * st, ax[1] * ct + (e1[1] * cp + e2[1] * sp) * st, ax[2] * ct + (e1[2] * cp + e2[2] * sp) * st];
+        const Wf = [vm[0] + vg * n[0], vm[1] + vg * n[1], vm[2] + vg * n[2]], u = [Wf[0] - vj[0], Wf[1] - vj[1], Wf[2] - vj[2]];
+        const U = Math.hypot(u[0], u[1], u[2]) || 1, Wa = Math.hypot(Wf[0], Wf[1], Wf[2]);
+        out.dir = [u[0] / U, u[1] / U, u[2] / U];
+        out.E = (d: number) => {
+          const k = DM.exp(-Wa * (d / U) / Lf), ua = [Wf[0] * k - vj[0], Wf[1] * k - vj[1], Wf[2] * k - vj[2]];
+          return .5 * mf * (ua[0] * ua[0] + ua[1] * ua[1] + ua[2] * ua[2]);
+        };
+      },
+      angle: () => Math.round(DM.atan2(vg, Math.max(1, ax[0] * vm[0] + ax[1] * vm[1] + ax[2] * vm[2] - (ax[0] * vj[0] + ax[1] * vj[1] + ax[2] * vj[2]))) / DEG),
+    };
   }
   const unit3 = (v: number[]) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
   /* every jet near a missile's burst: its warhead on each (the battle's casing is airframe.ts's for every other burst) */
@@ -723,6 +835,30 @@
       HM.jetStats.bursts++;
       if (struck) { HM.jetStats.hits++; HM.jetStats.strikes += (af.hits || 0) - h0; }
       out.push({ q, struck, strikes: (af.hits || 0) - h0, torn, burst: lb, d: Math.round(Math.hypot(q.x - b.x, q.y - b.y, q.z - (b.z ?? 0)) * 10) / 10 });
+    }
+    return out;
+  }
+
+  /* (Up at the transports) every transport near a missile's burst: its own warhead through it, the charge's blast on its
+     parts and the belt's fragments flown through its shapes and its men (wings-struck.ts burstNear, with this file's
+     belt), at the moment of the burst in the step (its fuze's; a contact's place along the missile's step). Whether it
+     struck it is what the burst did to it, no more. */
+  function warheadOnTransports(sim: any, b: any, m: any): any[] {
+    const X = WSt(), L = sim.airborne && sim.airborne.aircraft;
+    if (!X || !X.burstNear || !X.model || X.model.on !== true || HM.transports !== true || !L || !L.length) return [];
+    const K: Kind = m.K, dt = sim.stepSeconds || 1 / 60, out: any[] = [];
+    const tau = b.burstTau != null ? b.burstTau : m.at0 && m.run0 > 0 ? clamp(Math.hypot(b.x - m.at0.x, b.y - m.at0.y, b.z - m.at0.z) / m.run0, 0, 1) * dt : 0;
+    const z = b.z ?? ground(sim, b.x, b.y), rho = FL().rho(z || 0, sim);
+    for (const ac of L.slice()) {
+      const w = ac.w, bd = w && w.b;
+      if (!bd || w.crashed) continue;
+      const d = Math.hypot(bd.e - b.x, -bd.n - b.y, -bd.d - z), R = bd._reach || (bd._reach = WG().reachOf(bd));
+      if (d > R + HM.warheadReach) continue;
+      const r = X.burstNear(sim, ac, b, z, b.blastScale || K.blast, 0, { W: K.warhead.charge * HM.tnt, tau, n: K.warhead.frags,
+        make: (vm: number[], vj: number[], phi0: number) => belt(K, vm, vj, rho, phi0) });
+      HM.trStats.bursts++; HM.trStats.fragments += r.flown; HM.trStats.strikes += r.strikes;
+      if (r.strikes > 0) HM.trStats.hits++;
+      out.push({ ac, struck: r.strikes > 0, strikes: r.strikes, flown: r.flown, d: Math.round(d * 10) / 10 });
     }
     return out;
   }
@@ -849,18 +985,23 @@
       HM.jetStats.fuzes[how]++; m.fuze = m.fuze || how;
     }
     const jets = m ? warheadOnJets(this, p, m) : [];
+    const trs = m ? warheadOnTransports(this, p, m) : [];
+    if (m && trs.length) m.transports = trs.map((t: any) => ({ id: t.ac.id, d: t.d, struck: t.struck, strikes: t.strikes, flown: t.flown }));
     if (m) m.jets = jets.map((j: any) => ({ id: j.q.id, callsign: j.q.callsign, d: j.d, struck: j.struck, strikes: j.strikes, torn: Math.round(j.torn * 100) / 100, flown: j.burst ? j.burst.flown : 0 }));
     const hit = near.find((h: any, i: number) => strength(h) < before[i]);
-    const jetHit = jets.find((j: any) => j.struck);
+    const jetHit = jets.find((j: any) => j.struck), trHit = trs.find((t: any) => t.struck);
     if (m && !m.end) {
       if (hit) { HM.stats.hits++;m.struck = hit.id;finish(this, m, 'struck ' + hit.callsign);note(this, 'hit', 'A missile bursts on ' + hit.callsign + '.', p); }
       else if (jetHit) {
         HM.stats.hits++;m.struck = jetHit.q.id;finish(this, m, 'struck ' + jetHit.q.callsign);
         note(this, 'hit', 'A missile bursts ' + jetHit.d + ' m from ' + jetHit.q.callsign + ' (' + m.fuze + '): ' + (jetHit.burst ? jetHit.burst.flown : 0) + ' fragments into it, ' + jetHit.strikes + ' strikes.', p);
+      } else if (trHit) {
+        HM.stats.hits++;m.struck = trHit.ac.id;finish(this, m, 'struck ' + trHit.ac.id);
+        note(this, 'hit', 'A missile bursts ' + trHit.d + ' m from the transport ' + trHit.ac.id + ' (' + m.fuze + '): ' + trHit.flown + ' fragments into it, ' + trHit.strikes + ' strikes.', p);
       } else if (!p.selfDestruct) {
         /* (a fuze that saw the ground bursts a few metres over it: the missile has gone to the ground all the same) */
         if (p.z - g < 1 || p.fuze === 'ground') HM.stats.ground++;
-        finish(this, m, near.length ? 'a near miss on ' + near[0].callsign : jets.length ? 'a near miss on ' + jets[0].q.callsign : p.fuze === 'ground' ? 'the ground, its fuze seeing it' : p.z - g < 1 ? 'the ground' : 'struck something');
+        finish(this, m, near.length ? 'a near miss on ' + near[0].callsign : jets.length ? 'a near miss on ' + jets[0].q.callsign : trs.length ? 'a near miss on ' + trs[0].ac.id : p.fuze === 'ground' ? 'the ground, its fuze seeing it' : p.z - g < 1 ? 'the ground' : 'struck something');
       }
     }
     return r;
@@ -1132,17 +1273,17 @@
     const jetFlying = (sim: any) => !!sim.aircraft && sim.aircraft.some((p: any) => p.fm && !p.fm.gnd && !p.gone && HM.jet.types[p.model]);
     root.CinderEngine.system({
       name: 'heat.crews',
-      reads: ['rotors', 'aircraft', 'heat'], writes: ['heat', 'rotors', 'aircraft'],
+      reads: ['rotors', 'aircraft', 'airborne', 'heat'], writes: ['heat', 'rotors', 'aircraft'],
       phase: 'start',
       /* (and while a flare still burns or a missile flies: a jet lost and gone from the sky leaves its last flares falling
          and alight, and a seeker in the air still sees them move) */
       when: (sim: any) => HM.on === true && (sim.heat ? !!sim.rotors && sim.rotors.length > 0 || !!sim.aircraft && sim.aircraft.length > 0 ||
-        sim.heat.decoys.length > 0 || sim.heat.missiles.length > 0 : jetFlying(sim)),
-      run(sim: any, dt: number) { if (!sim.heat) sim.heatOn(); crews(sim);jetCrews(sim, dt);stepDecoys(sim, dt); },
+        !!sim.airborne && !!sim.airborne.aircraft && sim.airborne.aircraft.length > 0 || sim.heat.decoys.length > 0 || sim.heat.missiles.length > 0 : jetFlying(sim)),
+      run(sim: any, dt: number) { if (!sim.heat) sim.heatOn(); crews(sim);jetCrews(sim, dt);transportHeat(sim, dt);stepDecoys(sim, dt); },
     });
     root.CinderEngine.system({
       name: 'heat.guide',
-      reads: ['heat', 'rotors', 'aircraft', 'objects', 'trees', 'fires'], writes: ['projectiles', 'heat', 'aircraft'],
+      reads: ['heat', 'rotors', 'aircraft', 'airborne', 'objects', 'trees', 'fires'], writes: ['projectiles', 'heat', 'aircraft', 'airborne'],
       phase: 'start', after: ['heat.crews'],
       when: (sim: any) => HM.on === true && !!sim.heat && sim.heat.missiles.length > 0,
       run(sim: any, dt: number) { guide(sim, dt); },
@@ -1150,7 +1291,7 @@
   }
 
   root.CinderHeat = { model: HM, KINDS, DISPENSERS, FLARES, scene, look, shows, decoyLight, work, bandShare, radiant, refLight, jetHeat, nozzlesOf,
-    gurney, delayOf, fuze, warheadOn, warheadOnJets, outlineOf, releaseJet, seen, offTarget, skillOf, stepDecoys,
+    gurney, delayOf, fuze, warheadOn, warheadOnJets, warheadOnTransports, belt, transportHeat, outlineOf, releaseJet, seen, offTarget, skillOf, stepDecoys,
     efficacy, flameColour, decoyCandela };
   if (typeof module !== 'undefined') module.exports = root.CinderHeat;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

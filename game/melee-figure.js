@@ -315,7 +315,13 @@ function riseOf(st     ,c     ,t     ){
  return st.riseSim?1:(t-st.up0)/(st.upT||1);
 }
 function pose(fig     ,u     ,alpha     ,at     ){
+ /* (Flesh and bone) the battle's own body: its joints as they are, and nothing below */
+ const sc=solidOf(u);
+ if(sc)return poseSolid(fig,u,alpha,at,sc);
  const st=ensureState(fig),L=fig.L,T=fig.Tw,O=fig.O;
+ /* ...and a body that was solid a picture ago and is not now is posed afresh: nothing of the solid body is carried into
+    this figure's own springs (a body left lying goes on from where it lay: T and X were kept on its joints) */
+ if(st.solid){st.solid=false;st.src=null;st.gun=false;}
  const x=at&&at.x!=null?at.x:u.x||0,y=at&&at.y!=null?at.y:u.y||0,g=at&&at.g!=null?at.g:0;
  const f=at&&at.f!=null?at.f:(u.angle||0),t=at&&at.t!=null?at.t:0;
  const c=u.cqc;
@@ -639,6 +645,274 @@ function ragdoll(fig     ,st     ,u     ,T     ,O     ,t     ,cs     ,sn     ,at
  if(st.mode==='up'&&st.tone>.995&&big<M.settleD&&fast<M.settleV&&Math.abs(st.yaw)<.01&&Math.abs(st.yawV)<.05){D.fill(0);V.fill(0);st.yaw=0;st.yawV=0;st.tone=1;st.quiet=true;}
  for(let i=0;i<NJ*3;i++)O[i]=T[i]+D[i];
 }
+/* ---- THE BATTLE'S OWN BODY (Flesh and bone, decided 2026-12-15) ----------------------------------------------------
+   A man or one of the infected with a solid body in the battle (flesh-men.ts: u.cqc.solid, with W and W0, his sixteen
+   joints in the world at this step's end and at the step's before) is drawn from those joints and from nothing else.
+   Where the picture stands between two steps (alpha) each joint is that far along the line between them, as every moving
+   thing in the picture is. Nothing here poses him: no fall of the figure's own, no tone, no spring, no reach of a hand to
+   a grip, no keeping of a part out of another, no offset carried from one source of pose to the next. What the battle's
+   body does is what is seen, and what looks wrong in it is the battle's to mend, where everything else can use the mend.
+
+   And he keeps his look. He is the soldier he was a picture ago (gl-world.ts drawSkeleton, through GL.api: his skin where
+   the picture is large enough for one, his dress, carrier, pack, boots, helmet and head, what hangs on him and his kit),
+   drawn from the map's seventeen joints made of the battle's sixteen (seventeen, below); one of the infected is drawn as
+   the map draws the infected, from the same joints. The round figure below (draw) is kept for every body that is not
+   solid, and for a map with no skeleton to offer. */
+const SOLID     =M.solid=Object.assign(M.solid||{},{on:true,
+ skin:true,         // false: a solid body in the fighter's round segments, as before this (a check, a film's before)
+ trunk:true,        // his trunk bent at his chest in his skin (bendTrunks); 'bare': only where he wears no plate carrier; false: one line from his hips to his neck
+ hand:.4,           // of his hand's length, from his wrist to where his hand holds: the map's hand joint (ragdoll.ts ARM.fore less his forearm)
+ sole:.046,         // m from the map's foot joint down to his sole (rig.ts SOLE)
+ reach:[.12,.62]    // m between his hands for both to be on his long gun (EST: from the grip to the far end of an M4's handguard)
+});
+const P17=new Float32Array(51),HUP=[0,0,1],HFW=[1,0,0],BPT=[0,0,0];
+const BEND          =[];let RIGSEQ=0;
+function solidOf(u     ){
+ if(SOLID.on===false)return null;
+ const c=u&&u.cqc;
+ return c&&c.solid===true&&c.W&&c.W.length>=NJ*3?c:null;
+}
+/* v turned by the least turn that lays the unit line a on the unit line b: with q = a x b and c = a . b,
+   v + q x v + q x (q x v) / (1 + c). Laid right back on itself there is no least turn: v reversed. */
+function leastTurn(ax        ,ay        ,az        ,bx        ,by        ,bz        ,vx        ,vy        ,vz        ){
+ const c1=1+ax*bx+ay*by+az*bz;
+ if(c1<1e-6)return[-vx,-vy,-vz];
+ const qx=ay*bz-az*by,qy=az*bx-ax*bz,qz=ax*by-ay*bx;
+ const wx=qy*vz-qz*vy,wy=qz*vx-qx*vz,wz=qx*vy-qy*vx;
+ return[vx+wx+(qy*wz-qz*wy)/c1,vy+wy+(qz*wx-qx*wz)/c1,vz+wz+(qx*wy-qy*wx)/c1];
+}
+/* His joints for this picture, and the figure's memory kept true for whoever reads it (settled, the sound of a fall) and
+   for the round figure should his body stop being solid: at rest on the battle's joints, nothing carried, nothing moving
+   of its own. */
+function poseSolid(fig     ,u     ,alpha     ,at     ,c     ){
+ const st=ensureState(fig),O=fig.O,X=st.X,W=c.W,W0=c.W0&&c.W0.length>=NJ*3?c.W0:W;
+ const a=alpha==null?1:Math.max(0,Math.min(1,alpha)),t=at&&at.t!=null?at.t:0,f=at&&at.f!=null?at.f:(u.angle||0);
+ const was=st.solid===true&&st.t!=null,dt=was?t-st.t:0;
+ for(let i=0;i<NJ*3;i++)O[i]=W0[i]+(W[i]-W0[i])*a;
+ /* a part of a body off its feet that has just met the ground, to be heard (melee-audio.ts reads lands): how fast it came
+    down between the last picture and this one, how heavy. The battle's body lands it; this only listens. */
+ if(c.free&&!c.rest&&was&&dt>0&&dt<.25&&at&&at.ground){
+  const gc=st.gc||(st.gc=new Uint8Array(NJ)),RG=fig.rad,G1=fig.G||1,mass=fig.body&&fig.body.mass||80;
+  for(let i=0;i<NJ;i++){
+   const o=i*3,h=O[o+2]-at.ground(O[o],O[o+1])-(RG?RG[i]:RAD[i]*G1);
+   if(h<.02){if(!gc[i]){gc[i]=1;const v=(X[o+2]-O[o+2])/dt;if(v>M.land.v)landed(u,i,O[o],O[o+1],O[o+2],v,MF[i]*mass,t);}}
+   else if(gc[i]&&h>.02+M.land.up)gc[i]=0;
+  }
+ }else if(!c.free&&st.gc)st.gc.fill(0);
+ st.mode=c.free?(c.phase==='getup'?'getup':c.rest?'down':'falling'):'up';
+ st.quiet=!c.free;st.tone=c.free?0:1;st.driven=true;st.held=null;st.clutch=null;st.take=null;st.ex=null;
+ st.src='solid';st.solid=true;st.t=t;st.tw=fig.Tw;st.yaw=0;st.yawV=0;if(c.hit)st.hitAt=c.hit.at;
+ st.D.fill(0);st.V.fill(0);st.P.fill(0);X.set(O);fig.Tw.set(O);
+ /* WHAT HE HOLDS. On his feet the battle carries it with his forearm (c.obj, in his frame at the step's end): drawn from
+    his drawn wrist along its line, the line between the last two steps' by alpha as his joints are. Off his feet the
+    battle does not yet say where it is, so it stays as it lay against his forearm when he left them, turned with the
+    forearm by the least turn; the battle's word that he dropped it (c.drop) lets it fall. */
+ const ob=c.obj&&c.obj.grip&&c.obj.tip?c.obj:null;
+ if(ob){
+  const left=(ob.side||c.side)==='L',wr=(left?J.lWr:J.rWr)*3,el=(left?J.lEl:J.rEl)*3;
+  const d1=[ob.tip[0]-ob.grip[0],ob.tip[1]-ob.grip[1],ob.tip[2]-ob.grip[2]],len=Math.hypot(d1[0],d1[1],d1[2])||1e-9;
+  if(st.objKey!==ob.key){st.drop=null;st.obF=null;st.ob1=null;}
+  if(st.obT!==c.t){st.ob0=st.ob1&&c.t-st.obT<.1?st.ob1:d1;st.ob1=d1;st.obT=c.t;}
+  st.objKey=ob.key;st.objHand=left?J.lWr:J.rWr;
+  let ax=O[wr]-O[el],ay=O[wr+1]-O[el+1],az=O[wr+2]-O[el+2];const al=Math.hypot(ax,ay,az)||1e-9;ax/=al;ay/=al;az/=al;
+  let dx,dy,dz;
+  if(!c.free||!st.obF){
+   const d0=st.ob0||d1,lx=d0[0]+(d1[0]-d0[0])*a,ly=d0[1]+(d1[1]-d0[1])*a,lz=d0[2]+(d1[2]-d0[2])*a,k=1/(Math.hypot(lx,ly,lz)||1e-9);
+   const cs=Math.cos(f),sn=Math.sin(f);
+   dx=(lx*cs+ly*sn)*k;dy=(lx*sn-ly*cs)*k;dz=lz*k;   // his frame into the world: his left is (sin, -cos) here
+   if(!c.free){const F=st.obF||(st.obF=new Float32Array(6));F[0]=dx;F[1]=dy;F[2]=dz;F[3]=ax;F[4]=ay;F[5]=az;}
+  }else{const F=st.obF;[dx,dy,dz]=leastTurn(F[3],F[4],F[5],ax,ay,az,F[0],F[1],F[2]);}
+  const Wo=st.objW||(st.objW=new Float32Array(6));
+  Wo[0]=O[wr];Wo[1]=O[wr+1];Wo[2]=O[wr+2];Wo[3]=Wo[0]+dx*len;Wo[4]=Wo[1]+dy*len;Wo[5]=Wo[2]+dz*len;
+ }else if(st.objKey&&st.objW){
+  /* out of his hand, as the round figure has it: dropped when the battle says so, or when he goes down out of the fight */
+  const dr=c.drop;
+  if(dr&&dr.at!==st.dropAt){st.dropAt=dr.at;st.drop={key:dr.key||st.objKey,W:Float32Array.from(st.objW),v:0,t0:t};}
+  else if(!u.alive&&!st.drop)st.drop={key:st.objKey,W:Float32Array.from(st.objW),v:0,t0:t};
+  st.objKey=null;st.objW=null;st.obF=null;
+ }
+ if(st.drop)dropStep(st,t,at&&at.ground?at.ground:null,at&&at.g!=null?at.g:0);
+ return O;
+}
+/* THE MAP'S SEVENTEEN JOINTS FROM THE BATTLE'S SIXTEEN. Eleven are the same points: his pelvis, shoulders, elbows, hips,
+   knees and his head. The map's chest joint is the foot of his neck: the battle's neck (its chest, the middle of his
+   ribs, is what his trunk bends at: bendTrunks). The map's hand joint is where his hand holds, SOLID.hand of his hand's
+   length beyond his wrist along his forearm, so the forearm drawn passes through his wrist and his hand follows it. The
+   map's foot joint is SOLID.sole over his sole: on the line of his shin beyond his ankle by as much as his ankle stands
+   over that standing, so his sole is on the ground when the battle stands him on it, and the boot is laid on his shin
+   and the ground by the map's own law of the ankle. The gun's two joints are at his right wrist, where nothing reads
+   them, until gunLine puts a gun there. */
+function seventeen(fig     ,O     ,Jm     ){
+ const p=P17,s=fig.s||{};
+ const cp=(k        ,j        )=>{p[k*3]=O[j*3];p[k*3+1]=O[j*3+1];p[k*3+2]=O[j*3+2];};
+ const on=(k        ,a        ,b        ,d        )=>{const ao=a*3,bo=b*3,x=O[bo]-O[ao],y=O[bo+1]-O[ao+1],z=O[bo+2]-O[ao+2],q=d/(Math.hypot(x,y,z)||1e-9);
+  p[k*3]=O[bo]+x*q;p[k*3+1]=O[bo+1]+y*q;p[k*3+2]=O[bo+2]+z*q;};
+ const hd=(s.hand>0?s.hand:.189)*SOLID.hand,fd=Math.max(0,Math.max(.02,(s.kneeH>0?s.kneeH:.499)-(s.shank>0?s.shank:.431))-SOLID.sole);
+ cp(Jm.pelvis,J.pelvis);cp(Jm.chest,J.neck);cp(Jm.head,J.head);
+ cp(Jm.lSh,J.lSh);cp(Jm.lEl,J.lEl);on(Jm.lHa,J.lEl,J.lWr,hd);cp(Jm.rSh,J.rSh);cp(Jm.rEl,J.rEl);on(Jm.rHa,J.rEl,J.rWr,hd);
+ cp(Jm.lHi,J.lHip);cp(Jm.lKn,J.lKn);on(Jm.lFo,J.lKn,J.lAn,fd);cp(Jm.rHi,J.rHip);cp(Jm.rKn,J.rKn);on(Jm.rFo,J.rKn,J.rAn,fd);
+ cp(Jm.butt,J.rWr);cp(Jm.muzzle,J.rWr);
+ return p;
+}
+/* HIS LONG GUN IN HIS HANDS, as the map draws it (drawSkeleton's weapon, between the gun's two joints): the fight's own
+   line of it where it is what he fights with (the butt, the bayonet: body.ts obj, grip to tip, the butt behind the grip as
+   drawObject lays it); else, for a living man whose hands the battle says are on it (hands.ts), from his right hand
+   toward his left while both are within reach of it, and along his right forearm when they are not: the battle does not
+   yet say where a falling man's rifle goes. Writes the two joints into p and gives the weapon to name, or null. */
+function gunLine(fig     ,u     ,O     ,st     ,p     ,Jm     ,sim     ){
+ const RDm=root.CinderRagdoll;
+ if(!RDm||!RDm.gunOf||!u||u.noFirearm||u.civilian)return null;
+ /* a weapon another has hold of is drawn between the two of them, on the battle's own line of it (retain, drawHeld) */
+ if(sim&&typeof sim.heldWeaponOf==='function'){let h=null;try{h=sim.heldWeaponOf(u);}catch(e){h=null;}if(h)return null;}
+ const sec=u.activeSlot==='secondary',w=sec?u.primaryWeapon:u;
+ if(!w||!w.weapon)return null;
+ const g=RDm.gunOf(w.weapon,w.weaponId);if(!g||g.cls==='pistol'||g.cls==='tube')return null;
+ let bx,by,bz,dx,dy,dz;
+ if(st.objKey&&st.objW){
+  const S2=SIM&&SIM.meleeObjects,rec=S2&&S2[st.objKey]||null;
+  if(isPistol(st.objKey,rec)||kindOf(st.objKey,rec)!=='long gun')return null;
+  const Wo=st.objW,ph=rec&&rec.phys||{};
+  dx=Wo[3]-Wo[0];dy=Wo[4]-Wo[1];dz=Wo[5]-Wo[2];const fwd=Math.hypot(dx,dy,dz)||1e-6;dx/=fwd;dy/=fwd;dz/=fwd;
+  const behind=Math.max(.02,Math.min(.7,(ph.L>0?ph.L:fwd+.1)-fwd));
+  bx=Wo[0]-dx*behind;by=Wo[1]-dy*behind;bz=Wo[2]-dz*behind;
+ }else{
+  if(sec||!u.alive||u.dead)return null;
+  const HS=SIM&&SIM.handsHeld?SIM.handsHeld(u):null;
+  if(HS&&HS.long!=='hand')return null;
+  const r=Jm.rHa*3,l=Jm.lHa*3,e=J.rEl*3,wr=J.rWr*3;
+  dx=p[l]-p[r];dy=p[l+1]-p[r+1];dz=p[l+2]-p[r+2];let dl=Math.hypot(dx,dy,dz);
+  if(!(dl>=SOLID.reach[0]&&dl<=SOLID.reach[1])){dx=O[wr]-O[e];dy=O[wr+1]-O[e+1];dz=O[wr+2]-O[e+2];dl=Math.hypot(dx,dy,dz)||1e-9;}
+  dx/=dl;dy/=dl;dz/=dl;
+  const gr=g.grip||.22;
+  bx=p[r]-dx*gr;by=p[r+1]-dy*gr;bz=p[r+2]-dz*gr;
+ }
+ const b=Jm.butt*3,m=Jm.muzzle*3,L=g.len||.9;
+ p[b]=bx;p[b+1]=by;p[b+2]=bz;p[m]=bx+dx*L;p[m+1]=by+dy*L;p[m+2]=bz+dz*L;
+ return w;
+}
+/* THE TRUNK'S BEND. The map's skin has one line from his pelvis to the foot of his neck (rig-core.ts trunk): the pelvis's
+   bone and the chest's lie along it, and differ only by the turn of his shoulders against his hips. The battle's body
+   bends at its chest joint as well, so for a solid man the two bones are laid again after the rig has made them, each on
+   its own line: the pelvis's from his pelvis to that joint, the chest's from that joint to his neck. A bone's matrix
+   (rig-core.ts palette) is  A = [X sx, Y sy, Z sl] (rest axes as rows),  t = origin - picture's origin - A (rest origin),
+   with X = Y x Z, Y his hips' or his shoulders' line made square to Z, and sl the stretch along the bone. The skin's
+   point k of the way up its rest trunk (k = his own pelvis-to-chest over pelvis-to-neck) is carried to the chest joint by
+   both bones, so the surface is whole across it:  sl(pelvis) = |C - P| / (k l0),  sl(chest) = |N - C| / ((1 - k) l0).
+   The limbs keep the frames the rig made from the unbent line (their twist differs by the bend's few degrees about
+   their own lines). BEND: this picture's solid men in their skins, [row, Cx, Cy, Cz, k] each. */
+function boneAgain(V     ,row        ,b        ,Yx        ,Yy        ,Yz        ,Zx        ,Zy        ,Zz        ,ox        ,oy        ,oz        ,sl        ,ci     ){
+ /* Y made square to Z, and a unit; nothing done where it has no length (a hip line along the trunk: the rig's own frame stays) */
+ const d=Yx*Zx+Yy*Zy+Yz*Zz;Yx-=d*Zx;Yy-=d*Zy;Yz-=d*Zz;const yl=Math.hypot(Yx,Yy,Yz);if(!(yl>1e-6))return false;Yx/=yl;Yy/=yl;Yz/=yl;
+ const R=V.rest,P=V.pal,f=b*12,p=row*19*12+f,s=row*38+b*2,sx=V.sz[s],sy=V.sz[s+1];
+ const Xx=(Yy*Zz-Yz*Zy)*sx,Xy=(Yz*Zx-Yx*Zz)*sx,Xz=(Yx*Zy-Yy*Zx)*sx;
+ Yx*=sy;Yy*=sy;Yz*=sy;Zx*=sl;Zy*=sl;Zz*=sl;
+ const a00=Xx*R[f]+Yx*R[f+3]+Zx*R[f+6],a01=Xx*R[f+1]+Yx*R[f+4]+Zx*R[f+7],a02=Xx*R[f+2]+Yx*R[f+5]+Zx*R[f+8];
+ const a10=Xy*R[f]+Yy*R[f+3]+Zy*R[f+6],a11=Xy*R[f+1]+Yy*R[f+4]+Zy*R[f+7],a12=Xy*R[f+2]+Yy*R[f+5]+Zy*R[f+8];
+ const a20=Xz*R[f]+Yz*R[f+3]+Zz*R[f+6],a21=Xz*R[f+1]+Yz*R[f+4]+Zz*R[f+7],a22=Xz*R[f+2]+Yz*R[f+5]+Zz*R[f+8];
+ const qx=R[f+9],qy=R[f+10],qz=R[f+11];
+ P[p]=a00;P[p+1]=a01;P[p+2]=a02;P[p+3]=(ox-V.ctrl[ci.ox])-(a00*qx+a01*qy+a02*qz);
+ P[p+4]=a10;P[p+5]=a11;P[p+6]=a12;P[p+7]=(oy-V.ctrl[ci.oy])-(a10*qx+a11*qy+a12*qz);
+ P[p+8]=a20;P[p+9]=a21;P[p+10]=a22;P[p+11]=(oz-V.ctrl[ci.oz])-(a20*qx+a21*qy+a22*qz);
+ return true;
+}
+function bendTrunks(V     ){
+ const Z=root.CinderRigSchema,ci=Z&&Z.ci;
+ if(!V||!ci||!V.pal||!V.rest||!V.rlen||!V.jt||!V.sz||!V.ctrl)return 0;
+ const l0=V.rlen[0],jt=V.jt;let n=0;
+ if(!(l0>0))return 0;
+ for(let i=0;i+4<BEND.length;i+=5){
+  const row=BEND[i],cx=BEND[i+1],cy=BEND[i+2],cz=BEND[i+3],k=BEND[i+4],o=row*51;
+  if(!(k>.05&&k<.95)||!(o+51<=jt.length))continue;
+  const px=jt[o],py=jt[o+1],pz=jt[o+2],nx=jt[o+3],ny=jt[o+4],nz=jt[o+5];
+  let ax=cx-px,ay=cy-py,az=cz-pz,bx=nx-cx,by=ny-cy,bz=nz-cz;const la=Math.hypot(ax,ay,az),lb=Math.hypot(bx,by,bz);
+  if(!(la>1e-4&&lb>1e-4))continue;
+  ax/=la;ay/=la;az/=la;bx/=lb;by/=lb;bz/=lb;
+  /* (jt: the left hip is the map's joint 9, the right 12; the left shoulder 3, the right 6) */
+  boneAgain(V,row,0,jt[o+36]-jt[o+27],jt[o+37]-jt[o+28],jt[o+38]-jt[o+29],ax,ay,az,px,py,pz,la/(k*l0),ci);
+  boneAgain(V,row,1,jt[o+18]-jt[o+9],jt[o+19]-jt[o+10],jt[o+20]-jt[o+11],bx,by,bz,nx,ny,nz,lb/((1-k)*l0),ci);
+  n++;
+ }
+ return n;
+}
+/* The rig's begin and run, with the bend between them: the rows are counted from begin, the trunks laid again after run
+   has made every matrix and before the picture's rig is sent (gl-rig.ts flush). Put on once, where there is a rig. */
+function rigBend(){
+ const R=root.CinderRig;
+ if(!R||R.solidBend||typeof R.run!=='function'||typeof R.begin!=='function')return;
+ const run=R.run,begin=R.begin;
+ R.begin=function(         ){BEND.length=0;RIGSEQ++;return begin.apply(this,arguments       );};
+ /* (the rows stand until the next begin: a second run of the same rows lays the same trunks again) */
+ R.run=function(         ){const V=run.apply(this,arguments       );if(BEND.length){try{bendTrunks(V);}catch(e){}}return V;};
+ R.solidBend=true;
+}
+rigBend();
+/* A SOLID BODY DRAWN. -1 where the map has no skeleton to offer (an older map, a test's stand-in): the round figure
+   draws him from the same joints. */
+function drawSolid(fig     ,O     ,frame     ){
+ const K=frame.api,u=frame.u,st=fig.st,Jm=K&&K.J;
+ if(SOLID.skin===false||!u||!st||!Jm||typeof K.skeleton!=='function'||Jm.lHa==null||Jm.lFo==null)return -1;
+ const inf=!!fig.infected,ZK=root.CinderGL&&root.CinderGL.zkit;
+ const tone=inf&&ZK&&typeof ZK.toneOf==='function'?ZK.toneOf(u.id,u.zombie):null;
+ const dead=!!u.dead,D=!inf&&typeof K.dressOf==='function'?K.dressOf(u,dead):null;
+ if(inf?!tone:!D)return -1;
+ const p=seventeen(fig,O,Jm),X=(i        )=>O[i*3],Y=(i        )=>O[i*3+1],Zz=(i        )=>O[i*3+2];
+ /* his axes: across his shoulders to his left, up his trunk, and his front (up x left) */
+ const ax=X(J.lSh)-X(J.rSh),ay=Y(J.lSh)-Y(J.rSh),az=Zz(J.lSh)-Zz(J.rSh);
+ const ux=X(J.neck)-X(J.pelvis),uy=Y(J.neck)-Y(J.pelvis),uz=Zz(J.neck)-Zz(J.pelvis),ul=Math.hypot(ux,uy,uz)||1e-9;
+ const [fx,fy,fz]=norm3(uy*az-uz*ay,uz*ax-ux*az,ux*ay-uy*ax);
+ const flat=Math.min(1,Math.hypot(ux,uy)/ul);          // how far over his trunk lies: 0 upright, 1 along the ground
+ const facing=Math.hypot(fx,fy)>.3?Math.atan2(fy,fx):frame.f!=null?frame.f:(u.angle||0);
+ /* the shadow under his trunk: a standing man's under him, a lying man's along him (the map's two, one into the other) */
+ if(K.groundDecal){
+  const mx=(X(J.pelvis)+X(J.neck))/2,my=(Y(J.pelvis)+Y(J.neck))/2;
+  K.groundDecal(mx,my,.34+.21*flat,.3,flat>.3?Math.atan2(uy,ux):facing,K.SHADOW!=null?K.SHADOW:paint(fig,K).shadow,1,(u.id)|0,1-.1*flat,0,0,K.hAt?K.hAt(mx,my):Zz(J.lAn)-.04);
+ }
+ if(inf)K.skeleton(p,1,dead,{zombie:tone,facing,unit:u});
+ else{
+  /* his head on his neck: its up along his neck, its front his chest's made square to that */
+  let hx=X(J.head)-X(J.neck),hy=Y(J.head)-Y(J.neck),hz=Zz(J.head)-Zz(J.neck);const hl=Math.hypot(hx,hy,hz);
+  if(hl>1e-6){hx/=hl;hy/=hl;hz/=hl;}else{hx=ux/ul;hy=uy/ul;hz=uz/ul;}
+  const hd=fx*hx+fy*hy+fz*hz;let gx=fx-hd*hx,gy=fy-hd*hy,gz=fz-hd*hz;const gl=Math.hypot(gx,gy,gz);
+  if(gl>1e-6){gx/=gl;gy/=gl;gz/=gl;}else{gx=Math.cos(facing);gy=Math.sin(facing);gz=0;}
+  HUP[0]=hx;HUP[1]=hy;HUP[2]=hz;HFW[0]=gx;HFW[1]=gy;HFW[2]=gz;
+  /* his boots: the way his hips face while he is on his feet (up x his hips' line); off them, his trunk's own front */
+  const lx=X(J.lHip)-X(J.rHip),ly=Y(J.lHip)-Y(J.rHip);
+  const legYaw=st.mode==='up'&&Math.hypot(lx,ly)>.02?Math.atan2(lx,-ly):undefined;
+  const w=gunLine(fig,u,O,st,p,Jm,frame.sim||null);
+  const R=root.CinderRig,n0=R?R.count:0,q0=RIGSEQ;
+  K.skeleton(p,u.team,dead,{unit:u,weapon:w?w.weapon:null,weaponId:w?w.weaponId:u.weaponId,facing,headYaw:Math.hypot(gx,gy)>.05?Math.atan2(gy,gx):facing,
+   headEl:Math.asin(Math.max(-1,Math.min(1,gz))),headFwd:HFW,headUp:HUP,legYaw,dress:D,pack:SIM&&SIM.packAway&&SIM.packAway(u)?'off':undefined,
+   bend:(BPT[0]=X(J.chest),BPT[1]=Y(J.chest),BPT[2]=Zz(J.chest),BPT)});
+  /* in his skin this picture (a row of the rig's was added): his trunk bends at his chest */
+  /* (under a plate carrier too, unless SOLID.trunk is 'bare'. The map lays his carrier, belt and pack on the one line from
+     his pelvis to his neck (drawKit), so on a trunk bent hard they stand off his skin on one side and it shows through
+     them on the other; left on that line with them, a man lying curled had his trunk a hand's breadth off the ground or
+     in it and his limbs through it. The joint is given to the map as opts.bend, for its kit to follow one day.) */
+  const TL=SOLID.trunk==='bare'&&typeof K.limbsOf==='function'?K.limbsOf(u,D):null,plate=!!(TL&&TL.trunk&&TL.trunk.vest);
+  if(SOLID.trunk&&!plate&&R&&R.solidBend&&(RIGSEQ!==q0||R.count>n0)&&R.count>0){
+   const s0=fig.segs[0],s1=fig.segs[1],k=s0&&s1&&s0.len+s1.len>0?s0.len/(s0.len+s1.len):.53;
+   BEND.push(R.count-1,X(J.chest),Y(J.chest),Zz(J.chest),k);
+  }
+  /* what hangs on him and his kit, as the map hangs them (GL.api kit); on a map without that, his kit on these joints */
+  if(typeof K.kit==='function')K.kit(u,p,st.mode==='up');
+  else{const KD=root.CinderKitDraw&&root.CinderKitDraw.on()?root.CinderKitDraw:null;if(KD)kitItems(K,O,u,KD);}
+  st.gun=!!w;
+ }
+ /* the joints he was drawn from, kept for whoever draws him when the battle no longer keeps his body (melee-pose.ts
+    handOver) */
+ (fig.p17||(fig.p17=new Float32Array(51))).set(p);
+ const P=paint(fig,K);let n=1;
+ /* what he holds (his long gun is the map's, drawn with him above), what he dropped, and the fight's marks on him */
+ if(st.objKey&&st.objW&&!(st.gun&&!inf)){drawObject(K,P,st.objW,st.objKey,false);n+=2;}
+ if(st.drop){drawObject(K,P,st.drop.W,st.drop.key,true);n+=2;}
+ const LM=dressedOf(fig,u,K,D);
+ const rOn=LM?(sg     ,k     )=>{const m=sg.name.slice(1),w2=m==='Thigh'?LM.thigh:m==='UpperArm'?LM.upper:m==='Forearm'?(D&&D.rolled?LM.foreBare:LM.fore):null;
+  return m==='Shank'?(k<.78?(LM.shin[0]+(LM.shin[1]-LM.shin[0])*k/.78)/2:sg.r*.95):w2?(w2[0]+(w2[1]-w2[0])*k)/2:sg.name==='neck'&&LM.neck>0?LM.neck/2:sg.r;}:null;
+ n+=drawWounds(K,P,fig,O,u,frame.t,fx,fy,fz,rOn);
+ const FG=root.CinderMeleeFigure;
+ if(FG&&typeof FG.onSolid==='function')FG.onSolid(u,fig,O,inf?'infected':'man',p);
+ return n;
+}
 function settled(fig     ){
  const st=fig&&fig.st;if(!st)return true;
  return st.quiet&&st.mode==='up'&&!st.clutch;      // a dropped object is drawn by itself (drawDrop)
@@ -931,6 +1205,8 @@ function drawHeld(K     ,rec     ){
 /* ---- drawing ------------------------------------------------------------------------------------------------------ */
 function draw(gl     ,fig     ,O     ,frame     ){
  const K=frame&&frame.api;if(!K||!O)return 0;
+ /* (Flesh and bone) the battle's own body, as the soldier he is (drawSolid); the round figure where the map cannot */
+ if(fig.st&&fig.st.solid){const ns=drawSolid(fig,O,frame);if(ns>=0)return ns;}
  const P=paint(fig,K),u=frame.u,st=fig.st||ensureState(fig),G=fig.G||1,T=fig.T||G;
  /* (Dressed) his cloth and skin (RC) and the balls of his head (DS) flagged as the map's figure flags them, so that in the
     battle's own light the map's sun lights them (GL.api SEG_CLOTH 8, DISC_CLOTH 1: gl-core.js bodyShade) and a man taken
@@ -1293,6 +1569,9 @@ function drawDrop(gl     ,fig     ,frame     ){
  drawObject(K,paint(fig,K),st.drop.W,st.drop.key,true);return 2;
 }
 
+/* (Flesh and bone) solidOf(u): his solid record, or null. seventeen, bendTrunks, bend (this picture's rows to bend), rigBend:
+   for a measure. onSolid(u, fig, O, 'man' | 'infected', p17): a listener for a solid body as drawn (a measure, a film's
+   marks), unset. */
 root.CinderMeleeFigure={version:1,lands:LANDS,build,pose,draw,drawDrop,settled,standPose,siteOf,bodyRec,lookOf,solve2,retain,drawHeld,kitOf,drawObjectAt,
- holsterSite,JN,J,BONES,MF,M};
+ holsterSite,JN,J,BONES,MF,M,solidOf,seventeen,bendTrunks,bend:BEND,rigBend,onSolid:null};
 })(typeof globalThis!=='undefined'?globalThis:this);

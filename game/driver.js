@@ -104,6 +104,9 @@
     /* the ground ahead read into the speed plan (groundAhead: hollows, humps, walls that need momentum), and squaring up
        to a wall met at an angle (crossSquare) */
     ground: true, square: true,
+    /* (Bogged 7.353) the route's first point, however far it lies, steered for at the look-ahead on the line to it (the
+       aim, route below); false: steered for where it lies, as before */
+    aimFirst: true,
     /* a wall taken at carry x the speed of a fall from its depth, if that is under carryMax (m/s); a wheeled hull squares
        up to within squareTo (rad) of square */
     carry: 1.15, carryMax: 7, squareTo: 8 * DEG,
@@ -114,7 +117,11 @@
     /* (The ride 7.86) a rider in a marked lane: how quickly he comes back to his line (rad/s), how damped (of critical),
        the stretch of the lane ahead whose bend he leans for (s from where he is: his lean takes some half a second to
        come), at least so long (m), its chords' half length (m) */
-    bikeLane: { wn: 0.4, zeta: 1.0, ff: [0.2, 1.2], least: 20, chord: 6, any: true, wt: 0.3, ti: 8, kfLean: 0.05, kfMost: 0.3, kfSteady: 0.3 },
+    /* (Two wheels round 7.374) wn 0.6 (was 0.4): his spring as quick as his lean lets it be (wt over his lean's time,
+       bikeLane), which for every rider whose lean comes in more than half a second is under 0.6. At 0.4 an elite rider's
+       spring was softer than his lean allows, and on a circuit his line kept less than a metre from the grass at the
+       apex while his spring let him stray 2 m from it (bikerace/probes/fall.cjs). */
+    bikeLane: { wn: 0.6, zeta: 1.0, ff: [0.2, 1.2], least: 20, chord: 6, any: true, wt: 0.3, ti: 8, kfLean: 0.05, kfMost: 0.3, kfSteady: 0.3 },
     /* untrained (0) to elite (1): each figure a + (b - a) skill (EST) */
     band: {
       react: [0.42, 0.15],      // s, how old what he acts on is
@@ -255,7 +262,21 @@
       let y1 = 0; for (const W of tw.wheels) y1 = Math.max(y1, abs(W.y));
       tip = Math.min(tip, y1 / Math.max(0.3, tw.cgz || 1));
     }
-    return (b._drvCar = { bike: !!b.bike, tip, tracked, pivots: tracked && !diff, diff, Rmin, m, L, lock, kmax: diff ? 1 / Rmin : DM.tan(lock) / L, xr, r, bf: Math.max(1, bf / m), rr, Cs, mu, lat, half, Ftq, Pw, abs: !!b.abs, CdA: b.CdA || 4, dshare, creep, tr: E0 ? E0.tr : 2, halfT, wb, clear, tb, noseO, noseZ, stepT, vMax, lockable: !!(E0 && E0.difflock) });
+    /* (Two wheels round 7.374) the share more than the bend's own lean (tan(phi) = u^2 k / g) his machine needs, from its
+       own make: a leaned tyre stands on its crown's side, rc sin(phi) in from under the rim, so the line from where it
+       touches to the centre of mass, cgz up, leans less than the machine, tan(phi') = (h - rc) sin(phi) / (rc + (h - rc)
+       cos(phi)), and the bend is ridden on phi'. At 30 degrees a sportbike's (h 0.62, rc 0.07) is 26.7, a share of 0.15;
+       a trail bike's (0.74, 0.06) 0.10; much the same at 45. What a rider knows of it is what his lane law learns
+       (bikeLane kf), and he starts from it as far as he knows his machine (his skill). */
+    let crown = 0, rcH = 0;
+    if (b.bike && b.wheels && b.wheels.length) {
+      let rc = 0; for (const W of b.wheels) rc += W.rc || 0; rc /= b.wheels.length;
+      const h = Math.max(rc + 0.1, b.cgz || 0.6), ph = 30 * DEG, s0 = DM.sin(ph), c0 = DM.cos(ph);
+      crown = DM.tan(ph) / ((h - rc) * s0 / (rc + (h - rc) * c0)) - 1;
+      /* (and the other way about: the frame's lean for a line leaned phi', phi = phi' + asin(rc sin(phi') / (h - rc))) */
+      rcH = rc / (h - rc);
+    }
+    return (b._drvCar = { bike: !!b.bike, crown, rcH, tip, tracked, pivots: tracked && !diff, diff, Rmin, m, L, lock, kmax: diff ? 1 / Rmin : DM.tan(lock) / L, xr, r, bf: Math.max(1, bf / m), rr, Cs, mu, lat, half, Ftq, Pw, abs: !!b.abs, CdA: b.CdA || 4, dshare, creep, tr: E0 ? E0.tr : 2, halfT, wb, clear, tb, noseO, noseZ, stepT, vMax, lockable: !!(E0 && E0.difflock) });
   }
   /* The creep's push at speed u (>= 0) the way it is going (sig), as the converter gives it: the stall ratio falling to 1
      at 0.85 of the engine's speed, and to nothing as the two meet. */
@@ -363,11 +384,29 @@
   /* want: { speed (m/s along the nose, signed), kappa (the bend, 1/m, + right, per metre along the nose), yaw (rad/s,
      instead of a bend), pivot (tracked: on the spot), stop, park, acc (a planned acceleration, m/s^2, along the way
      wanted), urgent (a stop for something in the way: all the brakes he has) } */
+  /* (Two wheels round 7.374) A bike's front tyre as its rider feels it through the bars: of the grip it bears now (its
+     load and the ground's), the share its braking takes (x) and its bend (y). A braked bike stands on its front: the
+     brake throws the weight forward (a trail bike braking at 0.55 g carries 81 per cent of it there) and the front does
+     nearly all of the stopping, so the front reaches its grip long before the bike as a whole seems to (at 0.55 g of
+     braking and 0.45 g across, 0.79 of the grip for the bike, 0.94 for its front). */
+  const FU = { x: 0, y: 0 };
+  function frontFeel(b     )            {
+    let x = 0, y = 0, n = 0;
+    for (const W of b.wheels || []) {
+      if (!(W.x > 0) || !(W.N > 0)) continue;
+      const lim = Math.max(1, (W.mu || 1) * (W.g ? W.g.mu : 1) * W.N);
+      x += abs(W.fx || 0) / lim; y += abs(W.fy || 0) / lim; n++;
+    }
+    FU.x = n ? x / n : 0; FU.y = n ? y / n : 0;
+    return FU;
+  }
   function pedals(sim     , v     , b     , want     , dt        )       {
     const d = look(sim, v, b, stateOf(sim, v, b), dt), car = carOf(b), gr = gripOf(b, car), C = ctlOf(v);
     DRV.stats.pedals++;
     const u = d.uP, uNow = d.u;
     C.wake = false;
+    /* (his foot eased this step for the spin he feels: below; vehicle-drive.ts trackPush reads it) */
+    d.spinning = false;
     /* ---- the wheel ---- */
     let steer = 0;
     if (want.pivot) {
@@ -408,7 +447,29 @@
          walk his feet are down and the wheel is steered as a car's */
       if (car.bike) {
         /* (his lean wanted moves at a rider's pace, not in jumps: some 70 degrees a second at most, EST) */
-        const lw = clamp(DM.atan(u * abs(u) * k / G), -1.1, 1.1), l0 = C.lean != null ? C.lean : 0, mx = 1.2 * dt;
+        /* (Two wheels round 7.374) and no further than he dares of the grip under him (his dare, or what the caller says
+           he dares, want.dareLat), less what his brakes take of it as he goes (the friction circle), as the frame's lean:
+           the line from his tyres to the centre of mass leans phi' = atan(a / g), and the frame past it on the tyres'
+           crown, phi = phi' + asin(rc sin(phi') / (h - rc)). Asked for more he runs wide, as a rider does, and the bend's
+           speed comes down (racing.ts); leaned past his grip he goes down. Before, he leaned as far as 63 degrees for
+           any bend that asked it; a sportbike holds 0.95 g round a 60 m circle at 50 degrees and goes down past it, a trail
+           bike 0.82 g at 43 (bikerace/probes/lean.cjs). The brakes' share is the front's own (frontFeel), against what he
+           dares of the front on the brakes (want.dareBrake, or his dare across): the two dares make an ellipse, as a
+           racer's plan does (racing.ts). */
+        const dl = want.dareLat != null ? want.dareLat : d.dare, dB = want.dareBrake != null ? want.dareBrake : dl;
+        const bq = clamp(frontFeel(b).x / Math.max(0.05, dB), 0, 0.95);
+        const pe = DM.atan(dl * gr.mu * sqrt(1 - bq * bq)), sr = clamp((car.rcH || 0) * DM.sin(pe), -1, 1), lmax = Math.min(1.1, pe + DM.atan2(sr, sqrt(1 - sr * sr)));
+        /* (Two wheels round 7.374) the lean for the speed he will have when it has come, as he reads the bend: his lean's
+           time on (leanTime), at the pace he means to go at (want.acc: a racer's plan) or else the pace he feels in his
+           back, never past the speed he is making for. Leaned for the speed he had, he ran wide all through a bend he was
+           gathering speed in, his lean behind by its own lag on a want that rose 6 degrees a second: 4 m wide of his line
+           at its end, at 130 km/h, and onto the grass in the sweepers. Leaned for his braking's pace kept up past where
+           his plan eased it, he wanted 6 degrees less than the hairpin's apex asked, stood the bike up on a front braked
+           to its grip, and washed it out. */
+        const uN = abs(u), LA = leanTime(uN, d.s != null ? d.s : 0.5), tA = LA.late + LA.tl;
+        const gain = clamp(want.acc != null ? want.acc : (d.aF || 0), -G, G) * tA, tgt = want.acc == null && want.speed != null ? abs(want.speed) : null;
+        const uA = Math.max(0, uN + (tgt == null ? gain : clamp(gain, Math.min(0, tgt - uN), Math.max(0, tgt - uN))));
+        const lw = clamp(DM.atan(uA * uA * Math.sign(u) * k / G), -lmax, lmax), l0 = C.lean != null ? C.lean : 0, mx = 1.2 * dt;
         C.lean = clamp(lw, l0 - mx, l0 + mx);
       }
     }
@@ -555,6 +616,7 @@
            was what left him at a crawl (backing out of a lane's ditch, his foot eased to 0.22 and he turned 1 degree in
            10 s; held at 0.5, he was on the road in 13) */
         const spinning = !d.away && !(want.run && !soft) && spin > d.spinAt * gr.mu + 0.05;
+        d.spinning = spinning;
         /* (his foot eased back no further than a little past where the pedal bites: wanting to move, at a crawl he never
            sits on the idle's creep alone; before, its least was 0.15 of the travel, under the idle's edge, and a lorry with
            its wheels spinning stood on its creep) */
@@ -572,6 +634,20 @@
         const ell = q >= 1 ? 0.15 : Math.max(0.15, sqrt(1 - q * q));
         const capA = (want.brakeA != null ? want.brakeA : (want.urgent ? (car.abs ? 1.2 : 0.95) : d.dareBrake + 0.25) * gr.mu * G) * ell;
         brk = clamp((creep - need - (creep > 0.02 ? 0 : 0.25)) / car.bf, 0, Math.min(1, capA / car.bf));
+        /* (Two wheels round 7.374) a rider brakes no harder than his front bears with its bend's share taken: the share
+           its braking takes now, against the pedal that is taking it, scaled to what his dares leave beside the bend's
+           share (the ellipse of his dare across, dl, and on the brakes, dB, as the lean's limit above: one tyre, one
+           grip). Capped by the bike's grip as a whole, a trail bike's rider braked into the hairpin with his front at 0.8
+           of its grip upright and 0.96 leaned, and it washed out under him; a sportbike's the same in the sweepers.
+           (Easing it for the lean the bend ahead will want, before the front carries it, he could not slow, and came to
+           the hairpin at 80 km/h.) A racer's dare on the brakes is his plan's (want.dareBrake): held to the battle's
+           dare across, a trail bike's skilled rider braked at 0.43 g into the hairpin where his plan braked at 0.55, came
+           to it 9 km/h over, ran 5 m wide upright on the brakes and fell leaning in for it at the end. */
+        if (car.bike && (C.brake || 0) > 0.02) {
+          const F = frontFeel(b), dl = want.dareLat != null ? want.dareLat : d.dare, dB = want.dareBrake != null ? want.dareBrake : dl;
+          const qy = F.y / Math.max(0.05, dl);
+          if (F.x > 0.02) brk = Math.min(brk, C.brake * dB * sqrt(Math.max(0, 1 - qy * qy)) / F.x);
+        }
       }
       /* the integral, held while a pedal is at its stop: the throttle flat, or his foot eased for a spin he feels (no
          wind-up) */
@@ -667,7 +743,16 @@
     out[0] = XS[i - 1] + (XS[i] - XS[i - 1]) * f; out[1] = YS[i - 1] + (YS[i] - YS[i - 1]) * f;
   }
   const RA = [0, 0], RB = [0, 0];
-  function bikeLane(v     , b     , n        , u        , stray        , d     , dt        , now        , sk        )         {
+  /* (Two wheels round 7.374) How long a rider's lean takes to come where he wants it (s): how late he feels it (bikes.ts
+     band.late) and his hands' tau after it (bikes.ts hands, untrained to elite; over vCap, tau u / vCap). */
+  const LT = { late: 0, tl: 0 };
+  function leanTime(u        , sk        )            {
+    const BM = S.bikeModel, HB = BM && BM.hands, q = clamp(sk, 0, 1), lb = BM && BM.band && BM.band.late;
+    LT.tl = HB ? (HB.tau[0] + (HB.tau[1] - HB.tau[0]) * q) * Math.max(1, u / HB.vCap) : 0;
+    LT.late = lb ? lb[0] + (lb[1] - lb[0]) * q : 0;
+    return LT;
+  }
+  function bikeLane(v     , b     , n        , u        , stray        , d     , dt        , now        , sk        , fine         )         {
     const B = DRV.bikeLane;
     let i = 1, tx = 1, ty = 0, rx = 0, ry = 0, L = 1;
     for (; i < n - 1; i++) {
@@ -684,7 +769,11 @@
        drift across it at u k (x - L/2), and his spring held him a steady 2 zeta u k |x - L/2| / wn to the inside to
        answer it: 1.5 m at 108 km/h on the ring's 975 m bend, 2.4 m at 182, half a lane and more (race-lean.cjs). k the
        lane's own bend from the leg's start on (the turn of two chords of B.chord's double) */
-    const h = B.chord, x = rx * tx + ry * ty, q0 = DS[i], q1 = Math.min(DS[n - 1], q0 + 4 * h);
+    /* (Two wheels round 7.374) a lane drawn finely (fine: its points' spacing, m; a circuit's line every 2 m) is read on
+       chords of its own grain, not a road's 8 m design points': read on 6 m chords and over 20 m at the least, a rider
+       at 40 km/h leaned for a hairpin's apex 12 m ahead of him where his lean comes in 8, cut inside it onto the grass,
+       and stood the bike up on a braked front. */
+    const fn = fine && fine > 0 ? fine : 0, h = fn ? Math.max(2, 1.5 * fn) : B.chord, x = rx * tx + ry * ty, q0 = DS[i], q1 = Math.min(DS[n - 1], q0 + 4 * h);
     let kh = 0;
     if (q1 > q0 + 2 * h) {
       const qm = (q0 + q1) / 2;
@@ -699,7 +788,12 @@
     /* the lane's bend ahead: how far its chords turn between ff[0] and ff[1] s on, over that distance (a lane's line is a
        polyline of the road's design points, and the bend at its points comes and goes as they pass: read so, it put
        three degrees of lean to and fro into a rider on a straight road) */
-    const sP = DS[i] + x, s0 = Math.max(sP + u * B.ff[0], DS[1] + h), s1 = Math.min(Math.max(sP + u * B.ff[1], s0 + B.least), DS[n - 1] - h);
+    /* (Two wheels round 7.374) the stretch his lean will have come by: from as late as he feels it to that and twice his
+       lean's time (the middle of it, his whole lag ahead: a lean that comes in tau after a want that ramps is that ramp
+       tau behind), not a fixed 0.2 to 1.2 s for every rider: an elite rider's is much the same (0.08 to 1.18), an
+       untrained one's runs to 1.9 s, his lean coming in 0.9 s and felt 0.14 late. */
+    const LW = leanTime(u, sk), tl = LW.tl, f0 = tl > 0 ? LW.late : B.ff[0], f1 = tl > 0 ? LW.late + 2 * tl : B.ff[1];
+    const sP = DS[i] + x, s0 = Math.max(sP + u * f0, DS[1] + h), s1 = Math.min(Math.max(sP + u * f1, s0 + (fn ? 4 * h : B.least)), DS[n - 1] - h);
     let kff = 0;
     if (s1 > s0 + h) {
       routeAt(n, s0 - h, RA); routeAt(n, s0 + h, RB);
@@ -713,7 +807,6 @@
        and over vCap in tau u / vCap, his push held to vCap's while the front's spin stiffens with u; a spring of wn on a
        lean that comes in tau is damped as a spring should be while wn tau is under B.wt (with tau 1.9 s at 260 km/h, wn 0.4
        swung him 1.3 to 2.2 m across his lane and back, race-lean.cjs), so wn is B.wn or B.wt / tau, the less */
-    const HB = S.bikeModel && S.bikeModel.hands, tl = HB ? (HB.tau[0] + (HB.tau[1] - HB.tau[0]) * clamp(sk, 0, 1)) * Math.max(1, u / HB.vCap) : 0;
     const wn = tl > 0 ? Math.min(B.wn, B.wt / tl) : B.wn;
     /* (The race 7.91) and the share more of the bend's lean he has found his machine needs, kf. The lean the bend's pull
        asks, tan(phi) = u^2 k / g, is not all a bike needs: its tyres' round crown and its wheels' spin ask more the
@@ -724,11 +817,37 @@
        the bend asks some lean (B.kfLean) and he is riding steadily along his line, not swinging across it (B.kfSteady,
        m/s: a lane change's slide or a weave is no bias of his machine's), and held to B.kfMost either way; a share, so
        that what he learnt at one speed is right at another, and nothing is learnt on a straight or carried along it. */
-    if (!(now - d.kfT <= 1)) d.kf = 0;
+    /* (Two wheels round 7.374) begun again (a ride's start, a lane taken after a while off it) from what he knows of his
+       machine: its crown's share (carOf) as far as his skill knows it. From nothing, the circuit's riders ran 2 to 4 m wide
+       of their line through every long bend while the learner gathered a share at a hundredth a second, and went off the
+       outside of the sweepers (bikerace/probes/fall.cjs) */
+    if (!(now - d.kfT <= 1)) d.kf = clamp((carOf(b).crown || 0) * clamp(sk, 0, 1), -B.kfMost, B.kfMost);
     d.kfT = now;
     const pd = (wn * wn * e + 2 * B.zeta * wn * ed) / (u * u);
     if (Math.abs(kff) * u * u / G > B.kfLean && Math.abs(ed) < B.kfSteady) d.kf = clamp(d.kf - (pd / kff) * Math.min(1, dt / B.ti), -B.kfMost, B.kfMost);
+    /* (what the law read, for the page and the probes) */
+    const Lr = d.lane || (d.lane = { e: 0, ed: 0, kff: 0, pd: 0, wn: 0 });
+    Lr.e = e; Lr.ed = ed; Lr.kff = kff; Lr.pd = pd; Lr.wn = wn;
     return kff * (1 + d.kf) - pd;
+  }
+  /* (Two wheels round 7.374) A rider on a line that is no route: a circuit's racing line (racing.ts), handed as its points
+     (xs, ys, a closed loop of len of them) from `from` on, `count` of them, the first a little behind him. He rides it as
+     he rides a lane (bikeLane): its own bend read ahead for his lean, back to it as a spring no quicker than his lean can
+     follow, and where he means to be off it (his place across the road, a pass, his stray) is his stray. Under 3 m/s
+     there is no lean to ride and the caller steers him as before (null). Pure pursuit asked a rider for the line's bend
+     at once, a tenth of a second at a time: with his lean coming some 0.6 s behind it, an elite rider leaving the grid
+     on the circuit swung -17, +25, -41 and +62 degrees and was down in 8 s (bikerace/probes/fall.cjs). */
+  function rideLine(sim     , v     , b     , xs                   , ys                   , len        , from        , count        , stray        , dt        )                {
+    const d = look(sim, v, b, stateOf(sim, v, b), dt), u = d.uP;
+    if (!(u > 3) || !(len > 3)) return null;
+    XS[0] = d.xP; YS[0] = d.yP; DS[0] = 0;
+    let n = 1, s = 0;
+    for (let k = 0; k < count && n < XS.length; k++) {
+      const i = (((from + k) % len) + len) % len, l = Math.hypot(xs[i] - XS[n - 1], ys[i] - YS[n - 1]);
+      if (l < 1e-6) continue;
+      s += l; XS[n] = xs[i]; YS[n] = ys[i]; DS[n] = s; n++;
+    }
+    return n > 3 ? bikeLane(v, b, n, u, stray, d, dt, sim.time, d.s, (DS[n - 1] - DS[1]) / (n - 2)) : null;
   }
   /* The ground ahead, as a driver reads it over his bonnet: the battle's own heights (sim.heightAt) every 0.75 m along the
      route, and under his two wheel tracks where something is there to cross. One reading for every driver (the convoy's
@@ -1128,9 +1247,15 @@
     let Ld = X && iB && X.phase === 1 ? d.look0 : d.look0 + d.look1 * abs(u) * (car.tracked ? 1.6 : car.bike ? 3.5 : 1);
     if (rev) Ld = Math.max(Ld, 1.5 * car.wb);
     let ax = XS[Math.min(1, n - 1)], ay = YS[Math.min(1, n - 1)];
+    /* (the first point too, however far it lies: he steers for a point a look-ahead off on the line to it, the same
+       bearing nearer, so he turns to face it and then goes straight, as a driver does. Steered for where it lay, the arc
+       through it was the whole turn, 2 sin(bearing) / distance: a crash tender facing south with the reels 331 m east
+       of it was asked for a 168 m arc and drove 70 m south across the taxiway into the loam, and a tug at a jet's nose
+       70 degrees off its tow's first leg, 63 m long, drew her 23 m across the runway on a 33 m arc. The bend he steers
+       is the one he slows for (below), so a brisker turn is taken at the speed it allows.) */
     for (let i = 1; i < n; i++) {
       let px = XS[i], py = YS[i];
-      if (DS[i] > Ld && i > 1) { const f = (Ld - DS[i - 1]) / Math.max(1e-6, DS[i] - DS[i - 1]); px = XS[i - 1] + (XS[i] - XS[i - 1]) * f; py = YS[i - 1] + (YS[i] - YS[i - 1]) * f; }
+      if (DS[i] > Ld && (i > 1 || DRV.aimFirst)) { const f = (Ld - DS[i - 1]) / Math.max(1e-6, DS[i] - DS[i - 1]); px = XS[i - 1] + (XS[i] - XS[i - 1]) * f; py = YS[i - 1] + (YS[i] - YS[i - 1]) * f; }
       /* (the bike) a rider's aim is as far as he looks, not the route's twelfth point (a metre or two apart: twelve metres
          ahead, where a rider at 15 m/s two metres off his line was asked to lean 32 degrees) */
       if (i > (opts.aimMax || (car.bike ? 400 : 12))) break;
@@ -1263,6 +1388,11 @@
   P.driverRoute = function (           v     , path       , opts     , dt        )      {
     const b = this.chassisOf(v);
     return b && path && path.length ? route(this, v, b, path, opts || {}, dt) : null;
+  };
+  /* (Two wheels round 7.374) A rider's bend on a line handed as points (rideLine): null where he has no lean to ride. */
+  P.driverRideLine = function (           v     , xs                   , ys                   , len        , from        , count        , stray        , dt        )                {
+    const b = this.chassisOf(v);
+    return b && b.bike ? rideLine(this, v, b, xs, ys, len, from, count, stray, dt) : null;
   };
   /* Brought to a stand and parked: the foot brake, then the handbrake. */
   P.driverPark = function (           v     , dt        )       { this.driverPedals(v, { speed: 0, park: true }, dt); };

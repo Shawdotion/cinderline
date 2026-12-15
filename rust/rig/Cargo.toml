@@ -1,0 +1,17 @@
+[package]
+name = "rig"
+version = "0.1.0"
+edition = "2021"
+description = "The skeleton: a man's 17 joints to 19 bone frames and the matrices that carry a skin; its twin is rig-core.js"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+zrow = { path = "../zrow" }
+
+# What build-wasm.cjs needs to know of a core beyond its sources: the JavaScript files it translates (their hash is the
+# manifest's twinHash) and the prefix of its exports.
+[package.metadata.cinder]
+twin = ["rig-schema.js", "rig-core.js"]
+prefix = "rg_"

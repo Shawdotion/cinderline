@@ -33,7 +33,10 @@ uniform float uAlpha;
 uniform vec4 uCut0,uCut1;
 /* (Inside) 1 while a craft's inside is drawn in its own light (GL.craft, its frame's out false) */
 uniform float uInside;
+/* (The face 7.365) glass seen from inside it (a camera in the cockpit): above 0, the share of its tint that is kept */
+uniform float uGlass;
 ${C.LIGHT_GLSL}
+${C.PROBE_GLSL||'vec4 probeTrace(vec3 X,vec3 r){return vec4(0.);}'}
 out vec4 outColor;
 void main(){
  if(uCut0.w>.5&&all(greaterThan(vM,uCut0.xyz))&&all(lessThan(vM,uCut1.xyz)))discard;
@@ -45,6 +48,24 @@ void main(){
     below (the world's hemisphere, lookIrrOne), where before every face took a level face's light and the fixed sun's
     shading, which left its walls with half of it */
  if(uInside>.5){gLookE=lookIrrOne(n,0.);shade=1.;}
+ /* (The face 7.365) GLASS FROM INSIDE. A sheet of acrylic lets through nearly all the light that meets it squarely and
+    throws back more the flatter it is met (Fresnel; Schlick's form of it, 4% square on, for each of its two faces). What
+    it throws back at an eye inside a bubble is what lies along the mirrored ray, across the cockpit and out through the
+    far side: the sky, and where that ray runs at the sun, the sun (a sharp glint, and a wide faint one off the scratches
+    every canopy has). So the glass is clear in front of the lens and bright where it curves away overhead. */
+ if(uGlass>0.){
+  vec3 v=normalize(uHaze.xyz-vPos);float c=abs(dot(n,v)),f=.04+.96*pow(1.-c,5.),F=2.*f/(1.+f);
+  vec3 r=reflect(-v,n);float mu=max(dot(r,uLookSun.xyz),0.),g=uLook.w>0.?pow(mu,220.)+.12*pow(mu,18.):0.;
+  /* (In his hands 7.370) and before the ray leaves her, what it meets crossing her cockpit (the probe, gl-core.ts
+     PROBE_GLSL): him, his helmet and his hands, her panel and the light of its displays; the sun is behind those */
+  /* (each of the sheet's two faces gives back its share: the far one from 9 mm further out, an image a little apart
+     from the first, the ghost every canopy has) */
+  vec4 pm=.5*(probeTrace(vPos,r)+probeTrace(vPos-n*.009,r));g*=1.-pm.a;
+  vec3 back=mix(mix(uSky,vec3(1.),clamp(g,0.,1.)),pm.rgb,pm.a),tint=haze(finish(vC.rgb*shade,sceneLux(vPos,n,0.)),vPos);
+  float at=uGlass*vC.a,ar=clamp(F*.6+g,0.,1.),a=at+ar*(1.-at);
+  outColor=vec4((tint*at+back*ar*(1.-at))/max(a,1e-4),a*uAlpha);
+  return;
+ }
  outColor=vec4(haze(finish(vC.rgb*shade,sceneLux(vPos,n,0.)),vPos),vC.a*uAlpha);
 }`;
 let prog: any=null;
@@ -64,7 +85,16 @@ function upload(mesh: any){
  gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,4,gl.FLOAT,false,40,24);
  const ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(mesh.i),gl.STATIC_DRAW);
  gl.bindVertexArray(null);
- h={vao,count:mesh.i.length};UP.set(mesh,h);return h;
+ h={vao,count:mesh.i.length,ball:ballOf(mesh)};UP.set(mesh,h);return h;
+}
+/* (In his hands 7.370) a mesh's ball: the middle of its box and the radius that holds every point, in its own frame */
+function ballOf(mesh: any){
+ const p=mesh.p,n=p.length/3;if(!n)return null;
+ let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
+ for(let i=0;i<n;i++){const x=p[i*3],y=p[i*3+1],z=p[i*3+2];if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;if(z<z0)z0=z;if(z>z1)z1=z;}
+ const cx=(x0+x1)/2,cy=(y0+y1)/2,cz=(z0+z1)/2;let r2=0;
+ for(let i=0;i<n;i++){const dx=p[i*3]-cx,dy=p[i*3+1]-cy,dz=p[i*3+2]-cz,d=dx*dx+dy*dy+dz*dz;if(d>r2)r2=d;}
+ return[cx,cy,cz,Math.sqrt(r2)];
 }
 const MODELS: any={};
 /* (On the scope, S3) A jet's drawing, the right way round. air-models.js builds a model with x forward, y up and z to its
@@ -110,6 +140,64 @@ function overSide(md: any){
  return md;
 }
 function model(name: any){return MODELS[name]||(MODELS[name]=overSide((AM.MODELS[name]||AM.MODELS.viper)()));}
+/* (Brought down 7.363) a transport's wreck after its fire: the model's own copy under soot. A kerosene fire's soot over
+   alloy leaves a tenth to a fifth of the paint's light (EST, by eye), the lower parts, nearest the fire, the darker */
+function burntOf(name: any){
+ const key=name+':burnt';if(MODELS[key])return MODELS[key];
+ const md=model(name),seen=new Map();
+ const soot=(m: any)=>{if(!m||!m.c)return m;let o=seen.get(m);if(o)return o;
+  o=Object.assign({},m,{c:m.c.slice()});
+  for(let k=0,v=0;k<o.c.length;k+=4,v+=3){const up=Math.max(0,Math.min(1,(m.p[v+1]+2)/6)),f=.1+.1*up;o.c[k]=o.c[k]*f+.02;o.c[k+1]=o.c[k+1]*f+.018;o.c[k+2]=o.c[k+2]*f+.016;}
+  seen.set(m,o);return o;};
+ return MODELS[key]=Object.assign({},md,{body:soot(md.body),parts:md.parts.map((q: any)=>Object.assign({},q,{mesh:soot(q.mesh)}))});
+}
+/* (Brought down 7.363) A structure broken off in a crash (wings-struck.ts crash: what the blow broke, by the strength
+   rules), lying beside the hull: its parts as they hung, a fin laid over onto its side about its root, a wing or a tail
+   half turned a little on the ground, each set down so its lowest point is on the ground where the hull's belly is, and
+   out from the hull by its side until it clears it. The frame (in the model's own) once a model and piece. Presentation:
+   where a piece comes to rest is not reckoned, and the hull is drawn whole. */
+const PIECES: Map<string,any>=new Map();
+function pieceOf(name: any,md: any,part: any,pieces: any){
+ const hang=part.on||part.follows;if(!hang)return null;
+ for(const pc of pieces){
+  if(pc.ids.indexOf(hang)<0)continue;
+  const key=name+'|'+pc.kind+'|'+pc.side+'|'+pc.ids.join(',');let P=PIECES.get(key);
+  if(!P){P=pieceFrame(name,md,pc);PIECES.set(key,P);}
+  return P;
+ }
+ return null;
+}
+function pieceFrame(name: any,md: any,pc: any){
+ const pts: number[]=[];
+ for(const q of md.parts){const h=q.on||q.follows;if(!h||pc.ids.indexOf(h)<0||q.blades||q.disc)continue;const p=q.mesh&&q.mesh.p,pv=q.pivot||[0,0,0];if(!p)continue;for(let k=0;k<p.length;k+=3)pts.push(p[k]+pv[0],p[k+1]+pv[1],p[k+2]+pv[2]);}
+ if(!pts.length)return partMatrix([0,0,0],[0,1,0],0);
+ const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+ for(let k=0;k<pts.length;k+=3)for(let j=0;j<3;j++){const v=pts[k+j];if(v<lo[j])lo[j]=v;if(v>hi[j])hi[j]=v;}
+ const c=[(lo[0]+hi[0])/2,(lo[1]+hi[1])/2,(lo[2]+hi[2])/2],fin=pc.kind==='fin';
+ /* (the drawn frame: x forward, y up, z to port) a piece of the left side lies to port, the fin laid over to port */
+ const sz=fin||pc.side<0?1:-1,axis=fin?[1,0,0]:[0,1,0],ang=fin?Math.PI/2:(pc.kind==='wing'?.16:.3)*sz,piv=fin?[c[0],lo[1],0]:c;
+ const R=mul(partMatrix(piv,axis,ang),partMatrix([-piv[0],-piv[1],-piv[2]],[0,1,0],0));
+ let ly=Infinity,zin=sz>0?Infinity:-Infinity;
+ for(let k=0;k<pts.length;k+=3){const x=pts[k],y=pts[k+1],z=pts[k+2],Y=R[1]*x+R[5]*y+R[9]*z+R[13],Z=R[2]*x+R[6]*y+R[10]*z+R[14];if(Y<ly)ly=Y;if(sz>0?Z<zin:Z>zin)zin=Z;}
+ const half=halfOf(name),out=sz>0?Math.max(.4,half+.5-zin):-Math.max(.4,half+.5+zin);
+ return mul(partMatrix([0,lowOf(name)-ly,out],[0,1,0],0),R);
+}
+/* the half breadth of a model's hull (its body's widest) */
+const HALF: any={};
+function halfOf(name: any){
+ if(HALF[name]!=null)return HALF[name];
+ const p=model(name).body&&model(name).body.p;let h=0;
+ if(p)for(let k=2;k<p.length;k+=3)if(Math.abs(p[k])>h)h=Math.abs(p[k]);
+ return HALF[name]=h||2;
+}
+/* the lowest point of a model's own shape (its belly: not its legs, its blades or what opens), in its frame */
+const LOW: any={};
+function lowOf(name: any){
+ if(LOW[name]!=null)return LOW[name];
+ let lo=Infinity;
+ for(const q of model(name).parts||[]){if(q.gear||q.blades||q.disc||q.opens||q.shows||q.rotor||q.feather!=null)continue;const p=q.mesh&&q.mesh.p;if(!p)continue;for(let k=1;k<p.length;k+=3)if(p[k]<lo)lo=p[k];}
+ return LOW[name]=Number.isFinite(lo)?lo:-2;
+}
 
 /* ---- matrices: the model's frame (x forward, y up, z to port: its copy turned over, overSide) into the battle's (x, y on
    the ground, z up). r0 = (sin yaw, -cos yaw) is the left of a heading in a ground of x east and y south. -- */
@@ -131,6 +219,7 @@ function partMatrix(pivot: any,axis: any,ang: any){
  m[12]=pivot[0];m[13]=pivot[1];m[14]=pivot[2];m[15]=1;return m;
 }
 function draw(h: any,M: any,alpha: any){
+ if(CULL&&h.ball&&!CULL.sees(h.ball,M))return;
  gl.uniformMatrix4fv(prog.u.uModel,false,M);gl.uniform1f(prog.u.uAlpha,alpha==null?1:alpha);
  gl.bindVertexArray(h.vao);gl.drawElements(gl.TRIANGLES,h.count,gl.UNSIGNED_INT,0);
 }
@@ -238,7 +327,9 @@ function noseWheel(p: any){
 const SPIN={om:0,ang:0};
 function spinOf(part: any,opts: any){
  const L=part.look;if(!L)return null;
- if(part.blades){const pr=opts.prop;SPIN.om=pr?(pr.rpm||0)/60*Math.PI*2:0;SPIN.ang=pr?pr.ang||0:0;return SPIN;}
+ /* (Brought down 7.363) an aircraft of several engines turns each propeller as its own shaft does (opts.props, by the
+    part's engine: ang, rpm) */
+ if(part.blades){const pr=part.eng&&opts.props?opts.props[part.eng]:opts.prop;SPIN.om=pr?(pr.rpm||0)/60*Math.PI*2:0;SPIN.ang=pr?pr.ang||0:0;return SPIN;}
  const share=opts.rotor==null?1:opts.rotor/30,A=GL.api;
  SPIN.om=(L.rpm||0)/60*Math.PI*2*share;SPIN.ang=(A&&A.dT?A.dT():performance.now()/1000)*SPIN.om;
  return SPIN;
@@ -260,11 +351,34 @@ function blurs(md: any,M: any,opts: any,k: number){
  const RL=window.CinderRotorLook;if(!RL)return;
  const tau=tauNow();
  for(const part of md.parts){
-  if(!part.look)continue;
+  if(!part.look||!shown(part,opts))continue;
   const sp=spinOf(part,opts);if(!sp||!sp.om)continue;
   const d=sp.om*tau;if(RL.solid(part.look,d))continue;
   draw(upload(RL.mesh(part.look,d)),mul(mul(M,partMatrix(part.pivot,part.axis,sp.ang)),basisOf(md,part)),k);
  }
+}
+/* (Brought down 7.363) a part drawn only as its aircraft is now: a propeller's running blades or its feathered ones
+   (part.feather, by opts.props[part.eng].feathered), a door's opening or its static lines (part.shows: opts.open's share
+   past a half), and nothing that hangs on a part broken off the body (part.on or part.follows; with no body here, a
+   battle drawn from another core, the battle's list of them: opts.gone) */
+function shown(part: any,opts: any){
+ if(part.feather!=null){const pr=part.eng&&opts.props?opts.props[part.eng]:null;if(!!(pr&&pr.feathered)!==part.feather)return false;}
+ if(part.shows&&!(opts.open&&opts.open[part.shows]>.5))return false;
+ const hang=part.on||part.follows;
+ if(hang){const WB=opts.body,WG=WB&&window.CinderWings;
+  if(WB&&WB.gone&&WG&&WG.isGone?WG.isGone(WB,hang):!!(opts.gone&&opts.gone.indexOf(hang)>=0))return false;}
+ return true;
+}
+/* (Brought down 7.363) a transport's propellers: each one's angle turned on by its own shaft's speed (the battle's look)
+   over the page's own frames, as planes-page.ts turns the 172's; by the aircraft's id, so that a battle drawn from another
+   core (whose records are new each step) keeps them turning */
+const PROPA: Map<string,any>=new Map();
+function propsOf(p: any){
+ const L=p.look,now=performance.now();let r=PROPA.get(p.id);
+ if(!r){r={last:now,at:{}};PROPA.set(p.id,r);if(PROPA.size>48){const k0=PROPA.keys().next().value;if(k0!=null)PROPA.delete(k0);}}
+ const dtf=Math.min(.1,(now-r.last)/1000);r.last=now;
+ for(const id in L.props){const q=L.props[id],o=r.at[id]||(r.at[id]={ang:0,rpm:0,feathered:false});o.ang=(o.ang+(q.w||0)*dtf)%(Math.PI*2);o.rpm=q.rpm;o.feathered=q.feathered;}
+ return r.at;
 }
 /* set while the 'veil' pass runs: what each item draws then is its blur alone */
 let VEILP=false;
@@ -272,7 +386,7 @@ let VEILP=false;
 /* One aircraft: its body, its moving parts, its rotor turning (a blur, fast). */
 function aircraft(name: any,x: any,y: any,z: any,yaw: any,pitch: any,roll: any,opts: any){
  opts=opts||{};
- const md=model(name),M=frame(x,y,z,yaw,pitch,roll,opts.scale),k=opts.alpha==null?1:opts.alpha;
+ const md=opts.burnt?burntOf(name):model(name),M=frame(x,y,z,yaw,pitch,roll,opts.scale),k=opts.alpha==null?1:opts.alpha;
  /* (Through the blades 7.193) in the veil, its turning parts' smear and nothing else */
  if(VEILP||opts.side==='veil'){blurs(md,M,opts,k);return;}
  /* (Face on) a cut in her body round the cockpit, for a camera inside it (opts.cut: [x0,y0,z0, x1,y1,z1] in her frame) */
@@ -301,26 +415,34 @@ function aircraft(name: any,x: any,y: any,z: any,yaw: any,pitch: any,roll: any,o
   if(part.pilot&&(opts.empty||opts.noPilot))continue;
   /* (On her rails 7.269) a round on a rail only while one is on it (opts.rails: her base's record, airbase.ts) */
   if(part.rail!=null&&opts.rails&&!opts.rails[part.rail])continue;
-  /* (Breaking point 7.198) a part of the drawing whose flying part has broken off the body is not drawn */
-  if(part.follows&&WB&&WB.gone&&WG&&WG.isGone&&WG.isGone(WB,part.follows))continue;
+  /* (Breaking point 7.198) a part of the drawing whose flying part has broken off the body is not drawn; (Brought down
+     7.363) nor one that hangs on it, a propeller not turning that way, a door's opening while it is shut (shown) */
+  /* (Brought down 7.363) a structure broken off in a crash (opts.pieces), drawn where it lies beside the hull */
+  const pc=opts.pieces?pieceOf(name,md,part,opts.pieces):null;
+  if(!pc&&!shown(part,opts))continue;
+  const Mx=pc?mul(M,pc):M;
   /* (The panel) a part its owner poses this picture (opts.pose: its matrix in the model's frame, or null to leave it) */
-  if(opts.pose&&part.posed){const Pm=opts.pose(part);if(Pm){draw(upload(part.mesh),mul(M,Pm),k);continue;}}
+  if(opts.pose&&part.posed){const Pm=opts.pose(part);if(Pm){draw(upload(part.mesh),mul(Mx,Pm),k);if(part.frame)draw(upload(part.frame),mul(Mx,Pm),k);continue;}}
   /* (Eyes out) gear up is put away behind its doors: not drawn swung out under the belly */
   if(part.gear&&opts.gearUp)continue;
   if(part.gear&&gear!=null&&gear<.01)continue;
-  if(part.foldAng!=null||part.follows||part.blades||part.disc){
+  if(part.foldAng!=null||part.follows||part.blades||part.disc||part.opens){
    let ang=0,a=k;
-   if(part.follows)ang=WG?part.sense*WG.deflectionOf(WB,part.follows):0;
+   /* ((Brought down 7.363) with no body here, the deflections the battle wrote for it: opts.defl, by part) */
+   if(part.follows)ang=WG?part.sense*WG.deflectionOf(WB,part.follows):part.sense*(opts.defl&&opts.defl[part.follows]||0);
+   /* (Brought down 7.363) a door, a ramp, an air deflector: as far open as opts.open's share of it */
+   else if(part.opens)ang=(opts.open&&opts.open[part.opens]||0)*part.openAng;
    else if(part.foldAng!=null)ang=(1-(gear==null?(opts.gearUp?0:1):gear))*part.foldAng;
    /* (Through the blades 7.193) the blades where the shaft has turned them, while they are seen whole; faster, their smear
       is the veil's (blurs). (Inside) A disc of its own stood for the blur, faded in from 300 to 1,200 rpm: retired. */
    else if(part.blades){const sp=spinOf(part,opts);ang=sp?sp.ang:(opts.prop?opts.prop.ang:0);if(sp&&!seenWhole(part,sp.om))continue;}
    else continue;
-   draw(upload(part.mesh),mul(M,partMatrix(part.pivot,part.axis,ang)),part.glass?a*.6:a);
+   draw(upload(part.mesh),mul(Mx,partMatrix(part.pivot,part.axis,ang)),part.glass?a*.6:a);
    continue;
   }
   /* (Face on) her canopy gone (jettisoned: opts.canopy false), or flying off her (opts.canopy a matrix of its own) */
-  if(part.name==='canopy'&&opts.canopy!=null){if(opts.canopy)draw(upload(part.mesh),mul(M,opts.canopy(part)),k*.6);continue;}
+  /* ((In his hands 7.370) and its frame with it: air-models.ts canopy) */
+  if(part.name==='canopy'&&opts.canopy!=null){if(opts.canopy){const Mc=mul(Mx,opts.canopy(part));draw(upload(part.mesh),Mc,k*.6);if(part.frame)draw(upload(part.frame),Mc,k);}continue;}
   /* (a model with a stowed hook of its own is not shown that one as well) */
   if(part.hook&&opts.hook)continue;
   let ang=0;
@@ -333,12 +455,26 @@ function aircraft(name: any,x: any,y: any,z: any,yaw: any,pitch: any,roll: any,o
   else if(part.gear)ang=(opts.gearUp?1:0)*Math.PI/2*(part.fold||1);
   /* (Face on) the pilot's head and shoulders turned on his look (pilot-look.ts), seen from outside */
   else if(part.pilot&&opts.headYaw)ang=opts.headYaw;
-  let Mp=mul(M,partMatrix(part.pivot,part.axis,ang));
+  let Mp=mul(Mx,partMatrix(part.pivot,part.axis,ang));
   /* (Face on) a part's mesh set off from its hinge (the fighters' canopy, hinged at its back and reaching forward over the
      pilot): until now the offset was left out, and the canopy was drawn 1.4 m aft of the seat with the pilot's helmet
      through its nose */
   if(part.offset)Mp=mul(Mp,partMatrix(part.offset,[0,1,0],0));
+  /* (The face 7.365) her glass for a camera inside her (opts.glassIn): by the shader's law for it, and writing no depth, so
+     the cockpit drawn after it is not cut by a pane beside the lens */
+  /* (In his hands 7.370) for her cockpit's probe (gl-world.ts probeDraw) her glass is left out: it is what will give back
+     what the probe sees. Her canopy's frame stays */
+  if(part.glass&&GL.probing){if(part.frame)draw(upload(part.frame),Mp,k);continue;}
+  if(part.glass&&opts.glassIn!=null&&prog.u.uGlass){
+   gl.uniform1f(prog.u.uGlass,opts.glassIn);gl.depthMask(false);
+   draw(upload(part.mesh),Mp,k);
+   gl.depthMask(true);gl.uniform1f(prog.u.uGlass,0);
+   if(part.frame)draw(upload(part.frame),Mp,k);
+   continue;
+  }
   draw(upload(part.mesh),Mp,k*(part.glass?.6:1));
+  /* (In his hands 7.370) the frame the glass is held in (air-models.ts canopy), solid */
+  if(part.frame)draw(upload(part.frame),Mp,k);
  }
 }
 
@@ -420,18 +556,26 @@ function scene(){
   /* (Face on) the camera on her panel is inside her (face-cam.js): her body cut open round the cockpit, her pilot and his
      seat drawn close instead of the figure under her canopy, her canopy where it is; seen from outside, near, her pilot's
      head turned on his look */
-  const FC=window.CinderFaceCam,io=FC&&GL.shot&&GL.shot.inside===p?FC.jetInside(p):null,hy=!io&&FC?FC.headYaw(p):0;
-  const inside=io?{cut:io.cut,noPilot:true,canopy:io.canopy}:{headYaw:hy};
+  /* (The face 7.365) near an eye among the men her pilot is the battle's man, sat in her seat (face-cam.ts near, drawPilot,
+     seatOutside): her model's own figure of balls and boxes is left out, and her canopy is where the battle has it */
+  const FC=window.CinderFaceCam,io=FC&&GL.shot&&GL.shot.inside===p?FC.jetInside(p):null,nr=!io&&FC&&FC.near&&FC.near(p)?FC.jetOutside(p):null,hy=!io&&!nr&&FC?FC.headYaw(p):0;
+  /* (far off, her canopy still goes when the battle throws it: ejection.ts canopyState) */
+  const EJ=window.CinderEject,cg=!io&&!nr&&EJ&&p.eject&&EJ.canopyState(sim,p,TW&&TW.valid?TW.time:sim.time)?false:undefined;
+  const inside=io?{cut:io.cut,noPilot:true,canopy:io.canopy,glassIn:io.glassIn}:nr?{noPilot:true,canopy:nr.canopy}:{headYaw:hy,canopy:cg};
   if(p.fm&&p.fm.owner===p){
    const x=TW?TW.x(p):p.x,y=TW?TW.y(p):p.y,z=TW&&TW.z(p)!=null?TW.z(p):p.z,a=TW?TW.angle(p):p.angle;
-   list.push({x,y,z,span:17,veil:true,draw:(s: any,k: any)=>aircraft(m,x,y,z,a||0,p.pitch||0,-(p.roll||0),{gearUp:!(p.gear>.5),empty:!!p.empty,hook:p.hook>0?p:null,rotor:helo?30:0,scale:s,alpha:k,rails:p.base?p.base.rails:null,...inside})});
-   if(io)list.push({x,y,z,span:4,draw:()=>io.draw(KIT)});
+   list.push({x,y,z,span:17,veil:true,craft:p,draw:(s: any,k: any)=>aircraft(m,x,y,z,a||0,p.pitch||0,-(p.roll||0),{gearUp:!(p.gear>.5),empty:!!p.empty,hook:p.hook>0?p:null,rotor:helo?30:0,scale:s,alpha:k,rails:p.base?p.base.rails:null,...inside})});
+   /* (In his hands 7.370) the cockpit is placed in the list by its own middle (io.at): her datum is behind a camera at his
+      eyes, and a thing behind the camera is not drawn */
+   if(io)list.push({x:io.at?io.at[0]:x,y:io.at?io.at[1]:y,z:io.at?io.at[2]:z,span:4,craft:p,draw:()=>io.draw(KIT)});
+   else if(nr)list.push({x,y,z,span:4,draw:()=>nr.draw(KIT)});
    continue;
   }
   if(p.x<-1200||p.x>sim.map.w+1200)continue;
   const pitch=p.released||p.aborted?(helo?.05:.32):-(p.dive||0),z=p.z||120;
-  list.push({x:p.x,y:p.y,z,span:17,veil:true,draw:(s: any,k: any)=>aircraft(m,p.x,p.y,z,p.angle||0,pitch,p.released?.25:0,{gearUp:true,rotor:helo?30:0,scale:s,alpha:k,...inside})});
-  if(io)list.push({x:p.x,y:p.y,z,span:4,draw:()=>io.draw(KIT)});
+  list.push({x:p.x,y:p.y,z,span:17,veil:true,craft:p,draw:(s: any,k: any)=>aircraft(m,p.x,p.y,z,p.angle||0,pitch,p.released?.25:0,{gearUp:true,rotor:helo?30:0,scale:s,alpha:k,...inside})});
+  if(io)list.push({x:io.at?io.at[0]:p.x,y:io.at?io.at[1]:p.y,z:io.at?io.at[2]:z,span:4,craft:p,draw:()=>io.draw(KIT)});
+  else if(nr)list.push({x:p.x,y:p.y,z,span:4,draw:()=>nr.draw(KIT)});
  }
  /* (Face on) a helicopter with the camera in it: river-fx.js draws its hull from inside (river-cabin.js inside()), and its
     cockpit and its two pilots are drawn here */
@@ -440,20 +584,33 @@ function scene(){
  /* (One fleet 7.194) The recovery helicopter, the casualty helicopter after the fight and the outbreak's aircraft were drawn
     here from the air viewer's 'hawk' model when the mission flew a point of its own; every one of them is now one of
     sim.rotors, drawn by river-fx.js as every aircraft of parts is. */
- /* The transports over the drop: a big, slow, straight-and-level aircraft. */
- const st=sim.airborneStatus?sim.airborneStatus():null;
- for(const p of st&&st.aircraft||[]){
-  if(p.x<-600||p.x>sim.map.w+600)continue;
-  /* (Eyes out: drawn at their own size now, not a small fighter at twice its own) */
-  list.push({x:p.x,y:p.y,z:p.z||180,span:40,veil:true,draw:(s: any,k: any)=>aircraft(p.team?'owl':'shadow',p.x,p.y,(p.z||180),p.angle||0,0,0,{scale:s||1,gearUp:true,alpha:k})});
+ /* The transports over the drop. (Brought down 7.363) drawn as the Stork they fly as (stork-model.ts, in their side's
+    paint), about the point the body's figures are reckoned from, which the battle writes on the record each step
+    (paratroopers.ts lookOf); at the attitude they fly, the bank turned over for the frame (its roll is to port, the
+    body's to starboard: as the 172 and the jets are drawn); their surfaces as the body has them, each propeller where its
+    own shaft has turned it, their doors, ramp and static lines as the loadmasters have them, nothing broken off them. (One
+    with no look, flown along its line, about its own middle.) They were drawn from sim.airborneStatus(), which counts
+    every man in the battle to say how many are in the air; the aircraft are on the drop's own record. */
+ const AB=sim.airborne;
+ for(const p of AB&&AB.aircraft||[]){
+  if(!Number.isFinite(p.x)||p.x<-600||p.x>sim.map.w+600)continue;
+  const L=p.look,ox=L?L.ox:p.x,oy=L?L.oy:p.y,oz=L?L.oz:(p.z||180),props=L?propsOf(p):null,body=p.w?p.w.b:null;
+  list.push({x:p.x,y:p.y,z:p.z||180,span:42,veil:true,draw:(s: any,k: any)=>aircraft(p.team?'stork-owl':'stork',ox,oy,oz,p.angle||0,p.pitch||0,-(p.roll||0),{scale:s||1,gearUp:true,alpha:k,body,defl:L&&L.defl,props,open:L&&L.open,gone:L&&L.gone})});
+ }
+ /* (Brought down 7.363) one brought down, where it struck (wings-struck.ts crash): on its belly along the way it was going,
+    what broke off it gone, its blades still, under the soot of its fire (its fuel's fire and column are river-fx.ts's) */
+ for(const r of AB&&AB.wrecks||[]){
+  const nm=r.team?'stork-owl':'stork',z=r.z-lowOf(nm);
+  list.push({x:r.x,y:r.y,z,span:42,veil:true,draw:(s: any,k: any)=>aircraft(nm,r.x,r.y,z,r.angle||0,0,0,{scale:s||1,gearUp:true,alpha:k,props:r.props,gone:r.gone,pieces:r.pieces,burnt:true})});
  }
  /* (On station 7.96) a radar aircraft on station (aew.ts): flown by its forces, drawn as it flies, its dome where its
-    radar points */
+    radar points; at the bank it flies turned over for the frame, as the transports are (its roll is to port, the body's to
+    starboard: before 2026-12-14 it was passed as the body has it, and banked out of every turn it flew) */
  for(const w of sim.aew||[]){
   const p=w&&w.p;if(!p||w.gone||!Number.isFinite(p.x))continue;
   /* (Aboard the Stork 7.104) not the one the eye is in: that one is drawn in its own frame (aew-cabin.ts) */
   if(GL.craft&&GL.craft.hides&&GL.craft.hides(w))continue;
-  list.push({x:p.x,y:p.y,z:p.z,span:40,veil:true,draw:(s: any,k: any)=>aircraft('aew',p.x,p.y,p.z,p.angle||0,p.pitch||0,p.roll||0,{scale:s||1,gearUp:true,alpha:k,dome:p.dome||0})});
+  list.push({x:p.x,y:p.y,z:p.z,span:40,veil:true,draw:(s: any,k: any)=>aircraft('aew',p.x,p.y,p.z,p.angle||0,p.pitch||0,-(p.roll||0),{scale:s||1,gearUp:true,alpha:k,dome:p.dome||0})});
  }
  /* (The 172, 7.148) the aeroplanes of Wings flown in the battle by their own men (planes.ts): each where its body is
     between the steps (planes-page.ts drawn), its surfaces as its body has them, its legs by what is left of the gear's
@@ -504,8 +661,13 @@ function beyond(M: any,d: any,r: any){
 function infront(M: any,z0: any){const o=new Float32Array(M),k=.05;o[2]*=k;o[6]*=k;o[10]*=k;o[14]=o[14]*k-z0*k-.99;return o;}
 /* The aircraft, each at its camera's depth and size (below); (Through the blades 7.193) in the 'veil' pass, after the cloud
    and writing no depth, the smear of their turning parts (VEILP: each item's own blur, those that have one). */
+/* (The face 7.365) what other files hang in this pass: each is called with the list and adds its own items (ejection-fx.ts:
+   a seat in the air, an empty one falling, a canopy thrown off), drawn with this pass's kit as the aircraft are */
+const EXTRA: any[]=[];
 function pass(veil: boolean){
- const list: any=scene();if(!list||!list.length)return;
+ const list: any=scene()||[];
+ if(sim)for(const f of EXTRA){try{f(list,KIT);}catch(e){console.warn('Cinderline: the air\'s pass',e);}}
+ if(!list.length)return;
  gl.useProgram(prog.p);I.setCommon(prog,true);if(prog.u.uInside)gl.uniform1f(prog.u.uInside,0);
  gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(!veil);
  VEILP=veil;
@@ -523,7 +685,9 @@ function passItems(list: any){
       distance, d cos(off), and a depth row made round its distance put it in front of its own near plane: past 2.5 km
       only those within a few degrees of the middle of the screen were drawn) */
    const w=M[3]*it.x+M[7]*it.y+M[11]*it.z+M[15];
-   if(w<=0)continue;
+   /* (In his hands 7.370) left out only when the whole of it is behind the eye: an A-10's middle is behind a camera at
+      her pilot's eyes, and her canopy, its frame and its glass all round him were left out with it */
+   if(w<=-it.span)continue;
    if(hz)gl.uniform4f(hz,e.x,e.y,e.z,it.ground?P.haze:air);
    if(w>far-60){mvp=beyond(M,w,it.span*2+20);back=true;}
    /* a speck: under two and a half pixels across, drawn two and a half wide and as much fainter (the eye sees a jet
@@ -541,6 +705,38 @@ function passItems(list: any){
   try{it.draw(s,k);}
   finally{if(mvp)gl.uniformMatrix4fv(uM,false,M);if(back)gl.depthRange(0,1);}
  }
+}
+/* (In his hands 7.370) her, and her cockpit with her pilot in it, for her cockpit's probe (gl-world.ts probeDraw, while
+   GL.probing): at full size, and none left out for lying behind the probe's middle (each of its six lenses clips her
+   for itself) */
+/* (her list is made once for the probe's six faces: scene() goes over every aircraft in the battle, and nothing moves
+   between one face and the next) */
+const PRB: any={spec:null,c:null,list:null};
+/* (In his hands 7.370) each of the probe's faces draws only what lies in it. A mesh whose ball is wholly outside one of
+   the face's six planes (taken from its matrix, Gribb and Hartmann's way) would be clipped whole, and one wholly farther
+   off than REACH is never looked at (gl-core.ts probeTrace stops its ray 2.91 m from the probe, 97% of its far plane,
+   gl-world.ts PROBE.far); neither is drawn. The probe is the same to the bit for 70% fewer calls (402 to 122, an A-10's
+   cockpit). probeCull=false draws everything, for the comparison. */
+let CULL: any=null;
+const REACH=5;
+function cullOf(m: any,at: any){
+ const P: any[]=[];
+ for(const [sg,i] of [[1,0],[-1,0],[1,1],[-1,1],[1,2],[-1,2]]){
+  const a=m[3]+sg*m[i],b=m[7]+sg*m[4+i],c=m[11]+sg*m[8+i],d=m[15]+sg*m[12+i],l=Math.hypot(a,b,c)||1;P.push([a/l,b/l,c/l,d/l]);}
+ return{sees(B: any,M: any){
+  const x=M[0]*B[0]+M[4]*B[1]+M[8]*B[2]+M[12],y=M[1]*B[0]+M[5]*B[1]+M[9]*B[2]+M[13],z=M[2]*B[0]+M[6]*B[1]+M[10]*B[2]+M[14];
+  const k=Math.sqrt(Math.max(M[0]*M[0]+M[1]*M[1]+M[2]*M[2],M[4]*M[4]+M[5]*M[5]+M[6]*M[6],M[8]*M[8]+M[9]*M[9]+M[10]*M[10])),r=B[3]*k;
+  for(const p of P)if(p[0]*x+p[1]*y+p[2]*z+p[3]<-r)return false;
+  return!(at&&Math.hypot(x-at[0],y-at[1],z-at[2])-r>REACH);}};
+}
+function probePass(c: any){
+ if(!GL.probing||PRB.spec!==GL.probing||PRB.c!==c){PRB.spec=GL.probing;PRB.c=c;PRB.list=(scene()||[]).filter((it: any)=>it.craft===c);}
+ const list=PRB.list;
+ if(!list.length)return;
+ gl.useProgram(prog.p);I.setCommon(prog,true);if(prog.u.uInside)gl.uniform1f(prog.u.uInside,0);
+ gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(true);
+ CULL=API.probeCull!==false?cullOf(I.MVP,GL.probing&&GL.probing.at):null;
+ try{for(const it of list)it.draw(1,1);}finally{CULL=null;}
 }
 GL.scene.add('opaque',()=>pass(false),'aircraft');
 GL.scene.add('veil',()=>pass(true),'aircraft blades');
@@ -600,6 +796,6 @@ function drawIn(name: any,x: any,y: any,z: any,yaw: any,pitch: any,roll: any,opt
  try{aircraft(name,x,y,z,yaw,pitch,roll,opts);}finally{if(veil)gl.depthMask(true);}
 }
 const KIT={upload,draw,mul,partMatrix,frame};
-window.CinderBattleAir={film,hookShoe,noseWheel,kit:KIT,model,drawIn,modelOf:attackModel,hookOf:(name: any,K: any)=>hookOf(name,model(name),K),bellyAt:(name: any,x: any)=>bellyAt(model(name),x),
+const API: any=window.CinderBattleAir={probeCull:true,probePass,film,hookShoe,noseWheel,kit:KIT,extra:EXTRA,model,drawIn,modelOf:attackModel,hookOf:(name: any,K: any)=>hookOf(name,model(name),K),bellyAt:(name: any,x: any)=>bellyAt(model(name),x),
  get films(){return films;},set films(v){films=!!v;try{localStorage.setItem('cinderline.passFilms',films?'on':'off');}catch(e){}}};
 })();

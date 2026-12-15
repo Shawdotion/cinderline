@@ -126,7 +126,22 @@
        (EOTech's figures). 0.38 kg with its mount (the magnifier 0.33 as published, the mount EST). Only behind a red dot
        or a ring, and only on a rail long enough for both (every flat-top carbine's is). */
     g33: { name: 'EOTech G33 3× magnifier', short: 'G33', kind: 'magnifier', mag: [3, 3], obj: 23, relief: [2.2 * IN, 2.2 * IN], field: [deg(7.3), deg(7.3)],
-      plane: 'fixed', reticle: 'dot', chev: [1, .14, .07], kg: .38, mounts: ['rail'], nvg: false }
+      plane: 'fixed', reticle: 'dot', chev: [1, .14, .07], kg: .38, mounts: ['rail'], nvg: false },
+    /* (Through the glass 7.345) BINOCULARS: glass a man carries on its strap round his neck, on no weapon (mounts: none, so
+       no issue, choice or view puts a pair on a rifle). The battle reads them as it reads a sight (THE GLASS below): their
+       power to find and to hold, and the share of the searching arc their true field covers. The US M22 7x50: a true field
+       of 7.5 degrees (Steiner's M750r and Newcon's AN 7x50M22, as dealers list them), exit pupil 7 mm, eye relief 23 mm, a
+       mil scale for ranging, 1.0 kg (EST). The Soviet and Russian BPC 8x30: 8.5 degrees (149 m at 1,000 m), exit pupil
+       3.75 mm, 0.62 kg (ZOMZ BPC5 8x30M, allbinos.com). A hunter's 10x42: 6.0 degrees, 0.75 kg (EST, typical of the
+       makers' listings). The 1940s' 6x30 (the US M3, the German Dienstglas): 8.5 degrees, 0.55 kg (EST). */
+    m22: { name: 'M22 7×50 binoculars', short: 'M22 7×50', kind: 'binocular', mag: [7, 7], obj: 50, exit: [7, 7], relief: [23, 23], field: [deg(7.5), deg(7.5)],
+      reticle: 'mil', kg: 1.0, mounts: [], nvg: false },
+    bpc8: { name: 'BPC 8×30 binoculars', short: 'BPC 8×30', kind: 'binocular', mag: [8, 8], obj: 30, exit: [3.75, 3.75], field: [deg(8.5), deg(8.5)],
+      reticle: 'mil', kg: .62, mounts: [], nvg: false },
+    hunt10: { name: 'Hunting binoculars 10×42', short: '10×42', kind: 'binocular', mag: [10, 10], obj: 42, exit: [4.2, 4.2], field: [deg(6), deg(6)],
+      kg: .75, mounts: [], nvg: false },
+    b6x30: { name: '6×30 binoculars', short: '6×30', kind: 'binocular', mag: [6, 6], obj: 30, exit: [5, 5], field: [deg(8.5), deg(8.5)],
+      kg: .55, mounts: [], nvg: false }
   };
   /* ---- the rest -------------------------------------------------------------------------------------------------------
      kg with their mounts (EST unless said). `slot`: where on the weapon it goes. */
@@ -361,16 +376,76 @@
   const NIGHT = AT.night = { laser: 0, dotNvg: .1, iron: .5, dot: .6, glass: .9 };
   const magnifies = (o: any) => !!o && o.kind !== 'magnifier' && o.mag[1] > 1;
   /* The glass he finds and holds with this look: its search power, its holding power and its searching share; null
-     where he has none to look through now. */
+     where he has none to look through now. (Through the glass 7.345) Searching, a man who carries binoculars looks through
+     them; laid on a man, through the sight on his weapon (his eye, with iron sights), as a man with both does. A gun on a
+     mount is looked along by the man working it, through his glass where he can use it (vision.ts mountGlass). */
   P.glassOf = function (u: any) {
     if (!AT.on || !u || u.vehicle || u.zombie) return null;
-    const f = this.fitOf(u); if (!f) return null;
+    if (u.mountShooter) return this.mountGlass ? this.mountGlass(u) : null;
+    const f = this.fitOf(u);
     /* the glass is the fit's, worked out once; whether he can look through it now is this look's */
-    if (f.glass === undefined) f.glass = glassFor(f);
-    if (!f.glass) return null;
+    if (f && f.glass === undefined) f.glass = glassFor(f);
+    const sight = f ? f.glass : null, B = u.aimTarget == null ? this.binosGlass(u) : null;
+    if (!sight && !B) return null;
     if (u.path && u.path.length && (u._speed ?? 1) > .2) return null;
     if (this.isDark && this.isDark() && (this.gogglesOn ? this.gogglesOn(u) : u.nightSight)) return null;
-    return f.glass;
+    return B || sight;
+  };
+  /* ---- binoculars (Through the glass 7.345) ---------------------------------------------------------------------------
+
+     WHO CARRIES THEM  his army's issue for his job (factions.js kit.glass: for each crew station, each pair's share of the
+                       men at it who carry one), drawn once from a hash of his name, as his fit is; in the 1940s and the
+                       cold war every commander carries his side's pair of the day and nobody else does (EST). So far only
+                       a vehicle's crew are issued them, by the station each was seated at: the commander, whose work is to
+                       look, and the ring gunner of an open vehicle, who has no sight but his eye. A man keeps his pair when
+                       he gets out.
+     THEIR GLASS       a sight's (THE GLASS above): their power to find and to hold, the share of the searching arc their
+                       true field covers, held from a quarter sure. A man looks through them searching and puts them down
+                       to aim (glassOf); from a seat, while the hull is halted and his hands are free (vision.ts seatGlass).
+     The battle had no binoculars before: a ring gunner on a Mule made out a crouching man at 384 m in clear air with the
+     .50 under his hands reaching 1,800 m, and fired a few rounds in five battles. */
+  const BINOS_ERA: any = AT.binosEra = { '1944': { 0: { Commander: [['b6x30', 1]] }, 1: { Commander: [['b6x30', 1]] } },
+    cold: { 0: { Commander: [['m22', 1]] }, 1: { Commander: [['bpc8', 1]] } } };
+  /* the switch: off, nobody looks through a pair (they are still issued), and the battle is 7.344's */
+  const BINOS: any = AT.binoculars = AT.binoculars || { on: true };
+  /* the station a crewman was seated at (his record on his vehicle: crewmen.js) */
+  function stationOf(sim: any, u: any): string | null {
+    if (u.crewOf == null) return null;
+    for (const v of sim.vehicles || []) if (v.id === u.crewOf) { for (const c of v.crew || []) if (c.unitId === u.id) return c.station || null; return null; }
+    return null;
+  }
+  /* The pair a man is issued for a station (his own if none is given), or null. Each pair's share is its chance: the
+     shares of a station add to the chance he carries any. */
+  P.issueBinos = function (u: any, station?: string) {
+    const st = station || stationOf(this, u);
+    if (!st) return null;
+    const D = this.landingDoctrine ? this.landingDoctrine() : null, era = D && D.era;
+    const F = this.kitFactionOf ? this.kitFactionOf(u) : null;
+    const T = era === '1944' || era === 'cold' ? BINOS_ERA[era][u.team ? 1 : 0] : F && F.kit && F.kit.glass;
+    const list = T && T[st];
+    if (!list || !list.length) return null;
+    const H = habitsOf(this, u), r = rngOf(hash(H.who + ':binos:' + (F ? F.key : '') + ':' + st));
+    let x = r();
+    for (const [id, w] of list) { x -= w; if (x < 0) return OPTICS[id] ? id : null; }
+    return null;
+  };
+  /* The pair he carries (drawn the first time it is asked for), or null. */
+  P.binosOf = function (u: any) {
+    if (!AT.on || BINOS.on === false || !u || u.vehicle || u.zombie || u.mountShooter) return null;
+    if (u.binos === undefined) u.binos = this.issueBinos(u) || null;
+    return u.binos ? OPTICS[u.binos] || null : null;
+  };
+  /* ...and their glass, the same for every pair of a kind (worked out once) */
+  const BGL: any = {};
+  P.binosGlass = function (u: any) {
+    const o = this.binosOf(u);
+    if (!o) return null;
+    let g = BGL[u.binos];
+    if (!g) {
+      const arc = 2 * ((S.senseModel && S.senseModel.fovea) || .35);
+      g = BGL[u.binos] = { Ms: o.mag[0], Mh: o.mag[1], search: GLASS.share * Math.min(1, trueField(o, o.mag[0]) / arc), held: GLASS.held, binos: true };
+    }
+    return g;
   };
   function glassFor(f: any) {
     const o = AT.opticOf(f);

@@ -39,7 +39,11 @@
 const clamp=(v        ,a        ,b        )=>v<a?a:v>b?b:v;
 const F     ={
  voice:{hz:112,sd:2.2,perM:5,stature:1.75,             // Hz, semitones, semitones a metre, m (EST, above)
-  tractBody:.35,tractSd:.05},                          // his tract: a third of his height's share, 5 % his own (below)
+  tractBody:.35,tractSd:.05,                           // his tract: a third of his height's share, 5 % his own (below)
+  /* (No drawl 7.343, decided 2026-12-11) his habitual pace's least, .88 at the median pitch and .02 more for each
+     semitone his calm pitch sits over it: a high voice drawled reads as sluggish, so the highest (155 Hz) is never
+     slower than the average man (.99) */
+  pace:{sd:.05,lo:.88,hi:1.12,per:.02}},
  bases:{am_michael:3,am_fenrir:3,am_puck:3,am_echo:2,am_eric:2,am_liam:2,am_onyx:2,am_adam:1},
  basesGB:{bm_george:3,bm_lewis:3,bm_daniel:2,bm_fable:2},   // (2 Dec) Kokoro's British men: the men taught British, or born to it
  throats:{ru:'ru',uk:'ru',de:'de'},                   // (2 Dec) a first tongue's model (voice-model.js models); the rest Kokoro's own
@@ -79,8 +83,11 @@ VL.voiceOf=function(name     ,body      ){
  if(r()<.4){const d=draw(r,c),v=.5+.3*r();prosody=[[c,v],[d,1-v]];}
  let st=F.voice.sd*normal(r);
  if(body&&body.stature>0)st-=F.voice.perM*(body.stature-F.voice.stature);
- return{key,timbre:[[a,w],[b,1-w]],prosody,hz:clamp(F.voice.hz*Math.pow(2,st/12),85,155),
-  pace:clamp(1+.05*normal(r),.88,1.12),pauses:clamp(.9+.12*normal(r),.65,1.15),range:clamp(1+.1*normal(r),.8,1.25),
+ const hz=clamp(F.voice.hz*Math.pow(2,st/12),85,155),P=F.voice.pace;
+ /* (No drawl 7.343) the higher his voice, the higher his least pace (above) */
+ const least=Math.max(P.lo,P.lo+P.per*12*Math.log2(hz/F.voice.hz));
+ return{key,timbre:[[a,w],[b,1-w]],prosody,hz,
+  pace:clamp(1+P.sd*normal(r),least,P.hi),pauses:clamp(.9+.12*normal(r),.65,1.15),range:clamp(1+.1*normal(r),.8,1.25),
   breathy:.25+.35*r(),click:.1+.35*r(),
   /* (2 Dec) his hoarseness (voice-model.js rasp): most men's voices clear, a few rough (a cube of the draw) */
   rasp:Math.pow(r(),3),
@@ -374,6 +381,9 @@ VL.speak=function(sp     ,text        ,opt     ){
  /* (On air 7.296) what is handed back says when the line truly sounds once it does (pending until then), or that it was
     dropped: the strip names who is talking as he is heard (comms-ui.js saying) */
  const out     ={at,duration:est,live:true,pending:true};
+ /* (Cut off 7.347) cut if its man goes down as he says it (comms-ui.ts): at once if it is playing, else as it starts */
+ let P     =null;
+ out.cut=(plan     )=>{if(!plan||out.cutPlan)return;out.cutPlan=plan;if(P)cutLive(ctx,sp,out,P,plan);};
  const chain=(sp._live||Promise.resolve()).then(()=>job).then((r     )=>{
   const t=ctx.currentTime;
   if((sp._gen|0)!==gen){out.dropped=true;return;}   // the speaker was stopped while he spoke
@@ -394,10 +404,78 @@ VL.speak=function(sp     ,text        ,opt     ){
   out.at=start;out.duration=said;out.pending=false;
   /* (Keyed 7.327) and its level as it sounds (radio-voice.ts levelTrack): the Pulse's cap moves with his voice */
   if(RV&&RV.levelTrack)out.env=RV.levelTrack(data,r.sr);
+  P={src,g,b,r,start,gain:g.gain.value,opt,radio:L.radio,said};
+  if(out.cutPlan)cutLive(ctx,sp,out,P,out.cutPlan);
  },()=>{out.dropped=true;});
  sp._live=chain;
  return out;
 };
+
+/* ---- (Cut off 7.347) a line cut as its man goes down ------------------------------------------------------------------
+   plan (comms-ui.ts, from the battle's record, comms.ts radioCutLine): frac, the share of his words said; lead, none said,
+   the share of his switch's lead gone by; hold (s), his key down after; struck and breath, what reached his microphone
+   then. His voice stops at its place, mid-word, in a hundredth of a second. What his set sent after is made as his words
+   were (one world: his voice, his microphone, his set, the place round him): his dry voice up to the cut, stopped in 12 ms
+   as a breath stops, then at his microphone what struck him and the breath it drove out (radio-voice.ts cutSounds), through
+   his own set's chain at the line's own levels (radio-chain.ts sl, k2), his key down for the hold and then let go, so the
+   receiver's own squelch tail ends it. Four tenths of a second of his words before the cut are made again with it, so
+   the set's compressor is where it was (its release is 0.15 s), and the two meet at the cut under a 10 ms crossfade. Made on the page, not in the
+   worker: it is a second of sound, a few milliseconds of work, and the worker may be busy with a whole line when it is
+   wanted. Seen late (a battle fought in a worker), it cuts at once and the ending is played from that moment. */
+VL.CUT={overlap:.4,fade:.01,stop:.012};
+/* The ending's sound, apart from its playing (a test makes it as the page does). r: the line as the worker gave it (dry
+   data, its words' times, wet and chain); radio: its set (VL.lineOf). -> td, where in his dry voice he stopped (s; under
+   0, in the switch's lead before it); lead, the set's lead before his voice (s); wet, the ending as the earphone has it,
+   or null with no set to make it (face to face: his voice just stops); from, how far into wet the cut falls (s). */
+VL.cutEnding=function(r     ,radio     ,plan     ){
+ const C=VL.CUT,sr=r.sr,W=r.words||[],RC=root.CinderRadioChain,RV=root.CinderRadioVoice;
+ const lead=r.wet&&r.chain?(r.chain.lead||0):0,w0=W.length?W[0].t0:0,wEnd=W.length?W[W.length-1].t1:r.data.length/sr;
+ /* where he stopped: the share of his words said, over each word and the gap after it (comms.ts airSaid's own measure),
+    or the share of his switch's lead over the time before his first word */
+ let td        ;
+ if(plan.frac>0&&W.length){const p=Math.min(W.length,plan.frac*W.length),k=Math.min(W.length-1,Math.floor(p)),f=p-k,e=k+1<W.length?W[k+1].t0:W[k].t1;td=W[k].t0+f*(e-W[k].t0);}
+ else if(plan.frac>0)td=w0+Math.min(1,plan.frac)*(wEnd-w0);
+ else td=clamp(plan.lead??1,0,1)*(lead+w0)-lead;
+ const res     ={td,lead,wet:null,from:0,info:null};
+ if(r.wet&&radio&&RC&&RV&&r.chain&&r.chain.k2>0&&r.data){
+  const cs=Math.max(0,Math.min(r.data.length,Math.round(td*sr))),ov=Math.min(cs,Math.round(C.overlap*sr));
+  const after=RV.cutSounds(sr,plan,(plan.seed>>>0)^0x2545f491,undefined,r.chain.sl);
+  const dry=new Float32Array(ov+after.length);dry.set(r.data.subarray(cs-ov,cs),0);
+  const st=Math.min(ov,Math.round(C.stop*sr));for(let i=0;i<st;i++)dry[ov-st+i]*=1-(i+1)/st;
+  for(let i=0;i<after.length;i++)dry[ov+i]+=after[i];
+  const c=RC.render(dry,sr,{...radio,lead:0,after:0,sl:r.chain.sl,tx:r.chain.tx,k2:r.chain.k2});
+  res.wet=c.audio;res.from=ov/sr+(c.info.lead||0);res.info=c.info;
+ }
+ return res;
+};
+function cutLive(ctx     ,sp     ,out     ,P     ,plan     ){
+ if(out.cutDone)return;out.cutDone=true;
+ const C=VL.CUT,r=P.r,sr=r.sr,RV=root.CinderRadioVoice,now=ctx.currentTime;
+ const E=VL.cutEnding(r,P.radio,plan),tc=P.start+E.lead+E.td,T=Math.max(tc,now+.015);
+ /* his voice stops */
+ try{P.g.gain.cancelScheduledValues(0);P.g.gain.setValueAtTime(P.gain,Math.max(now,T-C.fade));P.g.gain.linearRampToValueAtTime(0,T);P.src.stop(T+.03);}catch(e){}
+ let end=T;
+ if(E.wet){
+  const w=E.wet,t0=tc-E.from,at2=Math.max(t0,now+.01),off=at2-t0;
+  const b2=ctx.createBuffer(1,w.length,sr);b2.copyToChannel(w,0);
+  if(off<b2.duration-.005){
+   const src=ctx.createBufferSource();src.buffer=b2;const g=ctx.createGain();
+   g.gain.setValueAtTime(0,at2);g.gain.setValueAtTime(0,Math.max(at2,T-C.fade));g.gain.linearRampToValueAtTime(P.gain,Math.max(at2+.001,T));
+   const offR=sp.route?sp.route(sp,g,P.opt):null;if(!offR)g.connect(sp.gain);
+   src.connect(g);sp.sources.add(src);
+   src.onended=()=>{sp.sources.delete(src);src.disconnect();g.disconnect();if(offR)offR();};
+   src.start(at2,off);
+   end=at2+b2.duration-off;
+   if(out.env&&RV.levelTrack){const hz=RV.LEVEL.hz,k=Math.max(0,Math.floor((T-out.at)*hz)),e2=RV.levelTrack(w,sr),j=Math.max(0,Math.floor((T-t0)*hz)),m=new Float32Array(k+Math.max(0,e2.length-j));
+    m.set(out.env.subarray(0,Math.min(k,out.env.length)));if(j<e2.length)m.set(e2.subarray(j),k);out.env=m;}
+  }
+ }else if(out.env){const k=Math.max(0,Math.floor((T-out.at)*(RV&&RV.LEVEL?RV.LEVEL.hz:50)));out.env=out.env.subarray(0,Math.min(k,out.env.length));}
+ /* the lane is free when his set is quiet */
+ if(sp.playingUntil<=P.start+P.b.duration+1e-6)sp.playingUntil=end;
+ if(sp._liveEnd&&sp._liveEnd<=P.start+P.said+1e-6)sp._liveEnd=Math.min(sp._liveEnd,T);
+ out.duration=Math.max(0,end-out.at);out.cutAt=T;
+ VL.stats.cut=(VL.stats.cut||0)+1;
+}
 
 /* Started when the page's sound is first switched on, as the sound worker is. */
 if(typeof setInterval!=='undefined'&&typeof document!=='undefined'){

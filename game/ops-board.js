@@ -102,7 +102,8 @@
     const since = typeof args.since === 'number' ? args.since : -1;
     const radio = (this.radioLog || []).filter((m     ) => m.id > since && m.time <= now).slice(-BOARD.radioLines)
       .map((m     ) => ({ id: m.id, time: round1(m.time), from: m.fromCall, to: m.toCall, type: m.type, priority: m.priority,
-        text: m.text, net: m.net, ours: m.team === team, quality: round1(m.quality ?? 1), relay: !!m.relay }));
+        /* (Cut off 7.347) a line stopped as its man went down, as far as he got */
+        text: m.stop && SIM.Simulation.airSaid ? SIM.Simulation.airSaid(m) : m.text, cut: !!m.stop, net: m.net, ours: m.team === team, quality: round1(m.quality ?? 1), relay: !!m.relay }));
 
     const follow = args.follow != null ? this.unitById(args.follow) : null;
     const man = follow && follow.team === team ? follow : choose(this, team, co);

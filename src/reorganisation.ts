@@ -63,7 +63,11 @@ P.squadStrength=function(key: any){
  /* Men riding in a vehicle are the section's too. Counting only the men on the ground declared
     a section that had got into a Mule destroyed, and it got out into a section that no longer
     existed. */
- const aboard=this.embarked?this.units.filter((u: any)=>u.squad===key&&!u.zombie&&this.embarked(u)):[];
+ /* (At a word 7.373) And so are men riding an aircraft to a drop, or held emplaned for one (paratroopers.ts). A
+    section whose men were all aboard was struck off at the next review, twelve seconds into its run in, with "IS
+    COMBAT INEFFECTIVE, OUT OF ACTION" on the net; it landed whole, into a section the net, the company and the
+    section's own drills all pass over, and was never given an order again. */
+ const aboard=this.units.filter((u: any)=>u.squad===key&&!u.zombie&&(this.embarked&&this.embarked(u)||!u.dead&&(u.aboard!=null||u.airborneReserve)));
  const initial=Math.max(1,squad.initial||alive.length+aboard.length||1);
  return{squad,alive,aboard,initial,ratio:(alive.length+aboard.length)/initial};
 };
@@ -217,6 +221,24 @@ P.updatePosture=function(){
    The test is deliberately two-sided: a force has to be BOTH badly reduced against what it
    started with AND clearly weaker than what it is facing, and it has to have been in that state
    for long enough to be sure of it. A section pinned for thirty seconds is not a beaten force. */
+/* (Wheels and tracks 7.344) A man still with his side, for what it has left: on the field, in a seat (embark.js standing),
+   or at his station in a hull and neither killed nor out of it there. A crewman is seated as a passenger is (crewmen.ts:
+   alive false and kept off the field until he gets out), so the starting count below had every crew in it and what was
+   left had none: a side of three sections with a carrier, a tank, two Mules, a Jackal and a Merlin (19 men on foot, 19
+   in the hulls) read as half lost before a shot, broke off at 96 s with every man alive, and sent its vehicles off the
+   field (a 1 km skirmish, seed 23); 13 crew to 19 men was past the 40 %. The Foundry's sizing and the camp had each met
+   it as their own and taken their men off the starting count (machines-era.js, camp.ts); this is the same count at both
+   ends, so their corrections stand. A section riding in a Mule was as lost to it as a crew. */
+P.withSide=function(u: any){
+ if(!u||u.zombie||u.droneCrew)return false;
+ if(u.alive&&!u.editorRemoved)return true;
+ if(this.embarked&&this.embarked(u))return true;
+ /* (Brought down 7.363) and a man aboard an aircraft in his place (paratroopers.ts boardOf: the stick on its way and
+    the crew who fly it; aew-crew.ts: the crew at the consoles) while he can do his part. One killed or put down aboard
+    is lost as one on the ground is. Counted as lost, the crew of a drop that came and went ended a battle */
+ if((u.aboard!=null||u.aboardAew!=null)&&!u.dead&&!u.incapacitated)return true;
+ return u.crewOf!=null&&u.mounted!=null&&!u.dead&&!u.incapacitated;
+};
 P.checkBreakOff=function(){
  if(this.result||this.decided)return;
  /* ...and in Command Post the battle is about the headquarters: a mauled company still has one.
@@ -236,7 +258,7 @@ P.checkBreakOff=function(){
  this.beatenSince=this.beatenSince||[null,null];
  const lost=[0,1].map(t=>{
   const start=this.startingStrength[t]||1;
-  const left=this.units.filter((u: any)=>u.alive&&u.team===t&&!u.zombie&&!u.editorRemoved&&!u.droneCrew).length;
+  let left=0;for(const u of this.units)if(u.team===t&&this.withSide(u))left++;
   return 1-left/start;
  });
  /* Who is ahead on the ground. A formation that is winning presses on through losses that
@@ -251,6 +273,9 @@ P.checkBreakOff=function(){
      losses. "We have lost half the company and we still have not taken it" is a decision a
      commander makes without reference to what it cost the other side. */
   if(lost[team]<REORG.breakOffLosses){this.beatenSince[team]=null;continue;}
+  /* (The mayfly 7.348) in the sandbox a side nobody was ever put on has nobody to lose. An experiment with machines
+     alone, or with one side's men, was ended a minute and a half in by the absent side's "hundred per cent" */
+  if(this.mode==='sandbox'&&!this.units.some((u: any)=>u.team===team&&!u.zombie&&!u.droneCrew)){this.beatenSince[team]=null;continue;}
   if(held[team]>held[1-team]){this.beatenSince[team]=null;continue;}   // still winning: press on
   if(this.beatenSince[team]==null){this.beatenSince[team]=this.time;continue;}
   if(this.time-this.beatenSince[team]<REORG.breakOffFor)continue;

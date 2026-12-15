@@ -294,6 +294,13 @@ function objAt(sim: any,x: any,y: any,r: any){
 P.travSearch=function(u: any){
  /* A man, not a point a section plans from (cqc.js, ground-sense.js, withdraw.js ask with one): a route made for nobody
     in particular goes round, since the man who is handed it may not be able to get over what a standard man could. */
+ /* (Over 7.347) A point that carries the man its section's way is priced for (`as`: ai-section.ts sectionRoute and
+    ground-sense.ts's legs, from S.sectionWalker) is that man here as well, as it already is to the snow's, the steep
+    ground's and the trail's prices: the way goes over what he can get over, at what it costs him. Priced for nobody, a
+    section's way went round every wall its men's own routes went over: in the gauntlet each bound's next stop was just
+    past the end of the runners' start wall, the one gap in it the guards could see. A point without one (a drill's, or
+    a section with no man to price for) goes round, as before. */
+ if(u&&typeof u.id!=='number'&&u.as&&typeof u.as.id==='number')u=u.as;
  if(!TV.on||!u||u.alive!==true||typeof u.id!=='number'||u.zombie||u.vehicle||u.mounted||u.possessed||u.dragging!=null||u.carryingFor!=null||u.incapacitated)return null;
  /* (6.3.3 merge) A man running the battle lane (battle-lane.js) runs the course as it is laid: down the run-in under
     its wire, not over the metre-high bank beside it. The directing staff's rule, not his legs: it is the course that is

@@ -294,7 +294,9 @@ test('A drop is an aircraft, a stick and twenty-odd seconds in the air',()=>{
  const s=airfield(340,6);
  assert.equal(s.canDrop(0),null);
  assert.equal(s.requestDrop(0,{x:90,y:60},6),null);
- assert.equal(s.airborne.aircraft.length,1);
+ /* (Green light 7.354) a pass is as many men as the clear ground under it is long: a field of 180 m takes three, and
+    the six come on two aircraft in trail */
+ assert(s.airborne.aircraft.length>=1&&s.airborne.aircraft.length<=3,s.airborne.aircraft.length+' aircraft for six men');
  // Nobody is out of the door yet.
  assert.equal(s.airborneStatus().dropped,0);
  let peakInAir=0,first=null;

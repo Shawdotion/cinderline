@@ -32,6 +32,9 @@
    missile must then catch a jet going away at 180 m/s, which the flight decides; the trained man knows from his manual
    that a target going away shortens his reach, by what the missile must make up on it, and holds his fire beyond it.
 
+   (Up at the transports) A drop's transport is on the same list, read as a jet (wings-struck.ts sight): its slant, its
+   heading, heard as far as a jet, worth more to the best as a transport.
+
    Sim.manpadsModel.on is the switch; nothing runs without a gunner (a man with `u.aa`, given by a mode, in
    sim.heat.gunners). */
 (function (root: any) {
@@ -99,17 +102,30 @@
     return { id: p.id, c: p, jet: true, team: p.team, x: p.x, y: p.y, z: p.z, base: p.z, angle: sp > 1 ? DM.atan2(F.vy, F.vx) : p.angle || 0, speed: sp,
       vx: F.vx, vy: F.vy, vz: F.vz, callsign: p.callsign, live: flying, ground: !!F.gnd, slow: !!F.gnd, transport: false };
   }
+  /* (Up at the transports) A drop's transport, as the ground sees it to fire at (wings-struck.ts sight: where its body of
+     Wings is, its velocity): to a gunner it is a jet in every way his rules read (its slant, its aspect from its heading,
+     heard as far as a jet), a transport, and flying until its crew have lost it. */
+  function transportView(sim: any, ac: any): any {
+    const X = root.CinderWingsStruck, w = ac.w, b = w && w.b;
+    if (!X || !b) return null;
+    const S = X.sight(sim, ac), vx = b.ve, vy = -b.vn, vz = -b.vd, sp = Math.hypot(vx, vy);
+    return { id: ac.id, c: ac, jet: true, team: ac.team, x: b.e, y: -b.n, z: -b.d, base: -b.d, angle: sp > 1 ? DM.atan2(vy, vx) : ac.angle || 0, speed: sp,
+      vx, vy, vz, callsign: 'the transport ' + ac.id, live: !!S, ground: false, slow: false, transport: true };
+  }
   function views(sim: any): any[] {
     const out: any[] = [];
     for (const h of sim.rotors || []) out.push(rotorView(sim, h));
     for (const p of sim.aircraft || []) { const v = p.fm ? jetView(sim, p) : null; if (v) out.push(v); }
+    if (HT.model.transports === true) for (const ac of (sim.airborne && sim.airborne.aircraft) || []) { const v = transportView(sim, ac); if (v) out.push(v); }
     return out;
   }
   function viewById(sim: any, id: any): any {
     const h = sim.rotorById ? sim.rotorById(id) : null;
     if (h) return rotorView(sim, h);
     const p = (sim.aircraft || []).find((q: any) => q.id === id);
-    return p ? jetView(sim, p) : null;
+    if (p) return jetView(sim, p);
+    const ac = HT.model.transports === true && sim.airborne && sim.airborne.aircraft ? sim.airborne.aircraft.find((q: any) => q.id === id) : null;
+    return ac ? transportView(sim, ac) : null;
   }
   /* Does he hear a jet: the sound reaching him now left it a time tau ago, from where it was then (x - v tau); tau is the
      root of |r - v tau| = c tau, r from him to it now: (v.v - c^2) tau^2 - 2 (r.v) tau + r.r = 0. Its distance then, c tau,
@@ -211,6 +227,16 @@
   /* ---- the act ----------------------------------------------------------------------------------------------------- */
 
   function stepGunner(sim: any, u: any, A: any, dt: number) {
+    /* A seat marks its rider inactive. Leave his kit with him through the door,
+       interrupt any work on foot, and never issue fresh stores on getting out. */
+    if (u.airParty && !u.dead && (u.mounted != null || u.board)) {
+      if (A.holding) { A.holding = false;u.roe = A.roeWas;u.manual = false;u.manualUntil = 0; }
+      if (A.state !== 'CARRY' && A.state !== 'SPENT') {
+        A.target = null;A.spot = null;
+        set(sim, u, A, A.tubes > 0 ? 'CARRY' : 'SPENT', 'Travelling with the section');
+      }
+      return;
+    }
     const H = sim.heat, K = HT.KINDS[A.kind];
     if (!K) return;
     if (!u.alive || u.incapacitated || u.pw || u.surrendered || u.dead) {
@@ -233,7 +259,8 @@
           const H = sim.rotorHeardBy ? sim.rotorHeardBy(u, x) : null;
           return H == null ? Math.hypot(x.x - u.x, x.y - u.y) < MP.sight.hear : H;
         })
-          || (sim.aircraft || []).some((p: any) => { const x = p.team !== u.team && p.fm ? jetView(sim, p) : null; return !!x && x.live && heardJet(sim, u, x); });
+          || (sim.aircraft || []).some((p: any) => { const x = p.team !== u.team && p.fm ? jetView(sim, p) : null; return !!x && x.live && heardJet(sim, u, x); })
+          || (HT.model.transports === true && sim.airborne && sim.airborne.aircraft || []).some((ac: any) => { const x = ac.team !== u.team ? transportView(sim, ac) : null; return !!x && x.live && heardJet(sim, u, x); });
         const alarm = sim.river && sim.river.alarm && sim.river.alarm.at != null;
         if (heard || alarm || sim.heat.alert) set(sim, u, A, 'WATCH', 'Watching the sky with the launcher');
         break;
@@ -415,12 +442,12 @@
 
   if (root.CinderEngine) root.CinderEngine.system({
     name: 'manpads.act',
-    reads: ['units', 'rotors', 'heat'], writes: ['units', 'projectiles', 'heat'],
+    reads: ['units', 'rotors', 'aircraft', 'airborne', 'heat'], writes: ['units', 'projectiles', 'heat'],
     phase: 'end', after: ['rotors.fly'],
     when: (sim: any) => MP.on === true && !!sim.heat && sim.heat.gunners.length > 0,
     run(sim: any, dt: number) { for (const id of sim.heat.gunners) { const u = sim.units[id];if (u && u.aa) stepGunner(sim, u, u.aa, dt); } },
   });
 
-  root.CinderManpads = { model: MP, sightRange, aspect, worth, views, viewById, heardJet, reachOf };
+  root.CinderManpads = { model: MP, sightRange, aspect, worth, views, viewById, heardJet, reachOf, transportView };
   if (typeof module !== 'undefined') module.exports = root.CinderManpads;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

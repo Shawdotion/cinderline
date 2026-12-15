@@ -521,6 +521,8 @@ let TAP     =null,TAPO     =null,TAPN=0;
    (doorway.ts wayBusy), each box its drawing makes (not its men's, not a handle's) is kept as drawn, in the world: its
    middle, half sizes, turn and reach, ten numbers and one, for poseWay's limbs (wayLimbs) on the next frame. */
 const WAYBOX=new WeakMap         ();let CAPL     =null,CAPSKIP=false;
+/* (One gun 7.375) a gun's finish (gl-core.ts gunSheen): a box's lit value, and a round part's pattern */
+const GUN_LIT=2,GUN_PAT=13<<4;
 const SEG_ROUND=1,SEG_GLOW=2,SEG_SHADED=4,SEG_CLOTH=8;   // (Dressed) 8: a man's cloth and skin, lit by the battle's sun in its own light (gl-core.js bodyShade)
 /* (Dressed) A TAPERED SEGMENT: its far end's width rides in its flags, in mm from 256 up (gl-core.js SEG_VS reads it back;
    none, and the segment is as wide at both ends, as every segment was). A limb as it is, 0.185 m at the hip and 0.158 at
@@ -4010,12 +4012,12 @@ const nrm3=(v     )=>{const l=Math.hypot(v[0],v[1],v[2])||1;return[v[0]/l,v[1]/l
 function frameP(fr     ,p     ){return[fr.O[0]+fr.F[0]*p[0]+fr.R[0]*p[1]+fr.U[0]*p[2],fr.O[1]+fr.F[1]*p[0]+fr.R[1]*p[1]+fr.U[1]*p[2],fr.O[2]+fr.F[2]*p[0]+fr.R[2]*p[1]+fr.U[2]*p[2]];}
 function frameD(fr     ,v     ){return[fr.F[0]*v[0]+fr.R[0]*v[1]+fr.U[0]*v[2],fr.F[1]*v[0]+fr.R[1]*v[1]+fr.U[1]*v[2],fr.F[2]*v[0]+fr.R[2]*v[1]+fr.U[2]*v[2]];}
 /* A box in the frame: centre, its own axes, size. */
-function vmBox(fr     ,c     ,ax     ,az     ,s     ,colour     ){
+function vmBox(fr     ,c     ,ax     ,az     ,s     ,colour     ,lit=1){
  const X=nrm3(frameD(fr,ax)),Z0=frameD(fr,az);
  const d=X[0]*Z0[0]+X[1]*Z0[1]+X[2]*Z0[2];
  const Z=nrm3([Z0[0]-X[0]*d,Z0[1]-X[1]*d,Z0[2]-X[2]*d]),Y=crs(Z,X);
  const w=frameP(fr,c);
- boxI(w[0],w[1],w[2]-s[2]/2,s[0],s[1],s[2],quatAxes(X,Y,Z),colour,1);
+ boxI(w[0],w[1],w[2]-s[2]/2,s[0],s[1],s[2],quatAxes(X,Y,Z),colour,lit);
 }
 /* A hollow tube in the frame: a ring of slabs, open at the ends. */
 function vmTube(fr     ,a     ,b     ,r0     ,r1     ,t     ,colour     ,n     ){
@@ -4030,7 +4032,8 @@ function vmTube(fr     ,a     ,b     ,r0     ,r1     ,t     ,colour     ,n     )
   const rad=[u[0]*c+v[0]*s,u[1]*c+v[1]*s,u[2]*c+v[2]*s];
   const A=[a[0]+rad[0]*(r0-t/2),a[1]+rad[1]*(r0-t/2),a[2]+rad[2]*(r0-t/2)],Bp=[b[0]+rad[0]*(r1-t/2),b[1]+rad[1]*(r1-t/2),b[2]+rad[2]*(r1-t/2)];
   const sx=[Bp[0]-A[0],Bp[1]-A[1],Bp[2]-A[2]],sl=Math.hypot(sx[0],sx[1],sx[2])||1e-4;
-  vmBox(fr,[(A[0]+Bp[0])/2,(A[1]+Bp[1])/2,(A[2]+Bp[2])/2],[sx[0]/sl,sx[1]/sl,sx[2]/sl],rad,[sl,wd,t],colour);
+  /* a stave of the tube: lit 3 and the half angle it subtends, so the shader rounds it (gl-core.ts BOX_FS) */
+  vmBox(fr,[(A[0]+Bp[0])/2,(A[1]+Bp[1])/2,(A[2]+Bp[2])/2],[sx[0]/sl,sx[1]/sl,sx[2]/sl],rad,[sl,wd,t],colour,GUN_LIT+1+Math.PI/n);
  }
 }
 /* Where a tagged part is in the middle of a reload or a shot: out of the well, the bolt back. Each moving part gets a
@@ -4079,16 +4082,31 @@ function partXf(q     ,C     ,S     ){
   if(p<.72){const k=1-(p-.45)/.27;return shift(-k*.04,-k*.05,-k*.2);}
   return null;
  }
- if(tag==='belt'){
+ if(tag==='belt'||tag==='beltOut'){
+  /* (One gun 7.375) The belt by the battle's count. Slot j is the j-th round from the gun (pov-weapons.ts mgBuild), so
+     it holds a round while more than j are left in the gun: the end of the belt comes up out of its box and into the
+     gun as it runs dry, and a new belt is whole once it is laid in. One round in four is a tracer, counted from the
+     belt's end, so the tipped rounds come up the belt as it is fired. The belt is drawn `lag` of a pitch behind the
+     count (actions.ts), which is what moves it: a round fired, the count drops and every round is one slot nearer the
+     gun, drawn a pitch back from there and across by the gun's own cycle. An empty belt that stays whole (a PKM's)
+     hangs out of the other side, a link for each round gone. */
   if(p>.12&&p<.7)return XF_HIDE;
-  /* the belt drawn across a link a shot, along its own run into the feed tray, and swinging from the tray as the gun
-     shakes it (BELT_RUN: the run of one link, pov-weapons.js) */
-  if(!A||A.kind!=='belt'||!S.beltRun)return null;
-  const R=S.beltRun,X=[];
-  if(AP.swing)X.push({M:rotM([1,0,0],AP.swing),o:R.top});
-  if(AP.feed)X.push({d:[R.step[0]*AP.feed,R.step[1]*AP.feed,R.step[2]*AP.feed]});
-  return X.length?X:null;
+  const out=tag==='beltOut',R=out?S.beltOut:S.beltRun;
+  if(!R||!R.Y)return null;
+  const u=C.u,belt=A&&A.kind==='belt',lag=belt&&AP.lag||0,sw=belt&&AP.swing||0;
+  if(out){
+   const cap=u&&SIMW&&SIMW[u.weaponId]&&SIMW[u.weaponId].magazine||0,gone=cap&&!p?cap-(u.rounds??cap):0;
+   if(q.j>gone)return XF_HIDE;
+   return lag||sw?beltXf(R,q.j+1,-lag,sw,true):null;
+  }
+  const left=u&&p<.7?u.rounds??1e9:1e9;
+  if(q.j>=left)return XF_HIDE;
+  if(q.tip&&((left<1e8?left-q.j:q.j)&3)!==0)return XF_HIDE;
+  return lag||sw?beltXf(R,q.j,lag,sw,false):null;
  }
+ /* (One gun 7.375) the carrying handle: standing as he carries the gun by it, laid over to the side away from the belt
+    to shoot (in his own hands, and on its bipod) */
+ if(tag==='handle')return !C.near||C.deployed?(S._hx||(S._hx=[{M:rotM([1,0,0],1.35*(S.feedRight?1:-1)),o:[0,0,-S.sightH]}])):null;
  if(tag==='trigger'){
   /* back to the end of its travel for the shot, held through a burst */
   return AP&&AP.trigger?shift(-A.trig*AP.trigger):null;
@@ -4115,7 +4133,8 @@ function partXf(q     ,C     ,S     ){
     if(tag==='slide')back=Math.max(back,AP.stroke*.03);
     /* the carrier in the port back on a shot (held back where the gun holds open), and the handle with it where it
        rides it */
-    if(tag==='bolt')back=Math.max(back,AP.stroke*Math.min(.06,A.travel));
+    /* (One gun 7.375) an open-bolt gun's is held back between rounds, and seen in the port only as each goes */
+    if(tag==='bolt')back=Math.max(back,(A.kind==='belt'?1-(AP.shut||0):AP.stroke)*Math.min(.06,A.travel));
     if(tag==='charge'&&A.rides)back=Math.max(back,AP.handle*A.travel);
    }
   }
@@ -4129,6 +4148,25 @@ function partXf(q     ,C     ,S     ){
  if(tag==='cover')return S.fam==='mg'&&p>.15&&p<.75?[{M:rotM([0,1,0],.9),o:S.coverHinge||(q.k==='box'?q.c:[0,0,0])}]:null;
  return null;
 }
+/* (One gun 7.375) A belt's round moved along its run from the slot it was built in (j) to where it is drawn, `lag`
+   pitches further from the gun: turned with the run where the run turns (about the gun's own length, through the
+   round's middle) and shifted to its new place. The hanging part bows with the gun's shaking (`sw`, actions.ts swing):
+   held at the tray's lip and at the mouth of its box, so most in the middle; an empty belt hanging `free` swings from
+   the lip like a pendulum. One move, written over for each part (the drawing uses it at once). */
+const BELT_X     =[{M:null,o:[0,0,0],d:[0,0,0]}],BELT_A=[0,0,0,0],BELT_B=[0,0,0,0];
+function beltXf(R     ,j     ,lag     ,sw     ,free     ){
+ const V=window.CinderViewmodels,T=BELT_X[0],a=V.beltAt(R,j*R.pitch,BELT_A),s1=(j+lag)*R.pitch,b=V.beltAt(R,s1,BELT_B);
+ const turn=Math.atan2(b[3],b[2])-Math.atan2(a[3],a[2]);
+ T.M=Math.abs(turn)>1e-4?rotM([1,0,0],turn):null;
+ T.o[0]=R.x;T.o[1]=a[0];T.o[2]=a[1];
+ let dy=b[0]-a[0],dz=b[1]-a[1];
+ if(sw&&s1>R.sLip){
+  const run=R.sMouth-R.sLip,k=free?(s1-R.sLip)*sw:s1<R.sMouth?Math.sin((s1-R.sLip)/run*Math.PI)*run*sw*.6:0;
+  dy+=-b[3]*k;dz+=b[2]*k;
+ }
+ T.d[0]=0;T.d[1]=dy;T.d[2]=dz;
+ return BELT_X;
+}
 /* The pistol's parts, from what pov-control.js works out of the simulation each frame (C.pv). */
 function pistolXf(q     ,C     ,S     ){
  const tag=q.tag,pv=C.pv;if(!pv)return null;
@@ -4139,6 +4177,21 @@ function pistolXf(q     ,C     ,S     ){
  /* Working parts 7.7.1: the trigger back through its own travel (pistols.js: its single- or double-action figure) */
  if(tag==='trig')return pv.trig>0?shift(-pv.trig):null;
  if(tag==='mag')return pv.magHide?XF_HIDE:pv.mag?shift(S.magDir[0]*pv.mag,0,S.magDir[2]*pv.mag):null;
+ /* (One gun 7.375) The barrel is the frame's. It comes back locked to the slide for the first 3 mm, then is stopped and
+    its breech dropped out of the slide: a Browning's barrel tilts about where the slide's nose carries it, about a
+    degree and a half (pov-weapons.ts tilt, brec); a Beretta's and a P38's stays level, a Makarov's does not move. */
+ if(tag==='barrel'){
+  const d=S.travel*(pv.slide||0);
+  if(!(d>0)||!(S.brec||S.tilt))return null;
+  const X       =[];
+  if(S.tilt)X.push({M:rotM([0,1,0],-S.tilt*Math.min(1,d/.008)),o:[S.s1-d,0,bz]});
+  X.push({d:[-Math.min(S.brec||0,d),0,0]});
+  return X;
+ }
+ /* the next round at the top of the magazine, seen in the port with the slide back: there while the gun has one */
+ if(tag==='next'){const u=C.u;return pv.magHide||pv.mag>0||u&&(u.rounds??1)<=0?XF_HIDE:null;}
+ /* the slide stop, up in the slide's notch while it holds the slide open on an empty magazine */
+ if(tag==='stop')return pv.held?shift(0,0,.002):null;
  const Cy=S.cyl;
  if(Cy&&(tag==='cyl'||tag==='crane'||tag==='brk'||tag.startsWith('rim'))){
   if(tag.startsWith('rim')&&!(+tag.slice(3)<pv.rims))return XF_HIDE;
@@ -4202,6 +4255,7 @@ function drawPlayerWeapon(u     ){
  /* (while his eye is blended in from where it was, pov-control.js seedBlend, the weapon is drawn where the eye is drawn) */
  const fr=C.wfDraw||C.wf,S=V.spec(key),parts=V.parts(key),mz=C.muzzleDraw||C.muzzle;
  C.u=u;   // whose gun, for its action on a shot
+ FP_MAN.id=u.id;FP_MAN.frame=frameNo;   // (One gun 7.375) and whose cases this view throws itself (pov-control.ts)
  C.ap=vmParts(u,key);   // and its working parts at the moment drawn (actions.js)
  /* By hand 7.37.9: his support hand in a magazine change where the battle's strokes have it (pov-control.js handAt),
     put on this gun, and the drawn magazine with it while it is in his hand or falling (partXf, drawHands) */
@@ -4231,10 +4285,10 @@ function drawPlayerWeapon(u     ){
    const P=X?(v     )=>xfP(X,v):(v     )=>v,A=X?(v     )=>xfV(X,v):(v     )=>v;
    const colour=vmCol(q.col||'#222');
    if(q.k==='box'){
-    vmBox(fr,P(q.c),A(q.ax),A(q.az),q.s,colour);
+    vmBox(fr,P(q.c),A(q.ax),A(q.az),q.s,colour,GUN_LIT);
    }else if(q.k==='cyl'){
     const a=frameP(fr,P(q.a)),b=frameP(fr,P(q.b));
-    seg(a[0],a[1],a[2],b[0],b[1],b[2],q.r*2,.6,colour,SEG_ROUND|SEG_SHADED);
+    seg(a[0],a[1],a[2],b[0],b[1],b[2],q.r*2,.6,colour,SEG_ROUND|SEG_SHADED|GUN_PAT);
    }else if(q.k==='tube'){
     vmTube(fr,P(q.a),P(q.b),q.r0,q.r1,q.t,colour,q.n||14);
    }else if(q.k==='disc'){
@@ -4261,7 +4315,9 @@ function drawPlayerWeapon(u     ){
   if(C.flash>0&&C.muzzle){
    const f=C.flash/.06,m=ownM||mz,F=fr.F,tube=S.cls==='tube',sc=tube?1.8:S.can?.25:S.cls==='pistol'?pistolFlash(u,S):1;
    const jet=(tube?.6:.26)*sc*(.5+f*.6),fl=own&&gw&&gw.plasma?'#c9b2ff':'#ffd98a';
-   seg(m[0],m[1],m[2],m[0]+F[0]*jet,m[1]+F[1]*jet,m[2]+F[2]*jet,.07*sc*(.5+f),2,C_.packColour(fl,f*.85),SEG_GLOW);
+   /* (One gun 7.375) the jet as burning gas thinning along the bore's line, a ball at the muzzle and smaller ones out
+      along it: it was one glowing capsule, and looked along from behind the gun a capsule is a square of light */
+   for(let i=1;i<=4;i++){const t=i/4,jx=jet*t;glowParticle(m[0]+F[0]*jx,m[1]+F[1]*jx,m[2]+F[2]*jx,.11*sc*(.6+f*.6)*(1.15-.7*t),C_.packColour(fl,f*.8*(1.05-.6*t)),1);}
    glowParticle(m[0]+F[0]*jet*.3,m[1]+F[1]*jet*.3,m[2]+F[2]*jet*.3,.16*sc*(.6+f*.6),C_.packColour(fl,f*.9),1);
    glowParticle(m[0],m[1],m[2],.06*sc,C_.packColour('#ffffff',f),1);
    /* A revolver's flash also comes out of the gap between the cylinder and the barrel, both sides. */
@@ -4303,11 +4359,13 @@ function drawGunModel(key     ,fr     ,o      ){
   const mv=back&&(q.tag==='bolt'||q.tag==='slide');
   const P=mv?(v     )=>[v[0]-back,v[1],v[2]]:(v     )=>v;
   const colour=vmCol(q.col||'#222');
-  if(q.k==='box')vmBox(fr,P(q.c),q.ax,q.az,q.s,colour);
-  else if(q.k==='cyl'){const a=frameP(fr,P(q.a)),b=frameP(fr,P(q.b));seg(a[0],a[1],a[2],b[0],b[1],b[2],q.r*2,.4,colour,SEG_ROUND|SEG_SHADED);}
+  if(q.k==='box')vmBox(fr,P(q.c),q.ax,q.az,q.s,colour,GUN_LIT);
+  else if(q.k==='cyl'){const a=frameP(fr,P(q.a)),b=frameP(fr,P(q.b));seg(a[0],a[1],a[2],b[0],b[1],b[2],q.r*2,.4,colour,SEG_ROUND|SEG_SHADED|GUN_PAT);}
   else if(q.k==='tube')vmTube(fr,P(q.a),P(q.b),q.r0,q.r1,q.t,colour,q.n||14);
   else if(q.k==='disc'){const c=frameP(fr,P(q.c));disc(c[0],c[1],c[2],q.r,.3,colour,1,DISC_SHADED);}
-  else if(q.k==='lens'&&q.r>.004){const c=frameP(fr,P(q.c));disc(c[0],c[1],c[2],q.r*.95,.3,glass,1,DISC_SHADED);}
+  /* (One gun 7.375) a rear sight is its own outline in metal (solidLens): it was a dark disc as wide as the blur the
+     firer's eye makes of it, hanging over the receiver of a gun on a bench */
+  else if(q.k==='lens')solidLens(fr,q);
   n++;
  }
  if(o&&o.fit&&GL.gunExtras&&!only)GL.gunExtras(o.fit,fr,window.CinderViewmodels.spec(key));
@@ -5132,6 +5190,13 @@ function setCommon(p     ,lit     ){
  if(u.uAmbAdd)gl.uniform3fv(u.uAmbAdd,amb.add);
  if(u.uTime)gl.uniform1f(u.uTime,sim.time%1000);
  if(u.uCamo){gl.uniform3fv(u.uCamo,CAMO_PAL);gl.uniform4fv(u.uCamoKind,CAMO_KIND);}
+ /* (In his hands 7.370) the cockpit's probe on units 19 and 20 (gl-core.ts PROBE_GLSL) for a camera in a cockpit; while it
+    is being drawn, and for every other picture, none bound (its own texture is then the frame being drawn into) */
+ if(u.uProbe){const on=PROBE.on&&!PROBE.drawing,a=PROBE.at;
+  gl.uniform4f(u.uProbe,a[0],a[1],a[2],on?1:0);if(u.uProbeK)gl.uniform4f(u.uProbeK,PROBE.near,PROBE.far,PROBE.S,0);
+  gl.activeTexture(gl.TEXTURE19);gl.bindTexture(gl.TEXTURE_2D,on?PROBE.tex:null);if(u.uProbeC)gl.uniform1i(u.uProbeC,19);
+  gl.activeTexture(gl.TEXTURE20);gl.bindTexture(gl.TEXTURE_2D,on?PROBE.ztex:null);if(u.uProbeZ)gl.uniform1i(u.uProbeZ,20);
+  gl.activeTexture(gl.TEXTURE0);}
  /* (Dressed) THE BATTLE'S SUN ON A MAN'S CLOTH in its own light (gl-core.js bodyShade): toward the map's sun (SUN, the run of
     its shadows a metre of height: they fall away from it), and the share of his light that comes from it: all of it on a
     clear day, what the weather leaves of the beam (LIGHT_WEATHER), half at dusk and a quarter under the moon (EST), none in
@@ -5213,9 +5278,9 @@ function craftSubmit(){
  c.sun=[A[0]*S[0]+A[1]*S[1]+A[2]*S[2],A[3]*S[0]+A[4]*S[1]+A[5]*S[2],A[6]*S[0]+A[7]*S[1]+A[8]*S[2]];
  CRAFT=c;
  const e=POV.eye,ex=e.x,ey=e.y,ez=e.z;
- craftSwap();e.x=c.eye[0];e.y=c.eye[1];e.z=c.eye[2];
+ craftSwap();CRSUB=true;e.x=c.eye[0];e.y=c.eye[1];e.z=c.eye[2];
  try{if(K.submit)K.submit(API,c);}catch(err){console.warn('Cinderline GL: what the craft holds',err);}
- finally{e.x=ex;e.y=ey;e.z=ez;craftSwap();}
+ finally{e.x=ex;e.y=ey;e.z=ez;craftSwap();CRSUB=false;}
 }
 /* ...and drawn: after the world, over it, the depth cleared (nothing of the world is nearer than the craft's own walls but
    through its windows), with the camera made in the frame from the same look the world's was carried out of, so the two
@@ -6017,6 +6082,8 @@ function sunMapDraw(){
    if(u.uDpr)gl.uniform1f(u.uDpr,0);if(u.uPersp)gl.uniform1f(u.uPersp,0);if(u.uNearW)gl.uniform1f(u.uNearW,.06);
    gl.bindVertexArray(vao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,b.count);
   }
+  /* (The rig) and the men in their skin, as the sun sees them */
+  if(GL.rig)GL.rig.depth(M);
  };
  /* the whole place */
  /* (Lie of the land) and when the fine ground's squares drawn fine have changed (fineLod), as the eye draws them */
@@ -6121,10 +6188,87 @@ function flashMapDraw(){
    if(u.uDpr)gl.uniform1f(u.uDpr,0);if(u.uPersp)gl.uniform1f(u.uPersp,1);if(u.uNearW)gl.uniform1f(u.uNearW,N);
    gl.bindVertexArray(vao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,b.count);
   }
+  /* (The rig) and the men in their skin, as the flash sees them */
+  if(GL.rig)GL.rig.depth(M);
  }
  gl.disable(gl.SCISSOR_TEST);gl.disable(gl.POLYGON_OFFSET_FILL);
  gl.bindVertexArray(null);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
  FLASHMAP.on=true;FLASHMAP.far=F;FLASHMAP.stat=stat;
+}
+/* (In his hands 7.370) THE COCKPIT'S PROBE (gl-core.ts PROBE_GLSL reads it). A camera in a cockpit (GL.camShot's
+   cam.inside) has what her glass and his visor give back drawn first: round a point between his face and his panel
+   (GL.probeOf, face-cam.ts) the battle's own drawing of her cockpit, her pilot and the light of her displays, through the
+   flash's six lenses (FLASHMAP.faces, flashLens) into one texture three faces by two, colour and depth, S texels a face.
+   It is a small frame of its own: the batches begun again with only what is in her (the frame's number moved on, so the
+   rig begins its men again too), drawn six times; the shot's own frame is begun after it as it always was. Out to 3 m:
+   her cockpit and the nose ahead of it; what lies further is the sky the glass's own law gives. */
+const PROBE     ={S:320,tex:null,ztex:null,fb:null,failed:false,on:false,drawing:false,at:[0,0,0],near:.02,far:3,M:new Float32Array(16)};
+GL.probe=PROBE;
+function probeInit(){
+ if(PROBE.fb)return true;
+ if(PROBE.failed)return false;
+ try{
+  const S=PROBE.S,mk=(ifmt     ,fmt     ,type     ,filt     )=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);
+   gl.texImage2D(gl.TEXTURE_2D,0,ifmt,3*S,2*S,0,fmt,type,null);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,filt);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,filt);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);return t;};
+  const t=mk(gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,gl.LINEAR),z=mk(gl.DEPTH_COMPONENT24,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,gl.NEAREST);
+  gl.bindTexture(gl.TEXTURE_2D,null);
+  const fb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,z,0);
+  const ok=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  if(!ok)throw new Error('incomplete');
+  PROBE.tex=t;PROBE.ztex=z;PROBE.fb=fb;
+ }catch(e){console.warn('Cinderline GL: no probe for a cockpit; its glass gives back the sky alone.',e);PROBE.failed=true;return false;}
+ return true;
+}
+function probeDraw(spec     ){
+ PROBE.on=false;
+ if(!spec||!spec.at||!POV.on||!probeInit())return;
+ const S=PROBE.S,N=PROBE.near,F=PROBE.far,L=spec.at,M=PROBE.M,keepRT=RT,mvp=MVP.slice();
+ frameNo++;
+ for(const k in B)if(k!=='segStatic'&&k!=='discStatic'&&k!=='wall')B[k].reset();
+ LENSQ.length=0;shadowDyn.n=0;TRI.n=0;VEIL.n=0;
+ PROBE.drawing=true;GL.probing=spec;
+ let ok=false;
+ try{
+  spec.queue();
+  for(const k in B)if(k!=='segStatic'&&k!=='discStatic'&&k!=='wall')B[k].upload();
+  shadowDyn.upload();TRI.upload();VEIL.upload();
+  gl.bindFramebuffer(gl.FRAMEBUFFER,PROBE.fb);
+  gl.disable(gl.SCISSOR_TEST);gl.viewport(0,0,3*S,2*S);
+  gl.depthMask(true);gl.clearColor(0,0,0,0);gl.clearDepth(1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.disable(gl.STENCIL_TEST);gl.disable(gl.CULL_FACE);gl.enable(gl.SCISSOR_TEST);
+  RT={w:S,h:S,focal:S/2,eye:{x:L[0],y:L[1],z:L[2]},nearW:N};
+  for(const fc of FLASHMAP.faces){
+   flashLens(M,L,fc,N,F);MVP.set(M);
+   gl.viewport(fc[3]*S,fc[4]*S,S,S);gl.scissor(fc[3]*S,fc[4]*S,S,S);
+   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.depthMask(true);
+   gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+   drawBoxes();
+   drawInst(GL.roundDepth!==false&&PR.segDepth?PR.segDepth:PR.seg,VAO.seg,B.seg,4,false);
+   drawInst(PR.disc,VAO.disc,B.disc,4,false);
+   if(TRI.n){const mp=PR.mesh;gl.useProgram(mp.p);setCommon(mp,true);gl.uniform1f(mp.u.uAlpha,1);gl.bindVertexArray(TRI.vao);gl.drawArrays(gl.TRIANGLES,0,TRI.n);}
+   if(GL.rig&&GL.rig.colour)GL.rig.colour(M);
+   gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(true);
+   if(spec.opaque)spec.opaque();
+   /* her displays' and lamps' light, over what they are on */
+   gl.bindVertexArray(null);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
+   gl.depthMask(false);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
+   drawInst(PR.part,VAO.glow,B.glow,4,false);
+   drawInst(PR.seg,VAO.segGlow,B.segGlow,4,false);
+   drawInst(PR.disc,VAO.discGlow,B.discGlow,4,false);
+  }
+  ok=true;
+ }catch(e){console.warn('Cinderline GL: the cockpit\'s probe',e);}
+ finally{
+  PROBE.drawing=false;GL.probing=null;RT=keepRT;MVP.set(mvp);
+  gl.disable(gl.SCISSOR_TEST);gl.depthMask(true);gl.disable(gl.BLEND);gl.bindVertexArray(null);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,glCanvas.width,glCanvas.height);
+ }
+ if(ok){PROBE.on=true;PROBE.at=L.slice();}
 }
 /* (Crowns) THE LEAF MAP: the battle's crowns as the sun sees them. Over the whole place, along the sun's own lens
    (sunLens), for every texel the leaves on the sun's line through it: tau, each crown's sigma times its chord through the
@@ -6861,11 +7005,15 @@ function motionOf(u     ,stance     ,aim     ,moving     ,x     ,y     ,trunk   
       springs (his hands bring the climb back as quickly and as steadily as his handling, his body comes back as his
       posture lets it). A pistol, a launcher, or the model off: the table, as before. */
    const K=window.CinderKick?CinderKick.shot(sim,u,u.posture,KICK_HOLD):null;
-   if(K){m.rkv+=K.kick;m.rrv+=K.rise;m.rbv+=K.shove;const sp=m.sp||(m.sp=[0,0,0,0,0,0]);sp[0]=K.fw;sp[1]=K.fz;sp[2]=K.rw;sp[3]=K.rz;sp[4]=K.sw;sp[5]=K.sz;}
+   /* (One gun 7.375) A man in the player's hands has his climb in his aim already (pov-control.ts kickFor raises the
+      weapon's pitch, and the battle aims him along it): the drawing added its own on top, so seen from outside his
+      muzzle rose twice as far as any other man's. The butt's push and his body's are the drawing's alone, and stay. */
+   const own=!!(u.possessed&&u.ctrl);
+   if(K){m.rkv+=K.kick;if(!own)m.rrv+=K.rise;m.rbv+=K.shove;const sp=m.sp||(m.sp=[0,0,0,0,0,0]);sp[0]=K.fw;sp[1]=K.fz;sp[2]=K.rw;sp[3]=K.rz;sp[4]=K.sw;sp[5]=K.sz;}
    else{
     const [k,r,s]=recoilOf(u),prone=u.posture==='prone',bip=prone&&RD.gunOf(u.weapon,u.weaponId).bipod;
     const body=prone?.3:u.posture==='crouch'?.7:1;
-    m.rkv+=k*(bip?.6:1);m.rrv+=r*(bip?.45:prone?.8:1)*(.85+((u.id*7+Math.floor(now*50))%10)*.03);m.rbv+=s*body;
+    m.rkv+=k*(bip?.6:1);if(!own)m.rrv+=r*(bip?.45:prone?.8:1)*(.85+((u.id*7+Math.floor(now*50))%10)*.03);m.rbv+=s*body;
     m.sp=null;
    }
    ejectBrass(u);
@@ -6878,7 +7026,29 @@ function motionOf(u     ,stance     ,aim     ,moving     ,x     ,y     ,trunk   
  gunWeight(m,u,carry,trunk0,trunk,gp0,m.gp,dt);
  return m;
 }
+/* (One gun 7.375) One case a round, and out of the gun. A shot seen close threw two: this file's own spark (BRASS, from
+   a point on the gun's line, always to the right) and the battle's case (casings.ts), which starts beside the man at
+   the height of his posture and is the one that lands, lies and builds the heap. Close, the battle's case is now the
+   only one, and it is drawn out of the port of the gun in his hands (pov-weapons.ts caseOut, put in the world by
+   nearGun): the difference between that port and where the battle starts it is worn off over its flight, so it leaves
+   the gun and comes down where the battle has it. Far off, where a case is a spark, the spark stays. */
+const CASE_FROM=new WeakMap            (),PORTS=new Map            (),FP_MAN={id:-1,frame:-9};
+function caseFrom(c     ){
+ let d=CASE_FROM.get(c);
+ if(d!==undefined)return d;
+ d=null;
+ const age=sim.time-c.born,P=c.by!=null?PORTS.get(c.by):null;
+ if(P&&age>=0&&age<.15&&frameNo-P.frame<=2){
+  /* where and how fast the battle started it (it has flown `age` since, with nothing yet in its way) */
+  const g=9.81,x0=c.x-c.vx*age,y0=c.y-c.vy*age,z0=c.z-c.vz*age-.5*g*age*age,vz0=c.vz+g*age,h=Math.max(.05,z0-hAt(c.x,c.y));
+  d={dx:P.x-x0,dy:P.y-y0,dz:P.z-z0,T:Math.max(.12,(vz0+Math.sqrt(vz0*vz0+2*g*h))/g)};
+ }
+ CASE_FROM.set(c,d);
+ return d;
+}
 function ejectBrass(u     ){
+ /* (close, the battle's own case is drawn; and his own view throws its own man's) */
+ if(view.k*dprNow*.05>1.2||FP_MAN.id===u.id&&frameNo-FP_MAN.frame<=1)return;
  const rec=MUZZLE.get(u.id);
  if(!rec||u.weapon==='AT'||u.weaponId==='rpg7'||u.weaponId==='launcher'||u.weaponId==='gl40')return;
  /* A revolver keeps its empties until it is opened (pistols.js); a plasma gun has no case to throw (the Lance's bolt
@@ -7825,6 +7995,9 @@ function poseLiving(u     ,out     )     {
  L_ARG.t=now;L_ARG.seed=b.seed;L_ARG.rate=b.rate;
  L_ARG.sway=(.005+(u.suppression||0)*.03+(u.fatigue||0)*.014)*b.steady*(bip?.3:(SPD.on?pst:u.posture)==='prone'?.6:(SPD.on?pst:u.posture)==='crouch'?.8:1);
  A.life=L_ARG;
+ /* (In step 7.372) on his feet and going, his legs and trunk are the recorded man's, played in step with the battle's own
+    footfalls (moves.ts drive, movesOf below) */
+ A.rec=movesOf(u,A,m,body,SFT0,now);
  const aimW=Math.max(0,Math.min(1,m.aim));
  /* (Raise 7.124) The weapon where the battle has it (raise.ts): with nothing in his hands but the weapon, the pose is
     his raise, his own carry (the last one that was not up) into the high ready, the high ready into the sights. */
@@ -7878,6 +8051,14 @@ function poseLiving(u     ,out     )     {
  if(u.throwing){const TS=CinderSim.Simulation;if(TS.throwPoseAt)TS.throwPoseAt(sim,u,now,out);}
  handsLiving(u,out,m,trunk,now,carry,!!H,x,y,g,aiming);   // (From life 7.336) a change of hold is a reach
  return g;
+}
+/* (In step 7.372) The recorded man's legs and trunk for a man some of whom is drawn standing (the stand pose is drawn at
+   all: below the crouch it is not), on his own feet (no skis or snowshoes: their strides are the gait's), not aboard
+   and not afloat. GL.moves=false, or CinderMoves.K.on=false, is the drawing as it was. */
+function movesOf(u     ,A     ,m     ,body     ,feet     ,now     ){
+ const MV=window.CinderMoves;
+ if(!MV||!MV.K.on||GL.moves===false||!body||feet||u.board||u.swimming||(m.stance||0)>=.999)return null;
+ return MV.drive(u,A,now);
 }
 /* Each joint of a body lying at g raised or lowered by the ground under it, w of the way (0 standing, 1 lying). Held to
    half a metre a joint, so a man lying at a wall's foot or a trench's lip is not stood up on it. */
@@ -8712,6 +8893,9 @@ function snowOnPack(at     ,kind        ,pb        ,pw        ,po        ,fx    
   if(near){const q=snowQ(ux,uy,uz,lx,ly,lz),m=P(.05,0);boxI(m[0]-fx*.003,m[1]-fy*.003,m[2]-fz*.003,.5,.18,.004,q,C.deck);}
  }
 }
+/* (The Relief Column 7.366) whether his snow kit is put away: a man at the base out of fighting order (places.js
+   u.routine.unarmed, drawn by places-fx.js's routinePose) has his skis or snowshoes with his rifle and his kit, not on him */
+function stowed(u     )          { return !!(u && u.routine && u.routine.unarmed && GL.routinePose && !carryRole(u)); }
 /* His snow kit with no pack to strap it to: slung on his back by a strap over his left shoulder and across his chest. His
    skis bound base to base, across his back from behind his right hip to over his left shoulder, their tips up and turned
    away from him, his poles bound beside them; his snowshoes flat against his back, noses up. bk how far his back is behind
@@ -8802,6 +8986,21 @@ function cramponUnder(x        ,y        ,ux        ,uy        ,zb        ,sl   
  }
  pt(.15,.032,.098,.15,-.032,.098,.016,C.strap);pt(.06,.042,.105,.06,-.042,.105,.016,C.strap);
 }
+/* (The rig) A MAN IN HIS SKIN (gl-rig.ts): a whole, dressed man of the battle, drawn in the world's own frame and large
+   enough in the picture for a skin to be seen (GL.rig.min pixels a metre; smaller, his round segments keep the pixel's
+   width they are never drawn under). His row in the picture's rig, or -1: the round segments draw him, as they do every
+   figure the skin does not yet know (aboard a tilted hull, in a craft's own frame, the hand's own view, the infected,
+   the Foundry's frames, a body that has lost a limb), and every man while the clip tap listens, which measures the
+   segments. */
+let CRSUB=false;
+function rigMan(p     ,K     ,L     ,skin     ,hand     ,handW     ){
+ const RG=GL.rig;
+ if(!RG||TAP||TILT||VM||CRSUB||!RG.ready())return -1;
+ const px=kitPx(p[0],p[1],p[2]);
+ if(!(px>=RG.min))return -1;
+ return RG.man(p,px,K.jacket,K.trousers,K.boot,skin,hand,K.camoJ||0,K.camoT||0,!!K.rolled,K.who&&K.who.id||0,RG.widths(L,!!K.rolled,handW));
+}
+function wholeBody(bones     ){for(const b of bones)if(b.hidden||b.cut)return false;return true;}
 function drawKit(p     ,K     ,opts     ){
  const X=(i     )=>p[i*3],Y=(i     )=>p[i*3+1],Z=(i     )=>p[i*3+2];
  let ux=X(J.chest)-X(J.pelvis),uy=Y(J.chest)-Y(J.pelvis),uz=Z(J.chest)-Z(J.pelvis);
@@ -8855,7 +9054,9 @@ function drawKit(p     ,K     ,opts     ){
   const PO=opts.pack;
   /* (Over the snow 7.281) no pack: his skis or snowshoes slung on his back when they are not on his feet */
   if(!K.pack&&PO!=='off'){const W=K.who,SK2=W&&W.snowKit,SSm=CinderSim.Simulation.snowKitModel;
-   if(SK2&&!SK2.worn&&SSm&&SSm.on===true)snowSlung(at,SK2.kind,-(TRV.vest?TRV.vest.back:TRV.back),TRV.vest?TRV.vest.front:TRV.front,tu,fx,fy,fz,lx,ly,lz,ux,uy,uz,kitPx(X(J.chest),Y(J.chest),Z(J.chest))>22);
+   /* (The Relief Column 7.366) a man going about his day at the base has his skis put away with his rifle and his kit
+      (kitItems below): a counsellor at his table, a clerk at the counter, a man in the queue */
+   if(SK2&&!SK2.worn&&SSm&&SSm.on===true&&!stowed(W))snowSlung(at,SK2.kind,-(TRV.vest?TRV.vest.back:TRV.back),TRV.vest?TRV.vest.front:TRV.front,tu,fx,fy,fz,lx,ly,lz,ux,uy,uz,kitPx(X(J.chest),Y(J.chest),Z(J.chest))>22);
    /* (Footing 7.282) his ice axe behind his right shoulder under his harness, head up, when it is not in his hand */
    const CK=W&&W.climbKit,CSm=CinderSim.Simulation.steepModel;
    if(CK&&CK.axe&&!CK.axeOut&&CSm&&CSm.on===true){const h=at(J.pelvis,-(TRV.vest?TRV.vest.back:TRV.back)-.03,-.11,tu(1.02)+.08,SNA);
@@ -8869,7 +9070,7 @@ function drawKit(p     ,K     ,opts     ){
       (Carriers 7.179) near to, an assault pack as it is (carrier-mesh.ts CM.pack), its medic's patch on it */
    /* (Over the snow 7.281) his skis or snowshoes strapped to it when they are not on his feet */
    {const W=K.who,SK2=W&&W.snowKit,SSm=CinderSim.Simulation.snowKitModel;
-    if(SK2&&!SK2.worn&&SSm&&SSm.on===true)snowOnPack(at,SK2.kind,pb,K.packW||.25,K.packOut||.17,fx,fy,fz,lx,ly,lz,ux,uy,uz,kitPx(X(J.chest),Y(J.chest),Z(J.chest))>22);
+    if(SK2&&!SK2.worn&&SSm&&SSm.on===true&&!stowed(W))snowOnPack(at,SK2.kind,pb,K.packW||.25,K.packOut||.17,fx,fy,fz,lx,ly,lz,ux,uy,uz,kitPx(X(J.chest),Y(J.chest),Z(J.chest))>22);
     /* (Footing 7.282) his ice axe on its back, head down in its loop and shaft up it, and his crampons in their bag on its
        top, when they are not in his hand or on his feet */
     const CK=W&&W.climbKit,CSm=CinderSim.Simulation.steepModel;
@@ -8930,7 +9131,10 @@ function drawKit(p     ,K     ,opts     ){
      his heel and instep, the toe cap darker and lower at its front, the laces down its top; the foot of his shin is its
      shaft. Each part along the line of the ground under it, heel and toe each over their own ground as before. Farther off,
      the one round segment it was everywhere: a sausage half in the ground. */
-  if(kitPx(x,y,z)>22){
+  /* (The rig) a man in his skin (opts.rig, his row): his boot laid on his shin and on the floor under it at any distance
+     (the law of the ankle, rig.ts bootLie): flat as below wherever an ankle can, else on its hinge */
+  const RGk=opts.rig!=null&&opts.rig>=0?opts.rig:-1,near=kitPx(x,y,z)>22;
+  if(near||RGk>=0){
    const run=Math.hypot(tx,ty)||1,ux=tx/run,uy=ty/run,yaw=Math.atan2(uy,ux);
    /* (No clipping 7.155) off the ground (on a vehicle's floor, a sill, in the air) it pitches with his trunk no more than
       0.08 (5 degrees): it had followed his trunk's lean, and a man sat bowed in a cab, or leaning to pull its door to, had
@@ -8956,6 +9160,11 @@ function drawKit(p     ,K     ,opts     ){
     if(th>.01){pc=Math.cos(th);ps=Math.sin(th);zb=zj-.03;sl=0;}else th=0;
    }
    const q=th?wheelQ(yaw,th):sl?wheelQ(yaw,-Math.atan(sl)):quatYaw(yaw);
+   if(RGk>=0){
+    /* the floor under it: a ramp's or a vehicle's as the flat lie has it; the ground under heel and toe; none in the air */
+    const fl=FS!=null||opts.aboard,rc=zj-gF<.3;
+    GL.rig.foot(RGk,j===J.lFo?0:1,p,j===J.lFo?J.lHi:J.rHi,j===J.lFo?J.lKn:J.rKn,j,tx,ty,tz,ux,uy,zb,sl,th,fl?1:dn,!!SNW,fl?zb:rc?gF+gH+(gT-gH)*.05/.21:NaN,fl?sl:rc?(gT-gH)/.21:0);
+   }else{
    const sole=C.shadePacked(K.boot,.42),toe=C.shadePacked(K.boot,.72);
    const part=(f     ,z0     ,l     ,wd     ,h     ,c     )=>{
     if(th){const zr=z0-.03,F=f*pc+zr*ps;boxI(x+ux*F,y+uy*F,zj+zr*pc-f*ps,l,wd,h,q,c);}
@@ -8973,11 +9182,12 @@ function drawKit(p     ,K     ,opts     ){
     const b0=zb+.05,sx=x-ux*.02,sy=y-uy*.02;
     seg(sx,sy,b0,sx+dx*.17,sy+dy*.17,b0+dz*.17,.122,.8,K.boot,SEG_ROUND|SEG_SHADED|SEG_CLOTH);
     seg(sx+dx*.155,sy+dy*.155,b0+dz*.155,sx+dx*.18,sy+dy*.18,b0+dz*.18,.13,.8,toe,SEG_SHADED|SEG_CLOTH);}
+   }
    /* (Over the snow 7.281) his ski along the ground under it where his foot is down (its own length's slope), along his
       boot where it is up; his snowshoe as his boot */
-   if(SNW==='ski')skiUnder(x,y,ux,uy,zb+sl*.065,sl,SNS,true);
-   else if(SNW==='shoe')shoeUnder(x,y,ux,uy,yaw,zb+sl*.065,sl,LIE?Math.max(dn,LIE[2]):dn,true);
-   else if(CRW)cramponUnder(x,y,ux,uy,th?zj-.03*pc:zb,th?-ps/pc:sl,q);
+   if(SNW==='ski')skiUnder(x,y,ux,uy,zb+sl*.065,sl,near&&SNS,near);
+   else if(SNW==='shoe')shoeUnder(x,y,ux,uy,yaw,zb+sl*.065,sl,near?LIE?Math.max(dn,LIE[2]):dn:1,near);
+   else if(CRW&&near)cramponUnder(x,y,ux,uy,th?zj-.03*pc:zb,th?-ps/pc:sl,q);
   }else{
    seg(x-tx*.05,y-ty*.05,z-tz*.05+gH*dn,x+tx*.16,y+ty*.16,z+tz*.16+gT*dn,.1,.8,K.boot,SEG_ROUND|SEG_SHADED|SEG_CLOTH);
    if(SNW){const run=Math.hypot(tx,ty)||1,ux=tx/run,uy=ty/run,yaw=Math.atan2(uy,ux),L=snowLie(x,y,ux,uy,SNW,Math.max(gF,z-.03),0);
@@ -8994,7 +9204,7 @@ function drawKit(p     ,K     ,opts     ){
    made again whenever what he wears changes); the infected in rags on the body each kept; a figure with no man to it the
    standard man in issue. The boot's shaft at a distance (the near boot draws its own, drawKit): EST 0.11 m. */
 const BOOT_W=.11;
-const LIMB0     ={thigh:[0,0],shin:[0,0],upper:[0,0],fore:[0,0],foreBare:[0,0],neck:0,hips:0,trunk:null};
+const LIMB0     ={thigh:[0,0],shin:[0,0],upper:[0,0],fore:[0,0],foreBare:[0,0],neck:0,hips:0,trunk:null,rig:null};
 function limbsFor(u     ,K     ,ZT     ){
  const SS=CinderSim.Simulation,DM=SS.dressedModel,on=!!(DM&&DM.on);
  if(!SS.limbsOf){const O=DM&&DM.old||{thigh:[.13,.13],shin:[.11,.11],upper:[.1,.1],fore:[.085,.085],foreBare:[.085,.085],neck:.08,hips:.17};return O;}
@@ -9008,7 +9218,8 @@ function limbsFor(u     ,K     ,ZT     ){
   /* (Carriers 7.179) and his carrier as it is: plates in or not (his dress's carrier, body-armour.ts S.carrierOf) */
   const cv=K.vest?K.carrier||true:false;
   let L=K.limbs;if(L&&L.on===on&&L.ton===ton&&L.b===body&&L.c===K.clothes&&L.v===cv)return L;
-  L=K.limbs={on,ton,b:body,c:K.clothes,v:cv,thigh:[0,0],shin:[0,0],upper:[0,0],fore:[0,0],foreBare:[0,0],neck:0,hips:0,trunk:null};
+  /* (rig: how much broader than his skin he is, bone by bone; gl-rig.ts widths keeps it here) */
+  L=K.limbs={on,ton,b:body,c:K.clothes,v:cv,thigh:[0,0],shin:[0,0],upper:[0,0],fore:[0,0],foreBare:[0,0],neck:0,hips:0,trunk:null,rig:null};
   SS.limbsOf(body,K.clothes||'issue',L);
   if(SS.trunkOf)L.trunk=SS.trunkOf(body,K.clothes||'issue',cv,{mid:[0,0],side:[0,0],spread:0,front:0,back:0,seat:0,vest:null,vestKeep:null});
   return L;
@@ -9028,6 +9239,8 @@ function foreHand(p     ,e     ,h     ,f0     ,f1     ,fc     ,ff     ,hc     ,h
  const L=Math.hypot(hx-ex,hy-ey,hz-ez)||1,k=Math.max(.55,Math.min(.85,1-.07/L));
  const wx=ex+(hx-ex)*k,wy=ey+(hy-ey)*k,wz=ez+(hz-ez)*k;
  seg(ex,ey,ez,wx,wy,wz,f0,1,fc,taperF(ff,f0,f1));
+ /* (In his hands 7.370) a hand of no colour is one drawn by its own module (opts.ownHands: pilot-hands.ts), not here */
+ if(typeof hc==='number'&&(hc>>>24)===0)return;
  seg(wx,wy,wz,hx,hy,hz,hw,1,hc,SEG_ROUND|SEG_SHADED|SEG_CLOTH);
 }
 /* (Dressed) A knee pad (drawKit): knee j, its hip h and foot f; kr his trouser leg's radius at the knee; (fx, fy, fz) his
@@ -9081,7 +9294,8 @@ function drawSkeletonIn(p     ,team     ,dead     ,opts     ){
  const T=ZT?(dead?C.shadePacked(ZT.cloth,.82):ZT.cloth):K?K.jacket:dead?(team?DEAD.red:DEAD.blue):(team?LIVE.red:LIVE.blue);
  const TR=K?K.trousers:T;
  const boot=ZT?ZT.boot:K?K.boot:dead?DEAD.kit:LIVE.boot;
- const skin=ZT?(dead?C.shadePacked(ZT.skin,.85):ZT.skin):dead?DEAD.skin:LIVE.skin;
+ /* (The face 7.365) a man drawn with his own skin where the caller has it (opts.skin: an airman's, by who he is) */
+ const skin=ZT?(dead?C.shadePacked(ZT.skin,.85):ZT.skin):dead?DEAD.skin:opts&&opts.skin!=null?opts.skin:LIVE.skin;
  const bones=opts&&opts.bones;
  const X=(i     )=>p[i*3],Y=(i     )=>p[i*3+1],Z=(i     )=>p[i*3+2];
  const S=(a     ,b     ,w     ,min     ,c     ,fl=SEG_ROUND|SEG_SHADED|SEG_CLOTH)=>seg(X(a),Y(a),Z(a),X(b),Y(b),Z(b),w,min,c,fl);
@@ -9098,8 +9312,10 @@ function drawSkeletonIn(p     ,team     ,dead     ,opts     ){
   seg(X(a),Y(a),Z(a),mx,my,mz,wA,1,TR,taperF(FT,wA,wB));seg(mx,my,mz,X(b),Y(b),Z(b),BOOT_W*bk,1,boot,SEG_ROUND|SEG_SHADED|SEG_CLOTH);
  };
  const gone=K&&bones?new Set():null;
+ /* (The rig) a body with every limb on it lies in its skin, as it stood in it */
+ const RGB=K&&bones&&wholeBody(bones)?rigMan(p,K,L,skin,K.glove||skin,K.glove?GLOVE_W:HAND_W):-1;
  if(bones){
-  for(const b of bones){
+  if(RGB<0)for(const b of bones){
    if(b.hidden){
     if(gone)gone.add(b.b);
     if(b.cut&&b.stump!==undefined)disc(X(b.stump),Y(b.stump),Z(b.stump),Math.max(.07,b.w*.8),1,DEAD.stump,1,DISC_SHADED);
@@ -9130,7 +9346,7 @@ function drawSkeletonIn(p     ,team     ,dead     ,opts     ){
    /* The kit goes with the trunk; a limb that has gone takes its glove, pad or boot with it. */
    const trunk=!bones.some((b     )=>b.hidden&&b.a===J.pelvis&&b.b===J.chest);
    if(gone)for(const b of bones)if(b.hidden)for(const j of b.b===J.lKn?[J.lKn,J.lFo]:b.b===J.rKn?[J.rKn,J.rFo]:b.b===J.lEl?[J.lEl,J.lHa]:b.b===J.rEl?[J.rEl,J.rHa]:[b.b])gone.add(j);
-   drawKit(p,K,{torso:trunk,gone,pack:opts.pack});
+   drawKit(p,K,{torso:trunk,gone,pack:opts.pack,rig:RGB});
    if(K.tape)drawTape(p,K,gone);
   }
  }else{
@@ -9142,8 +9358,13 @@ function drawSkeletonIn(p     ,team     ,dead     ,opts     ){
   const FA=fore===T?L.fore:L.foreBare,hw=L.hips*bk,t0=L.thigh[0]*bk,t1=L.thigh[1]*bk,s0=L.shin[0]*bk,s1=L.shin[1]*bk;
   const u0=L.upper[0]*bk,u1=L.upper[1]*bk,f0=FA[0]*bk,f1=FA[1]*bk;
   /* his hands: his gloves, or his skin (foreHand) */
-  const HC=K&&K.glove||skin,HW=(K&&K.glove?GLOVE_W:HAND_W)*bk;
-  if(SPD.on){
+  /* (In his hands 7.370) opts.ownHands: his hands are drawn by their own module (pilot-hands.ts): here of no colour, which
+     the rig's skin and foreHand leave out */
+  const HC=opts&&opts.ownHands?((K&&K.glove||skin)&0xffffff)>>>0:K&&K.glove||skin,HW=(K&&K.glove?GLOVE_W:HAND_W)*bk;
+  /* (The rig) in his skin where he can be (rigMan: his limbs, trunk, hands, neck and boots one surface); else the
+     segments, as they were */
+  const RG=K?rigMan(p,K,L,skin,HC,HW):-1;
+  if(RG>=0){}else if(SPD.on){
    /* (Speed 7.3: the same segments in the same order, each written from the joints by segJ, the shins by shinJ) */
    const RS=SEG_ROUND|SEG_SHADED|SEG_CLOTH;
    if(ZT)segJ(p,J.pelvis,J.chest,ZT.torso,2,T,FJ);else trunk3(p,T,FJ,L.trunk);
@@ -9165,7 +9386,7 @@ function drawSkeletonIn(p     ,team     ,dead     ,opts     ){
   ST(J.rSh,J.rEl,u0,u1,1,T,FJ);foreHand(p,J.rEl,J.rHa,f0,f1,fore,FF,HC,HW);
   S(J.chest,J.head,L.neck*bk,1,skin);
   }
-  if(K)drawKit(p,K,{legYaw:opts.legYaw,pack:opts.pack,footSlope:opts.footSlope,heel:opts.heel});
+  if(K)drawKit(p,K,{legYaw:opts.legYaw,pack:opts.pack,footSlope:opts.footSlope,heel:opts.heel,rig:RG,aboard:opts.aboard});
   if(K&&K.tape)drawTape(p,K,null);
  }
  if(ZT&&!(opts&&opts.headGone)){
@@ -9211,8 +9432,12 @@ function drawSkeletonIn(p     ,team     ,dead     ,opts     ){
   }else{
    /* The Fifth's valley band round the helmet, under its edge (Colours 4.4). */
    if(K&&K.tape&&K.tape.helmet)disc(hx,hy,hz-.012,.138,2.2,K.tape.c,.95,DISC_SHADED|DISC_CLOTH);
-   disc(hx,hy,hz,.125,2,K?K.helmet:dead?DEAD.helmet:LIVE.helmet,.95,DISC_SHADED|DISC_CLOTH|((K&&K.camoH||0)<<4));
-   if(!dead)disc(hx,hy,hz+.05,.09,1,K?K.rim:LIVE.rim,.5,0);
+   /* (The face 7.365) an airman's helmet far off: its own paint, no rim, his visor dark across its front */
+   const hw=opts&&opts.unit||K&&K.who||null,fh=hw&&hw.airman&&CinderSim.Simulation.helmetOf?CinderSim.Simulation.helmetOf(hw,sim):null;
+   const fp=fh&&fh.finish==='paint'?C.shadePacked(col(fh.paint),K&&K.f||1):null;
+   disc(hx,hy,hz,.125,2,fp!=null?fp:K?K.helmet:dead?DEAD.helmet:LIVE.helmet,.95,DISC_SHADED|DISC_CLOTH|(fp!=null?0:(K&&K.camoH||0)<<4));
+   if(fp!=null){const a=opts&&(opts.headYaw??opts.facing)||0;disc(hx+Math.cos(a)*.075,hy+Math.sin(a)*.075,hz-.012,.07,1.1,col('#14171a'),.95,DISC_SHADED|DISC_CLOTH);}
+   else if(!dead)disc(hx,hy,hz+.05,.09,1,K?K.rim:LIVE.rim,.5,0);
    /* The mount on the front of our helmets, for the night sight. */
    if(K&&K.nvg&&!dead){const a=opts.headYaw??opts.facing??0;disc(hx+Math.cos(a)*.105,hy+Math.sin(a)*.105,hz+.03,.028,.6,K.dark,1,DISC_SHADED|DISC_CLOTH);}
   }
@@ -9250,13 +9475,16 @@ function meshHead(p     ,K     ,o     ,dead     ,skin     ){
  const HM=window.CinderHeadMesh;if(!HM||!HM.on||!HM.styles[HM.style])return false;
  const hx=p[J.head*3],hy=p[J.head*3+1],hz=p[J.head*3+2],c=[hx,hy,hz];
  if(HM.px(GL,c,.11)<HM.minPx)return false;
- const a=o.headYaw??o.facing??0,he=o.headEl||0,fwd=[Math.cos(a)*Math.cos(he),Math.sin(a)*Math.cos(he),Math.sin(he)];
+ const a=o.headYaw??o.facing??0,he=o.headEl||0,fwd=o.headFwd||[Math.cos(a)*Math.cos(he),Math.sin(a)*Math.cos(he),Math.sin(he)];
  const cx=p[J.chest*3],cy=p[J.chest*3+1],cz=p[J.chest*3+2],nx=hx-cx,ny=hy-cy,nz=hz-cz,nl=Math.hypot(nx,ny,nz)||1;
  /* which way is up for his head. The pose drops the head joint into the cheek weld when he aims and lays it forward when
     he is prone, so the line from his chest leans 55 to 70 degrees then; a living man holds his head near level to look
     where he looks, so its up is the world's, leaned toward his neck by at most 20 degrees. A dead man's lies along it. */
  let up=[nx/nl,ny/nl,nz/nl];
- if(!dead){const t=Math.min(Math.acos(Math.max(-1,Math.min(1,up[2]))),.35),hl=Math.hypot(nx,ny);up=hl>1e-6?[Math.sin(t)*nx/hl,Math.sin(t)*ny/hl,Math.cos(t)]:[0,0,1];
+ /* (The face 7.365) a head whose own axes the caller has (o.headFwd, o.headUp: a pilot's, his aircraft's attitude and his
+    look in them; a man on the ground is level with the world, a man in a banked aircraft with her) */
+ if(o.headUp)up=o.headUp;
+ else if(!dead){const t=Math.min(Math.acos(Math.max(-1,Math.min(1,up[2]))),.35),hl=Math.hypot(nx,ny);up=hl>1e-6?[Math.sin(t)*nx/hl,Math.sin(t)*ny/hl,Math.cos(t)]:[0,0,1];
   /* (Alive aboard) pitched to look up or down: his up tips back or forward with it, square to where he looks */
   if(he){const d=up[0]*fwd[0]+up[1]*fwd[1]+up[2]*fwd[2];up=[up[0]-d*fwd[0],up[1]-d*fwd[1],up[2]-d*fwd[2]];const l=Math.hypot(up[0],up[1],up[2])||1;up=[up[0]/l,up[1]/l,up[2]/l];}}
  {const hw=o.unit||(K&&K.who)||null;
@@ -9268,14 +9496,20 @@ function meshHead(p     ,K     ,o     ,dead     ,skin     ){
     goggles down over his eyes when the battle has them down (flares.ts gogglesOn), up on his brow after dark, in his pouch
     by day; the shell's own paint where nothing covers it; a man a few pixels across in half the curves */
  const who=o.unit||(K&&K.who)||null,SH=CinderSim.Simulation;
- const hel=gear==='helmet'?(who&&SH.helmetOf?SH.helmetOf(who,sim):!who&&K&&K.key==='crew'&&SH.helmetModel?SH.helmetModel.flightRec:null):null;
+ /* (The face 7.365) an airman's helmet as the caller has it (o.helmet: helmets.ts flightOf, a jet pilot's with its mask) */
+ const hel=gear==='helmet'?(o.helmet||(who&&SH.helmetOf?SH.helmetOf(who,sim):!who&&K&&K.key==='crew'&&SH.helmetModel?SH.helmetModel.flightRec:null)):null;
+ /* (and an airman out of his aircraft, the battle's soldier now: the look he had in it, face-cam.ts lookKeep) */
+ const AL=who&&who.airman&&GL.airmanLook?GL.airmanLook(who):null;
+ if(AL&&AL.skin!=null&&!dead)skin=AL.skin;
  const nvg=hel&&hel.device&&!dead?(sim.gogglesOn&&sim.gogglesOn(who)?'down':sim.isDark&&sim.isDark()?'up':'-'):'-';
- const gc=K&&K.crew&&K.headCol&&K.head===gear?K.headCol:gear==='helmet'?(hel&&hel.finish==='paint'&&K&&!K.crew?sh(col(hel.paint),(K.f||1)*(hel.worn?.94:1)):K?K.helmet:dead?DEAD.helmet:LIVE.helmet):gear==='cap'?K.jacket:gear==='beanie'?(K.head==='scarf'?sh(K.jacket,1.15):K.dark):gear==='boonie'?sh(KIT_COL.boonie,K.f):null;
+ const gc=K&&K.crew&&K.headCol&&K.head===gear?K.headCol:gear==='helmet'?(hel&&hel.finish==='paint'&&K&&(!K.crew||who&&who.airman)?sh(col(hel.paint),(K.f||1)*(hel.worn?.94:1)):K?K.helmet:dead?DEAD.helmet:LIVE.helmet):gear==='cap'?K.jacket:gear==='beanie'?(K.head==='scarf'?sh(K.jacket,1.15):K.dark):gear==='boonie'?sh(KIT_COL.boonie,K.f):null;
  const fo=Math.min(.24,Math.max(.1,2.6/view.k)),helm=gear==='helmet'&&K,px=HM.px(GL,c,.11);
  return HM.draw(API,{c,up,fwd,r:.11*(hel&&hel.headScale||1),skin,hair:KIT_COL.hair||DEAD.kit,gear,gearCol:gc,gearCol2:gc!=null?sh(gc,gear==='helmet'?.72:.85):null,
   /* his helmet's pattern, the Fifth's valley band under its edge, and the night sight's mount, as the billboards have them */
   camo:helm&&(!hel||hel.finish==='cover')&&K.camoH||0,band:helm&&K.tape&&K.tape.helmet?K.tape.c:null,mount:helm&&K.nvg&&!dead?K.dark:null,
-  helmet:hel,nvg,lod:px>=50?'near':px>=20?'mid':'far',ears:px>=20,
+  /* (The face 7.365) 'close': a head 180 pixels and more across (the camera on a pilot's panel, a face beside the eye);
+     an airman's visor down or up and its tint, where his eyes look, their colour, his flight's stripe: as the caller has them */
+  helmet:hel,nvg,lod:px>=90?'close':px>=50?'near':px>=20?'mid':'far',ears:px>=20,lens:o.lens||(AL?AL.lens:undefined),tint:o.tint||(AL?AL.tint:undefined),eyes:o.eyes,iris:o.iris,stripe:o.stripe!=null?o.stripe:AL?AL.stripe:undefined,
   /* (Muffs 7.267) what is in or over his ears as the battle has it in or on (ear-defence.ts), electronic cups in his helmet's fittings' colour */
   earpro:who&&!dead&&SH.earsOf&&SH.earDefenceModel&&SH.earDefenceModel.on===true?earproOf(who,hel):null,strap:K&&K.dark!=null?sh(K.dark,1.25):null,
   neckFrom:[cx+(hx-cx)*.4,cy+(hy-cy)*.4,cz+(hz-cz)*.4],neckR:.04,
@@ -9549,6 +9783,89 @@ function workOf(u     ){
  }
  return null;
 }
+/* ---- One gun 7.375: the gun in a man's hands, seen close ------------------------------------------------------------
+
+   Across a street a gun is a few capsules along the line the pose gives it (MODELS), which is all the eye could make of
+   it. Close, the capsules were the gun: a pistol three tubes, a machine gun a bar with a second bar floating clear over
+   it for its sight. From NEAR_GUN pixels a metre the gun drawn is the modelled one (pov-weapons.ts: the gun its firer
+   sees in his own hands), laid on the pose's line by its grip (its `held`: the hand the pose puts on the grip is on
+   this grip, its stock in his shoulder), its working parts where actions.ts has them at the moment drawn: the slide,
+   the hammer and the trigger, the carrier in its port, the belt, a magazine out in a change; his sight the one his kit
+   has on it (attach.ts fitOf), as he sees it himself. Only a gun with a model of its own that agrees with the pose
+   (held.ok): the rest keep the capsules. The flash and the tracer then leave from the modelled muzzle (noteMuzzle).
+   Lying on the ground it lies on its side. Drawing only. */
+const NEAR_GUN=110;
+/* the switch (CinderGL.nearGun): on, and the pixels a metre it starts from; off, every gun is its capsules as before */
+const NEAR_SW     ={on:true,px:NEAR_GUN};GL.nearGun=NEAR_SW;
+const NEAR_C     ={reload:0,ap:null,u:null,noMag:false,boltOpen:0,chargeBack:0,sup:null,pv:null,near:true,deployed:false},
+ NEAR_PV     ={slide:0,toggle:0,hammer:0,trig:0,pull:0,cyl:0,cylWant:0,mag:0,magHide:false,swing:0,brk:0,rims:0},
+ NEAR_FR     ={O:[0,0,0],F:[0,0,0],R:[0,0,0],U:[0,0,0]},NEAR_MZ     ={who:null,frame:-1,x:0,y:0,z:0};
+/* A lens as a thing looked at from outside: a rear sight's own outline (rearSight: the leaf, its ears, its base) as
+   metal, any other glass dark. */
+function solidLens(fr     ,q     ,X      ){
+ const o=X?xfP(X,q.c):q.c;
+ if(q.kind==='rear'&&q.shape){
+  const sh=q.shape,c=vmCol('#1d2022');
+  for(const r of sh.rects||[])vmBox(fr,[o[0],o[1]+r[0],o[2]+r[1]],[1,0,0],[0,0,1],[.003,r[2]*2,r[3]*2],c,GUN_LIT);
+  for(const d of sh.discs||[]){const w=frameP(fr,[o[0],o[1]+d[0],o[2]+d[1]]);disc(w[0],w[1],w[2],d[2],.3,c,1,DISC_SHADED);}
+  return;
+ }
+ if(q.r>.004){const w=frameP(fr,o);disc(w[0],w[1],w[2],q.r*.95,.3,vmCol('#1b2a33'),1,DISC_SHADED);}
+}
+function nearGun(bx     ,by     ,bz     ,ax     ,ay     ,az     ,sx     ,sy     ,sz     ,ux     ,uy     ,uz     ,role     ,id     ,key     ,who     ,dead     ,deployed     ,tint     ){
+ const V=window.CinderViewmodels;if(!V||!V.SPECS||!V.FIT)return false;
+ const vk0=V.key(id,role);
+ if(!(vk0===id||!id&&vk0===ROLE_MODEL[role]))return false;
+ const live=who&&!dead;
+ let vk=vk0;
+ if(live&&V.fit&&sim.fitOf){const f=sim.fitOf(who);if(f)vk=V.fit(vk0,f.optic||'iron');}
+ const parts=V.parts(vk),S=V.SPECS[vk],H=S&&S.held;
+ if(!parts||!H||!H.ok)return false;
+ const fr=NEAR_FR,sh=S.sightH||.06,ot=H.ot;
+ fr.O[0]=bx+ax*ot+ux*sh;fr.O[1]=by+ay*ot+uy*sh;fr.O[2]=bz+az*ot+uz*sh;
+ fr.F[0]=ax;fr.F[1]=ay;fr.F[2]=az;
+ if(GUN_DOWN){fr.R[0]=ux;fr.R[1]=uy;fr.R[2]=uz;fr.U[0]=-sx;fr.U[1]=-sy;fr.U[2]=-sz;fr.O[0]=bx+ax*ot-sx*sh;fr.O[1]=by+ay*ot-sy*sh;fr.O[2]=bz+az*ot-sz*sh+.02;}
+ else{fr.R[0]=sx;fr.R[1]=sy;fr.R[2]=sz;fr.U[0]=ux;fr.U[1]=uy;fr.U[2]=uz;}
+ const Cn=NEAR_C,now=dT(),AP=live?partsAt(who,id||vk0):null,A=AP&&AP.sys;
+ /* how far through a change of magazine or belt he is, on the gun's own time for one (weapons.ts `reload`) */
+ let p=0;
+ if(live&&(who.reloadUntil||0)>now){const w=SIMW&&SIMW[who.weaponId],dur=Math.max(.6,w&&w.reload||2.6);p=Math.max(.01,Math.min(.99,1-(who.reloadUntil-now)/dur));}
+ Cn.reload=p;Cn.ap=AP;Cn.u=live?who:null;Cn.pv=null;Cn.deployed=!!deployed;
+ if(S.fam==='pistolX'){
+  /* a pistol's parts as pov-control.ts pistolView has them for its firer: the slide back on a shot and held back on
+     an empty magazine, the hammer, the trigger, a revolver's cylinder a chamber a shot; a change by its system */
+  const pv=NEAR_PV,st=AP?AP.stroke:0,held=!!(live&&S.holdOpen&&(who.rounds||0)<=0&&p<.85),slide=held?1:p?0:st;pv.held=held;
+  pv.slide=S.pf==='luger'?0:slide;pv.toggle=S.pf==='luger'?slide:0;
+  pv.hammer=AP&&A.hammer?AP.hammer:S.hammer==='sa'&&live?1:0;if(slide>.3&&S.hammer&&!S.rev)pv.hammer=Math.max(1,pv.hammer);
+  pv.trig=AP?AP.trigger*A.trig:0;pv.pull=AP?AP.cyl:0;pv.cyl=AP&&S.rev?AP.shots*Math.PI/3:0;
+  pv.mag=0;pv.magHide=false;pv.swing=0;pv.brk=0;pv.rims=0;
+  if(p&&!S.rev){if(p<.25)pv.mag=.3*(p/.25)*(p/.25);else if(p<.55)pv.magHide=true;else if(p<.8)pv.mag=.12*(1-(p-.55)/.25);}
+  else if(p&&S.rev){const o=Math.sin(Math.min(1,p*1.05)*Math.PI);if(S.pf==='topbreak')pv.brk=o;else pv.swing=o;pv.rims=S.cap||6;}
+  Cn.pv=pv;
+ }
+ for(const q of parts){
+  if(deployed&&q.tag==='bipod')continue;
+  const X=q.tag?partXf(q,Cn,S):null;
+  if(X===XF_HIDE)continue;
+  let colour=vmCol(q.col||'#222');if(tint!==1)colour=C.shadePacked(colour,tint);
+  if(q.k==='box'){if(X)vmBox(fr,xfP(X,q.c),xfV(X,q.ax),xfV(X,q.az),q.s,colour,GUN_LIT);else vmBox(fr,q.c,q.ax,q.az,q.s,colour,GUN_LIT);}
+  else if(q.k==='cyl'){const a=frameP(fr,X?xfP(X,q.a):q.a),b=frameP(fr,X?xfP(X,q.b):q.b);seg(a[0],a[1],a[2],b[0],b[1],b[2],q.r*2,.6,colour,SEG_ROUND|SEG_SHADED|GUN_PAT);}
+  else if(q.k==='tube')vmTube(fr,X?xfP(X,q.a):q.a,X?xfP(X,q.b):q.b,q.r0,q.r1,q.t,colour,q.n||14);
+  else if(q.k==='disc'){const c=frameP(fr,X?xfP(X,q.c):q.c);disc(c[0],c[1],c[2],q.r,.4,colour,1,DISC_SHADED);}
+  else if(q.k==='lens')solidLens(fr,q,X);
+ }
+ if(live&&GL.gunExtras&&who.fit)GL.gunExtras(who.fit,fr,S);
+ /* its bipod down: two legs out to the ground either side, from where the pose's table has its pivot */
+ const bip=BIPOD[key];
+ if(deployed&&bip!==undefined){
+  const px=bx+ax*bip-ux*.02,py=by+ay*bip-uy*.02,pz=bz+az*bip-uz*.02,g=hAt(px,py);
+  for(const side of PM1)seg(px,py,pz,px+sx*side*.12+ax*.05,py+sy*side*.12+ay*.05,g+.01,.014,.6,GC.black,SEG_SHADED);
+ }
+ if(live){const m=frameP(fr,[S.muzzle,0,-sh]);NEAR_MZ.who=who;NEAR_MZ.frame=frameNo;NEAR_MZ.x=m[0];NEAR_MZ.y=m[1];NEAR_MZ.z=m[2];}
+ /* where its case leaves it, for the battle's case in the air (caseFrom) */
+ if(live&&S.caseOut){const m=frameP(fr,S.caseOut.at);let r=PORTS.get(who.id);if(!r)PORTS.set(who.id,r={frame:0,x:0,y:0,z:0});r.frame=frameNo;r.x=m[0];r.y=m[1];r.z=m[2];}
+ return true;
+}
 function drawWeapon(bx     ,by     ,bz     ,mx     ,my     ,mz     ,role     ,id     ,facing     ,deployed     ,dead     ,who      ){
  const M=modelOf(role,id),key=M.key,own=M.own,parts=MODELS[key];
  const ax0=mx-bx,ay0=my-by,az0=mz-bz,len=Math.hypot(ax0,ay0,az0);
@@ -9557,6 +9874,8 @@ function drawWeapon(bx     ,by     ,bz     ,mx     ,my     ,mz     ,role     ,id
  // The frame of the gun: its axis, its right-hand side, and its top. (Clearance 7.127) ragdoll.js gunFrame, the one
  // clearPose reads: held steep, his own right is its right, so its magazine does not turn into his chest with its lean.
  const GFr=RD.gunFrame(ax,ay,az,facing),sx=GFr[0],sy=GFr[1],sz=GFr[2],ux=GFr[3],uy=GFr[4],uz=GFr[5];
+ /* (One gun 7.375) close enough for its parts to be seen, it is the modelled gun */
+ if(NEAR_SW.on&&kitPx(bx,by,bz)>=NEAR_SW.px&&nearGun(bx,by,bz,ax,ay,az,sx,sy,sz,ux,uy,uz,role,id,key,who,dead,deployed,dead?.82:1))return;
  // Parts are laid out for the gun's own length; the pose has the same length, so scale is 1.
  const L=(RD.GUNS&&RD.GUNS[key]&&RD.GUNS[key].len)||MODEL_LEN[key]||len,k=len/L;
  /* (Speed 7.3: with the switch on, a point is written into the array it is given, WP0-WP2, not a new one) */
@@ -9804,8 +10123,10 @@ function kitHands(u     ,p     ,HS     ,f     ,Fx     ,Fy     ,Lx     ,Ly     ,c
    of a man aiming and nowhere near the gun of a man lying down. */
 const MUZZLE=new Map();
 function noteMuzzle(u     ,p     ){
- const bx=p[J.butt*3],by=p[J.butt*3+1],bz=p[J.butt*3+2],mx=p[J.muzzle*3],my=p[J.muzzle*3+1],mz=p[J.muzzle*3+2];
+ const bx=p[J.butt*3],by=p[J.butt*3+1],bz=p[J.butt*3+2];let mx=p[J.muzzle*3],my=p[J.muzzle*3+1],mz=p[J.muzzle*3+2];
  const l=Math.hypot(mx-bx,my-by,mz-bz)||1,ax=(mx-bx)/l,ay=(my-by)/l,az=(mz-bz)/l;
+ /* (One gun 7.375) drawn as the modelled gun this frame, the flash and the tracer leave from its own muzzle (nearGun) */
+ if(NEAR_MZ.who===u&&NEAR_MZ.frame===frameNo){mx=NEAR_MZ.x;my=NEAR_MZ.y;mz=NEAR_MZ.z;}
  // An RPG's round leaves from the warhead on the front of it, not the end of the tube (the battle's own, muzzles.ts).
  const MZO=CinderSim.Simulation.manMuzzleModel,out=MZO&&MZO.out[u.weaponId]||.02;
  let rec=MUZZLE.get(u.id);
@@ -9895,9 +10216,12 @@ function wayGround(u     ){
   if(Math.abs(lx)>=hw||Math.abs(ly)>=hd||!C)return hAt(x,y);
   const f=Math.abs(ly)<hd-.12&&C.floor!=null?C.floor:C.sill!=null?C.sill:C.floor||0;return Math.max(hAt(x,y),g0+f);};
 }
-function reacted(u     ,pose     ){
+const NO_GROUND=()        =>-1e9;
+function reacted(u     ,pose     ,air          ){
  let st=REACTIONS.get(u);
- if(st&&st.sim!==sim){REACTIONS.delete(u);st=null;}
+ /* ((Open sky 7.364) `air`: a man in the air, his pose given in his own frame; a reaction begun there is not carried on
+    to the ground, nor one from the ground into the air) */
+ if(st&&(st.sim!==sim||!!st.air!==!!air)){REACTIONS.delete(u);st=null;}
  const h=u.lastHit,ps=SUPP_SEEN.get(u),supp=u.suppression||0;
  SUPP_SEEN.set(u,supp);
  /* A wound he is standing up under. */
@@ -9906,18 +10230,20 @@ function reacted(u     ,pose     ){
   /* (Which side 7.238) the arm or the leg the wound is on: the side of him the round met (injuries.ts, wounds.ts sideOn) */
   let side=null;const W=u.wounds;if(W)for(let i=W.length-1;i>=0&&W[i].time===h.time;i--)if(W[i].side){side=W[i].side==='L'?'l':'r';break;}
   /* (a frame of the Foundry is rocked by a hit as its mass is: 175 kg against a man's 78, and nothing in it flinches) */
-  st={sim,clock:h.time,hitT:h.time,r:new RD.Reaction(pose,{region:REACT_REGION[h.region]||'chest',severity:(h.severity||.3)*(u.mech&&u.mb?78/u.mb.mass:1),
-   dir:imp?{x:imp.x,y:imp.y,z:imp.z||0}:null,dv:imp?imp.dv:0,side,facing:u.angle||0,heightAt:u.board?wayGround(u):hAt,
+  st={sim,air:!!air,clock:h.time,hitT:h.time,r:new RD.Reaction(pose,{region:REACT_REGION[h.region]||'chest',severity:(h.severity||.3)*(u.mech&&u.mb?78/u.mb.mass:1),
+   dir:imp?{x:imp.x,y:imp.y,z:imp.z||0}:null,dv:imp?imp.dv:0,side,facing:u.angle||0,heightAt:air?NO_GROUND:u.board?wayGround(u):hAt,
    seed:(Math.imul((u.id|0)+11,2654435761)^Math.floor(h.time*240))>>>0})};
   REACTIONS.set(u,st);
  }
  /* A crack past his head: he ducks. Not if he is already in the middle of one. */
  else if(!st&&ps!=null&&supp-ps>.18&&!u.possessed){
-  st={sim,clock:sim.time,hitT:null,r:new RD.Reaction(pose,{duck:true,facing:u.angle||0,heightAt:u.board?wayGround(u):hAt,seed:(Math.imul((u.id|0)+5,2246822519)^Math.floor(sim.time*240))>>>0})};
+  st={sim,air:!!air,clock:sim.time,hitT:null,r:new RD.Reaction(pose,{duck:true,facing:u.angle||0,heightAt:air?NO_GROUND:u.board?wayGround(u):hAt,seed:(Math.imul((u.id|0)+5,2246822519)^Math.floor(sim.time*240))>>>0})};
   REACTIONS.set(u,st);
  }
  if(!st)return pose;
  st.r.target(pose);
+ /* (Open sky 7.364) in the air no foot is planted on anything: each is where his legs hold it, and he takes no step */
+ if(air){const T=st.r.T;for(const fo of [RD.J.lFo,RD.J.rFo]){const p=st.r.plant[fo];if(p){p[0]=T[fo*3];p[1]=T[fo*3+1];p[2]=T[fo*3+2];}}st.r.swing=null;}
  /* On the drawn moment, so the stagger moves on every frame rather than a step at a time (Engine 6.0). */
  const want=dT()-st.clock;
  if(want>0){const n=Math.min(48,Math.round(want/RD.SUB));if(n>0){st.r.step(n*RD.SUB);st.clock+=n*RD.SUB;}}
@@ -10062,6 +10388,36 @@ function carryFor(u     ,role     ){
  const e=EYED.get(u);
  return e!==undefined&&frameNo-e<8?null:PC;
 }
+/* (Green light 7.354) A man in the air on a parachute: posed by canopy-fx.ts from the battle's flight (he swings along
+   his lines, his hands on the risers or the toggles, limp if he is out of it), his weapon in its case and his pack off
+   his back (both drawn with the canopy). His shadow lies where the sun puts it, fainter the higher he is. */
+function glAir(u     ){
+ HANDS_NOW.u=null;
+ /* (Long way down) a man past the battle's edge is held at it by the battle: he is far off, and drawn there by his
+    canopy alone (canopy-fx.ts), not standing in the air at the edge */
+ const J=u.jump;if(J&&(J.ox||0)*(J.ox||0)+(J.oy||0)*(J.oy||0)>4)return;
+ const x=dX(u),y=dY(u),f=dA(u);
+ GL.airPose(u,POSE,x,y,f);
+ /* (Open sky 7.364) struck or missed close while he hangs there, he takes it as any man does (the reaction is the
+    body's): in his own frame, since he is coming down and a reaction holds its place */
+ if(u.alive&&!u.incapacitated){
+  const oz=hAt(x,y)+(u.perchZ>0?u.perchZ:0);
+  for(let i=0;i<POSE.length;i+=3){POSE[i]-=x;POSE[i+1]-=y;POSE[i+2]-=oz;}
+  reacted(u,POSE,true);
+  for(let i=0;i<POSE.length;i+=3){POSE[i]+=x;POSE[i+1]+=y;POSE[i+2]+=oz;}
+ }
+ if(GL.poseSeen)GL.poseSeen(u,POSE,null);
+ const up=u.perchZ>0?u.perchZ:0,fade=1-up/80;
+ if(fade>0){const sx=x+SUN.x*up,sy=y+SUN.y*up;groundDecal(sx,sy,.34,.3,f,LIVE.shadow,1,u.id,fade,0,0,hAt(sx,sy));}
+ /* (Open sky 7.364) his head as the air pose has it: his chin down while he counts, back to look his canopy over; a man
+    out of it, lying as his neck does */
+ const HA=GL.airHead,hOwn=!!(HA&&HA.own);
+ drawSkeleton(POSE,u.team,false,{unit:u,weaponId:u.weaponId,facing:f,prone:false,headYaw:null,headEl:HA&&!hOwn?HA.el:0,headUp:hOwn?HA.up:undefined,headFwd:hOwn?HA.fwd:undefined,
+  dress:dressOf(u,false),weapon:null,legYaw:f,pack:'off'});
+ if(!u.mech&&KIT())kitItems(u,POSE,null);
+ /* (In his hands 7.370) and the harness he flew in (face-cam.ts harnessOn), his risers fixed to it */
+ if(GL.airmanGear)GL.airmanGear(u,POSE);
+}
 function glLiving(u     ){
 
  let role=carryRole(u);
@@ -10122,6 +10478,8 @@ function glLiving(u     ){
  /* Kit 6.7.3: the rest of what he carries (a man at his desk at the base has it put away) */
  if(!(R&&u.routine.unarmed)&&!u.mech&&KIT())kitItems(u,POSE,!role&&!R&&HANDS_NOW.u===u?HANDS_NOW.H:null);
  else if(R&&u.routine.unarmed&&!role&&u.hands&&u.hands.act&&HANDS_NOW.u===u)kitActOnly(u,POSE,HANDS_NOW.H);
+ /* (In his hands 7.370) a man out of an aircraft's seat has the harness he flew in on him still (face-cam.ts harnessOn) */
+ if(GL.airmanGear)GL.airmanGear(u,POSE);
  noteMuzzle(u,POSE);
 }
 
@@ -12574,7 +12932,8 @@ function aboardMan(t     ,c     ,x     ,y     ,floor     ,facing     ,how     ,h
  const u=c.unitId!=null&&sim.unitById?sim.unitById(c.unitId):null;
  TILT=null;
  try{
-  const so     =u?{facing:facing+tw,dress:dressOf(u,false),unit:u}:{facing:facing+tw};
+  /* (The rig) aboard: his boots are on a floor, whatever his height over the ground (bootLie) */
+  const so     =u?{facing:facing+tw,dress:dressOf(u,false),unit:u,aboard:true}:{facing:facing+tw,aboard:true};
   /* (Room aboard) his pack off his back: on his lap (drawn below) or where his seat has him put it (opt.packOff) */
   if(lap||opt&&opt.packOff)so.pack='off';
   /* his head where he looks: what of the look his body did not take, on his neck */
@@ -13151,7 +13510,9 @@ function glEffects(){
    if(m&&!m.tube&&mgFire(m,e))continue;
    if(m){
     const jet=(m.tube?.55:.28)*s*(.5+f*.6);
-    seg(m.x,m.y,m.z,m.x+m.ax*jet,m.y+m.ay*jet,m.z+m.az*jet,.09*s*(.5+f),2,C.packColour('#ffd98a',f*.9),SEG_GLOW);
+    /* (One gun 7.375) the jet as gas thinning along the bore's line (as the firer's own view draws it): one glowing
+       ribbon was a white rectangle to a camera close beside the gun */
+    for(let i=1;i<=4;i++){const t=i/4,jx=jet*t;glowParticle(m.x+m.ax*jx,m.y+m.ay*jx,m.z+m.az*jx,.13*s*(.6+f*.6)*(1.15-.7*t),C.packColour('#ffd98a',f*.85*(1.05-.6*t)),1);}
     glowParticle(m.x+m.ax*jet*.3,m.y+m.ay*jet*.3,m.z+m.az*jet*.3,.2*s*(.6+f*.6),C.packColour('#ffd98a',f),1);
     glowParticle(m.x,m.y,m.z,.09*s,C.packColour('#ffffff',f),1);
     if(m.tube){
@@ -13728,7 +14089,18 @@ function glDecals(){
    const colour=c.link?C.rgba(58,60,58,c.rest?.75:.95):bright>.5?C.rgba(217,181,102,c.rest?.6+bright*.35:.9):C.rgba(156,133,81,c.rest?.55+bright*.35:.9);
    const len=Math.max(c.link?.015:.02,c.size||.05);
    if(c.rest)groundDecal(c.x,c.y,len/2,len*(c.link?.3:.14),c.angle||0,colour,2,0,1,0,0,c.z+.004);
-   else boxI(c.x,c.y,c.z,len,len*(c.link?.55:.28),len*(c.link?.15:.28),quatYaw(c.angle*1.7),colour,1);
+   else{
+    /* (One gun 7.375) in the air: out of the port of the gun drawn in his hands (caseFrom), a tube tumbling end over
+       end, as thick for its length as its cartridge (a pistol's half as thick as it is long, a rifle's a fifth); his
+       own view draws its own man's from the gun in the picture */
+    if(c.by!=null&&c.by===FP_MAN.id&&frameNo-FP_MAN.frame<=1)continue;
+    const d=caseFrom(c),fl=sim.time-c.born,k=d?Math.max(0,1-fl/d.T):0,x=c.x+(d?d.dx*k:0),y=c.y+(d?d.dy*k:0),z=c.z+(d?d.dz*k:0);
+    if(c.link)boxI(x,y,z,len,len*.55,len*.15,quatYaw(c.angle*1.7),colour,1);
+    else{
+     const yaw=c.angle*1.7,tum=(c.spin||0)*fl*.9,ch=Math.cos(tum)*len/2,hx=Math.cos(yaw)*ch,hy=Math.sin(yaw)*ch,hz=Math.sin(tum)*len/2;
+     seg(x-hx,y-hy,z-hz,x+hx,y+hy,z+hz,len*(len<.03?.5-.28*Math.max(0,(len-.019)/.011):.22),.6,colour,SEG_SHADED);
+    }
+   }
   }
  }
  /* Kit 6.7.3: what is lying on the ground (a dead man's rifle, a dropped empty, a gun let go), until it is picked up */
@@ -13783,8 +14155,14 @@ function glDecals(){
      EDGE LINES   white, 12 cm wide, 25 cm in from each edge, the whole way round.
      THE LINE     the start and finish across the road: a white band and a chequer of two rows behind it.
    Only what is within 220 m and in the picture, and where a metre is four pixels or more (a 12 cm line under half a
-   pixel is not seen). */
+   pixel is not seen).
+   (Two wheels round 7.374) All of it only on a course's sealed lengths (its section's surface asphalt, racing.ts), at
+   the road's own width there (T.W): a rally's stage of gravel and earth has no kerbs, no paint and no chequer, and was
+   drawn with the park's, at the park's width, over its hairpins and its 5 m col. */
 const CIRC     ={sim:null,key:null,T:null,kerbs:null};
+/* (Two wheels round 7.374) whether a course's sample i is sealed, and half its road's width there */
+const circPaved=(T     ,i        )=>{const q=T.sections&&T.sec?T.sections[T.sec[i]]:null;return !q||!q.surf||q.surf==='asphalt';};
+const circHalf=(T     ,i        )=>T.W&&T.W[i]>0?T.W[i]/2:T.width/2;
 function circuitOf(){
  const R=sim.race,SC=CinderSim.Simulation.circuit;
  if(!R||!SC||!SC.layout)return null;
@@ -13866,29 +14244,30 @@ function glRuts(){
 const CIRC_C     ={};
 function glCircuit(){
  const CI=circuitOf();if(!CI)return;
- const T     =CI.T,N=T.N,hw=T.width/2,ds=T.ds;
+ const T     =CI.T,N=T.N,ds=T.ds;
  const C2     =CIRC_C.red?CIRC_C:Object.assign(CIRC_C,{red:col('#b8322b'),white:col('#e9e7e0'),line:C.packColour('#efeee8',.92),dark:C.packColour('#1c1d1f',.95)});
  const ex=POV.on?POV.eye.x:(view.x0+view.x1)/2,ey=POV.on?POV.eye.y:(view.y0+view.y1)/2,R2=220*220;
  const near=(x     ,y     )=>{const dx=x-ex,dy=y-ey;return dx*dx+dy*dy<R2&&inView(x,y,4)&&kitPx(x,y,hAt(x,y))>=4;};
  /* the kerbs */
  for(const k of CI.kerbs ){
-  const a=T.a[k.i],nx=-Math.sin(a),ny=Math.cos(a),off=k.side*(hw+.4),x=T.x[k.i]+nx*off,y=T.y[k.i]+ny*off;
+  if(!circPaved(T,k.i))continue;
+  const a=T.a[k.i],nx=-Math.sin(a),ny=Math.cos(a),off=k.side*(circHalf(T,k.i)+.4),x=T.x[k.i]+nx*off,y=T.y[k.i]+ny*off;
   if(!near(x,y))continue;
   boxI(x,y,hAt(x,y)-.03,1.5,.9,.1,quatYaw(a),k.red?C2.red:C2.white);
  }
  /* the edge lines, a piece a sample (2 m), each flat at the higher of its ends so it lies on the road over a crest */
  for(let i=0;i<N;i++){
   const j=(i+1)%N,mx=(T.x[i]+T.x[j])/2,my=(T.y[i]+T.y[j])/2,a=Math.atan2(T.y[j]-T.y[i],T.x[j]-T.x[i]),L=Math.hypot(T.x[j]-T.x[i],T.y[j]-T.y[i]);
-  if(!near(mx,my))continue;
-  const nx=-Math.sin(a),ny=Math.cos(a);
+  if(!circPaved(T,i)||!near(mx,my))continue;
+  const nx=-Math.sin(a),ny=Math.cos(a),hw=circHalf(T,i);
   for(const s of [-1,1]){
    const o=s*(hw-.25),x=mx+nx*o,y=my+ny*o,z=Math.max(hAt(T.x[i]+nx*o,T.y[i]+ny*o),hAt(T.x[j]+nx*o,T.y[j]+ny*o),hAt(x,y))+.004;
    groundDecal(x,y,L/2+.05,.06,a,C2.line,2,0,1,0,0,z);
   }
  }
  /* the start and finish line: a white band across, and a chequer behind it */
- {const i=Math.round(T.sf/ds)%N,a=T.a[i],x=T.x[i],y=T.y[i];
-  if(near(x,y)){
+ {const i=Math.round(T.sf/ds)%N,a=T.a[i],x=T.x[i],y=T.y[i],hw=circHalf(T,i);
+  if(circPaved(T,i)&&near(x,y)){
    const fx=Math.cos(a),fy=Math.sin(a),nx=-fy,ny=fx;
    groundDecal(x,y,.3,hw-.1,a,C2.line,2,0,1);
    const n=10,sq=(2*hw-.2)/n;
@@ -14037,8 +14416,9 @@ const API     ={seg,disc,particle,glowParticle,boxI,groundDecal,ring,quatYaw,hAt
  /* (Boats away) a thing drawn level in its own frame and carried through a body's attitude, as the vehicles are: the frame
     (tiltFor), what is drawn inside fn goes through it (boxI), and a point through it (tilted: for discs and segments) */
  tiltFor,withTilt(T     ,fn     ){const keep     =TILT;TILT=T;try{fn();}finally{TILT=keep;}},tilted(x     ,y     ,z     ){if(!TILT)return[x,y,z];tiltPt(x,y,z);return[TP[0],TP[1],TP[2]];},vert:(x     ,y     ,z     ,nx     ,ny     ,nz     ,c     ,m     ,u     ,v     )=>TRI.vertN(x,y,z,nx,ny,nz,c,m,u||0,v||0),/* (Carriers 7.179) room for nv vertices written straight in: {f, u, i} (the arrays and the first one's index) */reserve:(nv     )=>{const i=TRI.reserve(nv);RSV.f=TRI.f;RSV.u=TRI.u;RSV.i=i;return RSV;},shade:C.shadePacked,
- /* the material words tri() takes: cloth (both sides lit, a soft wrap of light: Motion 6.4.9) */
- MAT_CLOTH:matWord(8),
+ /* the material words tri() takes: cloth (both sides lit, a soft wrap of light: Motion 6.4.9); (The face 7.365) and any
+    word (mat: its id, two numbers of its own, its flags: gl-core.ts MESH_FS has what each means) */
+ MAT_CLOTH:matWord(8),mat:(id     ,u      ,v      ,flags      )=>matWord(id,u,v,flags),
  /* what the map's figure wears, for the drawn body in close combat (melee-figure.js; request I-p1) */
  dressOf:(u     ,dead     )=>dressOf(u,!!dead),
  ensureBody(u     ){if(u.alive||u.carried||u.editorRemoved)return null;return bodies.get(u)||makeBody(u);},
@@ -14060,6 +14440,10 @@ const API     ={seg,disc,particle,glowParticle,boxI,groundDecal,ring,quatYaw,hAt
   if(o.onHim!==false&&!u.mech)kitOnHim(u,p);
   if(!u.mech&&KIT())kitItems(u,p,null);},
  skeleton(p     ,team     ,dead     ,opts     ){drawSkeleton(p,team,!!dead,opts||{});},
+ /* (Flesh and bone) what a man carries, on joints made outside the field's own and without his figure (melee-figure.ts: the
+    battle's solid body drawn as him, by skeleton above): what hangs on him by his heading (onHim: a man on his feet), and
+    the rest of his kit where it is worn */
+ kit(u     ,p     ,onHim     ){if(onHim&&!u.mech)kitOnHim(u,p);if(!u.mech&&KIT())kitItems(u,p,null);},
  get frame(){return frameNo;},get pov(){return POV.on;},
  /* (Flares 7.43.5) where the eye is through a camera (null over the map), and the night's or the day's own light on the
     ground (lux): what a bright thing in the sky is seen against, for its glare (river-fx.js drawFlares) */
@@ -14762,7 +15146,9 @@ GL.eyeShot=function(u     ,out     ){
    colour), thermal (the world in the day's even light, for a thermal camera's picture: it sees warmth, not light),
    hide (an aircraft in battle-air.js not drawn: the camera's own), inside (Face on: the aircraft the camera is bolted into,
    drawn from inside it, its cockpit round the camera: face-cam.js), glows(api) (light the page adds: warm bodies),
-   filter (the 2D canvas filter the copy is made through)}. Reads the battle; changes nothing in it. */
+   filter (the 2D canvas filter the copy is made through), lens ({L, src, out, t}: a lens and sensor of the camera's
+   own, camera-lens.ts; `out` is then the pinhole picture's size alone and the copy goes to lens.out)}. Reads the battle;
+   changes nothing in it. */
 const SHOT_MEN=300;
 GL.camShot=function(cam     ,out     ){
  if(!GL.active||!cam||!cam.eye||ST.sim!==sim||!ST.sig||!out||!(W>0&&H>0))return false;
@@ -14772,7 +15158,7 @@ GL.camShot=function(cam     ,out     ){
  const ambKeep={mul:amb.mul,add:amb.add},luxKeep=ambLux;
  let ok=false;const looked=LIGHT.on;LIGHT.on=false;
  try{
-  EYE_CAM=true;GL.shot={hide:cam.hide||null,thermal:!!cam.thermal,inside:cam.inside||null};
+  EYE_CAM=true;GL.shot={hide:cam.hide||null,thermal:!!cam.thermal,inside:cam.inside||null,eye:cam.eyeOf||null};
   POV.target=null;POV.mode='eyes';POV.control=false;POV.auto=false;POV.ctrl=null;POV.hideSelf=false;
   POV.yawOff=0;POV.pitchOff=0;POV.zoom=1;POV.nvg=false;POV.sm=null;POV.dying=false;POV.fallEye=false;
   const e=POV.eye;e.x=cam.eye.x;e.y=cam.eye.y;e.z=cam.eye.z;
@@ -14797,6 +15183,8 @@ GL.camShot=function(cam     ,out     ){
      picture needs none, and a caller that wants the shot's own tiles lit says lux:'grow') */
   if(cam.lux==='grow'||!ST.luxTex)luxTexture();else ST.luxOn=!!sim.power&&ST.luxSim===sim;
   if(cam.thermal){amb.mul=[1,1,1];amb.add=[0,0,0];ambLux=2000;}
+  /* (In his hands 7.370) a camera in a cockpit: the cockpit's probe first (probeDraw), for her glass and his visor */
+  {const PS=cam.inside&&!cam.thermal&&GL.probeOf?GL.probeOf(cam.inside,cam):null;if(PS)probeDraw(PS);}
   frameNo++;
   for(const k in B)if(k!=='segStatic'&&k!=='discStatic'&&k!=='wall')B[k].reset();
   LENSQ.length=0;shadowDyn.n=0;TRI.n=0;VEIL.n=0;ffBudget=240;
@@ -14828,14 +15216,19 @@ GL.camShot=function(cam     ,out     ){
   gl.viewport(0,0,w,h);
   clearPass();drawScene(false);
   gl.bindVertexArray(null);
-  const c2=out.getContext('2d');
+  /* (The face 7.365) a camera with a lens and a sensor of its own (cam.lens, camera-lens.ts): the picture just drawn is
+     taken through them onto the same corner, at the size of the camera's screen, and copied out to that; where the lens
+     cannot be had, the pinhole's picture goes to the screen as it is */
+  const CLN=cam.lens?window.CinderCameraLens:null,LN=CLN&&CLN.pass?CLN.pass(cam.lens,w,h):null,oc=cam.lens&&cam.lens.out||out;
+  const c2=oc.getContext('2d');
   c2.save();c2.filter=cam.filter||'none';
-  c2.drawImage(glCanvas,0,glCanvas.height-h,w,h,0,0,w,h);
+  if(LN)c2.drawImage(glCanvas,0,glCanvas.height-LN.h,LN.w,LN.h,0,0,LN.w,LN.h);
+  else c2.drawImage(glCanvas,0,glCanvas.height-h,w,h,0,0,oc.width,oc.height);
   c2.restore();
   ok=true;
  }catch(err){console.warn('Cinderline GL: the sight\'s picture',err);}
  finally{
-  EYE_CAM=false;GL.shot=null;
+  EYE_CAM=false;GL.shot=null;PROBE.on=false;
   RT=null;LIGHT.on=looked;MVP.set(mvp);Object.assign(view,vw);Object.assign(EYE_SM,sm);
   amb.mul=ambKeep.mul;amb.add=ambKeep.add;ambLux=luxKeep;
   for(const k of Object.keys(POV))if(!(k in keep))delete POV[k];
@@ -14903,10 +15296,17 @@ soldier=function(u     ){
  // A man aboard a vehicle is carried in it, not drawn beside it.
  if(u.editorRemoved||!visible(u))return;
  /* (Pristan 7.10) a man in the water is drawn at its surface by pristan-ui.js's swimmers' pass (GL.swimmers), not on
-    the river bed where heightAt puts him; without that pass he is drawn as before. */
- if(u.swimmer&&u.alive&&GL.swimmers&&sim.scenario==='pristan')return;
+    the river bed where heightAt puts him; without that pass he is drawn as before. (Green light 7.354: in any battle,
+    since a man may be put into deep water in any: a jumper come down in a lake.) */
+ if(u.swimmer&&u.alive&&GL.swimmers)return;
  /* The Foundry's hound has no skeleton of a man to lie down in: alive or wrecked, it is drawn as itself (machines-fx.js). */
  if(u.mech&&u.form==='hound'&&GL.mech){bodies.delete(u);GL.mech.hound(u);return;}
+ /* (Green light 7.354) falling to a canopy or under one (paratroopers.ts u.jump): the battle's figure in his harness
+    (canopy-fx.ts GL.airPose), alive or not; the canopy, its lines and what hangs from him are that file's */
+ if(u.inAir&&u.jump&&u.jump.rig&&GL.airPose){bodies.delete(u);glAir(u);return;}
+ /* (The face 7.365) out of an aircraft on its seat and not yet off it (ejection.ts u.jump.state 'EJECT'): sat on the seat
+    where its flight has it, turned as the air has turned it (ejection-fx.ts GL.ejectMan) */
+ if(u.inAir&&u.jump&&u.jump.state==='EJECT'&&GL.ejectMan){bodies.delete(u);GL.ejectMan(u);return;}
  if(!u.alive){
   /* (Off his feet 7.78) a casualty in the battle's flight (a burst that put him out of the fight as it threw him) is the
      flight's body until he comes to rest, and that body is then his casualty body: he flies as it threw him */

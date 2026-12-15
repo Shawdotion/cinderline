@@ -634,6 +634,28 @@ vec3 lightMul(vec3 E){
  float L0=level(uAmbLux);
  return clamp((vec3(level(uAmbLux+E.r),level(uAmbLux+E.g),level(uAmbLux+E.b))-L0)/.72,0.,1.);
 }
+/* (One gun 7.375) A GUN'S FINISH. Oxide, parkerising, paint, polymer and oiled wood are dark, and a dark thing in daylight
+   is seen by what its surface gives back more than by its own colour: about a twelfth of what its mirror line points at
+   square on (between a polymer's twenty-fifth and oxided steel's eighth), more toward a grazing look (Schlick's rise), and never a mirror's all of it, because the finish is matt (its
+   roughness holds the share to about a third). So the top of a slide looked along shows the sky's grey, its side the low
+   sky, its underside the ground, and the sun stands on it as a broad soft highlight (the lobe a visor's has, far wider).
+   A face square to the eye would give back the looker himself: nothing. Indoors, the sky by the room's daylight. Left
+   in gLookAdd in the one light (finish adds it); returned for the older pictures. Asked for after the face's lamps are
+   found (sceneLux: it sets gDF). */
+vec3 gunSheen(vec3 p,vec3 n){
+ vec3 V=dot(uHaze.xyz,uHaze.xyz)>0.?normalize(uHaze.xyz-p):uView;
+ float nv=clamp(dot(n,V),0.,1.),F=.08+.3*pow(1.-nv,5.),self=1.-smoothstep(.55,.95,nv);
+ vec3 R=reflect(-V,n);
+ if(uLook.w>0.){
+  vec3 S=uLookSun.xyz;float vis=dot(n,S)>0.?lookShadow(p,n)*cloudSunT(p):0.;
+  vec3 hor=uLookFx.x>.5?mix(uLookHorA,uLookHorS,.5+.5*dot(R.xy/max(length(R.xy),1e-4),uLookAz.xy)):uLookHor;
+  vec3 env=mix(uLookDown*.3,mix(hor,uLookZen,sqrt(clamp(R.z,0.,1.))),smoothstep(-.05,.03,R.z))*gDF;
+  vec3 add=uLookSunCol*(F*pow(max(dot(n,normalize(S+V)),0.),28.)*4.5*vis)+env*F*self;
+  if(uLookFx.x>.5){gLookAdd+=add;return vec3(0.);}
+  return add;
+ }
+ return uSky*F*self*smoothstep(-.05,.03,R.z)*gDF;
+}
 vec3 finish(vec3 base,vec3 E){
  if(uLookFx.x>.5&&uLook.w>0.){
   /* (One light) The face's own light where its shader has said how it is turned; else the light on level ground in the
@@ -755,6 +777,49 @@ void main(){
  }
  vPos=p;vUV=uv;gl_Position=uMVP*vec4(p,1.);
 }`;
+const PROBE_GLSL=`
+/* (In his hands 7.370) THE COCKPIT'S PROBE (gl-world.ts probeDraw). Round a point in a cockpit, the battle's own drawing
+   of it (her panel and its lit displays, the HUD, her canopy's bows, the man in his seat, his hands) taken through six 90
+   degree lenses into one texture three faces by two, its colour and its depth: the flash's depth cube's layout
+   (FLASHMAP.faces). A mirrored ray from a glass (her canopy seen from inside, his visor) is walked out across it: at each
+   step the point's distance from the probe's middle is set against how far off the probe saw something that way. Past
+   it, by less than a thing there is thick, the ray has met that thing, and the glass gives back that thing's colour as it
+   is drawn; out past the probe's reach it met nothing in her, and the sky the glass's own law gives stands. The steps
+   grow as the ray goes (1.5 cm, then 5% further each time: near things finely, the far side of her coarsely), and the
+   last one is halved five times onto the surface. uProbe: the middle (xyz), 1 while there is one (w); uProbeK: its near
+   and far (m) and its texels a face. */
+uniform vec4 uProbe;uniform vec4 uProbeK;uniform sampler2D uProbeC;uniform highp sampler2D uProbeZ;
+vec2 probeUV(vec3 d,out float w){
+ vec3 a=abs(d);vec2 xy;vec2 tile;
+ if(a.x>=a.y&&a.x>=a.z){w=a.x;xy=d.x>0.?vec2(d.y,d.z):vec2(-d.y,d.z);tile=d.x>0.?vec2(0.,0.):vec2(1.,0.);}
+ else if(a.y>=a.z){w=a.y;xy=d.y>0.?vec2(-d.x,d.z):vec2(d.x,d.z);tile=d.y>0.?vec2(2.,0.):vec2(0.,1.);}
+ else{w=a.z;xy=d.z>0.?vec2(d.x,d.y):vec2(d.x,-d.y);tile=d.z>0.?vec2(1.,1.):vec2(2.,1.);}
+ float h=.5/uProbeK.z;
+ return(tile+clamp(xy/max(w,1e-6)*.5+.5,h,1.-h))/vec2(3.,2.);
+}
+/* how far from the probe's middle, along d, the first thing it saw lies: its depth turned back into that lens's w
+   (w = 2FN/((F+N) - z(F-N)), z the depth from -1 to 1), then along d (w |d| / d's largest part) */
+float probeAt(vec3 d){
+ float w;vec2 uv=probeUV(d,w);
+ float z=texture(uProbeZ,uv).r*2.-1.,N=uProbeK.x,F=uProbeK.y;
+ return 2.*F*N/((F+N)-z*(F-N))*length(d)/max(w,1e-6);
+}
+vec4 probeTrace(vec3 X,vec3 r){
+ if(uProbe.w<.5)return vec4(0.);
+ vec3 o=X-uProbe.xyz;float t=.015,tp=t;bool hit=false;
+ for(int i=0;i<40;i++){
+  vec3 p=o+r*t;float L=length(p);
+  if(L>uProbeK.y*.97)break;
+  float s=probeAt(p);
+  if(L>=s&&L-s<.1+.06*t){hit=true;break;}
+  tp=t;t+=.015+.05*t;
+ }
+ if(!hit)return vec4(0.);
+ float a=tp,b=t;
+ for(int k=0;k<5;k++){float m=.5*(a+b);vec3 p=o+r*m;if(length(p)>=probeAt(p))b=m;else a=m;}
+ float w;return vec4(texture(uProbeC,probeUV(o+r*b,w)).rgb,1.);
+}
+`;
 const MESH_FS=`#version 300 es
 precision highp float;
 in vec3 vPos;in vec3 vNormal;in vec2 vUV;in vec4 vColor;flat in vec4 vMat;in float vCut;
@@ -770,6 +835,7 @@ uniform vec4 uBldOn;
 uniform float uTime;
 ${GUST_GLSL}
 ${LIGHT_GLSL}
+${PROBE_GLSL}
 ${CAMO_GLSL}
 /* (7.147.9 Standing maize) where the tall crops are drawn as plants (ground-life.js drawPlants): the ring's middle (x, y),
    where the field's sheet and its walls are gone (z) and where they are wholly back (w, m); w 0: no plants anywhere */
@@ -1227,6 +1293,12 @@ void main(){
     drawn as the rows' average once a row is under about four pixels, so a far carrier does not shimmer */
  bool web=cloth&&pat>127.5;if(web)pat-=128.;
  if(cloth&&pat>.5)base=camo(base,pat,vUV,vMat.y,.06/uvPx);
+ /* (The face 7.365) a visor's glass (the flags' number 11): what it gives back of the sky takes its tint (a gold coat's, a
+    dark lens's near none). (In his hands 7.370) The glass has no colour of its own to scatter: lit as cloth it was a
+    painted lens, light on one side of the sun's shadow and dark on the other. What shows through it is his face (the
+    blend at the end of this) */
+ bool glassy=cloth&&pat>10.5&&pat<11.5;vec3 glassTint=vec3(1.);
+ if(glassy){glassTint=mix(vec3(1.),base/max(max(base.r,max(base.g,base.b)),.02),.85);base*=0.;}
  if(web){
   float wr=fract(vUV.y/.0508),tape=smoothstep(.03,.09,wr)*(1.-smoothstep(.47,.53,wr));
   float wt=abs(fract(vUV.x/.0381)-.5)*2.,tack=1.-smoothstep(.86,.95,wt);
@@ -1451,6 +1523,32 @@ void main(){
  /* in the duel's own light (Duel 6.5): the sun and the sky on the face instead; cloth is on a man, lit as his limbs are,
     on the side already turned to the eye above */
  if(uLook.w>0.)lit=cloth?lookBody(base,vPos,n):lookFace(base,vPos,n);
+ /* (The face 7.365) WHAT IS ON A MAN THAT IS NOT CLOTH, by the flags' number: 10 gloss (the paint of a flight helmet's shell,
+    an eye), 11 a visor's tinted glass (the share of the light it gives back square on, in vMat.y), 12 skin (a soft sheen).
+    Each gives back the sun as a highlight (the normalised Blinn-Phong lobe metalLux uses, by its gloss) and what its mirror
+    line points at: the sky as it is drawn (the horizon's colour low, toward the sun's bearing or away from it, the
+    zenith's overhead) or, under the horizon, a share of the ground's light (a man's own body and his cockpit are what is
+    mirrored there, darker than open ground). Both by Schlick's share: f0 square on, rising to all of it at a grazing
+    look. So a visor shows the sky in its upper half, a horizon across it and the dark below, as a real one does. */
+ if(cloth&&pat>9.5&&pat<12.5){
+  vec3 V=dot(uHaze.xyz,uHaze.xyz)>0.?normalize(uHaze.xyz-vPos):uView;
+  float f0=pat<10.5?.05:pat<11.5?max(.04,vMat.y):.028,gl=pat<10.5?90.:pat<11.5?600.:24.,ke=pat<10.5?.8:pat<11.5?1.:.3;
+  float F=f0+(1.-f0)*pow(1.-clamp(dot(n,V),0.,1.),5.);
+  vec3 R=reflect(-V,n);
+  /* (In his hands 7.370) a visor in a cockpit gives back the cockpit first (the probe: her panel and its displays, the
+     HUD, her canopy's bows), and the sky past them; the sun only where none of those is in the way */
+  vec4 pm=glassy?probeTrace(vPos,R):vec4(0.);
+  if(uLook.w>0.){
+   vec3 S=uLookSun.xyz;float vis=dot(n,S)>0.?lookShadow(vPos,n)*cloudSunT(vPos):0.;
+   vec3 hor=uLookFx.x>.5?mix(uLookHorA,uLookHorS,.5+.5*dot(R.xy/max(length(R.xy),1e-4),uLookAz.xy)):uLookHor;
+   vec3 env=mix(mix(uLookDown*.3,mix(hor,uLookZen,sqrt(clamp(R.z,0.,1.))),smoothstep(-.05,.03,R.z)),pm.rgb,pm.a);
+   vec3 add=(uLookSunCol*(F*pow(max(dot(n,normalize(S+V)),0.),gl)*(gl+8.)/8.*vis*(1.-pm.a))+env*F*ke)*glassTint;
+   if(uLookFx.x>.5)gLookAdd+=add;else lit+=add;
+  }else{
+   vec3 S=bodySunOn()?uBodySun.xyz:normalize(vec3(.25,.5,.83));float sun=bodySunOn()?clamp(uBodySun.w,0.,1.):1.;
+   lit+=(vec3(.5*sun*step(0.,dot(n,S))*F*pow(max(dot(n,normalize(S+V)),0.),gl)*(gl+8.)/8.*(1.-pm.a))+mix(mix(uSky*.25,uSky,smoothstep(-.05,.03,R.z)),pm.rgb,pm.a)*F*ke)*glassTint;
+  }
+ }
  /* cloth and a solid head take a man's light at night (bodyLux), as the limbs under them do, not a wall's */
  vec3 E=cloth?bodyLuxN(vPos,n):sceneLux(vPos,n,spec);
  /* (The hall floor) cloth in pattern 9 is metal (the Lab's harness: its helmet's shell, its carrier's plates): its shine, as the
@@ -1459,7 +1557,13 @@ void main(){
  /* (The hall floor) the hall's steel shines as the Lab's suit does: each light mirrored in it in its own colour, an arc's
     violet-white among them */
  if(mat>6.5&&mat<7.5){float ak7=floor(vMat.z*255.+.5);if(ak7>9.5&&ak7<10.5)E+=metalLux(vPos,n,32.);}
- outColor=vec4(haze(finish(lit,E)+glow,vPos),vColor.a*uAlpha);
+ /* (In his hands 7.370) a visor's lens lets his face behind it through, twice through its tint (the light in to his face,
+    and back out): a dark lens about 15% each way (2.3% of his face shows), a gold one about 13% (1.7%). The face is drawn
+    before it (head-style-toynose.ts pack), so the blend lays the lens over it: what the lens gives back, and T squared of
+    the face */
+ vec3 oc=haze(finish(lit,E)+glow,vPos);float oa=vColor.a*uAlpha;
+ if(glassy){float T2=vMat.y>.3?.017:.023;oc/=1.-T2;oa*=1.-T2;}
+ outColor=vec4(oc,oa);
 }`;
 
 /* Terrain: the seeded district texture on a height field. The relief tint the 2D renderer
@@ -1478,14 +1582,40 @@ uniform mat4 uMVP;
    start, full, k. The heights are the battle's (sward.js), as the blades read them (ground-life.js). vRise: how far up. */
 uniform highp sampler2D uSward;uniform vec4 uSwardM;
 uniform vec4 uMeadow;uniform vec4 uMeadowR;
+/* (One sheet) Where the ground is laid in two grids (gl-world.js fineTerrain: a square holding a drain or a road's bed
+   drawn at half a metre, the rest at the coarse step), a fine square's border lies on the coarse quad's edge, and so did
+   its rise until each vertex took its own: the coarse edge rises in a straight line between its two corners, the fine
+   vertices along it by their own grass, and where the grass changes along the edge (a mown verge beside a meadow) the
+   two parted by several centimetres, a slit the sky showed through, seen from a man lying in the grass as a pale line
+   across it. So where there are fine squares the rise is the coarse grid's everywhere: worked out at the corners of the
+   coarse triangle a vertex lies in (their heights from the ground's height picture, gl-world.js groundTex, a node every
+   uMeadowC.y texels) and mixed as that triangle mixes them (a b d, a d c), so whatever is drawn along a coarse edge rises
+   with it. uMeadowC: the coarse step (m; 0: each vertex by itself, as before), texels a step, the map's width and depth. */
+uniform highp sampler2D uMeadowZ;uniform vec4 uMeadowC;
 out vec3 vPos;out vec3 vNormal;out vec2 vUV;out float vRise;out float vUnder;
+float meadowRise(vec2 q,float z){
+ vec2 st=q*uSwardM.y/uSwardM.zw;
+ if(st.x<0.||st.y<0.||st.x>=1.||st.y>=1.)return 0.;
+ float H=texture(uSward,st).r*2.55,d=distance(q,uMeadow.xy),w=smoothstep(uMeadowR.x,uMeadowR.y,d);
+ if(H<=.05||w<=0.)return 0.;
+ float e=uMeadow.z-z-H,s=e>0.?e*inversesqrt(d*d+e*e):0.;
+ return clamp(H-s/uMeadowR.z,0.,H)*w;
+}
 void main(){
  vec3 p=aPos;vRise=0.;vUnder=0.;
  if(uMeadow.w>.5){
   vec2 st=p.xy*uSwardM.y/uSwardM.zw;
   if(st.x>=0.&&st.y>=0.&&st.x<1.&&st.y<1.){
-   float H=texture(uSward,st).r*2.55,d=distance(p.xy,uMeadow.xy),w=smoothstep(uMeadowR.x,uMeadowR.y,d);vUnder=H;
-   if(H>.05&&w>0.){float e=uMeadow.z-p.z-H,s=e>0.?e*inversesqrt(d*d+e*e):0.;vRise=clamp(H-s/uMeadowR.z,0.,H)*w;p.z+=vRise;}
+   vUnder=texture(uSward,st).r*2.55;
+   if(uMeadowC.x>0.){
+    float c=uMeadowC.x;int M=int(uMeadowC.y+.5);ivec2 n=(textureSize(uMeadowZ,0)-1)/M;
+    ivec2 i=clamp(ivec2(floor(p.xy/c)),ivec2(0),n-1);
+    vec2 a=vec2(i)*c,b=min(vec2(i+1)*c,uMeadowC.zw),t=clamp((p.xy-a)/max(b-a,vec2(1e-3)),0.,1.);
+    float ra=meadowRise(a,texelFetch(uMeadowZ,i*M,0).r),rb=meadowRise(vec2(b.x,a.y),texelFetch(uMeadowZ,(i+ivec2(1,0))*M,0).r),
+     rc=meadowRise(vec2(a.x,b.y),texelFetch(uMeadowZ,(i+ivec2(0,1))*M,0).r),rd=meadowRise(b,texelFetch(uMeadowZ,(i+1)*M,0).r);
+    vRise=t.x>=t.y?ra+(rb-ra)*t.x+(rd-rb)*t.y:ra+(rd-rc)*t.x+(rc-ra)*t.y;
+   }else vRise=meadowRise(p.xy,p.z);
+   p.z+=vRise;
   }
  }
  vPos=p;vNormal=aNormal;vUV=aUV;gl_Position=uMVP*vec4(p,1.);}`;
@@ -2339,24 +2469,52 @@ layout(location=4)in vec4 iQuat;
 layout(location=5)in vec4 iColor;
 uniform mat4 uMVP;
 out vec3 vPos;out vec3 vNormal;out vec4 vColor;flat out float vLit;
+/* (One gun 7.375) where on its box a pixel is, for a gun's edges (BOX_FS): the place in the box's own axes from its
+   middle, its half sizes, the face's own normal there, and the box's turn */
+out vec3 vBox;flat out vec3 vHalf;flat out vec3 vNrmL;flat out vec4 vQuat;
 vec3 rot(vec4 q,vec3 v){return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);}
 void main(){
  vec3 local=vec3(aCorner.xy,aCorner.z-.5)*iSize;
  vec3 p=iPos.xyz+vec3(0.,0.,iSize.z*.5)+rot(iQuat,local);
  vPos=p;vNormal=rot(iQuat,aNormal);vColor=iColor;vLit=iPos.w;
+ vBox=local;vHalf=abs(iSize)*.5;vNrmL=aNormal;vQuat=iQuat;
  gl_Position=uMVP*vec4(p,1.);
 }`;
 const BOX_FS=`#version 300 es
 precision highp float;
 in vec3 vPos;in vec3 vNormal;in vec4 vColor;flat in float vLit;
+in vec3 vBox;flat in vec3 vHalf;flat in vec3 vNrmL;flat in vec4 vQuat;
 ${LIGHT_GLSL}
 out vec4 outColor;
+vec3 boxTurn(vec4 q,vec3 v){return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);}
 void main(){
  vec3 n=normalize(vNormal);
+ /* (One gun 7.375) A GUN'S EDGES. No machined or moulded edge is a knife's: it is broken to a small round, and a round
+    turns through every direction between its two faces, so one of them is always the one that gives the eye the sky or
+    the sun. That thin line of light is most of what shows the shape of a dark gun. Within half a millimetre of an edge of
+    its face (a pixel's width where that is more, 4 mm at most) the face's normal is turned toward the face it meets
+    there, half way at the edge itself, and the part is lit and gives back the sky by that. */
+ if(vLit>1.5){
+  /* A TUBE'S FACET (lit 3 and the half angle it subtends, in radians): a tube is drawn as flat staves round its
+     axis (x along it, z out from it), and a stave shaded flat shows the tube as a many-sided nut. Across its width
+     the normal turns as the round it stands for does, to meet its neighbour's at the seam, and the seam itself is no
+     edge: only the tube's ends are. */
+  bool tube=vLit>2.5;
+  if(tube&&abs(vNrmL.z)>.5){float a=(vLit-3.)*clamp(vBox.y/max(vHalf.y,1e-6),-1.,1.);n=normalize(boxTurn(vQuat,vec3(0.,sin(a),cos(a))*sign(vNrmL.z)));}
+  vec3 d=vHalf-abs(vBox),an=abs(vNrmL),nA=vec3(0.);float dA=1e9;
+  if(an.x<.5&&d.x<dA){dA=d.x;nA=vec3(vBox.x<0.?-1.:1.,0.,0.);}
+  if(!tube&&an.y<.5&&d.y<dA){dA=d.y;nA=vec3(0.,vBox.y<0.?-1.:1.,0.);}
+  if(an.z<.5&&d.z<dA){dA=d.z;nA=vec3(0.,0.,vBox.z<0.?-1.:1.);}
+  float e=1.-smoothstep(0.,clamp(fwidth(dA)*1.2,.0005,.004),dA);
+  if(e>0.)n=normalize(n+boxTurn(vQuat,nA)*e);
+ }
  float shade=n.z>.5?1.:n.z<-.5?.5:.705+.045*n.x+.135*n.y;
  vec3 c=vLit>.5?vColor.rgb*shade:vColor.rgb;
  if(uLook.w>0.&&vLit>.5)c=lookFace(vColor.rgb,vPos,n);
- outColor=vec4(haze(finish(c,sceneLux(vPos,n,0.)),vPos),vColor.a);
+ vec3 E=sceneLux(vPos,n,0.);
+ /* (One gun 7.375) lit 2 is a gun's finish: its sheen over its own colour */
+ if(vLit>1.5)c+=gunSheen(vPos,n);
+ outColor=vec4(haze(finish(c,E),vPos),vColor.a);
 }`;
 /* (Glass and windows) A PANE OF GLASS, AS GLASS IS. It had been drawn as a dark box blended over what lay behind it, both
    of its faces (nothing culls them), so every pane put its tint on twice: a window let through about a third of the
@@ -2631,6 +2789,9 @@ void main(){
   vec3 E=uLook.w>0.||sunLit?bodyLuxN(vWorld,nb):bodyLux(vWorld);
   /* (The hall 7.192) pattern 9 is metal (the Lab's silvered suit): its shine added to the light it takes */
   if(abs(pat-9.)<.5)E+=metalLux(vWorld,dot(nb,nb)>0.?nb:limbNormal(across,along),48.);
+  /* (One gun 7.375) pattern 13 is a gun's finish on a round part (a barrel, a telescope's tube): the sheen its flat
+     parts have (gunSheen), so a barrel carries the sky as a line along its top */
+  if(abs(pat-13.)<.5)c+=gunSheen(vWorld,dot(nb,nb)>0.?nb:limbNormal(across,along));
   outColor=vec4(haze(finish(c,E),vWorld),max(vColor.a,uSolid));
  }
 ${depth?`
@@ -3430,9 +3591,9 @@ function create(canvas     ){
  return{gl,programs,quad,segQuad,cube,cubeIndex,cubeIdx:new Uint16Array(cubeIdx)};
 }
 
-window.CinderGLCore={create,program,programNow,programBegin,programsLeft,programsDone,Batch,instancedVAO,cameraMatrix,packColour,rgba,unpack,shadePacked,LIGHT_GLSL,GUST_GLSL,CROWN_GLSL,SWARD_TONE_GLSL,OPEN_GLSL,TRAIL_GLSL,
+window.CinderGLCore={create,program,programNow,programBegin,programsLeft,programsDone,Batch,instancedVAO,cameraMatrix,packColour,rgba,unpack,shadePacked,LIGHT_GLSL,GUST_GLSL,CROWN_GLSL,SWARD_TONE_GLSL,OPEN_GLSL,TRAIL_GLSL,CAMO_GLSL,
  /* the limbs' and balls' vertex shaders, for the duel's sun's depth map (gl-world.js SUNMAP: the men as the sun sees them) */
  SEG_VS,DISC_VS,
  /* (Dressed) and the tapered segment's cut, for those maps' own fragment shaders */
- SEG_HALF_GLSL};
+ SEG_HALF_GLSL,PROBE_GLSL};
 })();

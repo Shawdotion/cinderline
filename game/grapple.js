@@ -65,6 +65,10 @@ const clamp=(x     ,a     ,b     )=>x<a?a:x>b?b:x;
 const MM=S.meleeModel||(S.meleeModel={on:true});
 const on=()=>MM.on===true;
 const G=9.81;
+/* (Flesh and bone) the bodies' switch (flesh-men.ts, loaded after this file, so read when asked): with it on, what holds
+   a man comes after him on its own legs and a reach's stumble takes the reach's time. Off with
+   S.fleshModel.grip = false. */
+const BODIED=()=>{const F=S.fleshModel;return !!(F&&F.on&&F.grip!==false);};
 
 /* ---- the numbers (EST unless cited; melee.md §4.10-§4.11, §13) ---------------------------------------------------- */
 const GR=MM.grapple=Object.assign(MM.grapple||{},{
@@ -185,7 +189,8 @@ P.grip=function(holder     ,held     ,part     ,hands     ,what     ){
  for(const g of byHim(s,A.id))if(g.held===B.id&&g.part===part)return g;
  const dx=A.x-B.x,dy=A.y-B.y,d=Math.sqrt(dx*dx+dy*dy)||1e-6;
  const g={id:++s.seq,holder:A.id,held:B.id,part,what:what||WHAT[part]||'collar',by:(hands||2)>1?'hands':'hand',hands:hands||2,
-  F:0,Fmax:0,line:{x:dx/d,y:dy/d},since:t,weapon:null,d:clamp(d,GR.gap.min,GR.tear)};
+  F:0,Fmax:0,line:{x:dx/d,y:dy/d},since:t,weapon:null,d:clamp(d,GR.gap.min,GR.tear),
+  pinAt:-1,pinF:0,pinGap:0,pinOver:0,pinFor:0};       // (Flesh and bone) what the hold took on his solid body (flesh-men.ts)
  g.Fmax=holdOf(this,A,B,g);
  s.grips.set(g.id,g);link(s,A.id,g.id);link(s,B.id,g.id);
  if(!B.zombie)s.men.add(B.id);
@@ -279,6 +284,9 @@ P.zGrab=function(h     ,man     ){
  const T=(GR.reachT[h.zombie]||GR.reachT.def)*(arms<2?1.15:1)*(down?1.3:1);
  const p=this.meleeEngage?this.meleeEngage(h,man,'zReach'):null;
  f.n++;f.until=t+T;
+ /* (Flesh and bone) its stumble in is made over the reach's own time (gripStep), not in the step its hands land */
+ if(BODIED()){const k=this.bodyK?this.bodyK(h):1;f.on=man.id;f.left=down?0:GR.lurch*k;f.rate=T>1e-6?GR.lurch*k/T:0;(s.reach||(s.reach=new Set())).add(h.id);}
+ else f.left=null;
  GR.stats.reaches++;
  if(this.mcPush)this.mcPush(t+T,'reach',p?p.id:0,{by:h.id,on:man.id,n:f.n,t0:t});
  if(this.mcAnswerReach)this.mcAnswerReach(man,h,t,t+T,f.n,GR.telegraph);
@@ -330,7 +338,10 @@ HANDLERS.reach=function(e     ){
  let out=null,hands=Math.min(2,armsOf(this,h));
  /* the reach is a lurch: its arms come up as it stumbles a step in (EST GR.lurch), so one at the act's 1.5 m gets there
     unless he has moved off; on the ground it only stretches */
- const lurch=down?0:GR.lurch*k;
+ /* (Flesh and bone) what is left of the stumble it has been making since the reach began, and a step's worth more */
+ const s0=this._gr;if(s0&&s0.reach)s0.reach.delete(h.id);
+ const lurch=down?0:f.left!=null&&BODIED()?Math.max(0,f.left)+(f.rate||0)*(this.stepSeconds||1/60):GR.lurch*k;
+ f.left=null;
  if(d>reachM+lurch){out='miss';GR.stats.missed++;if(A&&(A.kind==='back'||A.kind==='aside'))GR.stats[A.kind==='back'?'stepped':'aside']++;}
  else if(d>reachM){
   const need=d-reachM,nx=h.x+dx/d*need,ny=h.y+dy/d*need;
@@ -447,6 +458,18 @@ const comH=(sim     ,u     )=>.56*bodyOf(sim,u).stature;
 P.gripStep=function(dt     ){
  const s=this._gr;if(!s)return;
  const t=this.time;
+ /* (Flesh and bone) A reach is a stumble in, a step taken while the arms come up: made here over the reach's own time
+    at the speed that covers GR.lurch in it (a walker: 0.5 m in 0.32 s). It was one move of up to half a metre written
+    in the step the hands landed, and bodies jumped 40 to 71 cm as a grab landed. */
+ if(s.reach&&s.reach.size)for(const id of [...s.reach]){
+  const h=ent(this,id),f=h&&h._grR,man=f&&f.on!=null?ent(this,f.on):null;
+  if(!alive(h)||!alive(man)||!(f.until>t)){s.reach.delete(id);continue;}
+  if(!(f.left>0))continue;
+  const dx=man.x-h.x,dy=man.y-h.y,d=Math.sqrt(dx*dx+dy*dy),need=d-GR.armReach*(this.bodyK?this.bodyK(h):1);
+  if(!(need>0)||!(d>1e-6))continue;
+  const step=Math.min(need,f.left,f.rate*dt),nx=h.x+dx/d*step,ny=h.y+dy/d*step;
+  if(!standBlocked(this,h,nx,ny)){h.x=nx;h.y=ny;f.left-=step;if(!h.isRow&&this.menMoved)this.menMoved(h);}
+ }
  if(s.rows.size)this.gripRowsStep(dt);
  for(const id of [...s.men]){
   const u=ent(this,id);
@@ -488,9 +511,15 @@ P.gripStep=function(dt     ){
     g.d=clamp(g.d-vc*dt,GR.gap.min,GR.gap.arm*k);
    }else if(A.zombie)g.d=clamp(d,GR.gap.min,GR.tear);
    else g.d=d;
-   /* it is placed at that distance along its line (dragged with him, or closing), if the ground lets it */
+   /* it comes to that distance along its line (dragged with him, or closing), if the ground lets it.
+      (Flesh and bone) On its own legs: no faster than it stumbles in to a reach (GR.lurch over its reach's time: a
+      walker 1.6 m/s, a runner 2.3). It was put there, whatever the distance: a man shoved or running took what held
+      him along at any speed, and a held pair skated over the ground at 0.5 to 2.3 m/s. One that cannot keep up is
+      left behind, and past the tear's length its hands come off. */
    if(A.zombie&&Math.abs(d-g.d)>.01){
-    const nx=u.x+g.line.x*g.d,ny=u.y+g.line.y*g.d;
+    let go=g.d-d;
+    if(BODIED()){const most=GR.lurch*(this.bodyK?this.bodyK(A):1)/(GR.reachT[A.zombie]||GR.reachT.def)*dt;if(go>most)go=most;else if(go<-most)go=-most;}
+    const nx=A.x+g.line.x*go,ny=A.y+g.line.y*go;
     if(!standBlocked(this,A,nx,ny)){A.x=nx;A.y=ny;if(!A.isRow&&this.menMoved)this.menMoved(A);}
     else if(d>GR.tear*.9){release(this,g,'torn');GR.stats.torn++;}
    }

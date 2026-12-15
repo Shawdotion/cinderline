@@ -121,7 +121,7 @@
                                               // toward what he would face standing across it (EST: the rest is his neck)
     skinClimb: 4,     // m of rise steeper than his wax holds for him to put his skins on (less, he herringbones it: EST)
     practice: 200,    // m skied for one 'doing it once' of skiing (experience.ts)
-    stats: { issued: 0, ski: 0, shoe: 0, on: 0, off: 0, skins: 0, kicks: 0, slings: 0 }
+    stats: { issued: 0, ski: 0, shoe: 0, on: 0, off: 0, skins: 0, kicks: 0, slings: 0, corners: 0 }
   };
   /* this edition's switch (harness/proof.cjs SWITCHES_OFF) */
   { const L = S.trailSwitches || (S.trailSwitches = []); if (!L.includes('snowKitModel')) L.push('snowKitModel'); }
@@ -294,7 +294,9 @@
       /* drawn for his squad (every man of it has what it was given), on a run of its own: no other draw moves */
       const r = rngOf(hash(seed + ':snowkit:' + u.team + ':' + (u.squad != null ? u.squad : 'u' + u.id)))();
       const kind = r < (sh.ski || 0) ? 'ski' : r < (sh.ski || 0) + (sh.shoe || 0) ? 'shoe' : null;
-      u.snowKit = kind ? { kind, worn: false, skins: false, at: -99, kicked: null, dist: 0, px: u.x, py: u.y } : null;
+      /* (The corner 7.361) ws, wu: the side of the fall line his skis point across it (1 or -1, 0 not known) and whether
+         climbing (slopeTrack) */
+      u.snowKit = kind ? { kind, worn: false, skins: false, at: -99, kicked: null, dist: 0, px: u.x, py: u.y, ws: 0, wu: false } : null;
       if (kind) { SK.stats.issued++; SK.stats[kind]++; }
     }
   }
@@ -373,7 +375,9 @@
     return S.footTimeOf ? Math.max(t, S.footTimeOf(sim, u, W, j, sole)) : t;
   }
   const RK = { t: 0, change: false };
-  function reckon(sim     , u     , W     , j0        , kind        , on0         )            {
+  /* (Slung 7.360) rifle: his rifle in his hands on skis, his poles hanging from his wrists (effort.ts EM.ski.rifle); else
+     on his back, as a skier's way is reckoned */
+  function reckon(sim     , u     , W     , j0        , kind        , on0         , rifle          )            {
     const GM = S.chassisGround, TR = S.trailModel, c = u._lcap, Wk = (c && c.mass > 0 ? c.mass : 104) * 9.81 / 1000;
     RK.t = 0; RK.change = false;
     if (!GM || !GM.footSink || !TR || !TR.etaOf) return RK;
@@ -388,7 +392,8 @@
     }
     const k = u.snowKit, tOn = onTime(sim, u, kind, false), tOff = offTime(sim, u, kind, false);
     const foot = (F.W + F.L + (SK.foot - 1) * shoe.kg) / (F.W + F.L);
-    const s = skillOf(sim, u), tech = 1 + (1 - s) * (1 - s), muW = muOf(sim, false), muS = muOf(sim, true), K = SK.kinds.ski;
+    const EK = S.effortModel && S.effortModel.ski;
+    const s = skillOf(sim, u), tech = (1 + (1 - s) * (1 - s)) * (rifle && EK ? EK.rifle : 1), muW = muOf(sim, false), muS = muOf(sim, true), K = SK.kinds.ski;
     const holdS = lerp(SK.hold.skin, s), holdW = lerp(SK.hold.wax, s), smax = lerp(SK.down.s, s), lim = lerp(SK.fall, s);
     const kick = SK.kick.T * slow(sim, u, 'ski'), skinsT = k && k.skins ? 0 : K.skins.on * slow(sim, u, 'ski');
     let skinned = false;
@@ -459,7 +464,7 @@
     const H0 = wayFor(sim, u);
     if (!H0) return;
     const W      = H0.W, j0 = H0.j;
-    if ((W.n - j0) * SEG < SK.run) return;
+    if ((W.n - j0) * SEG < SK.run) { sling(sim, u, W, j0); return; }
     /* the climb over the next SK.look steeper than his wax holds, and how far it falls */
     const holdW = k.kind === 'ski' ? lerp(SK.hold.wax, skillOf(sim, u)) : 0, jl = Math.min(W.n, j0 + Math.ceil(SK.look / SEG));
     let climb = 0, drop = 0;
@@ -484,9 +489,22 @@
     /* skins on at the foot of a climb his wax will not grip; off for a long run down with no such climb on it */
     if (!k.skins && climb > SK.skinClimb) { if (start(sim, u, 'skins', { on: true })) SK.stats.skins++; return; }
     if (k.skins && climb <= 0 && drop > 8) { if (start(sim, u, 'skins', { on: false })) SK.stats.skins++; return; }
-    /* his rifle back on his back once it has been quiet a while, his hands to his poles */
-    const H = u._handsHeld;
-    if ((!H || H.long === 'hand') && u.activeSlot !== 'secondary' && calm(sim, u, 2 * SK.calm) && sim.handsStart && sim.handsStart(u, 'sling') > 0) SK.stats.slings++;
+    sling(sim, u, W, j0);
+  }
+  /* His rifle back on his back once it has been quiet a while, his hands to his poles, where they save him more on his way
+     than slinging it and taking it up again cost him.
+     (Slung 7.360) Weighed in the seconds of his way, not in its metres. Under SK.run of way he did not sling it (that is
+     for stopping to change his kit), and his own path up a slope is often less: the atlas pass's test climb is 29 m of
+     way straight up 31.6 degrees, 220 s of skin track. His way read in 4 m pieces, it was 28 m (over SK.run) or 24 m
+     (under) as the half-second tick fell, and a few centimetres of his own pace (7.337) decided whether he climbed it
+     with his poles in his hands (0.21 m/s along his track) or hanging from his wrists, his rifle in them (0.18). */
+  function sling(sim     , u     , W     , j0        )       {
+    const H = u._handsHeld, k = u.snowKit;
+    if (H && H.long !== 'hand' || u.activeSlot === 'secondary' || !k || !k.worn || k.kind !== 'ski') return;
+    if (!calm(sim, u, 2 * SK.calm) || !sim.handsStart || !sim.handsPlanT) return;
+    const held = reckon(sim, u, W, j0, 'ski', true, true).t, slung = reckon(sim, u, W, j0, 'ski', true, false).t;
+    if (!(held - slung > sim.handsPlanT(u, 'sling') + sim.handsPlanT(u, 'unsling'))) return;
+    if (sim.handsStart(u, 'sling') > 0) SK.stats.slings++;
   }
 
   /* ---- the acts (hands.ts): what his hands and his body do to put it on and take it off -------------------------------- */
@@ -617,7 +635,7 @@
      off its line (no lower than him, going up, and within the corridor's reach), or is all but at, are behind him. */
   const TRK = [0, 0];
   function trackOf(sim     , u     )                  {
-    if (u.snowKit.kind !== 'ski') { u._zig = null; return null; }
+    if (u.snowKit.kind !== 'ski') { u._zig = null; u.snowKit.ws = 0; return null; }
     return slopeTrack(sim, u, null, true);
   }
   /* (Footing 7.282) the same track for whoever climbs a slope by the grade he holds: K {hold, down}, the steepest grade up
@@ -628,7 +646,11 @@
     if (!path || !path.length || !sim.heightAt || u.posture === 'prone' || u._pr === 'prone' || u.possessed) { u._zig = null; return null; }
     /* (his hands busy with something else, he keeps on along his track and turns when they are free) */
     const busy = kick && !!u.hands && u.hands.act !== 'kickTurn', h0 = sim.heightAt(u.x, u.y), Z0 = u._zig;
-    while (path.length > 1) {
+    /* (By the cleared way 7.350) only while he is on a track. Going straight along his way he keeps every point of it and
+       his legs take him through each as a walker's do: a point all but reached may be the corner of a wall or a gate's
+       post. Dropped two metres early at the base's east gate, the bearers' corner at its jamb left them steering for the
+       casualty pad through the wall, and they slid along its inside face on their skis. */
+    if (Z0) while (path.length > 1) {
       const q = path[0], dq = Math.hypot(q.x - u.x, q.y - u.y);
       if (dq < SK.track.near || (Z0 && dq < SK.track.w + SK.track.near && (Z0.up ? sim.heightAt(q.x, q.y) <= h0 : sim.heightAt(q.x, q.y) >= h0))) path.shift();
       else break;
@@ -643,20 +665,47 @@
     const dx = p.x - u.x, dy = p.y - u.y, d = Math.sqrt(dx * dx + dy * dy);
     if (d < SK.track.near) return null;
     const G = sim.heightAt(u.x + dx / d, u.y + dy / d) - h0;
-    const K = K0 || S.skiState(sim, u), up = G > K.hold;
-    if (!up && !(-G > K.down)) { u._zig = null; return null; }
+    const K = K0 || S.skiState(sim, u);
     const gx = (sim.heightAt(u.x + 1, u.y) - sim.heightAt(u.x - 1, u.y)) / 2, gy = (sim.heightAt(u.x, u.y + 1) - sim.heightAt(u.x, u.y - 1)) / 2;
-    const f = Math.sqrt(gx * gx + gy * gy), gt = SK.track.grade * (up ? K.hold : K.down);
+    const f = Math.sqrt(gx * gx + gy * gy), kit = kick ? u.snowKit : null;
+    let up = G > K.hold;
+    if (!up && !(-G > K.down)) {
+      /* (The corner 7.361) His way straight to his point is within what his skins hold (or he skis down it), so he goes
+         straight. But where the fall line itself is steeper than that, the way straight may lie the other side of it
+         from the way his skis point across the slope, and to turn through the fall line is to stand his skis up it,
+         where they slide back. That turn is a corner like any other of his track: a kick turn, on the spot. Before, his
+         track was let go and he swung round on the move: on the pass's 31.6 degree slope (fall 0.628, his skins 0.493)
+         the way straight to his point came within his hold 9.7 m short of it, 4.8 m off his line; he turned 75 degrees
+         through the fall line, and three seconds on, the way straight steeper again, a new stretch began on its far
+         side with no kick turn at all. (Going straight, the way straight cannot cross the fall line on its own: its
+         grade would pass through the fall line's, steeper than he holds; so the side is known from his last stretch.) */
+      const Z1 = u._zig;
+      u._zig = null;
+      if (!kit) return null;
+      const lim = kit.wu ? K.hold : K.down, sk = (kit.wu ? 1 : -1) * (gx * dy - gy * dx) > 0 ? 1 : -1;
+      if (!kit.ws || !(f > lim) || kit.wu !== (G > 0)) { kit.ws = 0; return null; }
+      if (sk === kit.ws) return null;
+      if (!u.hands) {
+        /* (refused, he turns all the same, as at his track's own corners below) */
+        if (sim.handsStart && sim.handsStart(u, 'kickTurn', {}) > 0) { SK.stats.kicks++; SK.stats.corners++; }
+        kit.ws = sk; return null;
+      }
+      /* his hands busy (or in a kick turn already), he keeps on across the slope the way he was going until they are free */
+      if (u.hands.act === 'kickTurn') return null;
+      u._zig = Z1; up = kit.wu;
+    }
+    const gt = SK.track.grade * (up ? K.hold : K.down);
     /* (whether this ground is too steep for him on skis at all is his plan's to say, ahead of it: decide takes them off) */
-    if (f <= gt) { u._zig = null; return null; }
+    if (f <= gt) { u._zig = null; if (kit) kit.ws = 0; return null; }
     /* the two ways across: up (or down) the fall line n at the angle whose cosine is gt / f, to either side (t) */
     const nx = (up ? gx : -gx) / f, ny = (up ? gy : -gy) / f, c = gt / f, sn = Math.sqrt(1 - c * c);
     const ax = (sd        )         => c * nx - sd * sn * ny, ay = (sd        )         => c * ny + sd * sn * nx;
     const toward = (sd        )         => ax(sd) * dx + ay(sd) * dy;
     let Z = u._zig;
     if (!Z || Z.up !== up || Math.hypot(Z.px - p.x, Z.py - p.y) > SK.track.w) {
-      /* a new stretch of track: on the way across he was going, if it goes toward his point, else the nearer */
-      const was = Z && toward(Z.s) > 0 ? Z.s : toward(1) >= toward(-1) ? 1 : -1;
+      /* a new stretch of track: on the way across his skis point, if he knows it (he turns from it below, by a kick
+         turn, if it does not go toward his point); else the way across nearer his point */
+      const was = Z ? Z.s : kit && kit.ws && kit.wu === up ? kit.ws : toward(1) >= toward(-1) ? 1 : -1;
       Z = u._zig = { ax: u.x, ay: u.y, px: p.x, py: p.y, s: was, up, at: { x: 0, y: 0 } };
     } else { Z.px = p.x; Z.py = p.y; }
     let sd = Z.s;
@@ -674,6 +723,7 @@
       /* the corner: a kick turn (not a change of his kit: it does not hold off his next reckoning) */
       if (kick && !u.hands && sim.handsStart && sim.handsStart(u, 'kickTurn', {}) > 0) SK.stats.kicks++;
     }
+    if (kit) { kit.ws = sd; kit.wu = up; }
     TRK[0] = ax(sd); TRK[1] = ay(sd);
     return TRK;
   }

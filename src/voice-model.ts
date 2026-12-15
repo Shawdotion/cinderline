@@ -25,11 +25,14 @@
      tune       wider in a man losing his composure, flatter in one holding it (the level "radio voice" a trained man
                 keeps): range x (1 + A(0.35(1-C) - 0.2C))
      pace       hurried by arousal in a man without composure, slowed on purpose by one with it:
-                x (1 + A(0.2(1-C) - 0.06C)); effort stretches the vowels a little, -0.3 % a dB (EST after Pickett 1956)
-     pauses     cut when hurried, kept when composed: x (1 - A(0.5(1-C) - 0.1C))
-     brightness the folds close harder with effort and with tension: +0.28 dB an octave above 500 Hz for each dB of
-                effort, +1.5 at full arousal (EST: the 2-4 kHz region of a raised voice rises half again as fast as its
-                level, Lienard and Di Benedetto 1999)
+                x (1 + A(0.2(1-C) - 0.06C)); effort stretches the vowels a little, -0.3 % a dB (EST after Pickett 1956);
+                (No drawl 7.343) all of it x 1.06
+     pauses    cut when hurried, kept when composed: x (1 - A(0.5(1-C) - 0.1C))
+     brightness the folds close harder with effort and with tension: +0.2 dB an octave above 500 Hz for each dB of
+                effort, up to 4 kHz, +1.5 at full arousal (EST: the 2-4 kHz region of a raised voice rises half again as
+                fast as its level, Lienard and Di Benedetto 1999: half a dB over the rest for each dB, at the band's
+                middle, 2.83 kHz, 2.5 octaves above 500 Hz, so 0.5 / 2.5; (Own throats 7.340) it was 0.28 to 4.5 kHz,
+                0.7 dB a dB at the band's middle and 12.4 dB at the top for a 14 dB shout, which rang thin and hissing)
      tremor     fear's tremor in the pitch, 5.5 times a second, 0.6 st deep at full arousal in a man with no composure
                 (EST)
      breath     he speaks for G = 3.5(1 - 0.7D) s on one breath (EST: conversation's breath groups of three to four
@@ -87,9 +90,13 @@ const K: any=VM.K={
     same haste for every people, a set's men keep their spread about it, and his own pace, his English (VT.prosody) and
     his tongue's tune are on top. */
  pace:{loose:.2,held:.06,effort:.003,bases:{bm_daniel:1.083,bm_fable:1.083,bm_george:1.083,bm_lewis:1.083,dima:.936,
-  em_alex:.863,im_nicola:.863,pm_alex:.863,thorsten:.906}},
+  em_alex:.863,im_nicola:.863,pm_alex:.863,thorsten:.906},
+  /* (No drawl 7.343, decided 2026-12-11) every man a little quicker, in every throat and the phrase bank: the median
+     man said a line's sounds at 4.95 syllables a second calm and 4.92 under fire (tools/voice/drawl.cjs), a calm
+     reader's pace, slow for men with a fight on. A high voice's least pace is voice-live.js's (F.voice.paceFloor). */
+  all:1.06},
  pauses:{loose:.5,held:.1},
- tilt:{effort:.28,arousal:1.5,from:500,to:4500},
+ tilt:{effort:.2,arousal:1.5,from:500,to:4000},
  tremor:{hz:5.5,st:.6},
  rasp:{from:15,span:15,am:.45,jitter:.03,hoarse:.3},
  /* his tract over the voice's (above): the base voices' tracts as a share of an average man's, measured 2 Dec against
@@ -214,7 +221,7 @@ VM.knobs=function(v: any,m: any,natural: number){
  return{
   st,
   range:(v.range||1)*(1+A*(K.range.loose*(1-C)-K.range.held*C)),
-  speed:(v.pace||1)*(1+A*(K.pace.loose*(1-C)-K.pace.held*C))*(1-K.pace.effort*E),
+  speed:K.pace.all*(v.pace||1)*(1+A*(K.pace.loose*(1-C)-K.pace.held*C))*(1-K.pace.effort*E),
   pause:(v.pauses||1)*(1-A*(K.pauses.loose*(1-C)-K.pauses.held*C)),
   tilt:K.tilt.effort*E+K.tilt.arousal*A,
   tremor:K.tremor.st*A*A*(1-C),

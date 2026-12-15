@@ -113,9 +113,36 @@ test('the field through an afternoon: aircraft go and come, one at a time on the
   const b = AIR.bowsers[0];
   assert.equal(s.vehicleMobility(b.v), 0, 'an empty vehicle on the park goes nowhere');
   let worst = null, started = null, drove = false, off = false, land = false;
+  /* the casualty by air, watched as it goes: when his helicopter was down, when his two bearers were due at her door by
+     their own reckoning of their way (the later of the two: he is taken off when both are there), how far the lead still
+     had to go, and when he died if he did */
+  const evac = [];
+  const wayTime = (u) => {
+    const r = S.snowKitReckon ? S.snowKitReckon(s, u) : null;            // his reckoning over the snow, as he decides by it
+    if (r) return u.snowKit.worn ? Math.min(r.planOn, r.off + r.boot) : Math.min(r.boot, r.planOff);
+    let L = 0, x = u.x, y = u.y;
+    for (const p of u.path) { L += Math.hypot(p.x - x, p.y - y); x = p.x; y = p.y; }
+    return L / 1.7;                                                      // no snow kit: his way at a walk on the level
+  };
   const h = 1 / 30;
   for (let t = 0; t < 1400; t += h) {
     s.step(h);
+    const cv = AIR.casevac;
+    if (cv) {
+      let c = evac.find((e) => e.unit === cv.cas.unit);
+      if (!c) evac.push(c = { unit: cv.cas.unit, name: cv.name, down: null, due: null, got: [false, false], off: false, died: null, far: null });
+      if (cv.state === 'carry') c.off = true;
+      if (cv.state === 'door') {
+        if (c.down == null) c.down = cv.since;
+        cv.bearers.forEach((q, i) => {
+          const u = s.unitById(q.unit);
+          if (!u || q.wantKey !== 'bear:door' || !q.want || !q.want.at) return;
+          if (!i) c.far = Math.hypot(u.x - q.want.at.x, u.y - q.want.at.y);
+          if (!c.got[i] && u.path && u.path.length) { c.got[i] = true; c.due = Math.max(c.due || 0, s.time + wayTime(u)); }
+        });
+      }
+    }
+    for (const c of evac) if (c.died == null && !c.off) { const u = s.unitById(c.unit); if (u && u.dead) c.died = s.time; }
     if (Math.round(t * 30) % 15) continue;
     /* who is on the runway: on their wheels, or within a few metres of it, between its ends */
     const on = AIR.jets.filter((p) => s.aircraft.includes(p) && Math.abs(p.y - R.y) < R.w / 2 && p.x > R.x0 - 20 && p.x < R.x1 + 20 && p.z - FL.GEAR[p.model].h < 4);
@@ -140,10 +167,24 @@ test('the field through an afternoon: aircraft go and come, one at a time on the
   for (const r of st.runs) assert.ok(r.run > 300 && r.run < 1500, r.model + ' left the ground after ' + r.run.toFixed(0) + ' m');
   for (const l of st.landings) assert.ok(l.sink < 3.5 && l.along > 0 && l.along < 900, l.model + ' touched down ' + l.along.toFixed(0) + ' m in, sinking ' + l.sink.toFixed(1) + ' m/s');
   /* the casualty came off the helicopter between two bearers and is on the ward */
-  assert.ok((st.casualties || 0) >= 1, 'a casualty was taken off the helicopter');
+  /* (decided 2026-12-13, Wide ground 7.359) or died of his wound aboard before he could be: his wound is the battle's
+     to roll when he is put aboard. (The tourniquet 7.362: he is flown dressed by a medic's care, so what can still
+     kill him aboard is what that does not hold: an artery open in his chest or belly behind packing, or a tourniquet
+     that slipped three times.)
+     (decided 2026-12-13) A death aboard counts only when nobody could have got to him: before she was down, or sooner
+     after it than his bearers' own reckoning of their way to her door (a second's grace while they are told and find
+     their way). One who dies later than that, with his bearers still not at the door, died of their not coming, and
+     that is the fault this check is here to catch. */
+  const lost = evac.filter((c) => c.died != null);
+  const fair = lost.filter((c) => c.down == null || c.died < (c.due != null ? c.due : c.down + 1));
+  const tale = (c) => c.name + ' died ' + (c.down == null ? 'before she was down' : (c.died - c.down).toFixed(0) + ' s after she was down; his bearers reckoned '
+    + (c.due != null ? (c.due - c.down).toFixed(0) + ' s' : 'no way') + ' to her door' + (c.far != null ? ', and the lead was ' + c.far.toFixed(0) + ' m from it' : ''));
+  for (const c of lost) console.log('  ' + tale(c));
+  assert.ok((st.casualties || 0) + fair.length >= 1, 'a casualty was taken off the helicopter, or died aboard before his bearers could have reached him'
+    + (lost.length > fair.length ? ': ' + lost.filter((c) => !fair.includes(c)).map(tale).join('; ') : ''));
   /* and each is where his wound and his bearers have brought him: a patient on the ward, or dead of it on the way */
   const cas = PL.people.filter((q) => /^cas:/.test(q.pid));
-  assert.ok(cas.length >= 1, 'he is one of the people of the place');
+  assert.ok(cas.length >= 1 || st.lostAboard >= 1, 'he is one of the people of the place (unless he died aboard)');
   for (const q of cas) {
     const u = s.unitById(q.unit), W = PL.rooms.ward;
     assert.ok(!u.alive || q.kind === 'patient' && u.x > W.x0 && u.x < W.x1 && u.y > W.y0 && u.y < W.y1 || AIR.casevac, 'a casualty is on the ward, or died on the way: ' + q.name);

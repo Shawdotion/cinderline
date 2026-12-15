@@ -284,6 +284,17 @@
     };
     P.routeCost = rc;
   }
+  /* (By the cleared way 7.350) The same price for a way found by another search than the battle's (places.ts: the people
+     of a place, on its own half-metre grid of what is solid): the snow's price of the cell at (x, y) for this man by what
+     is on his feet, in metres of firm walking added to a metre, as cellCost has it above. No man given, a man of the
+     standard weight in his boots. `lying`: the snow as it lies, whatever has been trodden into it since (a price that can
+     be kept by the cell). Null where no snow lies or the model is off: the ground has no price. */
+  const UNTROD = new Map                ();
+  TR.wayCost = function (sim     , u     , lying          )                                            {
+    if (!on(sim)) return null;
+    const m = u && u.as || u, Wk = m ? loadKN(m) : 1.02, T = lying ? UNTROD : trod(sim), G = wayOf(sim, m);
+    return function (x        , y        )         { return cellCost(sim, x, y, Wk, T, G); };
+  };
   /* for whoever reads the snow's record by the metre (the tests, the gallery) */
   P.trodAt = function (           x        , y        )         { const T = TROD.get(this); return T && T.map === this.map ? T.m.get(key1(x, y)) || 0 : 0; };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -461,19 +461,33 @@
            race and then away, and the first racer home flew away along it, off the battle's ground) */
         const me = sim.airRace && sim.airRace.racers ? sim.airRace.racers.find((r: any) => r.id === rec.id) : null, home = !!(me && me.finished != null);
         h.gear = 0; h.flap = 0; h.brake = 0; h.throttle = home ? toward(h.throttle, AR.cool || 0.65, dt * 0.3) : 1; h.mix = 1; h.prop = 1; h.carb = 0;
+        /* (Race day) a bend his speed will not take at his bank: the throttle closed until he is down to what it allows,
+           braking by his own drag (v^2 = vc^2 + 2 a d to the gate he is making for, AR.slow), open again a little under it */
+        if (!home && me && me.vc) {
+          const G0 = R.gates[me.gate % R.gates.length], vc = me.vc[G0.i], SL = AR.slow || { a: 1.5, hyst: 3 };
+          const dg = Math.hypot(G0.x - p.x, G0.y - p.y), want = Math.sqrt(vc * vc + 2 * SL.a * Math.max(0, dg - 50));
+          if (Vg > want) st.coast = true; else if (Vg < want - SL.hyst) st.coast = false;
+          if (st.coast) h.throttle = 0.15;
+        }
         const perLap = 3 * R.gates.length;
         if (home && (st.leg || 0) >= 1 + perLap * (R.laps || 2) + 3) st.leg -= perLap;
         const q = nearestOn(R.path, p.x, p.y, st.leg || 0);
         if (q) {
           if (q.i > (st.leg || 0)) st.leg = q.i;
-          const L1 = Math.max(200, 6 * Vg), ahead = Math.sqrt(Math.max(L1 * L1 - q.d * q.d, 0.05 * L1 * L1)), ref = along(R.path, q.i, q.t, ahead);
+          /* (Race day) a laid course's own look (airrace.ts AR.look), else the ring's */
+          const L1 = R.look ? Math.max(R.look[0], R.look[1] * Vg) : Math.max(200, 6 * Vg), ahead = Math.sqrt(Math.max(L1 * L1 - q.d * q.d, 0.05 * L1 * L1)), ref = along(R.path, q.i, q.t, ahead);
           const eta = wrap(Math.atan2(ref.y - p.y, ref.x - p.x) - Math.atan2(p.vy, p.vx)), dist = Math.max(L1, Math.hypot(ref.x - p.x, ref.y - p.y));
-          const phC = clamp(DM.atan(2 * Vg * Vg * DM.sin(eta) / dist / G), -(AR.bank || 1), AR.bank || 1);
+          /* (Race day) as hard as a race pilot dares in this mark (airrace.ts AR.bankOf), else the race's own limit */
+          const bk = (AR.bankOf && AR.bankOf[rec.mark]) || AR.bank || 1;
+          const phC = clamp(DM.atan(2 * Vg * Vg * DM.sin(eta) / dist / G), -bk, bk);
           const nx = R.path[Math.min(R.path.length - 1, (st.leg || 0) + 1)], g = nx && nx.gate != null ? R.gates[nx.gate] : R.gates[0];
           /* (and never lower than the band's floor over the highest ground he will cross in the next ten seconds: he looks
              ahead along his track, as a pilot low over rolling country does) */
           let floor = -1e9;
-          for (const tt of [2, 4, 6, 8, 10]) floor = Math.max(floor, AIR.groundAt(sim, p.x + p.vx * tt, p.y + p.vy * tt) + (AR.lo || 60) + 20);
+          /* (Race day) the band's floor of the gate he is making for, where the course gives each gate its own (a low gate's
+             10 m: held at the ring's 60 m, nobody could have flown under the wires' height) */
+          const lo = g && g.lo != null ? g.lo : AR.lo || 60;
+          for (const tt of [2, 4, 6, 8, 10]) floor = Math.max(floor, AIR.groundAt(sim, p.x + p.vx * tt, p.y + p.vy * tt) + lo + 20);
           attitude(rec, st, pitchForHeight(rec, Math.max(home ? g.g + (AR.high || 300) : g.zc, floor), 2 * DEG) + Math.min(0.12, (1 / Math.max(0.3, DM.cos(E.phi)) - 1) * 0.05), phC, dt);
         }
         break;

@@ -128,11 +128,13 @@ function qualityBar(r     ){
 function rowHTML(r     ){
  const t=Math.floor(r.time);
  const link=r.datalink?'DATA':r.quality===null?'VOICE':r.relay?'RELAY':'RADIO';
- return'<div class="comms-row '+r.priority+(r.team?' red':'')+'" data-id="'+r.id+'">'+
+ /* (Cut off 7.347) a line cut as its man went down: what he got out (comms.ts airSaid) */
+ const SC=(window       ).CinderSim&&(window       ).CinderSim.Simulation,cut=!r.datalink&&!!r.stop&&!!SC&&!!SC.airSaid;
+ return'<div class="comms-row '+r.priority+(r.team?' red':'')+(r.datalink?' dl':'')+(cut?' cut':'')+'" data-id="'+r.id+'">'+
   '<time>'+String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')+'</time>'+
   '<div><span class="call">'+r.fromCall+'</span> '+
-  '<span class="meta">'+r.type+' · '+link+qualityBar(r)+'</span>'+
-  '<span class="text">'+(r.datalink&&r.data||r.text)+'</span></div></div>';
+  '<span class="meta">'+r.type+' · '+link+qualityBar(r)+(cut?' · CUT OFF':'')+'</span>'+
+  '<span class="text">'+(cut?SC.airSaid(r):r.datalink&&r.data||r.text)+'</span></div></div>';
 }
 
 /* The net has its own audio chain, and does not pass through the weapon player's master bus.
@@ -282,6 +284,14 @@ function pollTranscript(){
   }
   while(feed.children.length>60)feed.lastElementChild .remove();
  }
+ /* (Cut off 7.347) a line shown before its man went down: what he got out */
+ if(feed.children.length&&sim.radioLog){
+  const by=new Map();for(const r of sim.radioLog)if(r&&r.stop)by.set(r.id,r);
+  if(by.size)for(const el of Array.from(feed.children)         ){
+   if(el.classList.contains('cut')||el.classList.contains('dl'))continue;
+   const r=by.get(Number(el.dataset.id));if(r)el.outerHTML=rowHTML(r);
+  }
+ }
  if(!listening)signal.textContent=sim.radioLog?sim.radioLog.length+' TRANSMISSIONS LOGGED':'—';
 }
 
@@ -348,8 +358,47 @@ function pollVoice(){
  });
  if(h)hisLog({id:pick.id,t:sim.time,said:pick.time,from:pick.from,net:pick.net,set:h.net,why:h.why||'heard',snr:h.snr,readable:h.readable,relay,played:!!played,text:pick.text});
  if(played){signal.textContent=(pick.datalink?'DATA':q===null?'VOICE':relay?'RELAY '+Math.round(q*100)+'%':'RADIO '+Math.round(q*100)+'%')+' · '+pick.fromCall+(seat||!two?'':ears().sideOf(pick.team)<0?' · LEFT':' · RIGHT');
-  SAID.push({rec:pick,out:played});if(SAID.length>6)SAID.shift();}
+  SAID.push({rec:pick,out:played});if(SAID.length>6)SAID.shift();cutOne(SAID[SAID.length-1]);}
 }
+/* ---- (Cut off 7.347) A LINE CUT AS ITS MAN GOES DOWN -------------------------------------------------------------------
+   A line the speakers say is a copy of the battle's record, made as it was heard; the battle's own record of it (found by
+   its id) says if its man went down saying it (comms.ts radioCutLine: stop). Each line playing is looked at twenty times a
+   second, and one whose man is down is cut where the battle cut it, by the share of its words said (its voice, its key's
+   hold and its set's squelch after: voice-live.ts cutLive, radio-voice.ts cutOld). A battle fought in a worker sends its
+   log after its men, so a man of the field seen down before his record says so is cut by the battle's own rule for it
+   (radioCutPlan, as far as the page's battle has it), at the share his words had reached when he was seen. A line the
+   hands put down for something more pressing (hands.ts radioYield: its time gone, to be said again) is cut where it was,
+   his key let go at once. A line still waiting to be played whose words were never said is not played. */
+const CUT={n:0,seen:0,rule:{hold:.2,putDown:.08}};
+function liveOf(id     ){const L=sim&&sim.radioLog;if(!L)return null;for(let i=L.length-1;i>=0;i--)if(L[i]&&L[i].id===id)return L[i];return null;}
+function cutPlanOf(rec     ,live     ){
+ const SC=(window       ).CinderSim&&(window       ).CinderSim.Simulation,M=SC&&SC.airSpeech||{lead:.3,tail:.25};
+ if(rec.datalink||!Number.isFinite(rec.time)||SC&&SC.radioCut&&SC.radioCut.on!==true)return null;
+ const into=sim.time-rec.time,secs=rec.seconds||1,voice=rec.kind==='voice'||rec.quality===null;
+ let st=live&&live.stop;
+ if(!st&&live&&!Number.isFinite(live.time)&&!live.cut&&into>=0&&into<secs-M.tail)st={at:into,hold:voice?0:CUT.rule.putDown,why:'put down',struck:null,breath:null};
+ if(!st){
+  const u=rec.man&&sim.unitById?sim.unitById(rec.from):null;
+  if(!rec.man||u&&u.alive||!(into>=0&&into<secs-M.tail))return null;
+  const p=typeof sim.radioCutPlan==='function'?sim.radioCutPlan(rec,u):{hold:CUT.rule.hold,why:u?'down':'gone',struck:null,breath:null};
+  st={at:into,hold:voice?0:p.hold,why:p.why,struck:voice?null:p.struck,breath:voice?null:p.breath};CUT.seen++;
+ }
+ const talk=Math.max(.2,secs-M.lead-M.tail),x=(st.at-M.lead)/talk;
+ return{frac:Math.max(0,x),lead:x>0?1:Math.min(1,Math.max(0,st.at)/M.lead),hold:st.hold||0,struck:st.struck,breath:st.breath,why:st.why,
+  seed:(Math.imul((rec.id|0)+1,2654435761)^Math.imul((rec.from|0)+7,40503))>>>0};
+}
+function cutOne(e     ){
+ const o=e.out;if(!o||o.dropped||o.cutPlan||o.cutDone||typeof o.cut!=='function')return;
+ const plan=cutPlanOf(e.rec,liveOf(e.rec.id));
+ if(plan){o.cut(plan);CUT.n++;}
+}
+function cutCheck(){
+ if(!sim||!sim.radioLog)return;
+ for(const e of SAID)cutOne(e);
+ if(pending.length)pending=pending.filter(p=>{const L=liveOf(p.id);return!(L&&(L.cut||L.dropped||!Number.isFinite(L.time)));});
+}
+setInterval(cutCheck,50);
+(window       ).CinderRadio.cutOff=CUT;
 /* (His set 7.289) what the seat's set made of the net: the lines not heard, by why, and each line it took (for the measures) */
 const HIS     ={not:{},log:[]};
 const hisLog=(x     )=>{HIS.log.push(x);if(HIS.log.length>400)HIS.log.splice(0,HIS.log.length-400);};

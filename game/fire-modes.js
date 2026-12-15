@@ -74,7 +74,7 @@ P.fireModeFor=function(u     ,target     ){
  const w=baseSpec.call(this,u);
  if(!w||!target||u.vehicle||u.mountShooter||u.weapon==='AT'||u.weapon==='MG'||u.weapon==='MARKSMAN'||(w.burst||1)>1)return'single';
  const selector=!!w.cyclic;                       // a rifle that has an automatic setting
- const d=dist(u,target);
+ const d=this.rangeTo?this.rangeTo(u,target):dist(u,target);   // (Open sky 7.364) up to a man in the air
  let mass=0,near=0;
  if(SPD.on===true&&SPD.modes!==false&&this.menNearBox){
   /* The same two counts, each over the men near its own place (above). */

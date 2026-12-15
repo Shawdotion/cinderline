@@ -28,7 +28,7 @@
                    (swimming, treading water, thrashing in the cold shock, floating back in his vest, the HELP huddle,
                    holding a mate's face up, huddled, clinging to wreckage; out of his senses, limp on his back in a vest
                    or face down without one); a combat swimmer under on his rebreather is not drawn at all. gl-world.js
-                   soldier() leaves a living swimmer in a Pristan battle to this pass while CinderGL.swimmers is set.
+                   soldier() leaves a living swimmer (in any battle) to this pass while CinderGL.swimmers is set.
 
    Colours come from the interface's tokens (ui.css; clear.css gives them their night values), so the night interface
    (night.js) needs no twin of anything here. Figures are EST unless a source is named. */
@@ -636,7 +636,7 @@ function swimPose(A     ,u     ,t     ){
 function drawSwimmers(){
  const A=GL&&GL.active&&GL.api;SWIM.drawn=0;
  /* the field and this pass hand a swimmer over by one flag (GL.swimmers): unset, the field draws him as it always did */
- if(!A||!A.figure||!live()||GL.swimmers!==SWIM)return;
+ if(!A||!A.figure||typeof sim==='undefined'||!sim||GL.swimmers!==SWIM)return;
  const POV=GL.pov,t=A.dT();
  for(const u of sim.units){
   const Sw=u.swimmer;
@@ -658,10 +658,11 @@ if(typeof appendTacticalEntries==='function'){
  const previous=appendTacticalEntries;
  appendTacticalEntries=function(entries     ){
   previous(entries);
-  try{if(live()){entries.push({depth:1e9-2,draw:()=>{try{drawSwimmers();}catch(e){warn('the swimmers',e);}}});
-   if(marksOn)entries.push({depth:1e9+2,draw:()=>{try{drawMarks();}catch(e){warn('the marks',e);}}});}}catch(e){warn('the picture',e);}
+  /* (the swimmers in any battle: a man may be put into deep water in any, and the field leaves him to this pass) */
+  try{entries.push({depth:1e9-2,draw:()=>{try{drawSwimmers();}catch(e){warn('the swimmers',e);}}});
+   if(live()&&marksOn)entries.push({depth:1e9+2,draw:()=>{try{drawMarks();}catch(e){warn('the marks',e);}}});}catch(e){warn('the picture',e);}
  };
- /* the field leaves a living swimmer in a Pristan battle to this pass (gl-world.js soldier) */
+ /* the field leaves a living swimmer to this pass (gl-world.js soldier) */
  if(GL)GL.swimmers=SWIM;
 }
 

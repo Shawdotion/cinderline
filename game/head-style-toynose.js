@@ -53,8 +53,8 @@ const rimOf=(front     ,side     ,back     )=>(ph     )=>{const c=Math.cos(ph);r
    head's size. S.helmetModel.real false draws the old ball. */
 const B0=[0,0,-.01],TAPER=.13;
 const SHAPE=()=>{const C=root.CinderSim&&root.CinderSim.Simulation,H=C&&C.headShape,M=C&&C.helmetModel;return{H,M,RA:H&&!(M&&M.real===false)?H.RA:[.111,.107,.109],real:!!(H&&!(M&&M.real===false))};};
-function head(e     ,ratio     ){
- const SH=SHAPE(),RA=SH.RA;
+function head(e     ,ratio     ,human      ){
+ const SH=SHAPE(),RA=SH.RA,HU=human&&SH.real?HM.human:null;
  const Df=[Math.cos(e),0,Math.sin(e)],E1=[-Math.sin(e),0,Math.cos(e)],E2=[0,1,0];
  const rEll=(d     )=>1/Math.sqrt((d[0]/RA[0])**2+(d[1]/RA[1])**2+(d[2]/RA[2])**2);
  const ball=(d     ,off     )=>{const p=add(B0,mul(d,rEll(d)+off));const z=(p[2]-B0[2])/RA[2];if(z<0)p[1]*=1-TAPER*z*z;return p;};
@@ -75,10 +75,13 @@ function head(e     ,ratio     ){
  const env       =[];for(let i=0;i<=12;i++){const p=sub(fillet(i/12,Math.PI/2),B0);env.push([Math.acos(dot(unit(p),Df)),Math.hypot(...p)-rEll(unit(p))]);}
  env.unshift([0,env[0][1]]);
  const over     =(r     )=>{if(r>=rj)return 0;for(let i=1;i<env.length;i++)if(r<=env[i][0]){const [a,ha]       =env[i-1],[b,hb]       =env[i];return Math.max(0,ha+(hb-ha)*(r-a)/((b-a)||1));}return 0;};
- const at=(d     ,off     )=>ball(d,off+(off>0?over(Math.acos(Math.max(-1,Math.min(1,dot(d,Df))))):0));
+ /* (The face 7.365) on a man's head (head-human.ts) what lies on him lies on the egg where the egg is his head (the vault:
+    every hat's and helmet's fit is as it was) and on his face, his jaw and his neck where they stand out of it */
+ const atH=(d     ,off     )=>{const p=ball(d,0),q=sub(p,B0),l=Math.hypot(q[0],q[1],q[2])||1,u=[q[0]/l,q[1]/l,q[2]/l];return add(B0,mul(u,Math.max(l,HU.radius(u))+off));};
+ const at=HU?atH:(d     ,off     )=>ball(d,off+(off>0?over(Math.acos(Math.max(-1,Math.min(1,dot(d,Df))))):0));
  /* (Helmets 7.265) the point on his head toward p (his head's frame), `off` out from it: where a strap lies on him */
- const onHead=(p     ,off     )=>ball(unit(sub(p,B0)),off||0);
- return{ws,rc,Lend,t1,rj,at,ball,axial,fillet,faceDir,upDir,polar,onHead,RA,real:SH.real,H:SH.H,e,Df,E1,E2};
+ const onHead=(p     ,off     )=>HU?atH(unit(sub(p,B0)),off||0):ball(unit(sub(p,B0)),off||0);
+ return{ws,rc,Lend,t1,rj,at,ball,axial,fillet,faceDir,upDir,polar,onHead,RA,real:SH.real,H:SH.H,e,Df,E1,E2,human:HU};
 }
 /* a shell over the head from the crown down to rim(phi), off out from it; its last rows given as [extra polar angle,
    offset], so an edge can roll out and tuck back in */
@@ -91,6 +94,11 @@ function shell(T     ,S     ,rim     ,off     ,edge     ,col     ,col2     ,nc  
 /* colours by name, so one shape serves every man who wears it. (Helmets 7.265) and a helmet's own: its rubber edge, its
    inside, webbing, the dark polymer and metal of its fittings, a lens, a luminous tab, a loop panel */
 const SKIN=0,FACE=1,HAIR=2,G1=3,G2=4,BAND=5,MOUNT=6,SLIT=7,TRIM=8,INSIDE=9,STRAP=10,METAL=11,LENS=12,GLOW=13,PATCH=14,PRO=15;
+/* (The face 7.365) a man's face: what a corner of his skin blends toward (head-human.ts P_LIP ... P_DARK, in that order from
+   LIP), his eyes' white, iris and pupil; and an airman's kit (flight-kit.ts): his visor's lens, his mask's soft face piece
+   and its hard shell, its hose, a valve, the stripe on his visor's housing */
+const LIP=16,FLUSH=18,STUBBLE=19,DARK=20,EYEW=21,IRIS=22,PUPIL=23,VISOR=24,MASK=25,MASKHARD=26,HOSE=27,VALVE=28,STRIPE=29;
+const PAINT_SLOT=[SKIN,LIP,HAIR,FLUSH,STUBBLE,DARK];
 /* (Helmets 7.265) HIS EARS. The ball had none, so a helmet's cut round them and what goes in or over them could not be seen.
    Each an ear's size (helmets.ts S.headShape.ear: 6.2 cm tall, 3.4 wide), set on the side of his head a little behind its
    middle and below it, leaned back: a lump whose front is fast to his head and whose rim stands out behind, most at its
@@ -170,13 +178,13 @@ function block(T     ,c     ,ax     ,ay     ,az     ,col     ){
  }
 }
 function build(k     ){
- const S=head(k.e,k.ratio),T       =[],g=k.gear;let covered=null,bearded=null,under     =null;
+ const S=head(k.e,k.ratio,k.human),T       =[],g=k.gear;let covered=null,bearded=null,under     =null;
  /* what he wears: soft shells that hug the ball, edges rolled */
  if(g==='helmet'&&k.hel&&HM.helmetBuild){
   /* (Helmets 7.265) his helmet as it is (helmet-mesh.ts, from helmets.ts's record): its shell over the pads, cut where its
      type is cut, and what is on it; the head under it hidden where the shell covers it */
-  under=HM.helmetBuild(T,k.hel,{S,tri,sheet,block,B0,TAU,add,sub,mul,dot,cross,unit,lod:k.lod,dev:k.dev,tape:!!k.tb,
-   C:{G1,G2,BAND,MOUNT,SLIT,TRIM,INSIDE,STRAP,METAL,LENS,GLOW,PATCH,SKIN}});
+  under=HM.helmetBuild(T,k.hel,{S,tri,sheet,block,B0,TAU,add,sub,mul,dot,cross,unit,lod:k.lod,dev:k.dev,tape:!!k.tb,lens:k.lens,
+   C:{G1,G2,BAND,MOUNT,SLIT,TRIM,INSIDE,STRAP,METAL,LENS,GLOW,PATCH,SKIN,VISOR,MASK,MASKHARD,HOSE,VALVE,STRIPE}});
  }else if(g==='helmet'){
   const rim=rimOf(1.13,1.6,1.76);covered=rim;
   shell(T,S,rim,.017,[[.035,.026],[.085,.024],[.11,.008]],G1,G2,14,[0,.26,.5,.72,.88,1]);
@@ -311,31 +319,72 @@ function build(k     ){
  /* the ball and its snout, turned about his gaze so the snout's end is a true circle: the end, its rounded edge, the
     wall, the flare, then the ball round to the back of his head; under a shell or the beard the ball's hidden quads
     are left out (the snout's own rows always drawn) */
+ const hid=(covered||bearded||under)&&((p     )=>{if(under&&under(p))return true;const [th,ph]=S.polar(p);return covered&&th<covered(ph)-.08||bearded&&bearded(th,ph);});
+ if(S.human)humanHead(T,S,k,hid);
+ else{
  const NC=14,ring=(f     )=>Array.from({length:NC},(_,i)=>f(TAU*i/NC)),q=1-Math.SQRT1_2;
  const rows=[ring(()=>S.axial(S.Lend+.005,0,0)),ring((p     )=>S.axial(S.Lend,S.ws-S.rc,p)),ring((p     )=>S.axial(S.Lend-S.rc*q,S.ws-S.rc*q,p)),
   ring((p     )=>S.axial(S.Lend-S.rc,S.ws,p)),ring((p     )=>S.axial(S.t1,S.ws,p)),ring((p     )=>S.fillet(.5,p))];
  for(const k of [0,.27,.52,.77])rows.push(ring((p     )=>S.ball(S.faceDir(S.rj+(Math.PI-S.rj)*k,p),0)));
  rows.push(ring(()=>S.ball(mul(S.faceDir(0,0),-1),0)));
- const hid=(covered||bearded||under)&&((p     )=>{if(under&&under(p))return true;const [th,ph]=S.polar(p);return covered&&th<covered(ph)-.08||bearded&&bearded(th,ph);});
  sheet(T,rows,(j     )=>j<2?FACE:SKIN,true,B0,hid&&((j     ,i     )=>{if(j<6)return false;const i1=(i+1)%NC;return hid(rows[j][i])&&hid(rows[j][i1])&&hid(rows[j+1][i])&&hid(rows[j+1][i1]);}));
+ }
  /* each triangle's own metres, flat along whichever way it faces most: where a pattern is printed on it */
  for(const t of T){const w=cross(sub(t[1],t[0]),sub(t[2],t[0])),ax=Math.abs(w[0]),ay=Math.abs(w[1]),az=Math.abs(w[2]);
   const pr=az>=ax&&az>=ay?(p     )=>[p[0],p[1]]:ax>=ay?(p     )=>[p[1],p[2]]:(p     )=>[p[0],p[2]];t.push([...pr(t[0]),...pr(t[1]),...pr(t[2])]);}
  return pack(T);
 }
-/* a kept shape packed flat: corners and normals nine numbers a triangle, the pattern's metres six, the colour one */
+/* (The face 7.365) A MAN'S HEAD in place of the ball (head-human.ts): its surface as a grid of rows from the crown down, each
+   corner with its own normal, how open it is (its shade) and what its skin blends toward; the quads a hat, a helmet, a
+   visor, a mask or a beard hides left out; then his eyes, each a ball in its socket (left out where a visor or a far look
+   hides them). A corner's blend is kept with its triangle (vp: the slot, the share, the shade), an eye's triangles marked
+   (eye: 1 his left, 2 his right) so the drawing can turn them where he looks. */
+function humanHead(T     ,S     ,k     ,hid     ){
+ const HU=S.human,G=HU.grid(k.hl),R=G.R,C=G.C;
+ const H=hid?G.pos.map((row     )=>row.map((p     )=>!!hid(p))):null;
+ const put=(j0     ,i0     ,j1     ,i1     ,j2     ,i2     )=>{
+  const a=G.pos[j0][i0],b=G.pos[j1][i1],c=G.pos[j2][i2],na=G.nrm[j0][i0],nb=G.nrm[j1][i1],nc=G.nrm[j2][i2];
+  const w=cross(sub(b,a),sub(c,a));if(Math.hypot(w[0],w[1],w[2])<1e-12)return;
+  const va=[...G.pnt[j0][i0],G.shade[j0][i0]],vb=[...G.pnt[j1][i1],G.shade[j1][i1]],vc=[...G.pnt[j2][i2],G.shade[j2][i2]];
+  const t     =dot(w,add(add(na,nb),nc))>0?[a,c,b,na,nc,nb,SKIN]:[a,b,c,na,nb,nc,SKIN];t.vp=t[1]===c?[va,vc,vb]:[va,vb,vc];T.push(t);};
+ for(let j=0;j<R-1;j++)for(let i=0;i<C;i++){const i1=(i+1)%C;
+  if(H&&H[j][i]&&H[j][i1]&&H[j+1][i]&&H[j+1][i1])continue;
+  put(j,i,j,i1,j+1,i1);put(j,i,j+1,i1,j+1,i);}
+ if(k.hl>=3)return;
+ const E=HU.MARK.eye,part=[EYEW,IRIS,PUPIL];
+ for(const sd of [1,-1]){
+  if(hid&&hid([E[0]+HU.MARK.eyeR,sd*E[1],E[2]]))continue;
+  for(const q of HU.eye(k.hl)){const at=(p     )=>[E[0]+p[0],sd*E[1]+p[1],E[2]+p[2]],a=at(q[0]),b=at(q[1]),c=at(q[2]);
+   const w=cross(sub(b,a),sub(c,a)),fl=dot(w,add(add(q[3],q[4]),q[5]))>0;
+   const t     =fl?[a,c,b,q[3],q[5],q[4],part[q[6]]]:[a,b,c,q[3],q[4],q[5],part[q[6]]];
+   t.vp=fl?[[0,0,q[7]],[0,0,q[9]],[0,0,q[8]]]:[[0,0,q[7]],[0,0,q[8]],[0,0,q[9]]];t.eye=sd>0?1:2;T.push(t);}}
+}
+/* a kept shape packed flat: corners and normals nine numbers a triangle, the pattern's metres six, the colour one; (The
+   face 7.362) and where any corner blends or is shaded, three numbers a triangle for that (the slot in three bits, the
+   share in six, the shade in seven), and which eye each triangle is of */
 function pack(T     ){
+ /* (In his hands 7.370) a visor's lens after everything else: it is glass laid over what is behind it (his face, which the
+    lens lets through at its tint squared, gl-core.ts), so his face must be drawn before it */
+ {const g=T.filter((t     )=>t[6]===VISOR);if(g.length&&g.length<T.length)T=T.filter((t     )=>t[6]!==VISOR).concat(g);}
  const n=T.length,pos=new Float32Array(n*9),nrm=new Float32Array(n*9),uv=new Float32Array(n*6),col=new Uint8Array(n);
- T.forEach((t     ,i     )=>{for(let k=0;k<3;k++){pos.set(t[k],i*9+k*3);nrm.set(t[3+k],i*9+k*3);}uv.set(t[7],i*6);col[i]=t[6];});
- return{n,pos,nrm,uv,col};
+ let vp     =null,eye     =null;
+ T.forEach((t     ,i     )=>{for(let k=0;k<3;k++){pos.set(t[k],i*9+k*3);nrm.set(t[3+k],i*9+k*3);}uv.set(t[7],i*6);col[i]=t[6];
+  if(t.vp){if(!vp)vp=new Uint16Array(n*3);for(let k=0;k<3;k++){const q=t.vp[k];vp[i*3+k]=(q[0]&7)|(Math.round(Math.max(0,Math.min(1,q[1]))*63)<<3)|(Math.round(Math.max(0,Math.min(1,q[2]))*127)<<9);}}
+  if(t.eye){if(!eye)eye=new Uint8Array(n);eye[i]=t.eye;}});
+ return{n,pos,nrm,uv,col,vp,eye};
 }
 const CACHE=new Map();
-function draw(K     ,o     ){
+function draw(K     ,o     ,asMan      ){
  const F=frame(o);
+ /* (The face 7.365) as a man's head (the style 'human'), where the battle's head is at a head's size; a closed visor of
+    steel keeps the snout that is its shape (a bascinet's, a sallet's front) */
+ const human=!!(asMan&&HM.human&&!o.visor&&SHAPE().real);
  /* the face circle's height and size, from where the game puts it; a man with none (the dead) keeps the usual face */
  let e=-.2,ratio=.68;
  if(o.face){const q=F.local(o.face.at);e=Math.max(-.4,Math.min(.15,.7*Math.atan2(q[2]-B0[2],Math.hypot(q[0],q[1]))));ratio=o.face.r/o.r;}
  e=Math.round(e*50)/50;ratio=Math.round(ratio*50)/50;
+ /* a man's face is where his head's own frame puts it (its up is already square to where he looks): no snout to tip */
+ if(human){e=0;ratio=.68;}
  const g=o.gear==='helmet'||o.gear==='cap'||o.gear==='beanie'||o.gear==='boonie'||o.gear==='kettle'||o.gear==='coif'||o.gear==='bascinet'||o.gear==='sallet'||
   o.gear==='crewhelm'||o.gear==='padded'||o.gear==='tanker44'||o.gear==='sidecap'||o.gear==='headset'?o.gear:'bare';
  const k     ={e,ratio,gear:g,visor:!!o.visor,hair:(g==='bare'||g==='headset')&&o.hair!=null&&!o.bald,beard:!!o.beard,band:g==='helmet'&&o.band!=null,mount:g==='helmet'&&o.mount!=null};
@@ -350,9 +399,13 @@ function draw(K     ,o     ){
  k.hel=g==='helmet'&&o.helmet&&HM.helmetBuild?o.helmet:null;k.lod=k.hel?(o.lod==='mid'||o.lod==='far'?o.lod:'near'):'';k.dev=k.hel&&k.hel.device?(o.nvg||'-'):'-';
  if(k.hel){k.tb=o.band!=null;k.band=false;k.mount=false;}
  k.ears=o.ears!==false;
+ /* (The face 7.365) a man's head and how fine (0 the camera on his panel, 1 near, 2 mid, 3 far); an airman's visor, down
+    over his eyes or up in its housing (flight-kit.ts) */
+ k.human=human;k.hl=human?(o.lod==='close'?0:o.lod==='mid'?2:o.lod==='far'?3:1):0;
+ k.lens=k.hel&&k.hel.att&&k.hel.att.visor?(o.lens==='down'?'down':'up'):'';
  /* (Muffs 7.267) what is in or over his ears (gl-world.ts o.earpro: {look, colour}); a man a few pixels across, nothing */
  k.pro=o.earpro&&o.earpro.look&&o.lod!=='far'?{look:o.earpro.look,at:o.earpro.at||''}:null;   // (Ear kit 7.284) at: 'neck' for cups he has off
- const key=[e,ratio,g,k.hair,k.beard,k.band,k.mount,k.visor,k.visorUp,k.open,k.bevor,k.hel?k.hel.key:'',k.lod,k.dev,k.tb,k.ears,k.pro?k.pro.look+k.pro.at:'',SHAPE().real].join();
+ const key=[e,ratio,g,k.hair,k.beard,k.band,k.mount,k.visor,k.visorUp,k.open,k.bevor,k.hel?k.hel.key:'',k.lod,k.dev,k.tb,k.ears,k.pro?k.pro.look+k.pro.at:'',SHAPE().real,k.human,k.hl,k.lens].join();
  let T=CACHE.get(key);if(!T){if(CACHE.size>96)CACHE.clear();T=build(k);CACHE.set(key,T);}
  const lift=(c     )=>K.shade?K.shade(c,LIFT):c,sk=lift(o.skin),gc=o.gearCol!=null?lift(o.gearCol):sk;
  const C_=(h     ,fb     )=>K.col?lift(K.col(h)):fb;
@@ -363,6 +416,16 @@ function draw(K     ,o     ){
   C_('#1b1c1d',gc),C_('#2b2c2a',gc),o.strap!=null?lift(o.strap):C_('#34362f',gc),C_(o.helmet&&o.helmet.fit||'#25272a',gc),C_('#121a1c',gc),C_('#a9d48a',gc),o.gearCol2!=null?lift(o.gearCol2):gc,
   /* (Muffs 7.267) what is in or over his ears: its own colour */
   o.earpro&&o.earpro.colour?C_(o.earpro.colour,gc):gc];
+ /* (The face 7.365) the face's own colours from his skin and his hair (his lips, the flush of his cheeks, a day's beard, the
+    dark of a nostril and of his lashes), his eyes; an airman's visor (dark, or gold), his mask and its hose */
+ {const u8=(q     )=>[q&255,(q>>>8)&255,(q>>>16)&255],pk=(r     ,g     ,b     )=>((255<<24)|(Math.min(255,b|0)<<16)|(Math.min(255,g|0)<<8)|Math.min(255,r|0))>>>0;
+  const s3=u8(sk),h3=u8(pal[HAIR]),H_=o.helmet||{};
+  pal[LIP]=pk(s3[0]*.93+8,s3[1]*.63,s3[2]*.62);pal[17]=pal[LIP];pal[FLUSH]=pk(s3[0]*1.06,s3[1]*.88,s3[2]*.84);
+  pal[STUBBLE]=pk(s3[0]*.64+h3[0]*.28,s3[1]*.66+h3[1]*.28,s3[2]*.68+h3[2]*.28);pal[DARK]=pk(s3[0]*.16,s3[1]*.12,s3[2]*.11);
+  const raw=(h     ,fb     )=>K.col?K.col(h):fb;
+  pal[EYEW]=raw('#d8d2c8',sk);pal[IRIS]=o.iris!=null?o.iris:raw('#4d3826',sk);pal[PUPIL]=raw('#060606',sk);
+  pal[VISOR]=raw(o.tint==='gold'?'#c9a044':'#191c21',gc);pal[MASK]=raw(H_.maskCol||'#474b44',gc);pal[MASKHARD]=raw(H_.maskHard||'#8b8f89',gc);
+  pal[HOSE]=raw(H_.hoseCol||'#34372f',gc);pal[VALVE]=raw('#242625',gc);pal[STRIPE]=o.stripe!=null?o.stripe:pal[G2];}
  /* a visor: the snout is steel (Steel 6.6: the bascinet's pig-faced visor, the sallet's front) */
  if(k.visor&&!k.visorUp){pal[SKIN]=gc;pal[FACE]=gc;}
  /* Harness 6.8 (H2): a helm a blow knocked round is turned about his neck, its slits off his eyes: with the visor down the
@@ -378,19 +441,41 @@ function draw(K     ,o     ){
     call (a preview) */
  const {pos,nrm,uv,col}=T,V=K.vert,F0=f[0],F1=f[1],F2=f[2],L0=l[0],L1=l[1],L2=l[2],U0=u[0],U1=u[1],U2=u[2],c0=c[0],c1=c[1],c2=c[2];
  const at=new Float64Array(18);
+ /* (The face 7.365) what each colour is made of, to the light: skin (its soft sheen), an eye and paint (a gloss), a visor's
+    tinted glass (its share of the sky given back in the second byte: gold's 0.55, a dark lens's 0.14); cloth as before.
+    gl-core.ts reads the finish from the flags byte (10 gloss, 11 a visor, 12 skin) */
+ const MK=(fl     ,sh      )=>K.mat?K.mat(8,sh||0,0,fl):mat,mSkin=human?MK(12):mat,mGloss=MK(10),mVis=MK(11,o.tint==='gold'?140:36);
+ const flightKit=!!(k.hel&&k.hel.type==='flight');
+ const MATS       =[];for(let q=0;q<32;q++)MATS.push(q===SKIN||q===FACE?mSkin:q===EYEW||q===IRIS||q===PUPIL?mGloss:q===VISOR?mVis:
+  flightKit&&(q===G1||q===G2||q===STRIPE||q===MASKHARD||q===VALVE||q===TRIM)?mGloss:mat);
+ const vp=T.vp,eyeOf=T.eye,PC=vp?PAINT_SLOT.map((sl)=>{const q=pal[sl];return[q&255,(q>>>8)&255,(q>>>16)&255];}):null,cols=[0,0,0];
+ /* his eyes turned where he looks, about their own middles (o.eyes: to his left and up, radians from his head's own gaze) */
+ const EY=human?HM.human.MARK.eye:null,eyeTurn=eyeOf&&o.eyes&&(o.eyes[0]||o.eyes[1])?[Math.max(-.6,Math.min(.6,o.eyes[0]||0)),Math.max(-.45,Math.min(.45,o.eyes[1]||0))]:null;
+ const ecy=eyeTurn?Math.cos(eyeTurn[0]):1,esy=eyeTurn?Math.sin(eyeTurn[0]):0,ecp=eyeTurn?Math.cos(eyeTurn[1]):1,esp=eyeTurn?Math.sin(eyeTurn[1]):0;
  for(let i=0;i<T.n;i++){
-  const ci=col[i],cv=camo&&(ci===G1||ci===G2),colour=pal[ci],m=cv?camo:mat;
-  for(let k=0;k<3;k++){const o=i*9+k*3,x=pos[o],y=pos[o+1],z=pos[o+2],a=nrm[o],b=nrm[o+1],d=nrm[o+2],w=k*6;
+  const ci=col[i],cv=camo&&(ci===G1||ci===G2),colour=pal[ci],m=cv?camo:MATS[ci]??mat;
+  cols[0]=cols[1]=cols[2]=colour;
+  if(vp){const br=colour&255,bg=(colour>>>8)&255,bb=(colour>>>16)&255,al=colour&0xff000000;
+   for(let k=0;k<3;k++){const q=vp[i*3+k];if(!q)continue;const w=((q>>>3)&63)/63,sh=(q>>>9)/127,p2=PC [q&7];
+    cols[k]=(al|(((bb+(p2[2]-bb)*w)*sh)&255)<<16|(((bg+(p2[1]-bg)*w)*sh)&255)<<8|(((br+(p2[0]-br)*w)*sh)&255))>>>0;}}
+  const ey=eyeTurn?eyeOf[i]:0,eyY=ey===1?EY[1]:ey===2?-EY[1]:0;
+  for(let k=0;k<3;k++){const o=i*9+k*3,w=k*6;let x=pos[o],y=pos[o+1],z=pos[o+2],a=nrm[o],b=nrm[o+1],d=nrm[o+2];
+   if(ey){const px=x-EY[0],py=y-eyY,pz=z-EY[2],x1=px*ecp-pz*esp,z1=px*esp+pz*ecp,a1=a*ecp-d*esp,d1=a*esp+d*ecp;
+    x=EY[0]+x1*ecy-py*esy;y=eyY+x1*esy+py*ecy;z=EY[2]+z1;const a2=a1*ecy-b*esy;b=a1*esy+b*ecy;a=a2;d=d1;}
    at[w]=c0+(F0*x+L0*y+U0*z)*s;at[w+1]=c1+(F1*x+L1*y+U1*z)*s;at[w+2]=c2+(F2*x+L2*y+U2*z)*s;at[w+3]=F0*a+L0*b+U0*d;at[w+4]=F1*a+L1*b+U1*d;at[w+5]=F2*a+L2*b+U2*d;}
-  if(V)for(let k=0;k<3;k++){const w=k*6;V(at[w],at[w+1],at[w+2],at[w+3],at[w+4],at[w+5],colour,m,cv?uv[i*6+k*2]*s:0,cv?uv[i*6+k*2+1]*s:0);}
+  if(V)for(let k=0;k<3;k++){const w=k*6;V(at[w],at[w+1],at[w+2],at[w+3],at[w+4],at[w+5],cols[k],m,cv?uv[i*6+k*2]*s:0,cv?uv[i*6+k*2+1]*s:0);}
   else K.tri([at[0],at[1],at[2]],[at[6],at[7],at[8]],[at[12],at[13],at[14]],colour,m,[at[3],at[4],at[5]],[at[9],at[10],at[11]],[at[15],at[16],at[17]],
    cv?Array.from(uv.subarray(i*6,i*6+6),(q     )=>q*s):null);
  }
  /* the neck: a short full one, the same rounded capsule as his limbs and in his body's own skin, from his collar into the
     underside of the ball, so the head sits on him rather than on a stick */
- if(o.neckFrom&&K.seg){const b=P([-.012,0,-.075]),w=Math.max(2*(o.neckR||.04)*1.2,.096*s);
+ /* (The face 7.365) a man's neck is in his head's own shape down to where it is cut: the column from his collar stands
+    inside it, as wide (10.6 cm) */
+ if(o.neckFrom&&K.seg){const b=human?P([-.022,0,-.125]):P([-.012,0,-.075]),w=human?.106*s:Math.max(2*(o.neckR||.04)*1.2,.096*s);
   K.seg(o.neckFrom[0],o.neckFrom[1],o.neckFrom[2],b[0],b[1],b[2],w,1,o.skin,(K.SEG_ROUND|0)|(K.SEG_SHADED|0));}
  return T.n+1;
 }
-HM.styles.toynose={label:'Toy Nose',note:'A smooth ball like the body, the face circle made solid as a round nose out along his gaze.',draw};
+HM.styles.toynose={label:'Toy Nose',note:'A smooth ball like the body, the face circle made solid as a round nose out along his gaze.',draw:(K     ,o     )=>draw(K,o,false)};
+/* (The face 7.365) the same hats, helmets, hair and ears on a man's head (head-human.ts) */
+HM.styles.human={label:'A man\'s head',note:'A skull, a brow, eyes with lids, a nose, lips, a chin and a jaw; every hat and helmet as it was.',draw:(K     ,o     )=>draw(K,o,true)};
 })(typeof globalThis!=='undefined'?globalThis:this);

@@ -166,8 +166,11 @@ window.CinderChassisReadout={update,el:rd};
    roads (sim.roads with circuit, racing.ts) are painted the colour of a dark, fresh-laid racing surface over the
    district's road after every other painter has had the picture (this file loads after them, so its wrapper is the
    outermost), as Pristan's painter colours its own roads by their surface (pristan-fx.js). Drawing only, and only for
-   a battle with a circuit, which only the chassis lays. */
-const ASPHALT='#46484b';
+   a battle with a circuit, which only the chassis lays.
+   (Two wheels round 7.374) Each length in the colour of its own surface (racing.ts sections: the chassis's wheels and the
+   sward's kinds read the same word), a stage's gravel grey-buff and its earth brown as Pristan's painter has them; painted
+   asphalt, Cinder Fell's gravel was drawn as a dark racing surface its wheels found loose. */
+const ASPHALT='#46484b',PAINT: any={asphalt:ASPHALT,gravel:'#857e70',dirt:'#6d604f',earth:'#6d604f',mud:'#6d604f'};
 if(typeof rebuildDistrict==='function'){
  const prev=rebuildDistrict;
  rebuildDistrict=function(this: any){
@@ -176,10 +179,10 @@ if(typeof rebuildDistrict==='function'){
    const CM=window.CinderSim&&CinderSim.Simulation.chassisModel,R=typeof sim!=='undefined'&&sim&&sim.roads;
    if(CM&&CM.on&&R&&R.some((x: any)=>x&&x.circuit)&&typeof districtTexture!=='undefined'){
     const c=districtTexture.getContext('2d'),sx=districtTexture.width/sim.map.w,sy=districtTexture.height/sim.map.h;
-    c.save();c.scale(sx,sy);c.strokeStyle=ASPHALT;c.lineCap='round';c.lineJoin='round';
+    c.save();c.scale(sx,sy);c.lineCap='round';c.lineJoin='round';
     for(const rd of R){
      if(!rd||!rd.circuit||!rd.points||rd.points.length<2)continue;
-     c.lineWidth=rd.width||10;c.beginPath();c.moveTo(rd.points[0][0],rd.points[0][1]);
+     c.strokeStyle=PAINT[rd.surface]||ASPHALT;c.lineWidth=rd.width||10;c.beginPath();c.moveTo(rd.points[0][0],rd.points[0][1]);
      for(let i=1;i<rd.points.length;i++)c.lineTo(rd.points[i][0],rd.points[i][1]);
      c.stroke();
     }

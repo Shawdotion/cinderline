@@ -289,14 +289,56 @@ function hinged(name: any,{span,chord,y,z0,dih=0,col,side,thick=.06,x}: any){
  m.slab([[0,0],[0,span],[-chord,span],[-chord,0]],thick,col,[0,0,0],[1,0,0],av);
  return{name,mesh:m,pivot:[x,y,side*z0],axis:[0,0,1]};
 }
+/* (In his hands 7.370) a member of a frame: a band through `pts`, `out` the way out of the glass at each, `acr` the way
+   across the band, `wide` across it and `thick` through the glass (half each side of it): its outside face in co, its
+   inside face and its edges in ci */
+function frameBand(m: any,pts: any,out: any,acr: any,wide: number,thick: number,co: any,ci: any){
+ const C=(i: number,a: number,b: number)=>add(add(pts[i],mul(acr[i],a*wide/2)),mul(out[i],b*thick/2));
+ for(let i=0;i<pts.length-1;i++){
+  const j=i+1;
+  m.quad(C(i,-1,1),C(i,1,1),C(j,1,1),C(j,-1,1),co);
+  m.quad(C(i,1,-1),C(i,-1,-1),C(j,-1,-1),C(j,1,-1),ci);
+  m.quad(C(i,1,1),C(i,1,-1),C(j,1,-1),C(j,1,1),ci);
+  m.quad(C(i,-1,-1),C(i,-1,1),C(j,-1,1),C(j,-1,-1),ci);
+ }
+ for(const [i,s] of [[0,-1],[pts.length-1,1]]){const a=C(i,-1,1),b=C(i,1,1),c=C(i,1,-1),d=C(i,-1,-1);if(s<0)m.quad(a,d,c,b,ci);else m.quad(a,b,c,d,ci);}
+}
 /* the canopy: a glazed bubble lofted over the cockpit, hinged at its back (the part's pivot, the bubble set forward of it
    by `offset`), as the battle opens it; and the pilot's head at `head` */
-function canopy(m: any,parts: any,P: any,{from,to,base,top,w,head}: any){
+function canopy(m: any,parts: any,P: any,{from,to,base,top,w,head,ws}: any){
  /* (the bubble's height and width along it, back to front: low at the bow, full over his head, down to the windscreen's
     front) */
  const L=from-to,H=top-base,prof=[[0,.35,.6],[.2,.85,.92],[.5,1,1],[.78,.72,.82],[1,.1,.25]];
- const can=new Mesh();can.loft(prof.map(([k,h,ww])=>({x:L*k,y:base,w:w*ww,h:H*h})),[...hex(P.glass).slice(0,3),.45],16,null,true);
- parts.push({name:'canopy',mesh:can,pivot:[to,0,0],axis:[0,0,1],glass:true});
+ /* (In his hands 7.370) THE GLASS IN ITS FRAMES. The canopy had been one bubble of glass from the bow behind his seat to
+    the nose, with nothing round it, and when the battle threw it off (ejection.ts) a bare bubble flew, windscreen and all.
+    A fighter's canopy is glass held in a frame: rails along both its sills, which carry its locks and its hinge, an arch
+    across its back, and, where the aircraft has a windscreen of its own (the A-10, the Su-25, the F/A-18, the Su-27: `ws`,
+    the share of the bubble's length from its back where the two meet, EST from the makers' drawings), an arch across its
+    front where it closes on the windscreen's. The windscreen stays on the aircraft in its own frame. The F-16's canopy is
+    one piece from the bow to the nose, framed only along its sills and across its back. Each member is a band on the
+    glass's own line, its outside in the aircraft's paint and its inside black, as such frames are. */
+ const at=(k: number)=>{for(let i=1;i<prof.length;i++)if(k<=prof[i][0]){const a=prof[i-1],b=prof[i],s=(k-a[0])/(b[0]-a[0]);return[k,a[1]+(b[1]-a[1])*s,a[2]+(b[2]-a[2])*s];}return prof[prof.length-1];};
+ const glass=[...hex(P.glass).slice(0,3),.45],sec=(q: any)=>({x:L*q[0],y:base,w:w*q[2],h:H*q[1]});
+ const cut=ws||1,aft=ws?prof.filter(q=>q[0]<ws).concat([at(ws)]):prof;
+ const can=new Mesh();can.loft(aft.map(sec),glass,16,null,true);
+ const skin=hex(P.skin),black=hex('#1a1d1f');
+ /* a section's point at angle t round it (0 its right sill, pi/2 its crown, pi its left), its outward normal there */
+ const rim=(k: number,t: number,lift?: number)=>{const q=at(k),hh=H*q[1],wq=w*q[2];return[L*k,base+(lift||0)+Math.sin(t)*hh,Math.cos(t)*wq];};
+ const rimN=(k: number,t: number)=>{const q=at(k),hh=H*q[1],wq=w*q[2];return norm([0,Math.sin(t)/Math.max(hh,.05),Math.cos(t)/Math.max(wq,.05)]);};
+ /* an arch across the bubble at k: the band's width along its length, w wide, t thick */
+ const arch=(fm: any,k: number,wide: number,thick: number)=>{const pts=[],out=[],acr=[];for(let i=0;i<=14;i++){const t=i/14*Math.PI;pts.push(rim(k,t));out.push(rimN(k,t));acr.push([1,0,0]);}frameBand(fm,pts,out,acr,wide,thick,skin,black);};
+ /* a rail along a sill from k0 to k1 (s 1 its right side, -1 its left): its height up the glass, its thickness */
+ const sill=(fm: any,k0: number,k1: number,s: number,tall: number,thick: number)=>{const pts=[],out=[],acr=[];for(let i=0;i<=8;i++){const k=k0+(k1-k0)*i/8,t=s>0?0:Math.PI,p=rim(k,t,tall/2);pts.push(p);out.push(rimN(k,t));acr.push([0,1,0]);}frameBand(fm,pts,out,acr,tall,thick,skin,black);};
+ const fr=new Mesh();
+ arch(fr,.012,.07,.032);
+ for(const s of [1,-1])sill(fr,0,cut-(ws?.012:.03),s,.06,.034);
+ if(ws)arch(fr,ws-.012,.05,.03);
+ parts.push({name:'canopy',mesh:can,frame:fr,pivot:[to,0,0],axis:[0,0,1],glass:true});
+ if(ws){
+  const scr=new Mesh(),wf=new Mesh();scr.loft([at(ws)].concat(prof.filter(q=>q[0]>ws)).map(sec),glass,16,null,true);
+  arch(wf,ws+.012,.06,.034);for(const s of [1,-1])sill(wf,ws+.024,.97,s,.05,.03);
+  parts.push({name:'windscreen',mesh:scr,frame:wf,pivot:[to,0,0],axis:[0,0,1],glass:true});
+ }
  /* its frame along the sill and the bow behind the seat */
  m.box([(from+to)/2,base,w*.98],[(from-to)/2,.025,.025],hex('#25292c'));m.box([(from+to)/2,base,-w*.98],[(from-to)/2,.025,.025],hex('#25292c'));
  parts.push({name:'pilot',mesh:seated(P.helmet),pivot:head,axis:[0,1,0],pilot:true});
@@ -373,7 +415,7 @@ function a10(pk: any){
  }
  /* the stores: Mk 82s inboard, rocket pods, a jamming pod, and Sidewinders outboard */
  for(const s of [1,-1]){store(m,'bomb',.4,-.75,s*3.6);store(m,'bomb',.4,-.75,s*4.6);store(m,'pod',.6,-.7,s*5.6);}railRounds(m,parts,pk||'hog');
- canopy(m,parts,P,{from:6.55,to:4.15,base:1.08,top:1.82,w:.5,head:[5.35,1.38,0]});
+ canopy(m,parts,P,{from:6.55,to:4.15,base:1.08,top:1.82,w:.5,head:[5.35,1.38,0],ws:.78});
  parts.push(leg('gearN',[6.3,-.45,.32],2.02,.31,.2,[0,0,1],1));
  for(const s of [1,-1])parts.push(leg(s>0?'gearR':'gearL',[.9,-.75,s*2.35],2.02,.45,.28,[0,0,1],1));
  return{body:m,parts,len:16.26,gearH:2.02,engines:[[-5.3,1.42,1.08],[-5.3,1.42,-1.08]],nozzle:[-5.3,1.42,0],cockpit:[5.35,1.38,0],wingtips:[[0,.5,8.8],[0,.5,-8.8]],kind:'jet'};
@@ -404,7 +446,7 @@ function su25(pk: any){
  parts.push(hinged('rudder',{span:2.2,chord:.5,y:.95,z0:0,col:dark,side:1,x:-7.05,dih:90}));
  surface(m,{root:{le:-5.3,c:1.6},tip:{le:-6.2,c:.8},span:2.3,y:.65,z0:.25,dih:5,thick:.1,col:skin});
  for(const s of [1,-1])parts.push(hinged(s>0?'stabR':'stabL',{span:2.0,chord:.35,y:.65,z0:.4,col:dark,side:s,x:-6.85,dih:5}));
- canopy(m,parts,P,{from:5.15,to:3.7,base:.86,top:1.3,w:.42,head:[4.35,1.05,0]});
+ canopy(m,parts,P,{from:5.15,to:3.7,base:.86,top:1.3,w:.42,head:[4.35,1.05,0],ws:.74});
  parts.push(leg('gearN',[5.0,-.5,-.2],1.7,.33,.2,[0,0,1],1));
  for(const s of [1,-1])parts.push(leg(s>0?'gearR':'gearL',[-.4,-.55,s*1.3],1.7,.44,.26,[1,0,0],s));
  return{body:m,parts,len:15.33,gearH:1.7,engines:[[-6.0,0,.95],[-6.0,0,-.95]],nozzle:[-6.0,0,0],cockpit:[4.35,1.05,0],wingtips:[[-.6,.28,7.2],[-.6,.28,-7.2]],kind:'jet'};
@@ -463,7 +505,7 @@ function f18(pk: any){
   parts.push(hinged(s>0?'stabR':'stabL',{span:2.6,chord:1.7,y:.05,z0:1.0,col:skin,side:s,x:-6.2}));
   store(m,'tank',-1.3,-.6,s*2.4);store(m,'bomb',-1.3,-.55,s*3.4);
  }
- canopy(m,parts,P,{from:6.05,to:3.35,base:.66,top:1.38,w:.52,head:[4.6,1.05,0]});
+ canopy(m,parts,P,{from:6.05,to:3.35,base:.66,top:1.38,w:.52,head:[4.6,1.05,0],ws:.7});
  parts.push(leg('gearN',[5.1,-.5,0],1.75,.27,.17,[0,0,1],1,true));
  for(const s of [1,-1])parts.push(leg(s>0?'gearR':'gearL',[-1.0,-.5,s*1.55],1.75,.38,.26,[1,0,0],s));
  const hk=new Mesh();hk.cyl([0,0,0],[-2.2,0,0],.05,.05,hex('#d9c045'),6,true);parts.push({name:'hook',mesh:hk,pivot:[-7.2,-.25,0],axis:[0,0,1],hook:true});
@@ -494,7 +536,7 @@ function su27(pk: any){
   m.box([-7.2,.1,s*2.15],[1.9,.18,.15],skin);                                                   // the boom
   store(m,'bomb',-1.4,-1.2,s*2.9);store(m,'bomb',-1.6,-.85,s*3.9);
  }
- canopy(m,parts,P,{from:8.0,to:5.55,base:.92,top:1.62,w:.52,head:[6.6,1.25,0]});
+ canopy(m,parts,P,{from:8.0,to:5.55,base:.92,top:1.62,w:.52,head:[6.6,1.25,0],ws:.72});
  parts.push(leg('gearN',[7.4,-.6,0],2.05,.33,.2,[0,0,1],1));
  for(const s of [1,-1])parts.push(leg(s>0?'gearR':'gearL',[-1.6,-.65,s*2.2],2.05,.5,.3,[1,0,0],s));
  railRounds(m,parts,pk||'flanker');

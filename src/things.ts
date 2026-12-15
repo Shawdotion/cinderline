@@ -68,6 +68,9 @@
     touch: { v: 0.15, f: 0.05 },
     /* a contact's spring bears on no more than this depth (m), and stops pushing a point leaving faster than this (m/s) */
     deep: 0.04, out: 2,
+    /* (The mayfly 7.348) window glass under a thing: what it bears steadily (Pa, annealed float), how much more for a
+       blow, its stiffness (Pa) and Poisson's ratio, the plate's figure for a push at its middle, the patch's figure */
+    pane: { sigma: 40e6, blow: 2, E: 70e9, nu: 0.22, plate: 0.0116, patch: 5 },
     /* no thing moves faster than this (m/s) or turns faster (rad/s); one gone past the battle's ground by this far (m), or
        to no number at all, is lost and taken out (counted: none should be) */
     vmax: 80, wmax: 80, lost: 2000,
@@ -164,6 +167,8 @@
      corners. A rifle along its length: the butt's toe and heel, the grip, the magazine, the receiver, the handguard and
      the muzzle, with the receiver's sides so it lies on one side or the other. */
   function pointsOf(K: any, l: number, w: number, h: number, cz: number): number[] {
+    /* (The mayfly 7.348) a kind that brings its own points (a machine's feet, its rim, its top), by its size */
+    if (K.points) return K.points(l, w, h, cz);
     const a = l / 2, b = w / 2, c = h / 2, P3: number[] = [];
     const add = (x: number, y: number, z: number) => { P3.push(x, y, z); };
     if (K.shape === 'box') {
@@ -207,7 +212,7 @@
   }
   /* Its box for another's points (half sizes and the box's centre, in its own axes) */
   function boxOf(K: any, l: number, w: number, h: number, cz: number): number[] {
-    if (K.shape === 'chair' || K.shape === 'table') return [l / 2, w / 2, h / 2, 0, 0, h / 2 - cz];
+    if (K.shape === 'chair' || K.shape === 'table' || K.points) return [l / 2, w / 2, h / 2, 0, 0, h / 2 - cz];
     if (K.shape === 'gun') return [l / 2, 0.03, 0.09, 0, 0, -0.02];
     if (K.shape === 'missile') return [l / 2, w / 2, w / 2, 0, 0, 0];
     return [l / 2, w / 2, h / 2, 0, 0, 0];
@@ -304,7 +309,11 @@
     if (mat === 'steel' && (k === 'beam' || k === 'L' || k === 'T')) for (const q of parts) q.fill = 0.22;   // a rolled section
     return { parts, mat, kind: k, label: (mat === 'stone' ? 'Rock' : mat === 'steel' ? 'Steel ' : 'Wooden ') + (k === 'rock' ? '' : k === 'L' ? 'angle' : k === 'T' ? 'tee' : k === 'handled' ? 'box with a handle' : k) };
   };
-  let NEXT = 1;
+  /* (The mayfly 7.348) A thing's number is its battle's count (sim.thingSerial), not the page's: counted by the page, a
+     thing made as a battle is set up had one name in the battle fought on a core of its own and another in the ghost
+     the page draws (th1 there, th24 here after an earlier battle's things), the two set-ups differed, and the page
+     let the worker go and fought the battle itself. */
+  if (Array.isArray(S.battleShape)) S.battleShape.push('thingSerial');
   /* A thing of a kind, made at rest at its place (x, y, its foot on the ground under it unless z is given: the height of
      its centre of mass), yaw, pitch and roll (rad), moving at v and turning at w if given. */
   function make(sim: any, kind: string, at: any, o: any): any {
@@ -333,7 +342,7 @@
     for (let i = 0; i < 3 * n; i++) { const a = i % 3; if (pts[i] < lo[a]) lo[a] = pts[i]; if (pts[i] > hi[a]) hi[a] = pts[i]; }
     const pb = [(hi[0] - lo[0]) / 2, (hi[1] - lo[1]) / 2, (hi[2] - lo[2]) / 2, (hi[0] + lo[0]) / 2, (hi[1] + lo[1]) / 2, (hi[2] + lo[2]) / 2];
     const th: any = {
-      id: o.id != null ? o.id : 'th' + (NEXT++), kind, K, l, w, h, cz, m, im: 1 / m, Ix, Iy, Iz,
+      id: o.id != null ? o.id : 'th' + (sim.thingSerial = (sim.thingSerial || 0) + 1), kind, K, l, w, h, cz, m, im: 1 / m, Ix, Iy, Iz,
       fill: o.fill != null ? o.fill : K.litres ? 1 : 0, fluid: o.fluid || K.fluid || null,
       px: 0, py: 0, pz: 0, vx: 0, vy: 0, vz: 0, qw: 1, qx: 0, qy: 0, qz: 0, wx: 0, wy: 0, wz: 0,
       R: [1, 0, 0, 0, 1, 0, 0, 0, 1], pts, n, box, rad, pb,
@@ -359,6 +368,9 @@
       parts: HU ? HU.parts : null,       // (How to carry anything 7.220) a hull's parts, in its own frame from its middle
       plan: null as any, team: null as any, teamJob: null as any, holds: null as any,   // (How to carry anything 7.220) grasp.ts
       leftBy: null as any, leftUntil: 0,   // (How to carry anything 7.220) the hands just off it (handle.ts leftFor)
+      /* (The mayfly 7.348) a thing that flies on thrusters (thrusters.ts): its jets, and whether it is in the air, where it
+         is no box of the battle's (a box that moved every step would have the battle's grid made again every step) */
+      jets: null as any, aloft: false,
     };
     /* where it is */
     const yaw = at.yaw || 0, pitch = at.pitch || 0, roll = at.roll || 0;
@@ -720,14 +732,42 @@
     }
     const ex = lx - cx, ey = ly - cy, ez = lz - cz;
     const a0 = R[0] * ex + R[3] * ey + R[6] * ez, b0 = R[1] * ex + R[4] * ey + R[7] * ez, c0 = R[2] * ex + R[5] * ey + R[8] * ez;
-    let axis = -1, best = Infinity;
-    if (abs(a0) >= ha && da < best) { best = da; axis = 0; }
-    if (abs(b0) >= hb && db < best) { best = db; axis = 1; }
-    if (abs(c0) >= hc && dc < best) { best = dc; axis = 2; }
-    if (axis < 0) { if (da <= db && da <= dc) { axis = 0; best = da; } else if (db <= dc) { axis = 1; best = db; } else { axis = 2; best = dc; } }
-    const s = axis === 0 ? (a >= 0 ? 1 : -1) : axis === 1 ? (b >= 0 ? 1 : -1) : (c >= 0 ? 1 : -1);
+    /* (The mayfly 7.348) the face it was outside of is on the side it was outside ON, and its depth is from that face:
+       taken by the side it is on now, a point that passed a thin box's middle in its first substep inside (a 6 mm pane at
+       2 m/s, a 4 cm board at 5) was given the far face, and pushed on through with nothing broken. */
+    let axis = -1, best = Infinity, s = 0;
+    if (abs(a0) >= ha) { const g = a0 >= 0 ? 1 : -1, dd = ha - g * a; if (dd < best) { best = dd; axis = 0; s = g; } }
+    if (abs(b0) >= hb) { const g = b0 >= 0 ? 1 : -1, dd = hb - g * b; if (dd < best) { best = dd; axis = 1; s = g; } }
+    if (abs(c0) >= hc) { const g = c0 >= 0 ? 1 : -1, dd = hc - g * c; if (dd < best) { best = dd; axis = 2; s = g; } }
+    if (axis < 0) {
+      if (da <= db && da <= dc) { axis = 0; best = da; } else if (db <= dc) { axis = 1; best = db; } else { axis = 2; best = dc; }
+      s = axis === 0 ? (a >= 0 ? 1 : -1) : axis === 1 ? (b >= 0 ? 1 : -1) : (c >= 0 ? 1 : -1);
+    }
     IN.d = best; IN.nx = R[axis] * s; IN.ny = R[3 + axis] * s; IN.nz = R[6 + axis] * s; IN.f = axis * 2 + (s > 0 ? 0 : 1);
     return true;
+  }
+  /* (The mayfly 7.348) A pane is thinner than a quick point's substep: 6 mm of glass, and a point at 1.5 m/s goes 6 mm in
+     a 240th of a second, so it was one side of the pane and is the other without ever having been in it. Met, then, if
+     its path this substep crosses the pane's middle inside its rectangle, from the side it came (its depth: how far past
+     that face it now is); and held, the substep after, while it is still past the face it came in by. */
+  function paneHit(R: number[], cx: number, cy: number, cz: number, ha: number, hb: number, hc: number,
+    x: number, y: number, z: number, lx: number, ly: number, lz: number, pref: number): boolean {
+    const ax = ha <= hb ? 0 : 1, ot = 1 - ax, ht = ax === 0 ? ha : hb, ho = ax === 0 ? hb : ha;
+    const dx = x - cx, dy = y - cy, dz = z - cz, ex = lx - cx, ey = ly - cy, ez = lz - cz;
+    const q1 = R[ax] * dx + R[3 + ax] * dy + R[6 + ax] * dz, p1 = R[ot] * dx + R[3 + ot] * dy + R[6 + ot] * dz, r1 = R[2] * dx + R[5] * dy + R[8] * dz;
+    let sg: number;
+    if (pref >= 0 && (pref >> 1) === ax) {
+      sg = (pref & 1) ? -1 : 1;
+      if (abs(p1) > ho || abs(r1) > hc) return false;
+    } else {
+      const q0 = R[ax] * ex + R[3 + ax] * ey + R[6 + ax] * ez;
+      if (!(q0 * q1 < 0)) return false;
+      const p0 = R[ot] * ex + R[3 + ot] * ey + R[6 + ot] * ez, r0 = R[2] * ex + R[5] * ey + R[8] * ez, s = q0 / (q0 - q1);
+      if (abs(p0 + (p1 - p0) * s) > ho || abs(r0 + (r1 - r0) * s) > hc) return false;
+      sg = q0 > 0 ? 1 : -1;
+    }
+    IN.d = ht - sg * q1; IN.nx = R[ax] * sg; IN.ny = R[3 + ax] * sg; IN.nz = R[6 + ax] * sg; IN.f = ax * 2 + (sg > 0 ? 0 : 1);
+    return IN.d > 0;
   }
   /* The face point i of t keeps for the box (host, part) it is in, if it was in that box the substep before; -1, none. */
   function prefOf(t: any, i: number, host: any, part: number): number {
@@ -758,8 +798,18 @@
   const BHX = SIM.boxHalfX, BHY = SIM.boxHalfY;
   /* the substeps counted, for the anchors on things (a point's anchor on a thing lasts while it keeps touching it) */
   let SUB = 0;
+  /* (The mayfly 7.348) the panes one thing is on this substep, and its push on each (N) */
+  const PANES: any[] = [], PANEN: number[] = [];
   function touchWorld(sim: any, t: any, h: number, f: number): void {
+    /* (The mayfly 7.348) a thing in flight with no box and no hull near it, and the ground's plane under it further below
+       than it reaches (its own radius down the slope, and 0.3 m for what the plane does not know), touches nothing:
+       its points are not asked. A hundred of them in the air cost their forces and little else. */
+    if (t.aloft && !t.near.length && !t.hulls.length) {
+      const zc = t.gz - ((t.px - t.gpx) * t.gnx + (t.py - t.gpy) * t.gny) / t.gnz;
+      if (t.pz - t.rad - zc > 0.3 + t.rad * sqrt(Math.max(0, 1 - t.gnz * t.gnz)) / Math.max(0.2, t.gnz)) return;
+    }
     const n = t.n, last = t.last;
+    PANES.length = 0; PANEN.length = 0;
     for (let i = 0; i < n; i++) {
       const p = world(t, i), x = p[0], y = p[1], z = p[2], j = 3 * i;
       const lx = last[j], ly = last[j + 1], lz = last[j + 2];
@@ -774,10 +824,32 @@
       const L = t.near;
       for (let k = 0; k < L.length; k += 2) {
         const o = L[k], b = L[k + 1];
-        if (!inBox(axesOf(b), b.x, b.y, b.z + b.h / 2, b.w / 2, b.d / 2, b.h / 2, x, y, z, lx, ly, lz, prefOf(t, i, o, -1))) continue;
+        if (o.pane && !(o.hp > 0)) continue;     // (The mayfly 7.348) a pane this thing has just broken
+        const pf = prefOf(t, i, o, -1);
+        if (!inBox(axesOf(b), b.x, b.y, b.z + b.h / 2, b.w / 2, b.d / 2, b.h / 2, x, y, z, lx, ly, lz, pf) &&
+          !(o.pane && paneHit(axesOf(b), b.x, b.y, b.z + b.h / 2, b.w / 2, b.d / 2, b.h / 2, x, y, z, lx, ly, lz, pf))) continue;
         keepFace(t, i, o, -1);
         const mu = (MU[t.K.mat] || MU.wood)[surfOf(o.material)] || 0.5;
+        const n0 = NCT;
         contact(t, i, x, y, z, IN.nx, IN.ny, IN.nz, IN.d, 0, 0, 0, mu, t.m, 2, o, h, !touched, null, null);
+        /* (The mayfly 7.348) a pane struck. It breaks under a steady push (every point of the thing on it this substep
+           together: two corners a hand apart load it as one) of more than the glass bears (paneLoad); or under a blow.
+           A thing arriving at v on a plate of stiffness k is stopped by the plate's own spring, and the most that
+           spring pushes back is F = v sqrt(k m), m the mass behind the point along the blow (the thing's own spring is a
+           landing leg's, far softer than steel on glass, and would call every blow gentle). Glass bears about twice
+           its steady load for the milliseconds of a blow. The thing goes on through what is left of the step. */
+        if (o.pane && NCT > n0) {
+          const C = CT[NCT - 1], vq = velAt(t, x, y, z), vin = -(vq[0] * C.nx + vq[1] * C.ny + vq[2] * C.nz);
+          let q = PANES.indexOf(o);
+          if (q < 0) { q = PANES.length; PANES.push(o); PANEN.push(0); }
+          PANEN[q] += C.N;
+          const bear = paneLoad(o), blow = vin > 0 ? vin * sqrt(paneStiff(o) / invMass(t, x, y, z, C.nx, C.ny, C.nz)) : 0;
+          if (PANEN[q] > bear || blow > TH.pane.blow * bear) {
+            o.hp = 0; TH.stats.panes = (TH.stats.panes || 0) + 1;
+            if (sim.structureFell) sim.structureFell(o);
+            continue;
+          }
+        }
         touched = true;
       }
       /* the hulls near: their parts near the thing, where the hull is at this moment of the step */
@@ -813,6 +885,21 @@
       /* a point touching nothing of the world keeps its anchor on a thing only if it touched it the substep before */
       if (!touched && !(t.ah[i] === 4 && t.tk[i] === SUB - 1)) t.ah[i] = 0;
     }
+  }
+  /* (The mayfly 7.348) What a pane bears from a thing pressed on it at a point (N): a plate held at its edges under a
+     load on a small patch at its middle, sigma = 3 P / (2 pi t^2) ((1 + nu) ln(2 a / (pi r0)) + beta) (Timoshenko), so
+     P = sigma 2 pi t^2 / (3 k) with k about 5 for a corner or a foot (r0 2 cm) on a pane a metre across: 6 mm of
+     glass at 40 MPa bears some 600 N. A crate swung into a window goes through it; a rifle laid against it does not. */
+  function paneLoad(o: any): number {
+    const G = TH.pane, t = Math.min(o.w, o.d);
+    return G.sigma * 2 * Math.PI * t * t / (3 * G.patch);
+  }
+  /* How stiff a pane is to a push at its middle (N/m): a plate held at its edges, k = D / (c a^2), D = E t^3 / (12 (1 -
+     nu^2)) its bending stiffness, a its shorter side, c 0.0116 for a square one (Timoshenko). 6 mm by 1.1 m: 1,390 N m
+     and 99 kN/m, so 9 kg arriving at 1.3 m/s is the 1,200 N that breaks it, 72 kg at 0.45 m/s, a 0.4 kg grenade at 6. */
+  function paneStiff(o: any): number {
+    const G = TH.pane, t = Math.min(o.w, o.d), a = Math.max(0.2, Math.min(Math.max(o.w, o.d), o.h));
+    return G.E * t * t * t / (12 * (1 - G.nu * G.nu)) / (G.plate * a * a);
   }
   /* Where each point is now, kept for the next substep's "which face did it come in by" (after the pairs, which read the
      same). */
@@ -1191,7 +1278,7 @@
      material, what is left of it. Made the first time; while it is held or aboard it stands for nothing. */
   function tell(sim: any, t: any): void {
     /* a gun or a magazine lying is too small to stand in anyone's way or hide anything: it is no box of the battle's */
-    if (t.broken || t.K.box === false || t.slot) return;
+    if (t.broken || t.K.box === false || t.slot || t.aloft) return;
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (let i = 0; i < t.n; i++) {
       const p = world(t, i);

@@ -210,7 +210,9 @@ float shade=.5+.42*sun+.12*clamp(n.z,0.,1.);outColor=vec4(haze(finish(vC.rgb*sha
    if(d.state==='GONE'||d.state==='RELOAD'||d.x<-120||d.x>s.map.w+120)continue;
    /* Not the one whose camera we are looking through. */
    if(pov&&pov.on&&pov.droneId===d.id)continue;
-   const h=upload(d.kind==='wing'?'wing':d.kind==='halter'&&d.state==='ON'?(d.bare?'halterBare':'halterOn'):d.kind);
+   const name=d.kind==='wing'?'wing':d.kind==='halter'&&d.state==='ON'?(d.bare?'halterBare':'halterOn'):d.kind;
+   if(!MODELS[name])continue;   // (The mayfly 7.348) a kind its own file draws (mayfly-fx.ts) has no model here
+   const h=upload(name);
    const M=poseOf(d,s,t);
    gl.uniformMatrix4fv(prog.u.uModel,false,M);gl.uniform1f(prog.u.uAlpha,1);
    gl.bindVertexArray(h.vao);gl.drawElements(gl.TRIANGLES,h.count,gl.UNSIGNED_INT,0);

@@ -988,17 +988,43 @@ function dressTowns(sim     ,raised     ,L     ){
  /* every standing house's roof and stacks, plot or none (stacksOf) */
  const houses=[];
  for(const [lot,B] of raised)if(B&&B.kind==='house'&&!lot.ruined&&!B.roofless&&!B.ruined&&!(B.courtyards&&B.courtyards.length)&&stacksOf(sim,B,lot.seed))houses.push([lot,B]);
- /* the squares: benches round, bins, a kiosk in a town, the monument or a village's well */
+ /* the squares: benches by the streets, bins, a kiosk in a town, the monument or a village's well in a corner */
  for(const q of L.squares||[]){
   if(!inMap(q.x,q.y))continue;const r=W.rng((q.id*7919+0x5a7a)>>>0),R=(W.townModel.kinds[q.kind]||W.townModel.kinds.village).square;
-  if(q.kind==='village')put(q.x,q.y,1.6,1.6,2.2,'concrete',400,'well');
-  /* (The statues 7.90) a town's square has its figure of bronze on a stone plinth (statues.ts), its subject and the way it
-     faces its own (from the square's number, not the stream its benches are drawn from); the statues off, the monument */
-  else if(W.raiseStatue&&W.statueModel&&W.statueModel.on){const SM=W.statueModel,Q=SM.square;
-   W.raiseStatue(sim,{x:q.x,y:q.y,face:((q.id*2654435761)>>>0)%4*Math.PI/2+Math.PI/4,subject:SM.subjects[((q.id*40503+17)>>>0)%SM.subjects.length],h:Q.h,plinth:Q.plinth,side:Q.side,base:Q.base,baseH:Q.baseH,city:null});}
-  else put(q.x,q.y,2.4,2.4,4.2,'concrete',2200,'monument');
-  for(let k=0;k<4;k++){const ang=k*Math.PI/2+.4,rx=q.x+Math.cos(ang)*R*.62,ry=q.y+Math.sin(ang)*R*.62,ew=Math.abs(Math.cos(ang))>.7;
-   put(rx,ry,ew?.6:1.8,ew?1.8:.6,.48,'wood',30,'bench');if(r()<.6)put(rx+(ew?0:1.3),ry+(ew?1.3:0),.6,.6,.9,'steel',40,'bin');}
+  /* (By the kerb) The square is the crossing of the two main streets (W.townPlan), so its benches stand by them: one in
+     each corner, along the street it faces (the four turn about, along x, along y), just off the back of the pavement
+     with its back to the square and its seat to the street, clear of the crossing, a bin at its far end. The kerb is
+     the street as laid here (L.roads: the town's own street, or the world's road it gave way to, its width and its
+     pavement), not the town's numbers. They had been set round a ring at 0.62 of the square's radius, by angle alone:
+     each lay end-on to its street, half on the pavement, 0.9 to 2.4 m from the kerb (a village's, with its narrower
+     square, in its lane), and on a seat 0.26 m high. A bench is 1.8 m by 0.6, its seat at 0.46 m and its back to
+     0.85 m (EST, as the boulevard's at Pristan). */
+  const edge=(horiz         )=>{let e=0;
+   for(const rd of L.roads||[]){if(rd.track)continue;const P=rd.points;
+    for(let i=1;i<P.length;i++){const a=P[i-1],b=P[i],dx=b.x-a.x,dy=b.y-a.y,l2=dx*dx+dy*dy;if(l2<1||(Math.abs(dx)>Math.abs(dy))!==horiz)continue;
+     const u=clamp(((q.x-a.x)*dx+(q.y-a.y)*dy)/l2,0,1);if(Math.hypot(a.x+dx*u-q.x,a.y+dy*u-q.y)>6)continue;
+     e=Math.max(e,rd.width/2+(rd.pave||0));}}
+   return e||(W.townModel.kinds[q.kind]||W.townModel.kinds.village).main/2;};
+  const eX=edge(true),eY=edge(false),BL=1.8,BD=.6;
+  /* (By the kerb) what stands at the square's heart, a village's well, a town's figure on its plinth (The statues 7.90,
+     statues.ts), or with the statues off the monument, stands in one of its corners, on the open ground the plots leave
+     there, 3 m back from both pavements, turned to look across the crossing. It had stood on the square's middle, which
+     is the middle of the crossing: both main streets ran under its plinth, and a man or a lorry going through the town
+     went through stone. The corner is the square's own (from its number, not the stream its benches are drawn from), and
+     never the kiosk's. Clear of the corner's bench: that stands 0.3 m off a pavement, the plinth 3 m off both. */
+  {const SM=W.statueModel,Q=SM&&SM.square,statue=q.kind!=='village'&&W.raiseStatue&&SM&&SM.on;
+   const half=q.kind==='village'?.8:statue?(Q.side+Q.base)/2:1.2,D=Math.max(eX,eY)+half+3;
+   const corners=q.kind==='village'?[[1,1],[-1,1],[-1,-1],[1,-1]]:[[1,1],[-1,1],[-1,-1]];   // the kiosk's is [1,-1]
+   const [cx,cy]=corners[((q.id*2654435761)>>>0)%corners.length],mx=q.x+cx*D,my=q.y+cy*D;
+   if(q.kind==='village')put(mx,my,1.6,1.6,2.2,'concrete',400,'well');
+   else if(statue)W.raiseStatue(sim,{x:mx,y:my,face:Math.atan2(-cy,-cx),subject:SM.subjects[((q.id*40503+17)>>>0)%SM.subjects.length],h:Q.h,plinth:Q.plinth,side:Q.side,base:Q.base,baseH:Q.baseH,city:null});
+   else put(mx,my,2.4,2.4,4.2,'concrete',2200,'monument');}
+  for(let k=0;k<4;k++){const sx=k===0||k===3?1:-1,sy=k<2?1:-1,ex=k%2===0;   // ex: along the street that runs east-west
+   const across=(ex?eX:eY)+.3+BD/2,along=Math.max((ex?eY:eX)+2+BL/2,R*.45);
+   const bx=q.x+sx*(ex?along:across),by=q.y+sy*(ex?across:along);
+   /* its seat towards the street: the street lies on the side of the bench towards the square's middle */
+   const b=put(bx,by,ex?BL:BD,ex?BD:BL,.85,'wood',30,'bench');if(b)b.face=ex?(sy>0?'n':'s'):(sx>0?'w':'e');
+   if(r()<.6){const o=BL/2+.6;put(bx+(ex?sx*o:0),by+(ex?0:sy*o),.6,.6,.9,'steel',40,'bin');}}
   if(q.kind!=='village'){const kx=q.x+R*.8,ky=q.y-R*.5;put(kx,ky,1.6,1.4,2.4,'wood',80,'kiosk');}
  }
  /* the fires: a share of the houses have one lit, by the day's warmth (a frost 1, a summer's day near none: then only

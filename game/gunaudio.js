@@ -3606,7 +3606,11 @@ class Player{
      heard it, made and cleared with each shot, and every node of the voice was held till its last echo had come.
      Offline, 64 voices at once with four taps each took 5 to 9 times the render of the same voices without
      (design-work/voices scene-cost.js). A source not yet started costs next to nothing, and each ends with its take. */
-  const tapNodes       =[],more       =[],vk={cut:false};let live=1,tapBus     =null;
+  const tapNodes       =[],more       =[],vk     ={cut:false,hush:null},copies       =[];let live=1,tapBus     =null;
+  /* (Cut off 7.347) a copy stopped as the stop reaches it, dl after the voice's own (src.hush, below) */
+  const hushCopy=(s2     ,tg     ,dl     )=>{const h=vk.hush;if(!h)return;const t=Math.max(ctx.currentTime,h.T+dl);
+   try{tg.gain.setValueAtTime(tg.gain.value,t);tg.gain.linearRampToValueAtTime(0,t+h.f);s2.stop(t+h.f+.005);}catch(e){}
+   if(h.sag)try{s2.detune.setValueAtTime(0,t);s2.detune.linearRampToValueAtTime(-h.sag,t+h.f);}catch(e){}};
   const done=()=>{try{src.disconnect();air.disconnect();g.disconnect();pan.disconnect();send.disconnect();if(send2)send2.disconnect();for(const n of tapNodes)n.disconnect();for(const n of shaped)n.disconnect();}catch(e){}};
   const ended=()=>{if(--live<=0)done();};
   /* the answers heard beside the shapers share one way in: the voice's gain and its air, once for them all */
@@ -3631,6 +3635,7 @@ class Player{
     tapNodes.push(tg,s2);more.push(s2);s2.onended=ended;
     /* due already (a long frame): from where the take has got to by now */
     const t0=at+dl,t1=ctx.currentTime;try{if(t0>=t1)s2.start(t0);else s2.start(t1,(t1-t0)*rate);}catch(e){}
+    copies.push([s2,tg,dl]);if(vk.hush)hushCopy(s2,tg,dl);
    };
    /* (Every voice) an answer later than DUE.ahead is made when it is nearly due (dueNow), not with its shot: made at
       once, a hill's answer 3 s off held its nodes for 3 s doing nothing. Four answers 1.1 to 2.9 s late cost 27 ms of
@@ -3654,6 +3659,21 @@ class Player{
   src.start(at);
   /* (Every voice) the voice's nodes are let go when its own take and its every echo's have ended */
   src.onended=ended;
+  /* (Cut off 7.347) a voice stopped where it has got to, because the man making it can no longer (sound-tap.js
+     hushVoices): from T (audio time, the stop as it reaches the ear) its gain to nothing over f s and its pitch down by sag
+     cents as it goes (a voice failing, not a tape stopped), its echoes each as the stop reaches them, dl later, and its
+     place among the voices given up when it ends. What the place's answer already has of it rings on: the send is after
+     the gain. Nothing changes unless it is asked. */
+  src.delay=opt.skipDelay?0:prop.delay;src.at=at;src.end=at+buffer.duration/Math.max(.05,rate);
+  src.hush=(T0     ,f     ,sag     )=>{
+   if(vk.cut||vk.hush||!Number.isFinite(T0)||T0>=src.end)return false;    // stolen, stopped, or over by then
+   const t=Math.max(ctx.currentTime,T0);f=Math.max(.005,f||.02);vk.hush={T:t,f,sag:sag>0?sag:0};
+   try{g.gain.setValueAtTime(g.gain.value,t);g.gain.linearRampToValueAtTime(0,t+f);src.stop(t+f+.005);}catch(e){}
+   if(sag>0)try{src.detune.setValueAtTime(0,Math.max(t,at));src.detune.linearRampToValueAtTime(-sag,t+f);}catch(e){}
+   for(const c of copies)hushCopy(c[0],c[1],c[2]);
+   if(slot&&slot.src===src&&slot.end>t+f)slot.end=t+f;
+   return true;
+  };
   return src;
  }
  /* A buffer rendered once for one event (thunder), from a Float32Array at its own rate. */

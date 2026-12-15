@@ -55,7 +55,11 @@ const EMBARK={
  /* The AI. Worth riding at all, how far a vehicle will come for a section, and how far short of
     the objective everybody gets out. */
  rideAt:70,
- fetchRange:140,
+ /* (Wheels and tracks 7.344) How far a vehicle will come is no longer a reach (it was 140 m) but a sum: a lift is worth
+    asking for when the drive to the men, their getting in and the ride beat the walk (liftWorth, below). The men's
+    pace there is a loaded section's walk; getting in is four men through two doors at embus seconds each. */
+ walkPace:1.3,                // m/s, a section on foot with its kit, moving tactically
+ load:15,                     // seconds from the vehicle stopping beside them to moving off with them
  dropShort:34,
  quiet:60,
  contactRange:120           // a hostile seen this close puts the men out
@@ -167,6 +171,13 @@ P.mountUp=function(ids: any,vehicleId: any,opts: any={}){
    v.path=at.path||[];
    v.intent='Coming forward to pick up '+riders[0].squad;
    fetching=true;
+  }else if(opts.by==='ai'){
+   /* (Wheels and tracks 7.344) A lift the AI asked for is the vehicle coming to them, which is what made it worth asking
+      for (liftWorth); with no way to them it is not a lift. Sent to walk to it instead, RED 3 walked 200 m to a Mule
+      to ride 88 (seed 23). The player's order to embus still sends the men to it. */
+   for(const u of riders){u.mountTarget=null;u.embusUntil=null;}
+   v.lift=null;
+   return{error:'The '+cls.name+' cannot reach them.'};
   }else note='The vehicle cannot reach them; they are walking to it.';
  }
  if(!fetching)v.lift={phase:'loading',at:{x:v.x,y:v.y},riders:riders.map((u: any)=>u.id),by:opts.by||'player',
@@ -185,7 +196,7 @@ P.mountUp=function(ids: any,vehicleId: any,opts: any={}){
  let overflow=null;
  if(left.length&&!opts.noOverflow){
   const next=(this.vehicles||[]).filter((x: any)=>x!==v&&x.team===v.team&&x.hp>0&&!x.editorRemoved&&!x.lift&&
-   (this.vehicleClass(x).seats||0)>0&&freeSeats(this,x)>0&&dist(x,centre(left))<EMBARK.overflow)
+   (this.vehicleClass(x).seats||0)>0&&freeSeats(this,x)>0&&dist(x,centre(left))<EMBARK.overflow&&(opts.by!=='ai'||this.liftFree(x)))
    .sort((a: any,b: any)=>dist(a,centre(left))-dist(b,centre(left)))[0];
   if(next){
    const r=this.mountUp(left.map((u: any)=>u.id),next.id,{...opts,noOverflow:true});
@@ -451,6 +462,11 @@ P.stepLifts=function(){
    put a section out in the middle of a field. */
 P.liftContact=function(v: any){
  if((v.suppression||0)>.3)return true;
+ /* (Wheels and tracks 7.344) ...or it has just been hit, or it can no longer move: a Mule struck by a tank's round 900 m
+    off stood where it stopped with its four passengers in it for forty seconds, nothing in sight within 120 m to put
+    them out (seed 23). Hit, a thin-skinned vehicle is the worst place on the field to sit. */
+ if(v.lastHit&&this.time-v.lastHit.time<6)return true;
+ if(this.vehicleMobility&&this.vehicleMobility(v)<=0)return true;
  for(const id of v.seen||[]){const e=this.entity(id);if(e&&e.team!==v.team&&(e.alive||e.hp>0)&&dist(e,v)<EMBARK.contactRange)return true;}
  return false;
 };
@@ -491,6 +507,59 @@ P.groupOrder=function(ids: any,kind: any,at: any,opts: any){
    A section with a long way to go, no contact near it and a vehicle with seats within reach asks
    for the vehicle, which comes to it; it gets in; the vehicle drives it to a point short of the
    objective and it gets out there, or sooner if anything is seen on the way. */
+
+/* (Wheels and tracks 7.344) WHO MAY BE LENT. A vehicle with seats is a lift only when lending it costs the side nothing it
+   is using. A Mule's seats are what it is for, so it goes whenever a section wants it, unless it is in a fight this
+   moment (firing, hit or pinned in the last twenty seconds): between lifts it fights with its ring gun (ai-vehicles.js),
+   and a crew does not leave a gun mid-burst to fetch men. Anything else with seats (the Jackal's two) goes only while it
+   waits with nothing to do. The same question is asked for the men a Mule's four seats leave (mountUp's overflow) and
+   for a casualty run (field-medicine.js casevacVehicle), so a gun truck on overwatch is never pulled off its gun to
+   carry three men. */
+P.liftFree=function(v: any){
+ if(!v||v.civilian||v.evac||!this.vehicleUnderAI(v))return false;
+ if((this.vehicleClass(v).seats||0)<=0)return false;
+ if(v.vehicleClass!=='utility'){const job=v.task&&v.task.type;return !job||job==='RESERVE'||job==='STANDBY';}
+ const t=this.time;
+ if((v.suppression||0)>.25||t-(v.shotAt??-99)<20||t-(v.mountFiredAt??-99)<20)return false;
+ return !(v.lastHit&&t-v.lastHit.time<20);
+};
+/* (Wheels and tracks 7.344) WORTH THE WAIT. The vehicle comes to the men, takes them in and drives them there:
+      t_ride = (d_v + far) / v_drive + t_load,   t_walk = far / v_walk,   asked for when t_ride < t_walk.
+   v_drive is the class's tactical speed (the pace its driver keeps in a fight: drive.js) on the ground it is on, a Mule's
+   4.4 m/s cut to 2.4 off a road by its offRoad; v_walk a loaded section's 1.3 m/s. It replaces a fixed 140 m reach, which
+   on a kilometre field left every vehicle but the nearest out of it. Seed 23's CHARLIE, 327 m from its goal with a Mule
+   218 m behind it: 252 s on foot, 240 s by the Mule. */
+P.liftPace=function(v: any){
+ const cls=this.vehicleClass(v);
+ const off=cls.offRoad??(cls.wheeled?.6:.85);
+ return Math.max(.5,(cls.speed||2)*(this.onRoad&&this.onRoad(v.x,v.y)?1:off));
+};
+P.liftWorth=function(v: any,c: any,far: number){
+ return (dist(c,v)+far)/this.liftPace(v)+EMBARK.load<far/EMBARK.walkPace;
+};
+/* (Wheels and tracks 7.344) WHERE THEY GET OUT: short of the objective, on ground the vehicle can drive to, and neither
+   there nor on the way in the sight of a gun the side knows can kill it (ai-vehicles.js killersKnown, exposedTo). Tried
+   from the old 34 m short back towards the men; when none will do, they walk. The one point 34 m short was taken as it
+   came: off a bridge's end it had no route, and a section that had waited half a minute to get in was put out where it
+   had got in ("No route forward: out here", two of seed 23's first three lifts). Returns the point and the route to it. */
+/* the sections not to be asked about again yet, by battle (kept off the squads, whose shape is the battle's) */
+const NO_LIFT=new WeakMap();
+const noLift=(sim: any)=>{let m=NO_LIFT.get(sim);if(!m)NO_LIFT.set(sim,m=new Map());return m;};
+P.liftDrop=function(v: any,c: any,g: any){
+ const dx=g.x-c.x,dy=g.y-c.y,l=Math.hypot(dx,dy)||1,r=v.navRadius||1.6;
+ const killers=this.killersKnown?this.killersKnown(v):[];
+ for(const back of [EMBARK.dropShort,EMBARK.dropShort+20,EMBARK.dropShort+45,EMBARK.dropShort+80]){
+  if(back>EMBARK.dropShort&&l-back<EMBARK.rideAt)break;
+  const p={x:clamp(Math.round(g.x-dx/l*back),4,this.map.w-4),y:clamp(Math.round(g.y-dy/l*back),4,this.map.h-4)};
+  if(this.blocked(p.x,p.y,r,true))continue;
+  if(killers.length&&this.exposedTo(v,p,killers))continue;
+  const route=this.pathTo(v,p,true);
+  if(!route.length)continue;
+  if(killers.length&&this.routeExposed&&this.routeExposed(v,route,killers))continue;
+  return{...p,route};
+ }
+ return null;
+};
 P.stepTransportAI=function(){
  if(this.aiAuthoredScene&&this.aiAuthoredScene())return;
  if(this.time<(this._rideAt||0))return;
@@ -514,6 +583,7 @@ P.stepTransportAI=function(){
   /* (The evacuation 7.87) nor a civilian's car, nor a vehicle the company is getting away in: neither is the AI's to lend */
   if(v.lift||v.civilian||v.evac||!movable(this,v)||(this.vehicleClass(v).seats||0)<=0)continue;
   if(!this.vehicleUnderAI(v))continue;
+  if(!this.liftFree(v))continue;
   this.ensureOccupants?.(v);
   if((v.occupants||[]).some((o: any)=>!o.dismounted&&o.passenger))continue;
   let best=null;
@@ -529,26 +599,32 @@ P.stepTransportAI=function(){
    if(task&&!['MOVE','ATTACK','SUPPORT','RESERVE'].includes(task.type))continue;
    const c=centre(men);
    const far=dist(c,plan.goal);
-   if(far<EMBARK.rideAt||dist(c,v)>EMBARK.fetchRange)continue;
+   if(far<EMBARK.rideAt||!this.liftWorth(v,c,far))continue;
    /* Not with anything in contact: getting into a vehicle under observation is worse than
       walking. */
    if(men.some((u: any)=>(u.seen||[]).length||u.suppression>.25))continue;
    /* ...and not with anything REPORTED near: the old test here counted the real enemy, whom
       nobody on this side had necessarily seen. */
    if(this.picture&&this.picture(v.team).some((r: any)=>this.time-r.time<30&&dist(r,c)<EMBARK.quiet))continue;
+   if(this.time<(noLift(this).get(squad.key)||0))continue;
    const score=far-dist(c,v)*.5;
    if(!best||score>best.score)best={squad,men,plan,c,score};
   }
   if(!best)continue;
-  /* Out short of the objective, on a point the vehicle can reach. */
-  const g=best.plan.goal,dx=g.x-best.c.x,dy=g.y-best.c.y,l=Math.hypot(dx,dy)||1;
-  const drop={x:clamp(Math.round(g.x-dx/l*EMBARK.dropShort),4,this.map.w-4),y:clamp(Math.round(g.y-dy/l*EMBARK.dropShort),4,this.map.h-4)};
-  const r=this.mountUp(best.men.map((u: any)=>u.id),v.id,{by:'ai',goal:drop,noOverflow:true});
+  /* Out short of the objective, on a point the vehicle can reach (liftDrop), and only if the ride is still worth it to
+     there; a section with no such point is not asked about again for twenty seconds. */
+  const g=best.plan.goal,at=this.liftDrop(v,best.c,g);
+  if(!at||!this.liftWorth(v,best.c,dist(best.c,at))){noLift(this).set(best.squad.key,this.time+20);continue;}
+  const drop={x:at.x,y:at.y};
+  /* (Wheels and tracks 7.344) ...the whole section: the men a Mule's four seats leave go to the next vehicle free to
+     carry them (mountUp's overflow, by liftFree), and the two drive to the one drop. With the overflow shut, four rode
+     ahead and three walked after them. */
+  const r=this.mountUp(best.men.map((u: any)=>u.id),v.id,{by:'ai',goal:drop});
   if(r&&!r.error){
    v.intent=v.lift&&v.lift.phase==='pickup'?'Coming forward for '+best.squad.key:'Loading '+best.squad.key;
    this.log('TRANSPORT',best.squad.key+' calling the '+this.vehicleClass(v).name+' forward for a '+
     Math.round(dist(best.c,g))+' m move.');
-  }
+  }else noLift(this).set(best.squad.key,this.time+20);
  }
 };
 
@@ -581,4 +657,18 @@ P.resolveObjectives=function(dt: any){
   if(counts[0]&&counts[1]){this.result=null;this.endReason=null;}
  }
 };
+
+/* (Wheels and tracks 7.344) THE AI'S LIFTS, ON THE STEP FRAME. stepTransportAI was called from the end of an old step
+   wrapper, and Revamp 2.2 took that wrapper away with the file it lived in: its neighbour there, stepCommanderStance,
+   found a new caller (ai-company.js), and this did not. From then on no section called a vehicle forward. Two benches
+   drove it by hand and passed, while in every battle the Mules stood by for a lift that never came (five battles of ten
+   minutes: no man carried). It runs here, as a system that says what it reads and writes, on its own three-second beat. */
+const ENG=(globalThis as any).CinderEngine;
+if(ENG)ENG.system({
+ name:'transport.lifts',
+ reads:['units','squads','vehicles','vehicles.task','picture'],writes:['vehicles.lift','units.orders'],
+ phase:'end',
+ when:(sim: any)=>!!(sim.vehicles&&sim.vehicles.length),
+ run(sim: any){sim.stepTransportAI();}
+});
 })();

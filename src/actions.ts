@@ -71,6 +71,8 @@
     trigger: number;   // 0 forward, 1 at the end of its travel
     feed: number;      // a belt's links moved on toward the gun, as a share of a pitch
     swing: number;     // rad: the hanging belt's swing
+    lag: number;       // a belt behind where the battle's count has it, in pitches: 1 as the round goes, 0 drawn across
+    shut: number;      // an open-bolt gun's bolt: 1 forward on the round, 0 held back on its sear
     thrown: number;    // the battle's time a manual action last threw a case (-1e9: none)
   }
 
@@ -229,6 +231,10 @@
      of it and is released at the end. Staged and held, he lets it go again if the shot has not come a third of a second
      after it was due. */
   const PULL = { time: .17, turn: .67, staged: .92, give: .35 };
+  /* (One gun 7.375) His finger on the trigger after the shot: held at the end of its travel while the gun cycles, then
+     let out to its reset as he comes back onto his target (EST: held 60 ms, forward by a fifth of a second). It was back
+     and forward again within a tenth, a flick no finger makes, and at thirty pictures a second often not drawn at all. */
+  const TRIG = { hold: .06, out: .2 };
   /* The belt's swing as the gun shakes it (EST: a damped sway of a few degrees at about 1.7 a second). */
   const SWING = { amp: .07, decay: .5, rate: 10.5 };
   /* A DA/SA pistol let down after the lull the battle allows (pistols.js decockAfter). */
@@ -258,7 +264,7 @@
      he has just put away. */
   function fresh(s: Sys, now: number, id: string, key: string, u: Shooter): State {
     return { sys: s, stroke: 0, handle: 0, lift: 0, back: 0, hand: 0, hammer: 0, cyl: 0, shots: 0, trigger: 0, feed: 0,
-      swing: 0, thrown: -1e9, now, prev: now, id, seenShot: u.shotAt ?? -1e9, shot: -1e9, hf: handsOf(u), pause: pauseOf(key),
+      swing: 0, lag: 0, shut: 0, thrown: -1e9, now, prev: now, id, seenShot: u.shotAt ?? -1e9, shot: -1e9, hf: handsOf(u), pause: pauseOf(key),
       rlUntil: -1e9, rlStart: -1e9, rlEmpty: false, lastRounds: u.rounds ?? -1, wasLoading: false, locked: false };
   }
 
@@ -302,9 +308,9 @@
     }
     if (!loading) P.lastRounds = rounds;
     const shot = P.shot, a = now - shot, empty = !loading && rounds <= 0 && !u.noFirearm;
-    P.stroke = 0; P.handle = 0; P.lift = 0; P.back = 0; P.hand = 0; P.cyl = 0; P.feed = 0; P.swing = 0; P.hammer = 0;
+    P.stroke = 0; P.handle = 0; P.lift = 0; P.back = 0; P.hand = 0; P.cyl = 0; P.feed = 0; P.swing = 0; P.hammer = 0; P.lag = 0; P.shut = 0;
     /* the trigger: at the end of its travel for the shot (and through a burst), forward again within a tenth */
-    P.trigger = (u.burstRemaining ?? 0) > 0 && a < .2 ? 1 : seen(shot, P.prev, now, .1, .1);
+    P.trigger = (u.burstRemaining ?? 0) > 0 && a < .2 || a >= 0 && a < TRIG.hold ? 1 : a >= TRIG.hold && a < TRIG.out ? 1 - ease((a - TRIG.hold) / (TRIG.out - TRIG.hold)) : 0;
     switch (s.kind) {
       case 'slide': case 'toggle': case 'carrier': case 'belt': case 'recoil': {
         P.stroke = seen(shot, P.prev, now, s.cycle, s.out);
@@ -316,6 +322,18 @@
           /* the belt is drawn across on the carrier's way back, a link a round */
           P.feed = a >= 0 && a < s.cycle ? Math.min(1, a / (s.cycle * s.out)) : 0;
           P.swing = a >= 0 && a < 3 ? SWING.amp * Math.exp(-a / SWING.decay) * Math.sin(a * SWING.rate) : 0;
+          /* (One gun 7.375) The belt is drawn by the battle's count of its rounds, and the count drops a round at the
+             shot: `lag` is how far the drawn belt is behind it, a whole pitch as the round goes and none once the belt is
+             across. It comes across in two bites, half a pitch on the carrier's way back and half on its way home (the
+             feed lever of a MAG or a Minimi takes it so; EST for the rest), so a belt at 750 rounds a minute is moving
+             for most of every cycle and stands only for the moment the gun is in battery. */
+          if (a >= 0 && a < s.cycle) {
+            const tb = s.cycle * s.out, back = Math.min(1, a / tb), home = a < tb ? 0 : (a - tb) / (s.cycle - tb);
+            P.lag = 1 - (back + home) / 2;
+          }
+          /* Its bolt. These guns fire from an open bolt: held back on the sear between rounds, forward as each round
+             goes and back again in the first part of the stroke; forward on nothing once the belt is out. */
+          P.shut = empty ? 1 : seen(shot, P.prev, now, s.cycle * s.out * 2, .05);
         }
         break;
       }

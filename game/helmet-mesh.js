@@ -71,7 +71,10 @@
     const inner = (dz        ) => phis.map((phi) => G.at(phi, G.rim(phi) + dz, -G.t));
     sheet(T, rows, shellCol, true, [G.cx, 0, G.zEq - .05]);
     sheet(T, [rows[NR], bead(0), bead(PI / 3), bead(2 * PI / 3), bead(PI)], edgeCol, true, [G.cx, 0, G.zEq - .05]);
-    if (!far) sheet(T, [bead(PI), inner(.006), inner(.022)], C.INSIDE, true, [G.cx, 0, G.zEq + .2]);
+    /* ((The face 7.365) a flight helmet is open in front down to his cheeks, and an eye in front of him sees into it past his
+       temples: its lining goes on up the inside, dark, where the shell's own back had shown in its paint) */
+    const innerTo = (dz        ) => phis.map((phi) => G.at(phi, Math.min(G.rim(phi) + dz, Math.max(G.rim(phi) + .03, .08)), -G.t));
+    if (!far) sheet(T, H.type === 'flight' ? [bead(PI), inner(.006), inner(.03), innerTo(.07), innerTo(.115)] : [bead(PI), inner(.006), inner(.022)], C.INSIDE, true, [G.cx, 0, G.zEq + .2]);
 
     /* ---- laying things on it ---- */
     /* the outward normal of the shell at (phi, z) */
@@ -199,11 +202,17 @@
       }
     }
     /* ---- a flight helmet's visor housing over the brow, its boom microphone round from his left to his mouth ---- */
-    if (H.att.visor && !far) { patch(-.62, .62, zr0 + .006, (a        ) => zr0 + .062 - .03 * (a / .62) ** 2, .011, C.G2, 12, 3); patch(-.5, .5, zr0 + .008, zr0 + .016, .012, C.METAL, 8, 1); }
-    if (H.att.boom && !far) { const s0 = G.at(PI / 2 + .15, G.rim(PI / 2 + .15) + .02, .004), m0 = [S.Lend * Math.cos(S.e) - .01, .028, -.062]; cyl(s0, [m0[0] - .05, .07, -.05], .004, C.METAL, 6); cyl([m0[0] - .05, .07, -.05], m0, .004, C.METAL, 6); cyl(m0, add(m0, [.012, -.012, 0]), .009, C.METAL, 8); }
+    /* (The face 7.365) an airman's kit as it is (flight-kit.ts): the housing his visor slides into, the lens down or up, a
+       jet pilot's mask and hose, a helicopter crew's boom; what of his face they hide is not drawn under them */
+    let kitHides      = null;
+    if (H.type === 'flight' && HM.flightKit) kitHides = HM.flightKit(T, H, X, { G, cyl, onS, strip });
+    else if (H.att.visor && !far) { patch(-.62, .62, zr0 + .006, (a        ) => zr0 + .062 - .03 * (a / .62) ** 2, .011, C.G2, 12, 3); patch(-.5, .5, zr0 + .008, zr0 + .016, .012, C.METAL, 8, 1); }
+    if (H.att.boom && !far && !(H.type === 'flight' && HM.flightKit)) { const s0 = G.at(PI / 2 + .15, G.rim(PI / 2 + .15) + .02, .004), m0 = [S.Lend * Math.cos(S.e) - .01, .028, -.062]; cyl(s0, [m0[0] - .05, .07, -.05], .004, C.METAL, 6); cyl([m0[0] - .05, .07, -.05], m0, .004, C.METAL, 6); cyl(m0, add(m0, [.012, -.012, 0]), .009, C.METAL, 8); }
     /* ---- the chin strap: from inside the rim down his cheeks to his chin ---- */
     const head = (p          , off        ) => S.onHead(p, off);
-    const chin = S.axial(S.Lend - S.rc * .8, S.ws - .004, PI), chinN = unit(sub(chin, S.axial(S.Lend - S.rc * .8, 0, 0)));
+    /* (The face 7.365) on a man's head the strap's cup is under his chin (head-human.ts's own landmark), not the snout's foot */
+    const MKH = S.human ? S.human.MARK : null;
+    const chin = MKH ? [MKH.menton[0] - .012, 0, MKH.menton[2] - .0025] : S.axial(S.Lend - S.rc * .8, S.ws - .004, PI), chinN = MKH ? [0, 0, -1] : unit(sub(chin, S.axial(S.Lend - S.rc * .8, 0, 0)));
     const strapPath = (from          , to          , k        , off        ) => { const pts             = [], outs             = []; for (let i = 0; i <= k; i++) { const t = i / k, q = add(mul(from, 1 - t), mul(to, t)); const p = head(q, off); pts.push(p); outs.push(unit(sub(p, X.B0))); } return { pts, outs }; };
     const inRim = (phi        ) => G.at(phi, G.rim(phi) + .004, -G.t - .002);
     if (far) { /* far off, no strap */ }
@@ -223,6 +232,6 @@
     }
 
     /* ---- the head under it: a point of his head the shell covers (with its pads between) is not drawn ---- */
-    return (p          ) => { const phi = Math.atan2(p[1], p[0] - G.cx); return p[2] > G.rim(phi) + .012 && p[2] < G.top; };
+    return (p          ) => { if (kitHides && kitHides(p)) return true; const phi = Math.atan2(p[1], p[0] - G.cx); return p[2] > G.rim(phi) + .012 && p[2] < G.top; };
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -32,7 +32,9 @@ const BASE={gameMode:'skirmish',scenario:'none',compactLayout:'',timeOfDay:'day'
  coast:'classic',landingDoctrine:'classic',landingDefence:'period',landingWeight:'followon',
  /* The Foundry 7.0.20: both sides at the force size, the war's middle years with nothing changed by hand (writing the
     year fills everything under it afresh), and the ground left to the seed. */
- squadsBlue:'',squadsRed:'',foundryFrames:'',foundryYear:'four',country:'auto'};
+ squadsBlue:'',squadsRed:'',foundryFrames:'',foundryYear:'four',country:'auto',
+ /* (Into contact 7.342) the start lines at the edges, unless a card names an encounter */
+ encounter:'none'};
 const layouts=(window.CinderSim&&CinderSim.Simulation.compactLayouts)||{};
 /* The Foundry 7.0.20: a fight of men against frames and nothing else — no guns off the map, no vehicles, no drones. */
 const BARE={fireSupport:'none',armour:'none',transport:'none',drones:'0'};
@@ -52,10 +54,28 @@ const WAYS=[
    open:()=>(window as any).CinderArena.go(Object.assign({arms:'rifles',lights:'on'},p.s))})):[])
  ]},
  {group:'IN THE AIR',items:[
+  {key:'watchDrop',title:'Air defence · The drop',isNew:true,
+   open:()=>launchOperation(23,true,CinderSim.Simulation.airDefence.dropSettings()),
+   line:'Transports bring ten paratroopers into an ordinary skirmish. Red has a Rook and a Bell section. Open Sandbox Field Tools for the observer record. The ground uses seed 23.'},
   /* The 172 7.148: the Cessna 172RG at its field, its pilot a man of the battle; F takes the controls (airstrip.ts, planes-page.ts) */
   /* (The race 7.152) the 172 against the battle's own aeroplanes round six gates over the field's country (airrace.ts) */
   {key:'race172',title:'Race the 172',open:()=>window.CinderPlanesPage&&CinderPlanesPage.openRace(),isNew:true,
    line:"The 172 in an air race over the field's country: six gates, two laps, against another 172 and a Spitfire, each flown by its own pilot on its own physics. Fly between the pylons at each gate or take ten seconds' penalty. Press F to race it yourself."},
+  /* (Race day) more air races (airrace.ts): courses laid gate by gate, aeroplanes and helicopters together on a flying start
+     on the lights, and a course through the other side's guns */
+  ...[
+   {key:'airCrazy',title:'Air race: the crazy track',spec:{course:'crazy',field:'everything'},
+    line:'Everything that flies, together: the 172, a Spitfire, an H-60, a Mi-8, a Ka-52, a DAP and an MV-22 on a flying start on the lights. A low gate, a slalom, a climb to a high gate, a hairpin, a dive and a chicane, two laps; ten seconds for each gate missed.'},
+   {key:'airLow',title:'Air race: helicopters, the low course',spec:{course:'low',field:'rotors'},
+    line:'Six helicopters on a low, tight course of nine gates, twenty to forty metres up: each flies it at the bank its crew dares and the speed each bend allows, and keeps clear of the others.'},
+   {key:'airFast',title:'Air race: aeroplanes, the fast course',spec:{course:'fast',field:'planes'},
+    line:'Two 172s and two Spitfires round seven gates kilometres apart, climbing to 450 m and diving to 120: the Spitfire pilots pull four g, the 172s two, and each comes off the throttle for a bend his speed will not take.'},
+   {key:'airWatch',title:'Air defence · Watch on wheels',spec:{course:'low',field:'rotors',threat:'watch'},
+    line:'Six helicopters race the low course as Rook and Bell climb out of their vehicles. Follow the pilots with N or press C to visit the ground teams. The race record counts launches, flares and finishers separately.'},
+   {key:'airGuns',title:'Air race: through the guns',spec:{course:'crazy',field:'everything',threat:'guns'},
+    line:'The crazy track with the other side by it: four posts of a machine gunner and two riflemen, two of them with heat-seeking launchers. They fire at what they see; the helicopters flare and break for a missile and their door gunners answer.'},
+  ].map((r: any)=>({key:r.key,title:r.title,isNew:true,line:r.line,
+   open:()=>window.CinderPlanesPage&&CinderPlanesPage.openRace(null,r.spec)})),
   {key:'fly172',title:'Fly the 172',open:()=>window.CinderPlanesPage&&CinderPlanesPage.open(),isNew:true,
    line:'A Cessna 172RG on the ramp of a country field, its pilot walking out to it. He walks round it, climbs in, starts up, taxis out and flies circuits; press F to take the controls from him, C for his seat.'},
   /* Wings W4a: an aircraft of Wings in the player's own hands, at the air viewer's airfield (wings-range.js) */
@@ -119,6 +139,24 @@ const WAYS=[
    line:'Two squads and a carrier each. Build, and bring everything else in by truck.'},
   {key:'survival',title:'Zombie Siege',form:{gameMode:'survival'},
    line:'A handful of survivors, no vehicles, and the infected in waves.'}
+ ]},
+ /* (Into contact 7.342) the encounters (encounters.ts): each found on the country's own ground for its seed, and which
+    side has the active part (the attack, the ambush) drawn with it */
+ {group:'INTO CONTACT',note:'Fights that open with the two sides already close, on the country\'s own ground: a few sections a side, nothing on tracks, no guns behind them. Where it is and which part is yours are drawn with each battle; the same kinds come up in the random skirmish, half of every draw.',items:[
+  {key:'contactWood',title:'In the trees',form:{...BARE,encounter:'wood',mapSize:'800',forceSize:'3',squadsBlue:'2',squadsRed:'2'},isNew:true,
+   line:'Two sections of yours and two of theirs, each sent into the same wood from its own side to search it. Neither knows the other is there; three hundred metres of trees between them, and whoever sees first.'},
+  {key:'contactRidges',title:'Two ridges',form:{...BARE,encounter:'ridges',mapSize:'1500',forceSize:'3',fireSupport:'mortars'},isNew:true,
+   line:'A company each, just behind facing crests a kilometre apart, and the low ground of the valley between them to take. Whoever goes down into it is seen from the other crest.'},
+  {key:'contactCrest',title:'Over the crest',form:{...BARE,encounter:'crest',mapSize:'800',forceSize:'3'},isNew:true,
+   line:'Both companies climbing one hill from opposite sides, each 280 m below the top and out of sight of the other until somebody is on it.'},
+  {key:'contactFlank',title:'Through the wood',form:{...BARE,encounter:'flank',mapSize:'1000',forceSize:'3'},isNew:true,
+   line:'A rise or a village held, open ground in front of it and a wood on its flank. The attackers have a section out in front to hold the defence\'s eyes and the rest already in the trees.'},
+  {key:'contactHamlet',title:'The hamlet',form:{...BARE,encounter:'hamlet',mapSize:'800',forceSize:'3'},isNew:true,
+   line:'A village held, and its attackers formed up three hundred metres out across the fields; they saw the defence go in.'},
+  {key:'contactCrossing',title:'The crossing',form:{...BARE,encounter:'crossing',mapSize:'1000',forceSize:'3',squadsBlue:'2',squadsRed:'2'},isNew:true,
+   line:'One bridge or crossroads, and two sections of each side sent down their own roads to take it first.'},
+  {key:'contactAmbush',title:'The ambush',form:{...BARE,encounter:'ambush',mapSize:'800',forceSize:'3'},isNew:true,
+   line:'A wood beside a road and men lying in it; a patrol walking down the road towards them. Which of them you are is drawn.'}
  ]},
  {group:'THE ARMIES',note:'Five armies of one river, any of them on either side. These are a few match-ups; choose your own under 04 / FORCES, or from the army book.',items:[
   {key:'legionNight',title:'The Fifth comes at night',form:{factionBlue:'coalition',factionRed:'legion',timeOfDay:'night'},isNew:true,
@@ -351,7 +389,7 @@ function write(form: any){
  if(names){if(!held)held={was:Object.fromEntries(OWN.map(k=>[k,q('#'+k)?.value])),wrote:{}};}
  else if(held){for(const k of OWN){const c=q('#'+k);if(c&&c.value===held.wrote[k])back[k]=held.was[k];}held=null;}
  const values={...BASE,...back,...form};
- const map={gameMode:'#gameMode',forceSize:'#forceSize',mapSize:'#mapSize',scenario:'#scenario',compactLayout:'#compactLayout',timeOfDay:'#timeOfDay',obstacles:'#obstacles',landingPrep:'#landingPrep',
+ const map={gameMode:'#gameMode',forceSize:'#forceSize',encounter:'#encounter',mapSize:'#mapSize',scenario:'#scenario',compactLayout:'#compactLayout',timeOfDay:'#timeOfDay',obstacles:'#obstacles',landingPrep:'#landingPrep',
   factionBlue:'#factionBlue',factionRed:'#factionRed',drones:'#drones',halters:'#halters',landingScale:'#landingScale',
   coast:'#landingCoast',landingDoctrine:'#landingDoctrine',landingDefence:'#landingDefence',landingWeight:'#landingWeight',
   /* The Foundry 7.0.20 (ui-shell.js): the sizes, then the year, then what a card changes by hand — in that order, since

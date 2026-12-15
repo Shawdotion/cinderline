@@ -66,9 +66,10 @@ el.innerHTML='<div class="sv-bar"><span class="sv-title">SIGHT</span><button cla
  '<button class="sv-next" title="The next of ours">›</button><button class="sv-mode" title="Thermal (white-hot) or television">IR</button>'+
  '<button class="sv-film" title="The air viewer\'s film of this pass instead">FILM</button>'+
  '<button class="sv-face" title="The camera on the pilot\'s panel, looking at his face (every pilot, either side: ‹ ›)">FACE</button>'+
+ '<button class="sv-hands" title="From where his eyes are, down to his hands: the stick, the throttle and the panel (every pilot, either side: ‹ ›)">HANDS</button>'+
  '<button class="sv-take" title="Fly it yourself (F)">TAKE CONTROL</button></div><canvas></canvas>';
 const bar     =el.firstChild,title=bar.querySelector('.sv-title'),cv     =el.querySelector('canvas');
-const bPrev=bar.querySelector('.sv-prev'),bNext=bar.querySelector('.sv-next'),bMode=bar.querySelector('.sv-mode'),bFilm=bar.querySelector('.sv-film'),bTake=bar.querySelector('.sv-take'),bFace=bar.querySelector('.sv-face');
+const bPrev=bar.querySelector('.sv-prev'),bNext=bar.querySelector('.sv-next'),bMode=bar.querySelector('.sv-mode'),bFilm=bar.querySelector('.sv-film'),bTake=bar.querySelector('.sv-take'),bFace=bar.querySelector('.sv-face'),bHands=bar.querySelector('.sv-hands');
 function mount(){
  if(el.isConnected)return;
  document.body.append(el);
@@ -77,7 +78,7 @@ function mount(){
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount);else mount();
 const shown=()=>el.isConnected&&!el.classList.contains('ui-dismissed');
 const folded=()=>el.classList.contains('cv-folded');
-for(const b of [bPrev,bNext,bMode,bFilm,bTake,bFace])b.addEventListener('pointerdown',(e     )=>e.stopPropagation());
+for(const b of [bPrev,bNext,bMode,bFilm,bTake,bFace,bHands])b.addEventListener('pointerdown',(e     )=>e.stopPropagation());
 
 /* ---- whom it looks through ---------------------------------------------------------------------------------------- */
 let subj     =null,pinned=false,until=-1,last=0,mode     =null,lastSim     =null,cam     =null,KX=0;
@@ -137,7 +138,8 @@ bPrev.onclick=(e     )=>{e.preventDefault();bPrev.blur();step(-1);};
 bNext.onclick=(e     )=>{e.preventDefault();bNext.blur();step(1);};
 bMode.onclick=(e     )=>{e.preventDefault();bMode.blur();if(isJet(subj)){jetCam=jetCam==='HUD'?'EYE':'HUD';last=0;return;}mode=(mode||autoMode())==='IR'?'TV':'IR';last=0;};
 bFilm.onclick=(e     )=>{e.preventDefault();bFilm.blur();if(isJet(subj)&&window.CinderBattleAir&&CinderBattleAir.film){CinderBattleAir.film(subj);subj=null;pinned=false;}};
-bFace.onclick=(e     )=>{e.preventDefault();bFace.blur();setFace(!face);};
+bFace.onclick=(e     )=>{e.preventDefault();bFace.blur();if(face&&hands){hands=false;setFace(true);}else setFace(!face);};
+bHands.onclick=(e     )=>{e.preventDefault();bHands.blur();if(face&&hands)setFace(false);else{hands=true;setFace(true);}};
 bTake.onclick=(e     )=>{e.preventDefault();bTake.blur();
  const C=window.CinderCockpit;if(!C)return;
  if(C.aircraft())C.give();else if(isRotor(subj))C.take(subj);};
@@ -279,6 +281,8 @@ function warmth(P     ){
    turns quickly), and every frame while a seat is going out (ejection.ts): the man is gone from the picture in a fifth of
    a second. */
 let face=false,faceP     =null,faceKey     =null;
+/* (In his hands 7.370) the same window from where his eyes are, down to his hands (face-cam.ts handsCamOf) */
+let hands=false;
 const FCk=()=>window.CinderFaceCam,PLk=()=>window.CinderPilotLook,EJk=()=>window.CinderEject;
 const EVERY_FACE=55;
 const pilotKey=(P     )=>P.craft.id+':'+P.seat;
@@ -290,7 +294,8 @@ function setFace(on     ){
   faceP=(c&&L.find((P     )=>P.craft===c))||L.find((P     )=>P.team===0)||L[0]||null;faceKey=faceP?pilotKey(faceP):null;
   if(window.CinderPanels&&!shown())CinderPanels.set('sightView',true);
  }
- bFace.classList.toggle('sv-take',face);
+ if(!face)hands=false;
+ bFace.classList.toggle('sv-take',face&&!hands);bHands.classList.toggle('sv-take',face&&hands);
 }
 function chooseFace(){
  const L=pilotsNow();
@@ -308,7 +313,7 @@ function stepFace(k     ){
  faceP=L[i];faceKey=pilotKey(faceP);subj=faceP.craft;last=0;
 }
 function faceShot(w     ,h     ){
- const FC=FCk(),C     =FC.camOf(faceP,w,h);if(!C)return null;
+ const FC=FCk(),C     =hands&&FC.handsCamOf?FC.handsCamOf(faceP,w,h):FC.camOf(faceP,w,h);if(!C)return null;
  const L     =FC.lookOf(faceP,C.fr);
  const P     =projector(C.eye,C.yaw,C.pitch,C.roll,C.fovY,w,h);
  P.look=C.look;P.R=600;P.fovH=C.fovH;P.cam=C;P.L=L;
@@ -354,6 +359,32 @@ function faceMarks(c     ,P     ,F     ){
  ray(L.head.az,.8,col);ray(L.az,1,'#f0b04a');c.strokeStyle=col;
 }
 
+/* (In his hands 7.370) what his hands are doing, in words, and where each control is in its travel: the stick's head in
+   its square (its full throw at the square's edges: pull is down, as he sees it), the throttle in its slot (idle at the
+   foot), each as the flight has it this moment (jet-pit.ts ctlOf: the load he asks for over its limit, the roll rate over
+   her best, her throttle) */
+const pct=(v     )=>Math.round(Math.abs(v)*100)+'%';
+function handsMarks(c     ,P     ,F     ){
+ const col=hud(),dim=hudDim(),craft=F.craft,JP=(window       ).CinderJetPit,FC=FCk(),PH=(window       ).CinderPilotHands;
+ c.strokeStyle=col;c.fillStyle=col;c.lineWidth=1.2;c.font='600 10px ui-monospace,monospace';
+ const L=FC&&FC.lookOf?FC.lookOf(F,null):null,Y=L&&L.style,who=(Y&&Y.name)||'—';
+ text(c,'HANDS · PILOT · '+who,8,14);
+ text(c,craft.state||(craft.run&&craft.run.phase)||'',W0-8,14,'right');
+ const Q=JP&&craft.fm?JP.ctlOf(craft):null;if(!Q)return;
+ /* the stick's square and the throttle's slot, top right (his hands are at the foot of the picture) */
+ const sx=W0-72,sy=52,r=20;
+ c.strokeStyle=dim;c.strokeRect(sx-r,sy-r,2*r,2*r);seg(c,sx-r,sy,sx+r,sy);seg(c,sx,sy-r,sx,sy+r);c.strokeStyle=col;
+ const px=sx+Q.roll*r,py=sy+Q.pitch*r;c.beginPath();c.arc(px,py,3.2,0,Math.PI*2);c.fill();
+ const tx=W0-30,t0=sy+r,t1=sy-r;c.strokeStyle=dim;seg(c,tx,t0,tx,t1);c.strokeStyle=col;
+ const ty=t0+(t1-t0)*Q.thr;seg(c,tx-6,ty,tx+6,ty);
+ c.fillStyle=dim;text(c,'STICK',sx,sy+r+11,'center');text(c,'THR',tx,sy+r+11,'center');c.fillStyle=col;
+ /* the words: what each hand holds and what it is doing (pilot-hands.ts, when he is doing more than holding) */
+ const A=PH&&PH.doing?PH.doing(craft,F.seat):null;
+ const n=craft.fm.n,st=(Q.pitch>=0?'PULL ':'PUSH ')+pct(Q.pitch)+' ('+n.toFixed(1)+' G) · ROLL '+pct(Q.roll)+(Math.abs(Q.roll)<.02?'':Q.roll>0?' RIGHT':' LEFT');
+ text(c,'RIGHT HAND: '+(A&&A.r?A.r.toUpperCase():'ON THE STICK')+' · '+st,8,30);
+ text(c,'LEFT HAND: '+(A&&A.l?A.l.toUpperCase():'ON THE THROTTLE')+' · '+pct(Q.thr)+(Q.brake>.02?' · SPEED BRAKE '+pct(Q.brake):''),8,44);
+}
+
 /* ---- the picture -------------------------------------------------------------------------------------------------- */
 function size(){
  const k=KX||Math.min(1.5,Math.max(1,devicePixelRatio||1)),gc     =document.getElementById('world3d')||document.querySelector('canvas');
@@ -387,17 +418,28 @@ function shoot(){
  c.restore();
 }
 
+let faceRaw     =null,lensKey     =null;
 function shootFace(){
  const k=size(),w=cv.width,h=cv.height,P     =faceShot(w,h);
  const c     =cv.getContext('2d');
  if(!P){c.fillStyle='#0b0f10';c.fillRect(0,0,w,h);return;}
  const ext=VIS[sim.weather]??VIS.CLEAR;
- const ok     =GL.camShot({eye:P.e,yaw:P.yaw,pitch:P.pitch,roll:P.roll,fovY:P.fovY,near:.04,far:20000,look:P.look,haze:ext/1000,hide:null,inside:faceP.craft,menReach:2500},cv);
+ /* (The face 7.365) through the camera's own lens and sensor (camera-lens.ts): the battle drawn once as a pinhole sees it,
+    wide and fine enough for the lens (the camera's src), and taken through the lens onto this screen */
+ const C=P.cam,LN=C&&C.lens&&C.src&&window.CinderCameraLens&&window.CinderCameraLens.pass?C:null;
+ if(LN){if(!faceRaw)faceRaw=document.createElement('canvas');if(faceRaw.width!==LN.src.w)faceRaw.width=LN.src.w;if(faceRaw.height!==LN.src.h)faceRaw.height=LN.src.h;}
+ const tb=window.CinderTween&&window.CinderTween.valid?window.CinderTween.time:sim.time;
+ const ok     =GL.camShot({eye:P.e,yaw:P.yaw,pitch:P.pitch,roll:P.roll,fovY:LN?LN.src.fovY:P.fovY,near:.04,far:20000,look:P.look,haze:ext/1000,hide:null,inside:faceP.craft,menReach:2500,eyeOf:C&&C.hands?{craft:faceP.craft,seat:faceP.seat}:null,
+  lens:LN?{L:LN.lens,src:LN.src,out:cv,t:tb,fresh:lensKey!==faceKey}:null},LN?faceRaw:cv);
+ lensKey=faceKey;
  cam=P;cam.k=k;cam.face=faceP;
  if(!ok){c.fillStyle='#0b0f10';c.fillRect(0,0,w,h);}
  c.save();c.scale(w/W0,h/H0);c.shadowColor='rgba(0,0,0,.7)';c.shadowBlur=2.5;
  const Q     =projector(P.e,P.yaw,P.pitch,P.roll,P.fovY,W0,H0);Q.L=P.L;Q.cam=P.cam;
- try{faceMarks(c,Q,faceP);}catch(e){console.warn('Cinderline: the face camera\'s marks',e);}
+ /* (a mark over the lens's picture sits where the lens puts what it marks) */
+ if(LN){const CLk=window.CinderCameraLens,e=P.e,at=(dx     ,dy     ,dz     )=>CLk.project(LN.lens,dx*Q.R[0]+dy*Q.R[1]+dz*Q.R[2],dx*Q.U[0]+dy*Q.U[1]+dz*Q.U[2],dx*Q.F[0]+dy*Q.F[1]+dz*Q.F[2],W0,H0);
+  Q.p=(x     ,y     ,z     )=>at(x-e.x,y-e.y,z-e.z);Q.dir=(v     )=>at(v[0],v[1],v[2]);}
+ try{if(C&&C.hands)handsMarks(c,Q,faceP);else faceMarks(c,Q,faceP);}catch(e){console.warn('Cinderline: the face camera\'s marks',e);}
  if(!ok){c.fillStyle=hud();c.font='600 11px ui-monospace,monospace';c.textAlign='center';c.fillText('NO PICTURE: THE 3D VIEW IS OFF',W0/2,H0/2);}
  c.restore();
 }
@@ -562,6 +604,8 @@ window.CinderSightView={
  get mode(){return mode||autoMode();},
  /* (Face on) the camera on a pilot's panel: on, and whose (a pilot record of CinderPilotLook.pilots) */
  get face(){return face;},set face(v){setFace(v);},get facing(){return faceP;},
+ /* (In his hands 7.370) the same window from where his eyes are, down to his hands */
+ get hands(){return hands;},set hands(v){hands=!!v;setFace(face||hands);},
  faceOn(P     ){if(!P)return false;setFace(true);faceP=P;faceKey=pilotKey(P);subj=P.craft;pinned=true;last=0;mount();if(window.CinderPanels&&!shown())CinderPanels.set('sightView',true);return true;},
  /* (Overhead 7.29) a jet of ours watched through its HUD or from the ground: 'HUD' or 'EYE' */
  get jetCam(){return jetCam;},set jetCam(v){jetCam=v==='EYE'?'EYE':'HUD';last=0;},eyeCam,watcherOf,set mode(v){mode=v==='IR'||v==='TV'?v:null;last=0;},

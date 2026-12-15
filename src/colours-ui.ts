@@ -681,7 +681,7 @@ function showOpfor(force: any){
  /* The draw's headline, when the battle was drawn: an even fight or which uneven one, and what it is. */
  const D=SIM()&&SIM().settings&&SIM().settings.draw;
  let drawn=null;
- if(D&&D.title&&s.mode==='skirmish'){drawn=el('div','vir-of-draw');drawn.append(el('b',null,'THE DRAW · '+(D.half==='uneven'?'AN UNEVEN FIGHT: ':'')+D.title.toUpperCase()),document.createTextNode(D.line||''));}
+ if(D&&D.title&&s.mode==='skirmish'){drawn=el('div','vir-of-draw');drawn.append(el('b',null,'THE DRAW · '+(D.half==='uneven'?'AN UNEVEN FIGHT: ':D.half==='encounter'?'INTO CONTACT: ':'')+D.title.toUpperCase()),document.createTextNode(D.line||''));}
  const bk=el('button',null,'THE ARMY BOOK');bk.onclick=()=>{hideOpfor();openBook(s.factionKey(1));};head.append(bk);
  const cols=el('div','vir-of-cols');cols.append(side(0),el('div','vir-of-vs','against'),side(1));
  const foot=el('div','vir-of-foot');

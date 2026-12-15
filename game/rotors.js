@@ -2243,6 +2243,10 @@
     const air = (this.rotors || []).filter((h     ) => live(h) || h.state === 'FALLING').map((h     ) => sightOf(this, h));
     const AFm = root.CinderAirframe;
     if (AFm && AFm.on && AFm.on()) for (const p of this.aircraft || []) { const s = AFm.sight(this, p); if (s) air.push(s); }
+    /* (Brought down 7.363) and the transports of a drop, each as its body of Wings gives it (wings-struck.ts sight): taken
+       as a jet is, for it is one to a man on the ground, high, fast and crossing */
+    const WSm = root.CinderWingsStruck;
+    if (WSm && WSm.sight && this.airborne && this.airborne.aircraft) for (const ac of this.airborne.aircraft) { const s = WSm.sight(this, ac); if (s) air.push(s); }
     if (!air.length) return;
     this._rotorFireAt = this.time + .1;
     const pr = pristan(this);
@@ -2270,6 +2274,10 @@
           const wj = this.ensureWeapon ? this.ensureWeapon(u) : null;
           if (wj && wj.range && d > wj.range) continue;
           if (role !== 'MG' && !(s.h < RT.jetLow && d < RT.jetClose)) continue;
+          /* (Brought down 7.363) a transport is over him for as long as its drop takes, not the seconds of a jet's pass,
+             and it is putting men down round him: a rifleman with men of theirs in his sight (the jumpers under their
+             canopies among them) deals with them first; a machine gunner goes for the aircraft, as he goes for any */
+          if (s.wings && role !== 'MG' && u.seen && u.seen.length) continue;
           if (d < bd) { bd = d;best = s; }
           continue;
         }
@@ -2322,10 +2330,11 @@
        jets in a battle, eleven left a muzzle. (An aim at a helicopter stays nameless, as it was: its rules are its own.) */
     const aim      = { x: mid.x + vx * tof * k, y: mid.y + vy * tof * k, aimZ: mid.z + vz * tof * k, rotor: h.id };
     if (s.jet) aim.id = 'air:' + h.id;
-    u.rotorAim = h.id;u.intent = s.jet ? 'Firing at the jet' : 'Firing at the helicopter';
+    u.rotorAim = h.id;u.intent = s.wings ? 'Firing at the transport' : s.jet ? 'Firing at the jet' : 'Firing at the helicopter';
     u.angle = DM.atan2(aim.y - u.y, aim.x - u.x);
     /* counted as shots laid: a burst's rounds go out over the next steps (fire-modes.js) */
-    if (s.jet) { const AS = root.CinderAirframe && root.CinderAirframe.stats; if (AS) AS.groundRounds++; }
+    if (s.wings) { const WSm = root.CinderWingsStruck; if (WSm) WSm.model.stats.groundRounds++; }
+    else if (s.jet) { const AS = root.CinderAirframe && root.CinderAirframe.stats; if (AS) AS.groundRounds++; }
     else RT.stats.groundRounds++;
     /* (Hot metal 7.37.8) fire at a jet is the section's air drill, on the word: the rule that keeps a disciplined man
        from a marginal shot at a man beyond the range he trusts (experience.js) does not hold him from it, any more than

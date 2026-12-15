@@ -1476,8 +1476,14 @@ P.radioDown=function(u     ){
 };
 function radioCut(sim     ,u     ,h     ){
  const t=sim.time;
- for(const rec of h.recs||[])if(rec.time+rec.seconds>t)cutRec(sim,rec);
- const P=u._radioPend;if(P){for(const rec of P)cutRec(sim,rec);P.length=0;}
+ for(const rec of h.recs||[]){
+  if(rec.cut||rec.stop||!(rec.time+rec.seconds>t))continue;
+  /* (Cut off 7.347) the one he is in the middle of stops where his words had got to, his key's hold after (comms.ts
+     radioCutLine); its words all said, it ends as it would. Made unsaid whole, the net heard all of it to its end. */
+  if(rec.time<=t&&sim.radioCutLine&&sim.radioCutLine(rec,u)!=='off')continue;
+  cutRec(sim,rec);
+ }
+ const P=u._radioPend;if(P){for(const rec of P)if(!rec.cut)cutRec(sim,rec);P.length=0;}
 }
 /* (7.37.15) What a man shouts, or calls in a building, is his voice, not his set: the net carries a shout too
    (ai-section.js shout, cqb-calls.js, withdraw.js), and to a mate past a shout's 18 m, or to nobody named, it was taken

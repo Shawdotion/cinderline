@@ -1712,6 +1712,9 @@
   });
 
   P.airframeOf = function (p: any) { return on() && p ? ensure(this, p) : null; };
-  root.CinderAirframe = { TYPES, LISTS, REACH, model: AF, ensure, bodyStep, strike, ray, along, burstIn, burstOn, sight, posAt, toLocal, axesOf, slab, costOf, calK, caliber, chargeOf, tearOf, tearR, faceArea, storesTo, offSurface, flammable, hotK, controls, hydStep, lose, crash, offSky, fuelOf, on, stats: AF.stats };
+  root.CinderAirframe = { TYPES, LISTS, REACH, model: AF, ensure, bodyStep, strike, ray, along, burstIn, burstOn, sight, posAt, toLocal, axesOf, slab, costOf, calK, caliber, chargeOf, tearOf, tearR, faceArea, storesTo, offSurface, flammable, hotK,
+    /* (Brought down 7.363) what lights fuel, the day's heat, the battle's ground above the sea, a count of rare things: shared
+       with wings-struck.ts, which takes the same laws to an aircraft of Wings */
+    incendiary, dayC, siteElev, poisson, controls, hydStep, lose, crash, offSky, fuelOf, on, stats: AF.stats };
   if (typeof module !== 'undefined') module.exports = root.CinderAirframe;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

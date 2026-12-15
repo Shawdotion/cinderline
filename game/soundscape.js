@@ -909,9 +909,13 @@ playSound=function(type     ,p     ){
   const voice=p.voice||'male';
   const pl     =heard(p,(LEVEL.scream[voice]||LEVEL.scream.male)+20*Math.log10(clamp(p.volume==null?1:p.volume,.05,2)),AIR.voice,(sim.heightAt?.(p.x,p.y)||0)+.6);
   /* (Struggle 7.236) an effort's sound is counted among effort, not cries (the tap's budgets) */
-  if(pl)player.scream(voice,Object.assign({},pl,{volume:(p.volume==null?1:p.volume)*pl.audible,rate:p.rate,cat:p.cat||undefined}));
+  if(!pl)return;
+  const n=player.scream(voice,Object.assign({},pl,{volume:(p.volume==null?1:p.volume)*pl.audible,rate:p.rate,cat:p.cat||undefined}));
+  /* (Cut off 7.347) kept as his, to be stopped when he can no longer make it (sound-tap.js hushVoices) */
+  const T=TAP();if(n&&p.by!=null&&T&&T.voiceOf)T.voiceOf(p.by,n,voice);
   return;
  }
+ if(type==='hush')return;       // (Cut off 7.347) no sound of its own: what it stops is the tap's (sound-tap.js hushVoices)
  if(type==='glass'){const pl     =heard(p,LEVEL.glass,AIR.small,p.z);if(pl)player.glass(Object.assign({},pl,{volume:.9*pl.audible}));return;}
  if(type==='arc'){
   const pl     =heard(p,LEVEL.arc,AIR.impact,p.z);if(!pl)return;

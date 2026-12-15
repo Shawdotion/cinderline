@@ -356,6 +356,7 @@
         x: u.x, y: u.y, indoor, weaponId: null, soundKey: 'scream', size: 1, speed: null,
         volume: clamp(base * Math.pow(c.push, 1.5), .05, 1), angle: null, material: null, voice,
         rate: this.voiceRate(u), suppressed: false,
+        by: u.id,                                 // (Cut off 7.347) whose, to be stopped if he can no longer make it
       });
     }
     if (this.cryLog) this.cryLog(u, c);
@@ -365,6 +366,65 @@
   /* A man's voice is his own: a playback rate fixed by his id, 0.90 to 1.08, so the same man sounds the same each time he
      cries out (it was casualty-fx.js's until One way 7.247, and the battle's cry asked the page for it). */
   P.voiceRate = function (this: any, u: any): number { return .9 + ((u.id * 2654435761 >>> 0) % 19) / 100; };
+
+  /* ---- (Cut off 7.347) a voice lasts while the body making it can ------------------------------------------------
+     A cry was the battle's from the moment it was raised to its end, whatever became of the man: a call for help went on
+     after the round that killed him, a moan after he had fainted, a call after his chest was opened and his breath gone
+     (in 8 rounds of Section against section, 14 cries of 206 and 9.7 s of them; in 20 of the gauntlet, 5 of 21 and 4.1 s).
+     Now his voice is what his body can make at each moment of it, by the cry's own rules (cryVoice), looked at every step:
+       KILLED   nothing: his breath and his throat go slack at once
+       OUT      knocked out (a blow, a wound to the head): nothing, at once
+       FAINT    out from the blood or the shock: nothing, his voice going with him
+       BREATH   his chest open to the air or filling (cryBreathless): no breath to scream, call or shout with; what is left
+                him is a gasp or a moan (cryVoice gives him nothing else)
+     The moment it worsens his cry stops where it was: what it did not say is not spent from his voice, and his next is
+     timed from where it stopped (a man shot through the chest mid-call gasps after his breath in, not after the call's
+     rest). The battle says so (onSound 'hush': who and why), and the page stops every voice of his still sounding, his
+     cries and his words, as the moment reaches each ear (sound-tap.ts hushVoices). The check runs whether or not anything
+     listens, so a battle is the same headless and watched. CRY.hush.on is the switch. */
+  CRY.hush = { on: true };
+  CRY.stats.hush = { killed: 0, out: 0, faint: 0, breath: 0, cries: 0 };
+  if (S.soldierShape && S.soldierShape.fields) S.soldierShape.fields.push('_vs');
+  const WORSE: any = { ok: 0, breath: 1, faint: 2, out: 2, killed: 3 };
+  /* What his body can voice now: 'ok', or what has taken it ('breath' leaves him a gasp or a moan; the rest nothing). */
+  P.voiceLeft = function (this: any, u: any): string {
+    if (!u || u.dead) return 'killed';
+    if (this.conscious && !this.conscious(u)) { const I = u.injury; return I && I.out && this.time < I.out.until ? 'out' : 'faint'; }
+    return this.cryBreathless(u) ? 'breath' : 'ok';
+  };
+  /* His cry and his effort's voice, stopped where they are if `why` takes them (BREATH only what needs a full breath). */
+  P.cryStop = function (this: any, u: any, why: string): number {
+    const now = this.time, all = why !== 'breath';
+    let n = 0;
+    const me = u._cry, L = me && me.last;
+    if (L && !L.cut && now < L.t + L.len && (all || L.kind === 'scream' || L.kind === 'call')) {
+      const at = Math.max(0, now - L.t), left = L.len - at, V = CRY.voices[L.kind];
+      if (V) me.spent = Math.max(0, me.spent - left * Math.pow(10, (V.L1 - CRY.voices.scream.L1) / 30));
+      me.next -= left; L.len = at; L.cut = why; n++;
+    }
+    const ef = u._eff, E = ef && ef.last;
+    if (E && !E.cut && now < E.t + E.len && (all || E.kind !== 'breath')) {
+      const at = Math.max(0, now - E.t);
+      ef.until -= E.len - at; E.len = at; E.cut = why; n++;
+    }
+    CRY.stats.hush.cries += n;
+    return n;
+  };
+  /* Every man whose voice has just worsened: his sounds stopped, and the page told. */
+  P.cryHushStep = function (this: any): void {
+    for (const u of this.units) {
+      if (!u || u.zombie || u.mech || u.isRow || u.editorRemoved || !u.vitals && !u.dead) continue;
+      const was = u._vs || 'ok';
+      if (was === 'killed') continue;
+      const is = this.voiceLeft(u);
+      if (is === was) continue;
+      u._vs = is;
+      if (WORSE[is] <= WORSE[was]) continue;           // he came round, or his chest was sealed: nothing of his to stop
+      this.cryStop(u, is);
+      CRY.stats.hush[is]++;
+      if (this.onSound) this.onSound('hush', { x: u.x, y: u.y, by: u.id, why: is, indoor: !!(u.vehicle || u.mounted || this.indoors && this.indoors(u)) });
+    }
+  };
 
   /* ---- (Struggle 7.236) the effort's voice ------------------------------------------------------------------------------
      A man straining at a load braces: he shuts his throat and pushes his breath against it, so that his trunk is stiff to
@@ -400,7 +460,7 @@
     if (this.onSound) this.onSound('scream', {
       x: u.x, y: u.y, indoor, weaponId: null, soundKey: 'scream', size: 1, speed: null, volume: clamp(Math.pow(p, 1.5), .05, 1),
       angle: null, material: null, voice: kind === 'yelp' ? 'hurt' : kind, cat: 'effort',
-      rate: this.voiceRate(u), suppressed: false,
+      rate: this.voiceRate(u), suppressed: false, by: u.id,    // (Cut off 7.347) whose (cryHushStep)
     });
     /* (Overheard 7.254) and by the soldiers, by the ear a cry is heard by (cryHear: its level over the din and the wind
        where each man stands, through the gaps in the firing). A friend takes no news from it; a foe has a voice to place.
@@ -724,6 +784,13 @@
   };
 
   /* ---- on the step frame ----------------------------------------------------------------------------------------- */
+  /* (Cut off 7.347) every step, before the cries: a man who can no longer make a sound raises none (cryVoice) */
+  if (root.CinderEngine) root.CinderEngine.system({
+    name: 'cry.hush', reads: ['units', 'injury', 'vitals'], writes: ['units.cries', 'sound'],
+    phase: 'end', before: ['cry.voice'],
+    when: () => on() && CRY.hush.on === true,
+    run(sim: any) { sim.cryHushStep(); },
+  });
   if (root.CinderEngine) root.CinderEngine.system({
     name: 'cry.voice', reads: ['units', 'injury', 'vitals'], writes: ['units.memory', 'units.cries', 'sound'],
     phase: 'end', every: CRY.every,

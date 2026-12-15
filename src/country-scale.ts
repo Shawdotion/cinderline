@@ -58,6 +58,8 @@
     if (!CS.on || set.compactLayout || set.campaign || set.warBattle || set.district === 'classic') return false;
     if (set.scenario && set.scenario !== 'none') return false;
     if ((this.mode || set.mode || 'skirmish') !== 'skirmish') return false;
+    /* (Into contact 7.342) an encounter (encounters.ts) is laid as country at its own size, from 600 m */
+    if (S.encounterWanted && S.encounterWanted(set)) return true;
     return Number(set.mapSize) >= CS.from;
   };
 
@@ -256,6 +258,8 @@
      empty), each squad two abreast; its vehicles between the squads, a little behind the line. Every man and vehicle
      where he can stand, the nearest such place to his own (after the trees are grown as well: below). */
   function deploy(sim: any) {
+    /* (Into contact 7.342) an encounter places its own groups where its situation is (encounters.ts) */
+    if (sim.encounter && S.encounterDeploy) { S.encounterDeploy(sim, nearestStand); return; }
     const size = sim.map.w, y0 = size * CS.lineRim, y1 = size - y0;
     for (const s of sim.sectors) { const p = nearestStand(sim, s.x, s.y, 1.2, false, 3, 60); if (p) { s.x = Math.round(p.x); s.y = Math.round(p.y); } }
     for (const team of [0, 1]) {
@@ -310,7 +314,10 @@
       /* (High ground) the battle's place in the atlas, where it has one on a sheet (atlas-battle.ts hands it over before
          anything sets up): the world is made round it */
       const wh = sim.atlas && sim.atlas.where, at = wh && wh.sheet && wh.x != null && wh.y != null ? { sheet: wh.sheet, x: wh.x, y: wh.y } : null;
-      const size = sim.map.w, war = W.skirmishWorld(sim.operationSeed || sim.seed || 1, at), c = W.skirmishWindow(war, size);
+      const size = sim.map.w, war = W.skirmishWorld(sim.operationSeed || sim.seed || 1, at);
+      /* (Into contact 7.342) an encounter's window is laid round its situation, found on this world (encounters.ts) */
+      const plan = S.encounterPlan ? S.encounterPlan(sim, war, size) : null;
+      const c = plan ? plan.window : W.skirmishWindow(war, size);
       const e = { id: 'skirmish', x: c.x, y: c.y, attacker: 0, kind: 'meeting', place: c.name || 'the country', sides: [{ units: [] }, { units: [] }] };
       /* (The motorway) the battle's year, so a battle dated before the motorway was built has none */
       const year = sim.atlas && sim.atlas.when && sim.atlas.when.y > 0 ? sim.atlas.when.y : null;
@@ -323,6 +330,8 @@
         sim.countryWorld.edge = { side: E.side, city: E.city, kind: E.kind, fits: E.fits, junction: w(E.junction), place: { ...w(E.place), r: E.place.r } };
       }
       named(sim, c.name);
+      /* (Into contact 7.342) its objectives and each side's own edge; the window's places when it names none */
+      if (plan) { const laid = S.encounterLaid(sim, plan, L, size); return { sectors: laid.sectors || objectives(sim, L, war, size), bases: laid.bases }; }
       return { sectors: objectives(sim, L, war, size), bases: [CS.edge, size - CS.edge] };
     }
   };

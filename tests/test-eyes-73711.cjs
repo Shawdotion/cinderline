@@ -14,6 +14,10 @@ const RIVER = { mode: 'skirmish', scenario: 'river', compactLayout: 'river', squ
   river: { defenders: 'militia', helis: 4, escorts: 2, timeOfDay: 'day', weather: 'CLEAR', intel: 'office', aa: 'army', flares: 'pass', seed: 11 } };
 const battle = (t) => { S.settings = JSON.parse(JSON.stringify(RIVER)); const s = new S(11); s.setAutoplay(true); while (s.time < t) s.step(1 / 60); return s; };
 const overMap = (s) => s.rotors.find((r) => r.kind === 'ka52' && r.state !== 'DOWN' && r.x > 200 && r.x < s.map.w - 200 && r.y > 200 && r.y < s.map.h - 200);
+/* (Long way down) where the escorts are at a given second is the battle's: on seed 11 both Ka-52s were past the map's
+   east edge on a run in at 40 s by then, so a check that wants one over the map takes the first moment after 40 s that
+   one is there */
+const overMapBy = (t) => { const s = battle(t); let k = overMap(s); while (!k && s.time < t + 200) { s.step(1 / 60); k = overMap(s); } return [s, k]; };
 
 test('A pilot sees a launch where he looks, not behind his gaze; busy, his field narrows', () => {
   const s = battle(20), P = PL.pilots(s).find((q) => q.kind === 'rotor'), c = P.craft, rec = c.crew[P.seat];
@@ -27,7 +31,7 @@ test('A pilot sees a launch where he looks, not behind his gaze; busy, his field
 });
 
 test('A Ka-52 losing its rotor falls from rest: from 50 m it meets the ground at about 31 m/s after about 3.2 s', () => {
-  const s = battle(40), k = overMap(s); k.h = 50; k.vz = 0; const t0 = s.time;
+  const [s, k] = overMapBy(40); k.h = 50; k.vz = 0; const t0 = s.time;
   s.rotorFail(k, 'rotorHead', 'test bed');
   while (k.state !== 'DOWN' && s.time < t0 + 10) s.step(1 / 60);
   const T = k.downAt - t0;
@@ -41,8 +45,15 @@ test('The ACES II\'s canopy is full 1.35 s after its catapult below 250 knots; f
 });
 
 test('A man who meets the ground before his canopy is open is put down as the battle\'s thrown body', () => {
-  const s = battle(40), k = overMap(s); k.h = 20; k.vz = 0;
-  s.rotorFail(k, 'rotorHead', 'test bed');
+  /* (Long way down) the case made on purpose: the Ka-52 going down hard (30 m/s) as its rotor goes, so low that the
+     first of its crew leaves his seat's rails 3 m above the ground, by the crew's own time to pull and the seat's own
+     times. From rest the K-37-800's rocket lifts a crew clear from any height (fired 0.4 m up and sinking 14 m/s, they
+     still opened), so which crew the check found decided it: the one it found at 40 s was slow enough, the one there
+     now is not */
+  const [s, k] = overMapBy(40); k.h = 120; k.vz = -30;
+  s.rotorFail(k, 'rotorHead', 'test bed'); s.step(1 / 60);
+  const E = k.eject, K = EJ.SEATS[E.key], T = E.first - s.time + K.clear + EJ.catapult(K).Tc, v = Math.abs(k.vzFall ?? k.vz);
+  k.h = 3 + v * T + 4.9 * T * T;
   let thrown = 0;
   for (let i = 0; i < 60 * 20; i++) { s.step(1 / 60); thrown = Math.max(thrown, (s.thrown || []).filter((u) => u.ejectedFrom === k.id).length); }
   const men = k.eject.men.filter((m) => m.state === 'down');

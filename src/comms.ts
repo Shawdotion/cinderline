@@ -135,6 +135,8 @@ P.transmit=function(spec: any){
  const person=by||((!from.station&&this.ensurePerson)?this.ensurePerson(from):null);
  const record={
   id:this.radioSerial++,time:at,net,team:from.team,
+  /* (Cut off 7.347) a man of the field keys his own set, and his line lasts while he can (radioCutCheck) */
+  man:!from.station&&!from.vehicle,
   from:from.id,fromName:person?person.name:String(from.id),fromCall:this.callsign(from),
   to:to?to.id:null,toCall:to?this.callsign(to):null,
   type:spec.type||'TRAFFIC',priority,text:spec.text,channel:spec.channel||(from.station&&String(from.id).endsWith(':air')?'aviation':'ground'),
@@ -176,6 +178,7 @@ S.airEffort=function(r: any){const E=S.airSpeech.effort;return E.base+E.stress*c
 S.airLevel=function(r: any,t: number,effort?: number){
  const M=S.airSpeech,secs=r.seconds||1,tt=t-r.time;
  if(!(tt>=0&&tt<secs))return 0;
+ if(r.stop&&tt>=r.stop.at)return 0;             // (Cut off 7.347) nothing said after his line stopped
  const talk=Math.max(.2,secs-M.lead-M.tail),x=(tt-M.lead)/talk;
  if(x<0||x>=1)return 0;
  const W=airWords(r),i=Math.min(W.length-1,Math.floor(x*W.length)),w=W[i],u=x*W.length-i;
@@ -186,6 +189,107 @@ S.airLevel=function(r: any,t: number,effort?: number){
  const loud=clamp(M.effort.quiet+M.effort.per*E,0,1),un=M.uneven.calm+(M.uneven.pressed-M.uneven.calm)*press;
  return loud*(1-un*airHash(r.id,i,k))*Math.sqrt(hump);
 };
+
+/* ---- (Cut off 7.347) A TRANSMISSION LASTS WHILE ITS MAN CAN KEY IT ------------------------------------------------------
+   A man's line was the net's from the moment it was asked for to its last word, whatever became of him: a line waiting for
+   a gap went out after he was down, and one he was in the middle of ran to its end. In the gauntlet, 4.1 lines a round went
+   out from men already down, 39 of Red's 56 seconds of air. Now, the instant he can no longer key his set (down, dead,
+   out cold, taken: the battle's own `alive`, whatever made it false), a line still waiting is never said (the hands' own
+   mark for it, hands.ts cutRec: `cut`, no time, what it carried withdrawn) and the one on the air stops where his words
+   had got to (`stop`). His hand does not come off the switch at once:
+     THE HOLD      a man hit has a startle's clench in his hands and then lets go as he goes down (the sympathetic grip
+                   of a startled hand, Enoka 2003: a hand that is not working clenches with the one that is); killed
+                   outright, his hands go slack as he drops. EST: 0.25 to 0.6 s hit, 0.12 to 0.3 s killed, 0.1 to 0.25 s
+                   down with no new wound (he faints, he is taken), his own spread from his id and the line's, never dice;
+                   never past the line's own end, so the line put after his on the net is not doubled over.
+     WHAT IS ON IT for the hold: what struck him at the microphone, a round, a burst or a blow (his newest wound, under a
+                   quarter of a second old), and the breath it drives out of him: a grunt if he is conscious and has the
+                   breath, a gasp with his chest open, nothing killed or out cold (the cry's own rules, cry.ts).
+   A line whose words were all said ends as it would. What a stopped line carried does not arrive: half a call is not a
+   call, and there is nobody to say it again. The net is clear when his key is up. What he had said is in the transcript
+   as far as he got (S.airSaid), and the page plays it so (comms-ui.ts): his voice stops mid-word, the hold, the key up,
+   the receiver's squelch tail. S.radioCut.on is the switch. */
+S.radioCut={on:true,hold:{hit:[.25,.6],killed:[.12,.3],down:[.1,.25]},fresh:.25};
+/* What became of a man's line as he went down: how long his key stays down after (s), why, what struck him and what his
+   breath does. One rule for the battle (radioCutCheck, and the hands when the handset falls with him, hands.ts) and for
+   the page when it sees him down before his record says so (a battle fought in a worker sends its log after its men). */
+P.radioCutPlan=function(r: any,u: any){
+ const C=S.radioCut,now=this.time,dead=!!(u&&u.dead);
+ const w=u&&u.wounds&&u.wounds.length?u.wounds[u.wounds.length-1]:null,fresh=!!(w&&now-(w.time??-9)<=C.fresh);
+ const why=!u?'gone':dead?'killed':fresh?'hit':'down';
+ const H=(C.hold as any)[why]||C.hold.down,k=airHash(r.id|0,u&&typeof u.id==='number'?u.id:0,7);
+ const cause=fresh?String(w.cause||''):'';
+ const struck=/gunshot|projectile|round|bullet/i.test(cause)?'round':/blast|fragment|shell|grenade/i.test(cause)?'blast':
+  /blunt|melee|blade|struck|blow/i.test(cause)?'blow':null;
+ const awake=!!u&&!dead&&(!this.conscious||this.conscious(u));
+ const breath=!awake?null:this.cryBreathless&&this.cryBreathless(u)?'gasp':fresh?'grunt':null;
+ return{hold:+(H[0]+(H[1]-H[0])*k).toFixed(3),why,struck,breath};
+};
+/* What a call carried, withdrawn: it never arrives (as hands.ts cutRec). */
+function unsent(sim: any,r: any){
+ const m=r._msg;if(!m)return;
+ const q=sim.commandNet&&sim.commandNet.messages,i=q?q.indexOf(m):-1;if(i>=0)q.splice(i,1);
+}
+/* His line as he goes down: never said if it had not begun, stopped where his words had got to if it had, left to end as
+   it would if they were all said. The net is clear when his key is up. Returns what became of it ('unsaid', 'stopped'),
+   null if nothing did, 'off' with the switch off. */
+P.radioCutLine=function(r: any,u: any){
+ if(!r||r.cut||r.stop||!isFinite(r.time))return null;
+ if(S.radioCut.on!==true)return'off';
+ const now=this.time,into=now-r.time,end=r.time+r.seconds,B=this.netBusy&&this.netBusy[r.net];
+ if(into>=r.seconds-S.airSpeech.tail)return null;
+ const st=S.radioCut.stats||(S.radioCut.stats={unsaid:0,stopped:0,airSaved:0});
+ let clear;
+ if(into<0){
+  /* never on the air: it was put 0.3 s after the line before it, and from that line's end the net is free again */
+  clear=Math.max(now,r.time-.3);r.time=Infinity;r.cut=true;st.unsaid++;st.airSaved+=r.seconds;
+ }else{
+  /* a shout is his voice, not his set: no key to hold, and the strike and what he does after are the world's to hear */
+  const p=this.radioCutPlan(r,u),set=r.kind!=='voice',at=+into.toFixed(3),hold=set?+Math.min(p.hold,r.seconds-into).toFixed(3):0;
+  r.stop={at,hold,why:p.why,struck:set?p.struck:null,breath:set?p.breath:null,when:now};
+  clear=r.time+at+hold;st.stopped++;st.airSaved+=r.seconds-at-hold;
+ }
+ unsent(this,r);
+ if(B&&Math.abs(B.until-end)<1e-6)B.until=clear;
+ return r.cut?'unsaid':'stopped';
+};
+/* Every line on the air or waiting for it whose man can no longer key his set. The log is in the order lines were asked
+   for, and none waits for the net longer than its patience (under 40 s, hands.ts): a line put a minute ago is over, and
+   so is every one asked for before it. One that waits for his hands (no time yet) is the hands' (radioWaiting). */
+P.radioCutCheck=function(){
+ const log=this.radioLog;if(!log||!log.length)return;
+ const now=this.time;
+ for(let i=log.length-1;i>=0;i--){
+  const r=log[i];
+  if(r.time<now-60)break;
+  if(!r.man||r.cut||r.stop||!isFinite(r.time)||r.time+r.seconds<=now)continue;
+  const u=this.unitById?this.unitById(r.from):null;
+  if(u&&u.alive)continue;
+  this.radioCutLine(r,u);
+ }
+};
+/* When a line leaves the air: its key up after its last word, or after the hold of a line stopped. */
+S.airEnd=function(r: any){return r.time+(r.stop?Math.min(r.seconds||1,r.stop.at+r.stop.hold):(r.seconds||1));};
+/* What he had said: the words as far as he got, a word he was in the middle of as far as its share of its time, and a
+   dash; nothing for a line never said; the line whole otherwise. The air time's own model (airLevel): the switch's lead,
+   then each word an even share of the rest. */
+S.airSaid=function(r: any){
+ if(!r||r.cut)return'';
+ if(!r.stop)return r.text;
+ const M=S.airSpeech,secs=r.seconds||1,talk=Math.max(.2,secs-M.lead-M.tail),x=(r.stop.at-M.lead)/talk;
+ const ws=String(r.text||'').trim().split(/\s+/);
+ if(!(x>0))return'—';
+ const n=x*ws.length,i=Math.floor(n);
+ if(i>=ws.length)return r.text;
+ const W=airWords(r),said=1-(W[i].stop?M.stop:M.gap),part=Math.min(1,(n-i)/said);
+ const w=ws[i].replace(/[,.;:!?]+$/,''),k=Math.floor(w.length*part);
+ return ws.slice(0,i).join(' ')+(k?(i?' ':'')+w.slice(0,k):'')+'—';
+};
+if(root.CinderEngine)root.CinderEngine.system({
+ name:'comms.cut',reads:['units','radioLog'],writes:['radioLog','netBusy','commandNet'],phase:'end',
+ when:()=>S.radioCut.on===true,
+ run(sim: any){sim.radioCutCheck();}
+});
 
 /* (7.316) Who spoke for a station, kept by the voice his records name (voiceId), with his side and, for a man of the field,
    his unit: what the page needs to find his voice and tongue, as a man's are found from his unit. spec.by is a person or

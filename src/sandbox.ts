@@ -111,7 +111,15 @@ P.sandboxApply=function(input: any,record=true){
  const CLASSES=S.vehicleClasses||{};
  const classOf=(k: any)=>k==='armor'?'carrier':(CLASSES[k]?k:null);
  const isVehicle=!!classOf(a.kind);
- if(roles.includes(a.kind)||isVehicle){
+ if(S.airDefence?.known(a.kind)){
+  const kit=S.airDefence.parties[a.kind];
+  if(this.units.filter((u: any)=>u.alive).length+kit.roles.length>240||this.vehicles.filter((v: any)=>v.alive).length>=16)return'Limit: 240 infantry and 16 vehicles.';
+  const why=S.airDefence.room(this,a.kind,a);if(why)return why;
+  const id=this.vehicles.length?'test-'+a.kind+'-'+this.editorSerial:'tank';
+  const v=S.airDefence.place(this,a.kind,a.team,{x:a.x,y:a.y,angle:a.rotation*Math.PI/180},id,a.behavior);
+  if(id==='tank')this.tank=v;
+  this.resetCommandNet?.();
+ }else if(roles.includes(a.kind)||isVehicle){
   if(a.weaponId&&(!this.weaponOptions||!this.weaponOptions({weapon:a.kind,vehicle:isVehicle,vehicleClass:classOf(a.kind)}).includes(a.weaponId)))return'Invalid weapon for this role.';
   if(this.units.filter((u: any)=>u.alive).length+(isVehicle?0:a.count)>240||this.vehicles.filter((v: any)=>v.alive).length+(isVehicle?1:0)>16)return'Limit: 240 infantry and 16 vehicles.';
   const points=Array.from({length:isVehicle?1:a.count},(_,i)=>({x:a.x+(i%3)*1.3,y:a.y+Math.floor(i/3)*1.3}));
@@ -142,7 +150,7 @@ P.sandboxApply=function(input: any,record=true){
   const vehicle=this.vehicles.find((v: any)=>v.hp>0&&Math.abs(v.x-a.x)<v.w/2&&Math.abs(v.y-a.y)<v.d/2);
   const o=this.objects.find((o: any)=>o.hp>0&&(o.yaw?CinderSim.boxNear(o,a.x,a.y,1):Math.abs(o.x-a.x)<o.w/2+1&&Math.abs(o.y-a.y)<o.d/2+1));   // (Walls at any angle) a turned piece by its own box
   if(actor){actor.alive=false;actor.dead=true;actor.editorRemoved=true;actor.path=[];}
-  else if(vehicle){vehicle.alive=false;vehicle.hp=0;vehicle.editorRemoved=true;vehicle.path=[];}
+  else if(vehicle){if(vehicle.airSection)S.airDefence.cancel(this,vehicle);vehicle.alive=false;vehicle.hp=0;vehicle.editorRemoved=true;vehicle.path=[];}
   else if(o){
    if(o.building!==undefined){this.objects.filter((v: any)=>v.building===o.building).forEach((v: any)=>{v.hp=0;v.editorRemoved=true;});this.buildings=this.buildings.filter((b: any)=>b.id!==o.building);}
    else{o.hp=0;o.editorRemoved=true;}
@@ -218,7 +226,21 @@ P.sandboxApply=function(input: any,record=true){
      A NOISE        a shot or a scream at the point (sound(): whatever hears, hears it — the infected, the horde, the men).
    They are the player's acts between steps, never inside one (step-frame.js's placement rule), and each draws its own
    dice, never the battle's. Each is kept in sim.adminLog, and sim.adminUsed says the battle had them. */
-const ADMIN={kinds:['walker','runner','bloater','pack','officer','sergeant','soldier','civilian','remove','gunshot','scream'],packMax:40,serial:0};
+const ADMIN: any={kinds:['walker','runner','bloater','pack','officer','sergeant','soldier','civilian','remove','gunshot','scream',
+ /* (At a word 7.373) the air by hand, a loose thing, a section, a vehicle and the wind: each said where it is made, below */
+ 'drop','jump','thing','wind','fire',
+ /* the three of the infected's six kinds the tools had no button for (the pack already took any kind) */
+ 'brute','crawler','screamer'],infected:['walker','runner','bloater','brute','crawler','screamer'],packMax:40,serial:0,
+ /* A drop asked for by hand (P.adminDrop): the battle's own (paratroopers.ts requestDrop), by its kinds; how many go
+    when nobody says, and the most a hand may ask for at once (a transport's seats: more go in aircraft in trail). */
+ drops:{line:{say:'a stick on static lines',men:8,most:64},halo:{say:'a free-fall team',men:8,most:16},haho:{say:'a high-opening team',men:8,most:16},
+  vehicle:{say:'a vehicle on its platform',men:1,most:1},bundle:{say:'a load',men:1,most:6}},
+ /* Men let go in the air by hand, with no aircraft (P.adminJump): the height when nobody says (m over the ground under
+    them), the least and the most, how far apart they are let go (m: two canopies' breadth and the room a man slips
+    in), and the most at once. */
+ jump:{height:{line:300,halo:1500,haho:3000},low:20,high:7600,apart:22,most:40},
+ /* the field's own limit on men, as the Lab's and the line's */
+ menMost:240};
 S.adminModel=ADMIN;
 const adminDice=(sim: any,k: any,i: any)=>S.livingDice?S.livingDice(((sim.operationSeed||sim.seed||1)^0x5a4d)>>>0,7700+k,i):((k*7919+i*104729)%997)/997;
 const clampA=(v: any,a: any,b: any)=>Math.max(a,Math.min(b,v));
@@ -229,7 +251,17 @@ P.adminCan=function(kind: any){
   if(!this.factionKey||this.factionKey(0)!=='police')return'Officers belong to the police battles (FIRST NIGHT): there is no department here.';
  }
  if(kind==='civilian'&&!(this.outbreak&&this.addCivilian))return'People of a town are in the outbreak battles.';
- if((kind==='walker'||kind==='runner'||kind==='bloater'||kind==='pack')&&!this.spawnInfected)return'No infected in this battle.';
+ if((ADMIN.infected.includes(kind)||kind==='pack')&&!this.spawnInfected)return'No infected in this battle.';
+ if(ADMIN.infected.includes(kind)&&S.zombieTypes&&!S.zombieTypes[kind])return'No such kind among the infected in this edition.';
+ /* (At a word 7.373) */
+ if(kind==='drop'||kind==='jump'){
+  const AM=S.airborneModel;
+  if(!this.requestDrop||!this.jumpOne||!this.airborne||!(globalThis as any).CinderCanopies)return'Nothing in this battle drops men.';
+  if(AM&&AM.on===false)return'The drop is switched off (airborneModel.on).';
+  if(this.aftermath)return'The operation is over.';
+ }
+ if(kind==='thing'&&(!this.thingAdd||!S.thingsModel||!S.thingsModel.on))return'Loose things are off in this battle.';
+ if(kind==='fire'&&!(this.support&&this.callForFire)&&!(this.illum&&this.requestIllumination))return'No fire support in this operation.';
  return null;
 };
 /* UNDO (Ctrl+Z): each hand edit, from the field tools or the line, kept as what it added and what it took off, so the
@@ -241,9 +273,13 @@ P.adminCan=function(kind: any){
 P.adminMark=function(){return{units:this.units.length,vehicles:(this.vehicles||[]).length,squads:this.squads.length};};
 P.adminKeep=function(mark: any,r: any,what: any){
  const Zb=S.Z_BASE;
- const e={what:what||r.said||'an edit',units:this.units.slice(mark.units),vehicles:(this.vehicles||[]).slice(mark.vehicles),
-  squads:this.squads.slice(mark.squads),infected:(r.made||[]).filter((id: any)=>Zb!=null&&typeof id==='number'&&id>=Zb),back:r.back||null,partial:!!r.partial};
- if(!e.units.length&&!e.vehicles.length&&!e.infected.length&&!e.back&&!e.partial)return;
+ /* (At a word 7.373) `air`: the aircraft a hand's drop sent and what it held for them; `things`: loose things put
+    down; `wind`: the wind as it was. Each is what its own maker says it made (r.air, r.things, r.wind): none of them is
+    on the battle's lists of men and vehicles, which the marks read. */
+ const e: any={what:what||r.said||'an edit',units:this.units.slice(mark.units),vehicles:(this.vehicles||[]).slice(mark.vehicles),
+  squads:this.squads.slice(mark.squads),infected:(r.made||[]).filter((id: any)=>Zb!=null&&typeof id==='number'&&id>=Zb),back:r.back||null,partial:!!r.partial,
+  air:r.air||null,things:r.things||null,wind:r.wind||null};
+ if(!e.units.length&&!e.vehicles.length&&!e.infected.length&&!e.back&&!e.partial&&!e.air&&!e.things&&!e.wind)return;
  (this.adminUndos||(this.adminUndos=[])).push(e);
  if(this.adminUndos.length>200)this.adminUndos.shift();
 };
@@ -251,15 +287,24 @@ P.adminUndo=function(){
  if(this.inStep)return{error:'Only between steps.'};
  const e=(this.adminUndos||[]).pop();
  if(!e)return{error:'Nothing to undo.'};
+ /* (At a word 7.373) what was in the air or on its way: before the men, who are found by their aircraft */
+ let lost='';
+ if(e.air)lost+=this.adminAirBack(e.air,e.units);
+ if(e.things&&this.thingRemove)for(const t of e.things)this.thingRemove(t);
+ else if(e.things)lost+=' (the loose things stay: this battle cannot take one up)';
+ if(e.wind)this.wind=e.wind;
  /* Vehicles first, with no dismounting: their crews were made with them and go too. */
  for(const v of e.vehicles){if(v.police&&v.police.light)v.police.light.on=false;v.alive=false;v.hp=0;v.editorRemoved=true;v.path=[];}
  for(const u of e.units){u.alive=false;u.dead=false;u.editorRemoved=true;u.unmanned=true;u.path=[];u.mountTarget=null;}
+ for(const v of e.vehicles)if(v.airSection)S.airDefence.cancel(this,v);
  for(const id of e.infected){const z=this.zEntity?this.zEntity(id):null;if(z&&z.alive&&z.r!=null&&z.r>=0)this.Z.remove(z.r,'sandbox');}
- for(const q of e.squads)q.editorRemoved=true;
- const b=e.back;let lost='';
+ /* (a section this edit made that another edit's men have since joined, as a second drop's men join the first's,
+    stays for them) */
+ for(const q of e.squads)if(!this.units.some((u: any)=>u.squad===q.key&&!e.units.includes(u)&&!u.dead&&(u.alive||u.aboard!=null)))q.editorRemoved=true;
+ const b=e.back;
  if(b&&b.man){b.man.alive=b.alive;b.man.dead=b.dead;b.man.unmanned=b.unmanned;b.man.editorRemoved=false;}
  else if(b&&b.vehicle){b.vehicle.alive=b.alive;b.vehicle.hp=b.hp;b.vehicle.editorRemoved=false;}
- if(e.partial)lost=' (only what it made: the rest of what code changed stays)';
+ if(e.partial)lost+=' (only what it made: the rest of what code changed stays)';
  if(CinderSim.menMoved)CinderSim.menMoved();
  this.resetCommandNet?.();
  (this.adminLog||(this.adminLog=[])).push({t:Math.round(this.time*10)/10,kind:'undo',what:e.what});
@@ -267,7 +312,8 @@ P.adminUndo=function(){
 };
 P.adminSpawn=function(spec: any){
  const mark=this.adminMark(),r=this.adminSpawnNow(spec);
- if(r&&r.ok&&spec&&spec.kind!=='gunshot'&&spec.kind!=='scream')this.adminKeep(mark,r);
+ /* (a fire mission is not kept either: its rounds are the battery's to fire, not the hand's to take back) */
+ if(r&&r.ok&&spec&&spec.kind!=='gunshot'&&spec.kind!=='scream'&&spec.kind!=='fire')this.adminKeep(mark,r);
  return r;
 };
 P.adminSpawnNow=function(spec: any){
@@ -275,6 +321,16 @@ P.adminSpawnNow=function(spec: any){
  const kind=spec.kind,x=+spec.x,y=+spec.y;
  if(this.inStep)return{error:'Only between steps.'};
  if(!ADMIN.kinds.includes(kind))return{error:'No such tool.'};
+ /* (At a word 7.373) the air's tools, a loose thing and the wind: each its own maker below, which checks its own point
+    (the wind has none) and says what it did */
+ if(kind==='drop'||kind==='jump'||kind==='thing'||kind==='wind'||kind==='fire'){
+  const r=kind==='drop'?this.adminDrop(spec):kind==='jump'?this.adminJump(spec):kind==='thing'?this.adminThing(spec):kind==='fire'?this.adminFire(spec):this.adminWind(spec);
+  if(r&&r.ok&&(kind!=='wind'||r.wind)){
+   (this.adminLog||(this.adminLog=[])).push({t:Math.round(this.time*10)/10,kind,x:Number.isFinite(x)?Math.round(x*10)/10:null,y:Number.isFinite(y)?Math.round(y*10)/10:null,what:r.said});
+   this.adminUsed=true;
+  }
+  return r;
+ }
  if(!Number.isFinite(x)||!Number.isFinite(y)||x<2||y<2||x>this.map.w-2||y>this.map.h-2)return{error:'Outside the map.'};
  const cant=this.adminCan(kind);if(cant)return{error:cant};
  /* (The line 7.31) The battle's own count of its field edits, which seeds each one's dice and names its callsign: a
@@ -288,7 +344,14 @@ P.adminSpawnNow=function(spec: any){
   log(kind);return{ok:true,made,said:kind==='gunshot'?'A shot, there.':'A scream, there.'};
  }
  if(kind==='remove')return this.adminRemove(at,log);
- if(kind==='walker'||kind==='runner'||kind==='bloater'||kind==='pack'){
+ if(S.airDefence?.known(kind)){
+  const error=S.airDefence.room(this,kind,at);if(error)return{error};
+  const team=+spec.team===1?1:0,v=S.airDefence.place(this,kind,team,at,'party-'+k);
+  const said=(team?'Red ':'Blue ')+v.airSection.name+' arriving by '+this.vehicleClass(v).name+'.';
+  this.resetCommandNet?.();log(said);
+  return{ok:true,made:[v.id,...v.airSection.crew,...v.airSection.members],said};
+ }
+ if(ADMIN.infected.includes(kind)||kind==='pack'){
   const type=kind==='pack'?(S.zombieTypes&&S.zombieTypes[spec.type]?spec.type:'walker'):kind;
   const n=kind==='pack'?clampA(Math.round(+spec.count||6),2,ADMIN.packMax):1;
   for(let j=0;j<n;j++){
@@ -375,6 +438,237 @@ P.adminRemove=function(at: any,log: any){
  this.resetCommandNet?.();
  log&&log(best.zombie?'one of them':'a man');
  return{ok:true,made:[],back,said:best.zombie?'One of them is taken off.':'He is taken off.'};
+};
+/* ---- (At a word 7.373) THE AIR, BY HAND ------------------------------------------------------------------------------
+   A DROP (P.adminDrop). The battle's own: a transport of the side run in on the point by its crew, through the battle's
+   air, to its navigator's release point; the doors, the canopies, the landing and the rally (paratroopers.ts
+   requestDrop, the call the AIRBORNE control and each commander make). A side has only the airborne element its setup
+   gave it, so what the hand does is hold the men for this one drop, and take back whatever of them does not go.
+   spec.men are men somebody has made and held back already (the line's: its elite, its odd kit, its named mix) and
+   they are the stick; with none, the drop makes its jumpers as it always has. The height asked (m over the drop zone),
+   the rig (canopies.ts RIGS), the way the run is flown (axis, rad) and a vehicle's class go through as asked.
+     spec: { drop: 'line' | 'halo' | 'haho' | 'vehicle' | 'bundle', x, y, team, count, height, rig, axis, cls, men }
+
+   A JUMP (P.adminJump). Men let go in the air over a point, with no aircraft: each a battle soldier put out by the
+   battle's own jumpOne from a point that stands still, as from the cage of a tethered balloon, which is how the
+   static line was taught for fifty years (no slipstream; a long straight fall before the canopy has him). The canopy,
+   the air, the landing and the rally are the battle's. What is left out is the aeroplane, and the log says so. They
+   are let go on a spiral about the point, far enough apart that no two canopies begin in each other's air.
+     spec: { drop: 'line' | 'halo' | 'haho', x, y, team, count, height, rig, axis, men }
+
+   Each answers { ok, made (the men's ids), said, air (what undo takes back) } or { error }. */
+const rigsFor=(cargo: boolean): string[]=>{const R=(globalThis as any).CinderCanopies.RIGS;return Object.keys(R).filter(k=>!R[k].n&&k.indexOf(':')<0&&!!R[k].cargo===cargo);};
+const rigWrong=(rig: any,cargo: boolean): string|null=>!rig||rigsFor(cargo).includes(rig)?null:'No '+(cargo?'cargo canopy':'rig')+' "'+rig+'". The '+(cargo?'cargo canopies':'rigs')+': '+rigsFor(cargo).join(', ')+'.';
+/* held men of this side that are not this drop's are passed over while it loads (the campaign's own reserve, another
+   line's): the stick is the men it was asked for */
+const holdOthers=(sim: any,team: number,held: any[]|null): any[]=>{const o=held?sim.units.filter((v: any)=>v.airborneReserve&&v.team===team&&!held.includes(v)):[];for(const v of o)v.airborneReserve=false;return o;};
+P.adminDrop=function(spec: any){
+ spec=spec||{};
+ if(this.inStep)return{error:'Only between steps.'};
+ const kind=String(spec.drop||'line'),D=ADMIN.drops[kind],x=+spec.x,y=+spec.y,team=+spec.team===1?1:0;
+ if(!D)return{error:'No such drop. A stick on static lines (line), free fall (halo), a high opening (haho), a vehicle, or a load (bundle).'};
+ const cant=this.adminCan('drop');if(cant)return{error:cant};
+ if(!Number.isFinite(x)||!Number.isFinite(y)||x<4||y<4||x>this.map.w-4||y>this.map.h-4)return{error:'That drop zone is off the map.'};
+ const cargo=kind==='bundle',wrong=kind==='vehicle'?null:rigWrong(spec.rig,cargo);if(wrong)return{error:wrong};
+ const state=this.airborne,held: any[]|null=Array.isArray(spec.men)&&spec.men.length&&!cargo&&kind!=='vehicle'?spec.men.filter((u: any)=>u&&u.team===team):null;
+ const n=kind==='vehicle'?1:held?held.length:clampA(Math.round(+spec.count||D.men),1,D.most);
+ if(!cargo&&!held&&this.units.filter((u: any)=>u.alive&&!u.zombie).length+n>ADMIN.menMost)return{error:'The field is full: '+ADMIN.menMost+' men at most.'};
+ /* held for it: the side's count of men (or loads, or vehicles) it may still drop, raised by this drop's own */
+ const key=team?'availableB':'available',was=state[key]||0,wasB=(state.bundles||[0,0]).slice(),wasV=(state.vehicles||[0,0]).slice();
+ if(cargo)(state.bundles||(state.bundles=[0,0]))[team]+=n;
+ else if(kind==='vehicle')(state.vehicles||(state.vehicles=[0,0]))[team]+=1;
+ else state[key]=was+n;
+ const back=()=>{state[key]=was;state.bundles=wasB;state.vehicles=wasV;};
+ const first=state.aircraft.length,u0=this.units.length,o: any={kind};
+ if(spec.rig)o.rig=spec.rig;
+ if(spec.axis!=null&&Number.isFinite(+spec.axis))o.axis=+spec.axis;
+ if(+spec.height>0)o.height=+spec.height;
+ if(spec.cls)o.cls=spec.cls;
+ const others=holdOthers(this,team,held);
+ let why: any;
+ try{why=this.requestDrop(team,{x,y},n,o);}finally{for(const v of others)v.airborneReserve=true;}
+ const sent=state.aircraft.slice(first);
+ back();
+ if(typeof why==='string'||!sent.length){
+  /* (men held for a drop that never left are not left waiting off the field for one) */
+  if(held)for(const u of held)if(u.aboard==null)u.airborneReserve=false;
+  return{error:typeof why==='string'?why:'No aircraft could be sent.'};
+ }
+ const went=sent.reduce((s: number,a: any)=>s+(a.men||0),0),ac=sent[0];
+ /* (an aircraft with its stick aboard has taken who goes; anybody held for it and not aboard is not left waiting) */
+ if(held&&ac.w)for(const u of held)if(u.aboard==null)u.airborneReserve=false;
+ const eta=ac.green&&ac.speed>1?Math.hypot(ac.green.x-ac.x,ac.green.y-ac.y)/ac.speed:null;
+ const what=cargo?(went>1?went+' loads':'A load'):kind==='vehicle'?'A vehicle on its platform, and its crew,':kind==='halo'?'A free-fall team of '+went:kind==='haho'?'A high-opening team of '+went:'A stick of '+went;
+ const said=what+' of '+(team?'RED':'BLUE')+(sent.length>1?' in '+sent.length+' aircraft,':'')+' running in at '+Math.round(ac.height)+' m'+
+  (kind==='haho'&&ac.reach?', to be let go '+(ac.reach/1000).toFixed(1)+' km out':'')+(eta!=null?': out in about '+Math.max(5,Math.round(eta/5)*5)+' s.':'.');
+ return{ok:true,made:this.units.slice(u0).map((u: any)=>u.id),said,sent:went,eta,aircraft:sent.map((a: any)=>a.id),air:{aircraft:sent.map((a: any)=>a.id),loads:cargo?went:0}};
+};
+P.adminJump=function(spec: any){
+ spec=spec||{};
+ if(this.inStep)return{error:'Only between steps.'};
+ const kind=spec.drop==='halo'||spec.drop==='haho'?spec.drop:'line',J=ADMIN.jump,x=+spec.x,y=+spec.y,team=+spec.team===1?1:0;
+ const cant=this.adminCan('jump');if(cant)return{error:cant};
+ if(!Number.isFinite(x)||!Number.isFinite(y)||x<4||y<4||x>this.map.w-4||y>this.map.h-4)return{error:'That point is off the map.'};
+ const wrong=rigWrong(spec.rig,false);if(wrong)return{error:wrong};
+ const state=this.airborne,held: any[]|null=Array.isArray(spec.men)&&spec.men.length?spec.men.filter((u: any)=>u&&u.team===team):null;
+ const n=held?held.length:clampA(Math.round(+spec.count||ADMIN.drops[kind].men),1,J.most);
+ if(!held&&this.units.filter((u: any)=>u.alive&&!u.zombie).length+n>ADMIN.menMost)return{error:'The field is full: '+ADMIN.menMost+' men at most.'};
+ const h=clampA(+spec.height>0?+spec.height:J.height[kind],J.low,J.high),g=this.heightAt?this.heightAt(x,y)||0:0;
+ const k=this.adminSerial=(this.adminSerial||0)+1,face=spec.axis!=null&&Number.isFinite(+spec.axis)?+spec.axis:team?Math.PI:0;
+ /* the point they leave: a record as an aircraft's is read by jumpOne (its place, its way, its speed: none), on no list */
+ const rec: any={id:'hand-'+k,team,kind,rig:spec.rig||null,angle:face,speed:0,vx:0,vy:0,vz:0,x,y,z:g+h,dz:{x,y},men:n,stick:[],remaining:n,vests:false,leave:null,hand:true};
+ const made: any[]=[],others=holdOthers(this,team,held);
+ try{
+  for(let i=0;i<n;i++){
+   /* a sunflower spiral: the i-th at apart x sqrt(i + 1/2) from the middle, turned the golden angle from the last */
+   const r=n>1?J.apart*Math.sqrt(i+.5):0,a=i*2.39996;
+   rec.x=clampA(x+CinderDMath.cos(a)*r,2,this.map.w-2);rec.y=clampA(y+CinderDMath.sin(a)*r,2,this.map.h-2);
+   rec.leave={x:rec.x,y:rec.y,z:g+h};
+   const u=this.jumpOne(rec,i);
+   rec.remaining--;
+   if(!u)continue;
+   rec.stick.push(u.id);state.dropped++;made.push(u.id);
+  }
+ }finally{for(const v of others)v.airborneReserve=true;}
+ if(held)for(const u of held)if(!u.jump)u.airborneReserve=false;
+ if(!made.length)return{error:'Nobody could be let go there.'};
+ const said=made.length+(made.length>1?' men':' man')+' of '+(team?'RED':'BLUE')+' let go at '+Math.round(h)+' m over the point, '+
+  (kind==='line'?'on static lines':kind==='halo'?'in free fall':'to open high')+', with no aircraft: the hand\'s.';
+ return{ok:true,made,said,height:h,air:{aircraft:[rec.id]}};
+};
+/* What a hand's drop or jump put in the air or on its way, taken back (undo): its aircraft off their runs; its loads
+   still in the air, a vehicle under its canopies too; its men let go of where they hang or lie in their harnesses,
+   and added to the edit's own men, who are then taken off as any edit's are. A load already down is the battle's:
+   it stays, and that is said. */
+P.adminAirBack=function(air: any,units: any[]){
+ const state=this.airborne;if(!state||!air)return'';
+ const ids=new Set(air.aircraft||[]),gone=new Set<any>(),hulls=new Set<any>();
+ /* loads: those it has still to put out go with it; those in the air, and one down that has not yet become an
+    ammunition point, are taken up; one that has is the battle's crate and its rounds, and stays */
+ let left=air.loads||0;
+ for(const a of state.aircraft)if(ids.has(a.id)&&a.kind==='bundle')left-=a.remaining||0;
+ state.aircraft=state.aircraft.filter((a: any)=>!ids.has(a.id));
+ if(state.loads)state.loads=state.loads.filter((r: any)=>{
+  if(!ids.has(r.from))return true;
+  if(r.vehicle!=null)hulls.add(r.vehicle);
+  else if(r.t&&this.thingRemove)this.thingRemove(r.t);
+  if(!r.platform&&r.i!=null&&air.loads)left--;
+  gone.add(r.id);
+  return false;
+ });
+ for(const u of this.units)if((ids.has(u.aboard)||(u.jump&&ids.has(u.jump.from)))&&!units.includes(u))units.push(u);
+ /* a vehicle it dropped: under its canopies, standing rigged, or driven off by the crew that came down after it */
+ for(const v of this.vehicles||[]){
+  if(v.editorRemoved||!(hulls.has(v.id)||(typeof v.id==='string'&&v.id.indexOf('drop-load-')===0&&units.some((u: any)=>(v.rigged&&u.dropCrewFor===v.rigged.load)||(v.crew||[]).some((c: any)=>c.unitId===u.id)))))continue;
+  v.alive=false;v.hp=0;v.editorRemoved=true;v.path=[];
+ }
+ const down=air.loads?Math.max(0,left):0;
+ for(const u of units){
+  if(u.jump||u.inAir){u.inAir=false;u.jump=null;u.perchZ=0;u.z=0;u.rallyUntil=0;u.manual=false;}
+  u.aboard=null;u.airborneReserve=false;gone.add(u.id);
+ }
+ /* (their places on the drop's own lists: the men still coming down, and the canopies left lying where they landed) */
+ if(state.jumpers)state.jumpers=state.jumpers.filter((id: any)=>!gone.has(id));
+ if(state.cloth)state.cloth=state.cloth.filter((c: any)=>!gone.has(c.id));
+ return down?' ('+(down>1?down+' loads':'a load')+' already down: the crate and its rounds stay where they fell)':'';
+};
+/* A LOOSE THING, in any battle (the Lab's own tool, things.ts thingAdd): a sandbag, a crate, a heavy crate, a drum, or
+   a shape made at random; `count` of them in a row a metre apart across the way they face; from `height` metres over
+   the ground they are let fall. spec: { thing, x, y, count, rotation (degrees), height } */
+P.adminThing=function(spec: any){
+ spec=spec||{};
+ if(this.inStep)return{error:'Only between steps.'};
+ const cant=this.adminCan('thing');if(cant)return{error:cant};
+ const k=String(spec.thing||'crate'),x=+spec.x,y=+spec.y,n=clampA(Math.round(+spec.count||1),1,20),yaw=(+spec.rotation||0)*Math.PI/180,h=Math.max(0,+spec.height||0);
+ if(!Number.isFinite(x)||!Number.isFinite(y)||x<2||y<2||x>this.map.w-2||y>this.map.h-2)return{error:'Outside the map.'};
+ if(k!=='shape'&&!['sandbag','crate','chest','drum'].includes(k))return{error:'No such loose thing. A sandbag, a crate, a chest, a drum or a shape.'};
+ const things: any[]=[],TD=S.thingsModel.density||{},gap=k==='shape'?2.5:1;
+ for(let i=0;i<n;i++){
+  const o=(i-(n-1)/2)*gap,px=x-CinderDMath.sin(yaw)*o,py=y+CinderDMath.cos(yaw)*o,at: any={x:px,y:py,yaw};
+  if(h>0)at.z=(this.heightAt?this.heightAt(px,py)||0:0)+h;
+  let t: any=null;
+  if(k==='shape'){
+   if(!S.shapeRandom)return{error:'No shapes in this battle.'};
+   this.shapesPlaced=(this.shapesPlaced||0)+1;
+   const sh=S.shapeRandom(((this.operationSeed||1)*7919+this.shapesPlaced*104729)>>>0);
+   t=this.thingAdd('hull',at,{parts:sh.parts,density:TD[sh.mat],mat:sh.mat,label:sh.label});
+  }else t=this.thingAdd(k,at);
+  if(t)things.push(t);
+ }
+ if(!things.length)return{error:'No room for it there.'};
+ const name=k==='shape'?'shape':k==='chest'?'heavy crate':k;
+ return{ok:true,made:[],things,said:(things.length>1?things.length+' '+name+'s':'A '+name)+(h>0?', let fall from '+Math.round(h)+' m.':', there.')};
+};
+/* (At a word 7.373) A FIRE MISSION, by hand: the battle's own call for fire (fire-support.ts callForFire) on the point
+   said, with its battery and its ranges, its observer and his radio, its ranging rounds and its time of flight; or one
+   illumination round (flares.ts requestIllumination). It is the side's own mission, counted as any of its missions;
+   the hand only lends one to a side that has none left (or has no such asset at all), and waives the wait between
+   two. Everything else is the battle's and is refused in the battle's own words: no station able to observe, inside
+   minimum range, a mission already running, the tubes busy. The side's own men inside the asset's danger distance
+   refuse it too, unless the hand says danger close. It is not undone: its rounds are the battery's to fire.
+   spec: { asset: 'mortar' | 'gun' | 'air' | 'illum', x, y, team, close } */
+P.adminFire=function(spec: any){
+ const team=+spec.team===1?1:0,x=+spec.x,y=+spec.y,kind=String(spec.asset||'mortar'),side=team?'RED':'BLUE';
+ if(!Number.isFinite(x)||!Number.isFinite(y)||x<1||y<1||x>this.map.w-1||y>this.map.h-1)return{error:'Outside the map.'};
+ const at={x,y},grid=Math.round(x)+','+Math.round(y);
+ if(kind==='illum'){
+  const I=this.illum&&this.illum[team];
+  if(!I||!this.requestIllumination)return{error:'No illumination in this battle.'};
+  /* (the battle's own rule, said before it is asked: a round goes up over dark ground) */
+  if(this.illuminationAt&&S.flareModel&&this.illuminationAt(at)>S.flareModel.lit)return{error:'That ground is lit already: an illumination round goes up over dark ground.'};
+  const rounds=I.rounds,readyAt=I.readyAt;
+  if(!(I.rounds>0))I.rounds=1;
+  if(!(this.time>=I.readyAt))I.readyAt=this.time;
+  const f=this.requestIllumination(team,at,'THE HAND');
+  if(!f){I.rounds=rounds;I.readyAt=readyAt;return{error:'No illumination round went up: no tube is free to fire one.'};}
+  return{ok:true,made:[],said:'One round of illumination for '+side+' over '+grid+'.'};
+ }
+ const A=S.supportAssets&&S.supportAssets[kind],s=this.support&&this.support[team];
+ if(!s||!this.callForFire)return{error:'No fire support in this operation.'};
+ if(!A)return{error:'No such asset: mortars, guns or air.'};
+ const had=s.available[kind],readyAt=s.readyAt[kind];
+ if(!(had>0))s.available[kind]=1;
+ if(!(this.time>=readyAt))s.readyAt[kind]=this.time;
+ const near=this.dangerClose?this.dangerClose(team,at,kind):null;
+ const why=this.callForFire(team,kind,at,null,{force:!!spec.close,player:true});
+ if(typeof why==='string'){
+  /* refused: the side is as it was (an asset it never had is not left behind as a key) */
+  if(had===undefined)delete s.available[kind];else s.available[kind]=had;
+  if(readyAt===undefined)delete s.readyAt[kind];else s.readyAt[kind]=readyAt;
+  return{error:why+(near&&!spec.close?' With "danger close" it is fired all the same.':'')};
+ }
+ const m=s.missions[s.missions.length-1],ob=m?this.unitById(m.observer):null;
+ return{ok:true,made:[],said:A.label+' for '+side+' on '+grid+(ob?', observed by '+(ob.person&&ob.person.name||ob.name||'a man with a radio'):'')+
+  (m?': the first of it in about '+Math.max(1,Math.round(m.nextAt-this.time))+' s':'')+(near&&spec.close?'. DANGER CLOSE: the side\'s own men are within '+A.danger+' m':'')+'.'};
+};
+/* THE WIND, by hand: the battle's one wind near the ground (sim.wind, which the grass, the smoke, the fires, the rounds
+   and a canopy's last hundred and fifty metres read), set to a speed (m/s) and the way it blows FROM (a unit vector on
+   the map: north is up, [0, -1]). Above that the air is still the battle's: the plain profile over this wind where the
+   battle has no place on the atlas, the sky's own winds where it has, and that is said.
+   spec: { speed, from: [dx, dy], gust } */
+P.adminWind=function(spec: any){
+ spec=spec||{};
+ if(this.inStep)return{error:'Only between steps.'};
+ const old=this.wind?{...this.wind}:null;
+ if(spec.speed==null&&!spec.from){
+  const w=old||{x:0,y:0,speed:0},sp=Math.hypot(w.x||0,w.y||0);
+  return{ok:true,made:[],said:sp<.05?'The air is still.':'The wind is '+sp.toFixed(1)+' m/s from the '+windFrom(w.x,w.y)+'.'};
+ }
+ const sp=clampA(+spec.speed>=0?+spec.speed:old?Math.hypot(old.x||0,old.y||0):0,0,40);
+ /* the way it blows from, as asked or as it was; with neither, from the west */
+ let fx=-1,fy=0;
+ if(Array.isArray(spec.from)&&(spec.from[0]||spec.from[1])){const l=Math.hypot(spec.from[0],spec.from[1]);fx=spec.from[0]/l;fy=spec.from[1]/l;}
+ else if(old&&(old.x||old.y)){const l=Math.hypot(old.x,old.y);fx=-old.x/l;fy=-old.y/l;}
+ const wx=-fx*sp,wy=-fy*sp;
+ this.wind={dir:CinderDMath.atan2(wy,wx),speed:sp,x:wx,y:wy,gust:spec.gust!=null&&+spec.gust>=1?Math.min(2.5,+spec.gust):(old&&old.gust)||1.3};
+ const placed=!!(this.atlas&&this.atlas.where);
+ return{ok:true,made:[],wind:old||{dir:0,speed:0,x:0,y:0,gust:1.3},said:(sp<.05?'The air is still':'The wind is '+sp.toFixed(1)+' m/s from the '+windFrom(wx,wy))+
+  (placed?' near the ground. Above 150 m this battle keeps its own sky\'s winds.':'.')};
+};
+/* the way a wind blows from, in words: the map's north is up (-y) */
+const windFrom=(wx: number,wy: number): string=>{
+ const a=Math.atan2(-wx,wy)*180/Math.PI,names=['north','north east','east','south east','south','south west','west','north west'];
+ return names[((Math.round(a/45)%8)+8)%8];
 };
 /* (6.3.1) Who a card is about, on this field: a man (or his id), a roster man by his campaign id, a person of the town
    by his register id; the man standing for him on the map (the vehicle, when he is riding in one), or why there is none.

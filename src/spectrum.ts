@@ -231,8 +231,10 @@
       if (!tx) return false;
       st.done = false; st.u = u; st.tx = tx; st.net = net; st.f = fresh && how.f ? how.f : null; st.via = fresh && how.via ? how.via : null;
     }
-    const t0 = r.time, t1 = r.time + (r.seconds || 1), e = st.e;
+    /* (Cut off 7.347) a line stopped as its man went down is on the air until his key is up (comms.ts radioCutLine) */
+    const t0 = r.time, t1 = r.time + (r.stop ? Math.min(r.seconds || 1, r.stop.at + r.stop.hold) : (r.seconds || 1)), e = st.e;
     if (e && e.t0 === t0 && e.t1 === t1) { if (t1 < now) st.done = true; return !st.done; }
+    if (e && e.t0 === t0 && r.stop) { for (const x of [e, ...st.relays]) x.t1 = Math.min(x.t1, t1); if (t1 < now) st.done = true; return !st.done; }
     if (e) {
       /* its time has moved: begun, what was said stays and the rest leaves the air (at the moment he put it down, where
          the hands say it); not begun, it never went on the air */

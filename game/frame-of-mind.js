@@ -300,7 +300,11 @@
   /* ---- for the interface ---------------------------------------------------------------------------------------------- */
   P.mindReport = function (           u     ) {
     if (!on() || !able(u)) return null;
-    const m = this.mindOf(u), pl = u._press;
+    /* the battle's own last reading of him (mind.frame, every quarter second), never one made for the panel: read
+       afresh whenever his reading was older than that, a panel asking three times a second read men between the
+       battle's own readings, and the battle went otherwise for being looked at */
+    const m = u.mind, pl = u._press;
+    if (!m) return null;
     const r      = { word: m.word, T: m.T, why: m.why, amp: m.amp, own: m.own, bpm: m.bpm };
     if (pl && this.time - pl.at < 6) r.press = { hold: pl.hold, p0: pl.p0, p1: pl.p1, pBest: pl.pBest, want: pl.want, wait: pl.wait, at: pl.at };
     if (this.expectReport) r.expect = this.expectReport(u);

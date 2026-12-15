@@ -177,6 +177,8 @@
     const FC = root.CinderFreeCam; if (FC && FC.active()) FC.exit();
     if (document.pointerLockElement) try { document.exitPointerLock(); } catch (e) { }
     rec = null; keys.clear(); giving = false;
+    post = -1; watchPaint = lastStrip = -Infinity;
+    if (watchCard) watchCard.hidden = true;
     if (bar) bar.style.display = 'none';
     if (!quiet) say('The camera let go of the aeroplane.');
   }
@@ -184,9 +186,66 @@
     const FC = root.CinderFreeCam; if (!FC || FC.exit.planes) return;
     const ex = FC.exit; FC.exit = function (this: any) { if (rec && !giving) letGo(true); return ex.apply(this, arguments); }; FC.exit.planes = true;
   }
+  /* (Race day) a helicopter in a race is followed by the same chase camera: the battle's own rotor, where it is */
+  const isRot = (sim: any, r: any) => !!(sim && sim.rotors && r && sim.rotors.includes(r));
+  /* Watch on wheels. C visits the parties in course order. Keep the helicopter
+     selected through the cut so N and the return to the air still know the field. */
+  let post = -1, watchCard: HTMLElement | null = null, watchPaint = -Infinity;
+  function watchView(sim: any): boolean {
+    const R = sim.airRace, posts = R?.threat === 'watch' ? R.course.posts : null;
+    if (!posts) {
+      if (watchCard) watchCard.hidden = true;
+      return false;
+    }
+    const here = posts[post], v = here && sim.vehicles.find((t: any) => t.id === here.vehicle && !t.editorRemoved);
+    if (v) {
+      const a = v.angle + 0.85;
+      F.x = v.x + 9 * Math.cos(a); F.y = v.y + 9 * Math.sin(a);
+      F.z = Math.max(sim.heightAt(F.x, F.y) + 2.5, sim.heightAt(v.x, v.y) + 3.6);
+      F.vx = F.vy = F.vz = F.roll = 0; F.inside = false; F.fovY = 0.82;
+      F.yaw = Math.atan2(v.y - F.y, v.x - F.x);
+      F.pitch = Math.atan2(sim.heightAt(v.x, v.y) + 1.15 - F.z, 9);
+    } else if (here) { post = -1; cam.ok = false; }
+    const now = performance.now();
+    if (now - watchPaint < 160) return !!v;
+    watchPaint = now;
+    if (!watchCard) {
+      const card = watchCard = document.createElement('aside');
+      card.id = 'watchRecord';
+      card.style.cssText = 'position:fixed;right:14px;top:16%;z-index:59;width:min(280px,40vw);padding:12px 14px;background:#101d21e8;color:#dbe3df;border-top:2px solid #d2ae6e;border-radius:3px;pointer-events:none;font:12px/1.5 ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums;max-height:52vh;overflow:hidden';
+      document.body.append(card);
+    }
+    const book = root.CinderSim.Simulation.airDefence.record(sim);
+    const rows: HTMLElement[] = [];
+    function row(text: string, style = '') {
+      const e = document.createElement('div'); e.style.cssText = style; e.textContent = text; rows.push(e);
+    }
+    row('WATCH ON WHEELS   /   ' + (R.over ? 'FINISH' : Math.floor(sim.time) + ' s'), 'letter-spacing:.09em;color:#e6c38a;font-weight:bold');
+    row(book.finished + ' finished    ' + book.out + ' out    ' + (R.racers.length - book.finished - book.out) + ' racing', 'white-space:pre-wrap');
+    for (const p of posts) {
+      const b = book.sections.find((q: any) => q.id === p.vehicle);
+      if (!b) continue;
+      row((p === here ? '▸ ' : '') + b.name + '  /  ' + b.hull + (b.lost ? ' lost' : '') + '  ·  Gate ' + (p.gate + 1),
+        'margin-top:7px;padding-top:5px;border-top:1px solid #ffffff2b;font-weight:bold;color:' + (p === here ? '#f6ce89' : '#fff'));
+      const tally = [b.onFoot + ' on foot'];
+      if (b.moving) tally.push(b.moving + ' in doors');
+      if (b.aboard) tally.push(b.aboard + ' aboard');
+      if (b.unavailable) tally.push(b.unavailable + ' unavailable');
+      if (b.kind === 'bell') tally.push(b.left + ' missiles available');
+      row(tally.join(' · '), 'color:#b9ccc9');
+    }
+    row(book.launched + ' launched · ' + book.flying + ' flying · ' + book.ended + ' ended', 'margin-top:8px;padding-top:7px;border-top:1px solid #ffffff45');
+    row(book.flares + ' flares released');
+    if (book.last) row(book.last.t.toFixed(1) + ' s  /  ' + book.last.end, 'color:#e6c38a');
+    watchCard.hidden = false;
+    watchCard.replaceChildren(...rows);
+    if (v && bar) bar.textContent = v.airSection.name.toUpperCase() + '   GROUND VIEW   ·   C cycle views   N next racer   ESC leave';
+    return !!v;
+  }
   function place(): void {
     const sim = root.sim;
-    if (!rec || !sim || sim !== simAt || !(sim.planes || []).includes(rec)) { letGo(true); return; }
+    if (!rec || !sim || sim !== simAt || !((sim.planes || []).includes(rec) || isRot(sim, rec))) { letGo(true); return; }
+    if (isRot(sim, rec)) { if (!watchView(sim)) chaseRotor(sim, rec); return; }
     const Q = drawn(sim, rec), A = axesOf(Q);
     if (mode === 'seat') {
       /* (the seat's eye, the model's forward, up and starboard, into the world as forward, starboard, up) */
@@ -223,13 +282,44 @@
     const PS = root.CinderPlanesSound; if (PS && PS.frame) PS.frame(rec, mode);
   }
 
+  /* (Race day) behind a helicopter along its heading, farther back and higher than behind the 172 (a rotor disc is
+     some 16 m across, not a 172's 11 m span), eased toward; its race line on the strip */
+  function chaseRotor(sim: any, h: any): void {
+    const CK = root.CinderC172Cockpit; if (CK) CK.tick(null);
+    const PS = root.CinderPlanesSound; if (PS && PS.frame) PS.frame(null, 'chase');
+    const z = sim.rotorBase(h) + 2, hx = Math.cos(h.angle), hy = Math.sin(h.angle);
+    const tx = h.x - hx * 34, ty = h.y - hy * 34, gz = sim.heightAt ? sim.heightAt(clamp(tx, 0, sim.map.w), clamp(ty, 0, sim.map.h)) : 0, tz = Math.max(z + 9, gz + 3);
+    const k = cam.ok ? 0.1 : 1;
+    cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k; cam.z += (tz - cam.z) * k; cam.ok = true;
+    const dx = h.x - cam.x, dy = h.y - cam.y, dz = z - cam.z;
+    F.x = cam.x; F.y = cam.y; F.z = cam.z; F.vx = F.vy = F.vz = 0;
+    F.yaw = Math.atan2(dy, dx); F.pitch = Math.atan2(dz, Math.hypot(dx, dy)); F.roll = 0; F.inside = false; F.fovY = 0.9;
+    const now = performance.now(); if (now - lastStrip < 120 || !bar) return; lastStrip = now;
+    const RR = sim.airRace, me = RR && RR.racers.find((q: any) => q.id === h.id);
+    const T = h.type || {}, v = h.speed || 0, agl = z - 2 - (sim.heightAt ? sim.heightAt(h.x, h.y) : 0);
+    bar.textContent = (me ? 'RACE  place ' + me.place + '/' + RR.racers.length + '   lap ' + Math.min(me.lap + 1, RR.course.laps) + '/' + RR.course.laps + '   gate ' + ((me.gate % RR.course.gates.length) + 1) + '/' + RR.course.gates.length + '   ' + (me.out ? 'OUT: ' + me.out : me.finished != null ? 'finished ' + me.finished.toFixed(1) + ' s' : me.start != null ? (sim.time - me.start).toFixed(1) + ' s' : 'to the start') + (me.misses ? '   missed ' + me.misses : '') + '\n' : '') +
+      (h.callsign || h.id) + (T.label && String(h.callsign || '').indexOf(T.label) < 0 ? ' (' + T.label + ')' : '') + '   ' + String(Math.round(v / 0.5144)).padStart(3) + ' kt   AGL ' + String(Math.round(Math.max(0, agl) / 0.3048)).padStart(5) + ' ft   ' + (h.state || '') + '\n' +
+      (RR?.threat === 'watch' ? 'C ground teams   ' : 'Its crew flies it   ') + 'N next racer   ESC lets go';
+  }
+  /* (Race day) N: the camera to the next racer in the race, aeroplane or helicopter, in the order they started */
+  function nextRacer(): boolean {
+    const sim = root.sim, RR = sim && sim.airRace; if (!RR || !RR.racers || !RR.racers.length) return false;
+    const at = RR.racers.findIndex((q: any) => q.id === rec.id);
+    for (let k = 1; k <= RR.racers.length; k++) {
+      const q = RR.racers[(at + k) % RR.racers.length];
+      const o = q.kind === 'rotor' ? (sim.rotorById && sim.rotorById(q.id)) : sim.planes.find((p: any) => p.id === q.id);
+      if (o && o !== rec && !q.out) { if (rec.player) give(true); return follow(sim, o, 'chase'); }
+    }
+    return false;
+  }
+
   /* (Ears 7.161) the dual warning unit's tones were a square-wave beeper here (7.151); they are the cabin's own sounds
      now, on the battle's player under the headset's cups (planes-sound.ts) */
 
   /* ---- the hands ---- */
   let lastT = 0;
   function take(): void {
-    if (!rec) return;
+    if (!rec || isRot(root.sim, rec)) return;
     rec.player = true;
     const PH = root.CinderPlanesHands; if (PH && PH.takeOver) PH.takeOver(rec);
     say(rec.id + ": you have control. W S stick, A D roll, Q E rudder, SHIFT Z throttle, , . toe brakes (B both, / parking brake), G H flaps, L gear, T Y trim; M key, K start, [ ] mixture, ; ' propeller, J carb heat, N master, U fuel. In the seat the cockpit works by hand, X puts the mouse on the yoke; ` binds a yoke, pedals, a quadrant. F gives it back.", 9000);
@@ -278,6 +368,13 @@
     const RPy = root.CinderPlanesReplay;
     if (down && e.code === 'Escape' && RPy && RPy.on) { RPy.stop(); e.preventDefault(); return; }
     if (down) {
+      if (e.code === 'KeyC' && !e.repeat && isRot(root.sim, rec) && root.sim.airRace?.threat === 'watch') {
+        if (++post >= root.sim.airRace.course.posts.length) post = -1;
+        cam.ok = false; watchPaint = lastStrip = -Infinity;
+        e.preventDefault(); e.stopImmediatePropagation(); return;
+      }
+      if (e.code === 'KeyN' && !e.repeat && !rec.player && root.sim && root.sim.airRace) { nextRacer(); e.preventDefault(); return; }
+      if (isRot(root.sim, rec) && (e.code === 'KeyF' || e.code === 'KeyC')) { e.preventDefault(); return; }
       if (e.code === 'KeyF' && !e.repeat) { rec.player ? give() : take(); e.preventDefault(); return; }
       if (e.code === 'KeyC' && !e.repeat) { mode = mode === 'seat' ? 'chase' : 'seat'; cam.ok = false; e.preventDefault(); return; }
       if (e.code === 'Escape') { if (rec.player) give(); else letGo(); e.preventDefault(); return; }
@@ -346,10 +443,11 @@
 
   /* ---- the way in: FLY THE 172 ---- */
   /* (The race) RACE THE 172: the field's battle with the race (airrace.ts), the camera on the 172 */
-  async function openRace(extra?: any): Promise<boolean> {
+  /* (Race day) the race's own spec (a course, a field, a threat: airrace.ts) as the second argument */
+  async function openRace(extra?: any, spec?: any): Promise<boolean> {
     const S = root.CinderSim && root.CinderSim.Simulation;
     if (!S || !S.airRaceSettings) return false;
-    return open(Object.assign(S.airRaceSettings({}), extra || {}), true);
+    return open(Object.assign(S.airRaceSettings(spec || {}), extra || {}), true);
   }
   async function open(extra?: any, race?: boolean, seed?: number): Promise<boolean> {
     const S = root.CinderSim && root.CinderSim.Simulation;
@@ -359,9 +457,18 @@
     /* (Lessons) a seed of the caller's: the same battle again, its day, its wind and its light */
     root.launchOperation(seed, true, race ? extra : Object.assign(S.c172Settings({}), extra || {}));
     for (let k = 0; k < 900 && root.sim === old; k++) await new Promise((r) => setTimeout(r, 50));
-    const sim = root.sim, r = sim && sim.planes && sim.planes[0];
+    const sim = root.sim, AR0 = sim && sim.airRace;
+    let r = sim && sim.planes && sim.planes[0];
+    /* (Race day) a laid course's camera on its first racer: a helicopter when the field is all helicopters */
+    if (race && AR0 && AR0.scratch && AR0.racers.length) { const q = AR0.racers[0]; r = q.kind === 'rotor' ? sim.rotorById(q.id) : sim.planes.find((p: any) => p.id === q.id); }
     if (!r) return false;
     follow(sim, r, 'chase');
+    if (race && AR0?.threat === 'watch') {
+      say('WATCH ON WHEELS   ·   C visits the ground teams   ·   N follows the next helicopter', 6000);
+      return true;
+    }
+    /* (Race day) a laid course says its own name and field */
+    if (race && AR0 && AR0.scratch) { say((AR0.course.name || 'The air race').toUpperCase() + ': ' + AR0.racers.length + ' racers, ' + AR0.course.gates.length + ' gates, ' + AR0.course.laps + ' laps, the lights in ' + Math.max(0, Math.round(AR0.go - sim.time)) + ' s' + (AR0.threat ? ', through the guns' : '') + '.' + (AR0.racers.some((q: any) => q.id === r.id) ? ' F takes the controls, C the camera.' : '') + ' N the next racer.', 8000); return true; }
     say(race ? 'RACE THE 172: ' + r.id + ' against ' + (sim.planes.length - 1) + ' others, six gates, two laps. F takes the controls, C the camera.' : 'FLY THE 172: ' + r.id + ' on the ramp, its pilot walking out to it. F takes the controls, C the camera.', 7000);
     return true;
   }

@@ -1,0 +1,60 @@
+{
+ "core": "rig",
+ "prefix": "rg_",
+ "sourceHash": "822a5be888821f0365d930ea7e7690999f08c181f066f52f27daccd1d97aaa22",
+ "twinHash": "93f69d344ee31943c576722c1db95210eb98cc530890e51167fd3fe62235d0cc",
+ "twinFiles": [
+  "rig-core.js",
+  "rig-schema.js"
+ ],
+ "version": 1,
+ "schemaHash": 3398201991,
+ "wasmSha256": "6e57a17a2f791264fd847a4d877460a9c135a81f90501a811866853c8ac481ef",
+ "bytes": 37340,
+ "target": "wasm32-unknown-unknown",
+ "targetFeatures": [
+  "bulk-memory",
+  "multivalue",
+  "mutable-globals",
+  "nontrapping-fptoint",
+  "reference-types",
+  "sign-ext"
+ ],
+ "targetFeaturesBuilt": [
+  "+bulk-memory",
+  "+bulk-memory-opt",
+  "+call-indirect-overlong",
+  "+multivalue",
+  "+mutable-globals",
+  "+nontrapping-fptoint",
+  "+reference-types",
+  "+sign-ext"
+ ],
+ "simdOps": 0,
+ "atomicOps": 0,
+ "rustc": "rustc 1.94.0 (4a4ef493e 2026-03-02)",
+ "cargo": "cargo 1.94.0 (85eff7c80 2026-01-15)",
+ "profile": "release (opt-level 3, lto fat, codegen-units 1, panic abort, debug false, debug-assertions false, overflow-checks false), rustflags none",
+ "imports": [],
+ "exports": [
+  "__data_end",
+  "__heap_base",
+  "memory",
+  "rg_alloc",
+  "rg_bind",
+  "rg_digest",
+  "rg_free",
+  "rg_pose",
+  "rg_schema_hash",
+  "rg_version"
+ ],
+ "files": [
+  "rust/Cargo.lock",
+  "rust/Cargo.toml",
+  "rust/rig/Cargo.toml",
+  "rust/rig/src/lib.rs",
+  "rust/rig/src/phases.rs",
+  "rust/zrow/Cargo.toml",
+  "rust/zrow/src/lib.rs"
+ ]
+}

@@ -171,14 +171,26 @@ P.shotHold=function(u: any,target: any,d: any,ux: any,uy: any){
  const high=FOS.high*clamp(this.fearNow(u),0,1)*(1-comp*FOS.composureHigh);
  const pitch=H.pitch+H.zeroPitch+high,yaw=H.yaw+H.zeroYaw;
  /* The lead: where he will be when the round gets there, as this man judges it. */
- let lx=0,ly=0;
+ let lx=0,ly=0,lz=0;
  const moving=target.path&&target.path.length&&target._speed>.3;
  if(moving){
   const w=this.ensureWeapon?this.ensureWeapon(u):null,tof=timeOfFlight(w,d)*(1+H.lead);
   const a=target._travel??target.angle??0;
   lx=CinderDMath.cos(a)*target._speed*tof;ly=CinderDMath.sin(a)*target._speed*tof;
  }
- return{x:-uy*yaw*d+lx,y:ux*yaw*d+ly,z:pitch*d};
+ /* (Open sky 7.364) A man coming down through the air is led as a man running is: by what he is doing, which is the
+    battle's to say (paratroopers.ts airVelocity: his fall and his drift, m/s), over the round's flight up the slant to
+    him, and off by the same judgement (H.lead). Under a canopy he comes down 5 or 6 m/s and a round is 0.15 s getting
+    150 m up to him, so the lead is under a metre; before his canopy he falls at 50 and it is seven. */
+ else{
+  const v=this.airVelocity?this.airVelocity(target):null;
+  if(v){
+   const w=this.ensureWeapon?this.ensureWeapon(u):null,up=this.rangeTo?this.rangeTo(u,target):d;
+   const tof=timeOfFlight(w,Math.max(d,up))*(1+H.lead);
+   lx=v.vx*tof;ly=v.vy*tof;lz=v.vz*tof;
+  }
+ }
+ return{x:-uy*yaw*d+lx,y:ux*yaw*d+ly,z:pitch*d+lz};
 };
 
 /* ---- the shot ---------------------------------------------------------------------------------------------- */
@@ -260,7 +272,10 @@ P.readShot=function(p: any,kind: any,x: any,y: any,z: any,s: any){
  const H=u._hold;if(!H||H.id!==F.t)return;
  if(kind==='hit'){H.hits++;H.read++;return;}
  const t=this.entity(F.t);if(!t)return;
- const tz=(this.heightAt?this.heightAt(t.x,t.y)||0:0)+(t.posture==='prone'?.3:t.posture==='crouch'?.8:1.1);
+ /* (Open sky 7.364) a man up on something or in the air is read where he is (u.perchZ). In the air a round that passes
+    him strikes nothing he can be seen against, over him or under: only a tracer shows where it went (below). */
+ const up=t.perchZ>0?t.perchZ:0,sky=up>0&&!!t.inAir;
+ const tz=(this.heightAt?this.heightAt(t.x,t.y)||0:0)+up+(t.posture==='prone'?.3:t.posture==='crouch'?.8:1.1);
  /* As angles off the man, at his distance. */
  let yaw,pitch,far;
  if(kind==='past'){
@@ -275,7 +290,7 @@ P.readShot=function(p: any,kind: any,x: any,y: any,z: any,s: any){
  /* Could he see it? */
  const E=FOS.see,ob=skillOf(this,u,'observation');
  let seeP;
- if(kind==='past'&&z-tz>E.over)seeP=0;                                  // high: nothing to see
+ if(sky||kind==='past'&&z-tz>E.over)seeP=0;                             // high, or past a man in the sky: nothing to see
  else seeP=this.strikeLight(x,y,z)*this.strikeGround();
  if(F.tracer)seeP=Math.max(seeP,E.tracer);
  seeP*=(E.base+E.skill*ob)*(1-E.suppressed*clamp(u.suppression||0,0,1));
@@ -286,8 +301,8 @@ P.readShot=function(p: any,kind: any,x: any,y: any,z: any,s: any){
   if(v===u||!v.alive||v.team!==u.team||v.incapacitated||v.zombie)continue;
   if(Math.abs(v.x-u.x)>E.spotter||Math.abs(v.y-u.y)>E.spotter||dist(v,u)>E.spotter)continue;
   if(!(v.seen||[]).includes(F.t))continue;
-  const vp=(this.strikeLight(x,y,z)*this.strikeGround()||(F.tracer?E.tracer:0))*(E.base+E.skill*skillOf(this,v,'observation'));
-  if(kind==='past'&&z-tz>E.over&&!F.tracer)continue;
+  const vp=((sky?0:this.strikeLight(x,y,z)*this.strikeGround())||(F.tracer?E.tracer:0))*(E.base+E.skill*skillOf(this,v,'observation'));
+  if((sky||kind==='past'&&z-tz>E.over)&&!F.tracer)continue;
   seeP=1-(1-seeP)*(1-vp*.9);spotter=true;break;
  }
  if(hash(idNum(u)^(this.handSeed|0),F.k,91)>=seeP)return;

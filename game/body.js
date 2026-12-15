@@ -330,6 +330,10 @@ P.bodyIntent=function(u     ,kind     ,args     ){
  let held=0;for(const g of gr)if(g&&g.held===u.id&&(g.part==='lWr'||g.part==='rWr'||g.part==='lEl'||g.part==='rEl'))held++;
  if(kind!=='brace'&&kind!=='recover'&&tech!=='stamp'&&held>=2){BM.stats.nulls++;return null;}
  if(fallen&&kind!=='recover'&&kind!=='brace'&&!(bal.mode==='down'&&kind==='strike')){BM.stats.nulls++;return null;}
+ /* (Flesh and bone) off his feet his arms are where his body has them (flesh-men.ts), not in the standing frame a blow
+    is laid in: a man flat on the ground punched a standing jaw at 1.5 m (69 of 81 blows thrown from the ground landed,
+    all between 1.0 and 1.7 m up). What a man on the ground does is his body's own (flesh-moves.ts). */
+ if(u._solid===2&&kind!=='recover'&&kind!=='brace'){BM.stats.nulls++;return null;}
  const m=manOf(this,u,args,hands,side);
  /* where his arms are now and how they move: a new intent starts there, and a swing in flight must first be braked */
  const cur     =bp.plan&&bp.segs?chanAt(bp,now):null;
@@ -1211,6 +1215,9 @@ function poseInto(sim     ,u     ,bp     ,t     ,J     ,where      ,adv      ,ra
  else if(mode==='down'||ph<.34)beta=1.5708;
  else if(mode==='rising')beta=1.5708*clamp(1-(ph-.12)/.88,0,1);
  if(mb&&mb.dir){const a=u.angle||0,ca=D.cos(a),sa=D.sin(a);fd=[mb.dir.x*ca+mb.dir.y*sa,mb.dir.x*sa-mb.dir.y*ca];}
+ /* (Flesh and bone) a man off his feet is his solid body (flesh-men.ts), not this plan turned over as a plank: the plan
+    stays upright where he is, for the pose he gets up to */
+ if(u._solid===2)beta=0;
  /* (From life 7.336) his arms out of his own body and out of the man beside him; a hand on what he holds stays on it */
  if(FT&&KO.on&&!raw){
   const obj=!!(hG&&key!=null);keepOut(sim,u,b,J,t,beta>0,obj&&(hS==='L'||hTwo),obj&&(hS==='R'||hTwo));
@@ -1293,6 +1300,14 @@ P.bodyActive=function(u     ){if(u&&!u.zombie)active(this,u);};
    lines between two exports. In his frame, with what he holds ({grip, tip, key, side}); null if the body has nothing of
    him. Reads only. */
 S.bodyDrawOf=(u     )=>DRAW.get(u)||null;   // the drawing's memory of him (read by the gallery's tools)
+/* (Flesh and bone) the plan's pose for any man, fighter or not, into J (his frame); ph: at this body height rather than his
+   own (the pose a man off his feet gets up to). For flesh-men.ts, which holds his solid body to it. */
+S.bodyPlanInto=function(sim     ,u     ,t     ,J     ,ph      ){
+ if(!MO.on||!u||!sim||u.zombie)return null;
+ const was=u._ph;
+ if(ph!=null)u._ph=ph;
+ try{return poseInto(sim,u,u._bp||EMPTY,t,J,null);}finally{if(ph!=null)u._ph=was;}
+};
 S.bodyPoseAt=function(sim     ,u     ,t     ,J     ,where      ){
  if(!MO.on||!u||!sim)return null;
  if(!u._bp&&!DRAW.get(u))return null;

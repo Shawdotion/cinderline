@@ -4,7 +4,9 @@
    even fight keeps each seed's old draw of sizes, ground and vehicles, brings every supporting arm, and is fought by any
    two armies of the game on the same footing; that every uneven fight in the table comes up; that the battle built from
    a draw is the battle the draw describes, on both halves; and that where and when are left to the atlas, which
-   may refuse a draw and have it drawn again. Shape and direction, not golden numbers. */
+   may refuse a draw and have it drawn again. Half of all draws are encounters (Into contact 7.342, checked in
+   test-intocontact-7342.cjs); the coin between even and uneven falls among the rest. Shape and direction, not golden
+   numbers. */
 const GAME = require('node:path').join(__dirname, '..', 'game');   // the game's folder: index.html and what it loads
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -31,8 +33,9 @@ const seedsOf=pred=>{const out=[];for(let s=1;s<=4000&&out.length<3;s++)if(pred(
 
 test('A draw is a function of its seed, and the coin falls about half and half',()=>{
  for(let seed=1;seed<=300;seed++)assert.deepEqual(R.roll(seed),R.roll(seed),'seed '+seed+' drew twice differently');
- let even=0;for(let seed=1;seed<=4000;seed++)if(R.roll(seed*7919+13).draw.half==='even')even++;
- assert(even>1800&&even<2200,'even fights in 4000: '+even);
+ let even=0,rest=0;for(let seed=1;seed<=8000;seed++){const h=R.roll(seed*7919+13).draw.half;if(h!=='encounter')rest++;if(h==='even')even++;}
+ assert(rest>3600&&rest<4400,'not encounters in 8000: '+rest);
+ assert(even>rest*.45&&even<rest*.55,'even fights in '+rest+': '+even);
 });
 
 test('An even fight: the old draw of each seed, every arm on both sides, two armies drawn from all the armies',()=>{
@@ -46,7 +49,7 @@ test('An even fight: the old draw of each seed, every arm on both sides, two arm
   assert(!(d.armour==='none'&&d.transport==='none'),'seed '+seed+' has no vehicles at all');
   armies.add(d.factionBlue);armies.add(d.factionRed);checked++;
  }
- assert(checked>1300,'even fights checked: '+checked);
+ assert(checked>600,'even fights checked: '+checked);
  assert.equal(armies.size,R.draw.armies.length,'armies drawn: '+[...armies]);
  for(const seed of seedsOf(d=>d.draw.half==='even').concat(seedsOf(d=>d.draw.half==='even'&&d.factionRed==='machines').slice(0,1))){
   const d=R.roll(seed),s=build(d,seed);
@@ -106,7 +109,7 @@ test('Where and when are the atlas\'s: left empty without it, and a draw it refu
    assert(!(d.factionBlue==='machines'&&d.factionRed==='machines'),'seed '+seed+': a refused draw stood');
    assert.deepEqual(d.where,{reach:'stub'});assert.deepEqual(R.placed(seed),d,'seed '+seed+' placed twice differently');
   }
-  assert(refused>20,'refused draws met: '+refused);
+  assert(refused>8,'refused draws met: '+refused);
  }finally{delete globalThis.CinderAtlas;}
 });
 

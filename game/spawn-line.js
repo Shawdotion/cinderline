@@ -32,7 +32,7 @@
 
   /* ---- the tables ------------------------------------------------------------------------------------------- */
 
-                                                                                                             
+                                                                                                                                            
   /* Each row is a phrase and what it means. Multi-word phrases are written with single spaces; the reader turns
      hyphens and punctuation into spaces first, so "north-east" and "anti-tank" find "north east" and "anti tank". */
   const KINDS                   = [];
@@ -61,12 +61,37 @@
   /* Vehicles, by vehicles.js's classes. */
   add('tank|tanks|basilisk|basilisks|mbt|mbts', { kind: 'tanks', cls: 'vehicle', vehicle: 'tank' });
   add('carrier|carriers|apc|apcs|ifv|ifvs|kestrel|kestrels', { kind: 'carriers', cls: 'vehicle', vehicle: 'carrier' });
-  add('utility vehicle|utility vehicles|car|cars|truck|trucks|lorry|lorries|utility|utilities|mule|mules|jeep|jeeps', { kind: 'utility vehicles', cls: 'vehicle', vehicle: 'utility' });
+  add('utility vehicle|utility vehicles|car|cars|truck|trucks|utility|utilities|mule|mules|jeep|jeeps', { kind: 'utility vehicles', cls: 'vehicle', vehicle: 'utility' });
   add('gun truck|gun trucks|guntruck|guntrucks|technical|technicals|jackal|jackals', { kind: 'gun trucks', cls: 'vehicle', vehicle: 'guntruck' });
   add('recce|recce vehicle|recce vehicles|armoured car|armoured cars|armored car|armored cars|merlin|merlins', { kind: 'recce vehicles', cls: 'vehicle', vehicle: 'recce' });
   /* (The open road) the motorcycles (bikes.ts): a sportbike, and a dispatch rider's trail bike */
   add('motorcycle|motorcycles|motorbike|motorbikes|sportbike|sportbikes|superbike|superbikes|bike|bikes', { kind: 'sportbikes', cls: 'vehicle', vehicle: 'sportbike' });
   add('trail bike|trail bikes|trailbike|trailbikes|dirt bike|dirt bikes|dispatch rider|dispatch riders|despatch rider|despatch riders', { kind: 'trail bikes', cls: 'vehicle', vehicle: 'trailbike' });
+  /* (At a word 7.373) The vehicles the battle has had and the line had no word for: the lorries, the medium tank, the
+     four that swim, and the town's own. ("A lorry" had been a Mule, for want of one.) */
+  add('lorry|lorries|troop lorry|troop lorries|cargo lorry|cargo lorries', { kind: 'lorries', cls: 'vehicle', vehicle: 'lorry' });
+  add('field transport|field transports|transport truck|transport trucks', { kind: 'field transports', cls: 'vehicle', vehicle: 'truck' });
+  add('medium tank|medium tanks|saker|sakers', { kind: 'medium tanks', cls: 'vehicle', vehicle: 'saker' });
+  add('amphibious tractor|amphibious tractors|terrapin|terrapins|amtrac|amtracs', { kind: 'amphibious tractors', cls: 'vehicle', vehicle: 'terrapin' });
+  add('amphibious tank|amphibious tanks|snapper|snappers', { kind: 'amphibious tanks', cls: 'vehicle', vehicle: 'snapper' });
+  add('amphibious assault vehicle|amphibious assault vehicles|caiman|caimans|aav|aavs', { kind: 'amphibious assault vehicles', cls: 'vehicle', vehicle: 'caiman' });
+  add('amphibious combat vehicle|amphibious combat vehicles|otter|otters|acv|acvs', { kind: 'amphibious combat vehicles', cls: 'vehicle', vehicle: 'otter' });
+  add('saloon|saloons|family car|family cars|civilian car|civilian cars', { kind: 'saloons', cls: 'vehicle', vehicle: 'saloon' });
+  add('van|vans|panel van|panel vans', { kind: 'vans', cls: 'vehicle', vehicle: 'van' });
+  /* (At a word 7.373) Men who come by parachute: soldiers as any others, said by how they arrive, and dropped by the
+     battle's own drop (paratroopers.ts). A plain "paratroopers" is a stick on static lines; "free fallers" leave high
+     and open low. Any men can be dropped: "8 elite medics dropping on the church". */
+  add('paratrooper|paratroopers|para|paras|parachutist|parachutists|jumper|jumpers|airborne soldiers|airborne troops|airborne infantry|airborne', { kind: 'paratroopers', cls: 'men', drop: 'line' });
+  add('free faller|free fallers|freefaller|freefallers|halo jumper|halo jumpers|halo team|halo teams|skydiver|skydivers', { kind: 'free fallers', cls: 'men', drop: 'halo' });
+  /* Loads dropped to them: each a crate under its own canopy, an ammunition point where it comes to rest. ("A load of
+     walkers" and "loads of men" are still a count's filler, so a load is not said by that word alone.) */
+  add('supply drop|supply drops|supplies|resupply|resupply drop|resupply drops|bundle|bundles|ammunition drop|ammunition drops|ammo drop|ammo drops|container|containers|dropped load|dropped loads', { kind: 'supply drops', cls: 'load', drop: 'bundle' });
+  /* Loose things (things.ts), as the Lab puts them down: nobody's, with a weight, to be carried, stood behind or knocked over. */
+  add('crate|crates|box|boxes', { kind: 'crates', cls: 'thing', thing: 'crate' });
+  add('sandbag|sandbags', { kind: 'sandbags', cls: 'thing', thing: 'sandbag' });
+  add('drum|drums|barrel|barrels|oil drum|oil drums', { kind: 'drums', cls: 'thing', thing: 'drum' });
+  add('heavy crate|heavy crates|chest|chests', { kind: 'heavy crates', cls: 'thing', thing: 'chest' });
+  add('shape|shapes|random shape|random shapes', { kind: 'shapes', cls: 'thing', thing: 'shape' });
   /* The air: read, so the line can say plainly why not yet. */
   add('spitfire|spitfires|fighter plane|fighter planes', { kind: 'spitfire', cls: 'air', type: 'spitfire' });
   add('jet|jets|strike jet|strike jets|bomber|bombers', { kind: 'jet', cls: 'air', type: 'jet' });
@@ -137,8 +162,21 @@
     horde: { n: 100, unit: 'horde' }, 'great horde': { n: 400, unit: 'horde' }, column: { n: 3, unit: 'column' }, convoy: { n: 3, unit: 'column' },
   };
   const TIME_UNIT                         = { s: 1, sec: 1, secs: 1, second: 1, seconds: 1, m: 60, min: 60, mins: 60, minute: 60, minutes: 60 };
+  /* (At a word 7.373) How they arrive by air. The verb "drop" alone stays a word for putting ("drop 10 walkers here").
+     A soft word ("dropping", "by parachute") says only that they come by air, and leaves a way already said: "free
+     fallers dropping on the church" are still in free fall. */
+  const DROPS                  = [];
+  const drop = (words        , v     ) => { for (const w of words.split('|')) DROPS.push([w, v]); };
+  drop('dropping|dropped|air dropped|airdropped|parachuting|parachuted|by parachute|jumping', { drop: 'line', soft: true });
+  drop('by static line|on static lines|on a static line|static line|static lines', { drop: 'line' });
+  drop('by free fall|in free fall|free fall|freefall|by freefall|free falling|halo|by halo|high altitude low opening', { drop: 'halo' });
+  drop('by high opening|high opening|opening high|haho|by haho|high altitude high opening', { drop: 'haho' });
+  drop('by hand|no aircraft|with no aircraft|without an aircraft|without aircraft|from a balloon|let go', { hand: true });
+  /* A height is said in metres or feet ("from 300 m", "at 1000 ft") and kept in metres. */
+  const LEN_UNIT                         = { m: 1, metre: 1, metres: 1, meter: 1, meters: 1, ft: 0.3048, foot: 0.3048, feet: 0.3048, km: 1000 };
+  const DROP_NAME                         = { line: 'by static line', halo: 'in free fall, opening low', haho: 'opening high', vehicle: 'on a platform', bundle: 'under a cargo canopy' };
   /* Words that carry nothing a placing needs. */
-  const FILLER = new Set(['spawn', 'put', 'place', 'send', 'bring', 'make', 'add', 'drop', 'give', 'me', 'of', 'the', 'and', 'with', 'who', 'are', 'is', 'that', 'which', 'them', 'they', 'in', 'into', 'please', 'some', 'lot', 'lots', 'load', 'loads', 'bunch', 'group', 'groups', 'squad', 'kit', 'outfit', 'dressed', 'wearing', 'armed', 'side', 'team', 'on', 'it', 'way', 'all', 'his', 'her', 'their', 'own', 'its', 'just', 'now', 'right']);
+  const FILLER = new Set(['spawn', 'put', 'place', 'send', 'bring', 'make', 'add', 'drop', 'give', 'me', 'of', 'the', 'and', 'with', 'who', 'are', 'is', 'that', 'which', 'them', 'they', 'in', 'into', 'please', 'some', 'lot', 'lots', 'load', 'loads', 'bunch', 'group', 'groups', 'squad', 'kit', 'outfit', 'dressed', 'wearing', 'armed', 'side', 'team', 'on', 'it', 'way', 'all', 'his', 'her', 'their', 'own', 'its', 'just', 'now', 'right', 'then']);
   const PREP                         = {
     from: 'from', at: 'at', near: 'at', by: 'at', over: 'at', around: 'at', round: 'at', beside: 'at', behind: 'at', in: 'at',
     to: 'to', toward: 'to', towards: 'to', into: 'to', onto: 'to', on: 'to', for: 'for', against: 'against', versus: 'against', vs: 'against', fighting: 'against', hunting: 'against',
@@ -152,7 +190,7 @@
   };
 
   const LINE      = {
-    kinds: KINDS, grades: GRADES, outfits: OUTFITS, doing: DOING, sides: SIDES, compass: COMPASS, numbers: NUM, units: UNITS,
+    kinds: KINDS, grades: GRADES, outfits: OUTFITS, doing: DOING, sides: SIDES, compass: COMPASS, numbers: NUM, units: UNITS, drops: DROPS, dropName: DROP_NAME,
     /* The section templates of operations.js, by what the men are for: a sneaking party is a recce party. */
     templates: {
       ASSAULT: ['RIFLE', 'RIFLE', 'MG', 'AT', 'MEDIC', 'RIFLE', 'RIFLE', 'RIFLE'],
@@ -191,11 +229,11 @@
     const names                  = (ctx && ctx.places || []).flatMap((p     ) => (p.names || [p.name]).filter(Boolean).map((n        ) => [clean(n).join(' '), p]                 ));
     const F = root.CinderSim && root.CinderSim.Simulation && root.CinderSim.Simulation.factions;
     if (F) for (const k in F) if (!OUTFITS.some(o => o[1] === k)) { outfit(k, k); if (F[k].name) outfit(clean(F[k].name).join(' '), k); }
-    const key = KINDS.length + ':' + GRADES.length + ':' + OUTFITS.length + ':' + DOING.length + ':' + SIDES.length + ':' + names.map(n => n[0]).join(',');
+    const key = KINDS.length + ':' + GRADES.length + ':' + OUTFITS.length + ':' + DOING.length + ':' + SIDES.length + ':' + DROPS.length + ':' + names.map(n => n[0]).join(',');
     if (built && builtKey === key) return built;
     builtKey = key;
     built = {
-      kinds: index(KINDS), grades: index(GRADES.map(g => [g[0], { key: g[1], t: g[2] }]                 )), outfits: index(OUTFITS), doing: index(DOING),
+      kinds: index(KINDS), grades: index(GRADES.map(g => [g[0], { key: g[1], t: g[2] }]                 )), outfits: index(OUTFITS), doing: index(DOING), drops: index(DROPS),
       sides: index(SIDES), compass: index(rowsOf(COMPASS)), numbers: index(rowsOf(NUM)), units: index(rowsOf(UNITS)),
       places: index(rowsOf(PLACE_WORDS).concat(names.map(([n, p]) => [n, { named: p }]                 ))),
     };
@@ -220,9 +258,15 @@
   /* The standard keys: written as key=value they are the line's own parts ("8 soldiers side=1 at=412,300"), the form
      a line can be kept in exactly. Any other key is passed through untouched (spec.args) to whatever makes the line:
      a setter on a man's record, a scene's argument. So a new word never needs the reader changed. */
-  const STD = new Set(['n', 'side', 'against', 'at', 'to', 'from', 'doing', 'grade', 'outfit']);
+  const STD = new Set(['n', 'side', 'against', 'at', 'to', 'from', 'doing', 'grade', 'outfit', 'drop', 'height', 'rig', 'hand']);
   function stdPart(spec     , k        , v     )       {
     if (k === 'n') spec.n = Math.max(1, Math.round(+v || 1));
+    /* (At a word 7.373) by air: the way (line, halo, haho), the height over the drop zone (m), the rig by its name in
+       the canopies' catalogue, and whether an aircraft carries them at all */
+    else if (k === 'drop') { const t = String(v).toLowerCase(); spec.drop = t === 'halo' || t === 'haho' ? t : 'line'; delete spec.dropSoft; }
+    else if (k === 'height') { if (+v > 0) spec.height = Math.round(+v); }
+    else if (k === 'rig') spec.rig = String(v).toLowerCase();
+    else if (k === 'hand') { if (v === true || v === 1 || v === 'yes' || v === 'true') spec.hand = true; else delete spec.hand; }
     else if (k === 'side' || k === 'against') { const t = String(v).toLowerCase(); spec[k] = t === '0' || t === 'a' || t === 'blue' ? 0 : t === '1' || t === 'b' || t === 'red' ? 1 : t; }
     else if (k === 'at' || k === 'to' || k === 'from') {
       if (v && typeof v === 'object') spec[k] = { pt: v };
@@ -270,6 +314,19 @@
         const s = +tok[i + 1] * TIME_UNIT[tok[i + 2]]; if (w === 'every') spec.every = s; else spec.delay = s; i += 3; continue;
       }
       if (w === 'every' && TIME_UNIT[tok[i + 1]] != null) { spec.every = TIME_UNIT[tok[i + 1]]; i += 2; continue; }
+      /* (At a word 7.373) How they arrive by air: "dropping", "by parachute", "by free fall", "by hand". A place straight
+         after it is the drop zone ("dropping on the church", "parachuting into the farm"). */
+      const dr = longest(tok, i, T.drops);
+      if (dr) {
+        if (dr.v.hand) spec.hand = true;
+        else if (!(dr.v.soft && spec.drop)) { spec.drop = dr.v.drop; spec.dropSoft = !!dr.v.soft; }
+        i += dr.len;
+        const pre = PREP[tok[i]] === 'to' || PREP[tok[i]] === 'at' ? 1 : 0, pl = place(i + pre);
+        if (pl && (pre || !pl.v.edge)) { spec.at = pl.v; i += pre + pl.len; }
+        role = null; continue;
+      }
+      /* A height: "from 300 m", "at 1000 ft" (a drop's, over its drop zone; a loose thing's, over the ground). */
+      if ((w === 'from' || w === 'at') && /^\d+(\.\d+)?$/.test(tok[i + 1] || '') && LEN_UNIT[tok[i + 2]] != null) { spec.height = Math.round(+tok[i + 1] * LEN_UNIT[tok[i + 2]]); i += 3; continue; }
       /* A preposition: what the next place or side is for. */
       if (PREP[w] && !(w === 'in' && longest(tok, i, T.doing))) {
         const p = PREP[w];
@@ -312,7 +369,8 @@
           i += k.len; continue;
         }
         if (role === 'against' || role === 'for') { if (role === 'against') spec.against = k.v.cls === 'infected' ? 'infected' : 1; role = null; i += k.len; continue; }
-        if (!spec.kind) Object.assign(spec, k.v);
+        /* (a way by air said outright before the kind is kept; a soft one gives way to the kind's own) */
+        if (!spec.kind) { const said = spec.drop && !spec.dropSoft ? spec.drop : null; Object.assign(spec, k.v); if (said && k.v.cls === 'men') spec.drop = said; }
         else if (spec.kind !== k.v.kind) unread.push(tok.slice(i, i + k.len).join(' '));
         i += k.len; continue;
       }
@@ -354,14 +412,24 @@
       else if (spec.unit === 'horde' || spec.unit === 'pack' || spec.unit === 'crowd') Object.assign(spec, { kind: 'walker', cls: 'infected', type: 'walker' });
     }
     if (spec.kind && spec.n == null) spec.n = 1;
-    /* The side, where none was said: the infected are their own; anyone sent against B is A's, against A is B's. */
-    if (spec.kind && spec.side == null) {
+    /* The side, where none was said: the infected are their own; anyone sent against B is A's, against A is B's. A
+       loose thing is nobody's. */
+    if (spec.kind && spec.side == null && spec.cls !== 'thing') {
       if (spec.cls === 'infected') spec.side = 'infected';
       else if (spec.against === 1) spec.side = 0;
       else if (spec.against === 0) spec.side = 1;
       else spec.side = 0;
     }
-    if (spec.kind && spec.against == null && spec.cls !== 'infected' && spec.cls !== 'people') spec.against = spec.side === 0 ? 1 : spec.side === 1 ? 0 : null;
+    if (spec.kind && spec.against == null && spec.cls !== 'infected' && spec.cls !== 'people' && spec.cls !== 'load' && spec.cls !== 'thing') spec.against = spec.side === 0 ? 1 : spec.side === 1 ? 0 : null;
+    /* (At a word 7.373) By air. A load only ever comes by air; a vehicle said to drop comes on its platform; a height
+       or "by hand" said of men is a drop, on static lines unless another way was said. A loose thing is let fall from
+       its height, and is not a drop. */
+    const soft = !!spec.dropSoft; delete spec.dropSoft;
+    if (spec.cls === 'load') spec.drop = 'bundle';
+    else if (spec.cls === 'thing') { delete spec.drop; delete spec.hand; }
+    /* ("10 walkers dropped here": of what cannot come by air, a soft word is only a word for putting) */
+    else if (soft && spec.kind && spec.cls !== 'men' && spec.cls !== 'vehicle' && !spec.hand && spec.height == null) delete spec.drop;
+    else if (spec.kind && (spec.drop || spec.hand || spec.height != null)) spec.drop = spec.cls === 'vehicle' ? 'vehicle' : spec.drop === 'halo' || spec.drop === 'haho' ? spec.drop : 'line';
     const why = !tok.length && spec.code == null ? '' : !spec.kind && spec.code == null ? 'Say what to put there: walkers, soldiers, a police car, a tank.' : '';
     return { spec, chips: chips(spec), unread, why };
   }
@@ -396,10 +464,14 @@
     if (spec.cls === 'police') out.push({ slot: 'car', label: 'car', value: spec.car ? 'each with his car' : 'on foot' });
     if (spec.cls === 'men') out.push({ slot: 'grade', label: 'how good', value: spec.grade || 'as their army is' });
     if (spec.cls === 'men') out.push({ slot: 'outfit', label: 'kit', value: spec.outfit === 'random' ? 'random, man by man' : spec.outfit || 'their side\'s' });
-    out.push({ slot: 'side', label: 'side', value: SIDE_NAME(spec.side) });
+    if (spec.cls !== 'thing') out.push({ slot: 'side', label: 'side', value: SIDE_NAME(spec.side) });
     if (spec.against != null) out.push({ slot: 'against', label: 'against', value: SIDE_NAME(spec.against) });
-    if (spec.from) out.push({ slot: 'from', label: 'from', value: placeName(spec.from) });
-    if (spec.at) out.push({ slot: 'at', label: 'at', value: placeName(spec.at) });
+    /* (At a word 7.373) how they arrive: said for men always, so the way by air is one click from any line of men */
+    if (spec.drop || spec.cls === 'men') out.push({ slot: 'drop', label: 'arriving', value: spec.drop ? DROP_NAME[spec.drop] + (spec.hand ? ', let go by hand' : '') : 'on the ground' });
+    if (spec.height != null) out.push({ slot: 'height', label: spec.drop ? 'from' : 'let fall from', value: spec.height + ' m' });
+    if (spec.rig) out.push({ slot: 'rig', label: 'rig', value: spec.rig });
+    if (spec.from) out.push({ slot: 'from', label: spec.drop ? 'run in from' : 'from', value: placeName(spec.from) });
+    if (spec.at) out.push({ slot: 'at', label: spec.drop ? 'drop zone' : 'at', value: placeName(spec.at) });
     if (spec.doing) out.push({ slot: 'doing', label: 'doing', value: spec.doing });
     if (spec.to) out.push({ slot: 'to', label: 'to', value: placeName(spec.to) });
     if (spec.delay != null) out.push({ slot: 'delay', label: 'in', value: spec.delay + ' s' });
@@ -422,7 +494,22 @@
     townspeople: ['townsperson', 'townspeople'],
     tanks: ['tank', 'tanks'], carriers: ['carrier', 'carriers'], 'utility vehicles': ['utility vehicle', 'utility vehicles'],
     'gun trucks': ['gun truck', 'gun trucks'], 'recce vehicles': ['recce vehicle', 'recce vehicles'],
+    sportbikes: ['sportbike', 'sportbikes'], 'trail bikes': ['trail bike', 'trail bikes'],
+    lorries: ['lorry', 'lorries'], 'field transports': ['field transport', 'field transports'], 'medium tanks': ['medium tank', 'medium tanks'],
+    'amphibious tractors': ['amphibious tractor', 'amphibious tractors'], 'amphibious tanks': ['amphibious tank', 'amphibious tanks'],
+    'amphibious assault vehicles': ['amphibious assault vehicle', 'amphibious assault vehicles'], 'amphibious combat vehicles': ['amphibious combat vehicle', 'amphibious combat vehicles'],
+    saloons: ['saloon', 'saloons'], vans: ['van', 'vans'],
     spitfire: ['spitfire', 'spitfires'], jet: ['jet', 'jets'], gunship: ['gunship', 'gunships'],
+    paratroopers: ['paratrooper', 'paratroopers'], 'free fallers': ['free faller', 'free fallers'], 'supply drops': ['supply drop', 'supply drops'],
+    crates: ['crate', 'crates'], sandbags: ['sandbag', 'sandbags'], drums: ['drum', 'drums'], 'heavy crates': ['heavy crate', 'heavy crates'], shapes: ['shape', 'shapes'],
+  };
+  /* (At a word 7.373) A kind that says its own way by air, and the kind each way is said by: the sentence said back
+     never names a kind against its way ("free fallers" on static lines are said "paratroopers"; paratroopers put on
+     the ground are said "soldiers"). */
+  const KIND_DROP                         = { paratroopers: 'line', 'free fallers': 'halo' };
+  const sayKind = (spec     )         => {
+    if (spec.cls !== 'men' || KIND_DROP[spec.kind] == null) return spec.kind;
+    return !spec.drop ? 'soldiers' : spec.drop === 'halo' ? 'free fallers' : 'paratroopers';
   };
   const ROLE_SAY                                   = { RIFLE: ['rifleman', 'riflemen'], MG: ['machine gunner', 'machine gunners'], AT: ['anti tank man', 'anti tank men'], MARKSMAN: ['marksman', 'marksmen'], SCOUT: ['scout', 'scouts'], MEDIC: ['medic', 'medics'], ENGINEER: ['engineer', 'engineers'] };
   const VERB                         = { move: 'going', sneak: 'sneaking', rush: 'rushing', assault: 'attacking', flank: 'flanking', hold: 'holding', suppress: 'suppressing' };
@@ -444,7 +531,7 @@
     const tail = (spec.args && Object.keys(spec.args).length ? ' ' + argText(spec.args) : '') + (spec.code != null ? ' do { ' + spec.code + ' }' : '');
     if (spec.scene != null) return ('scene ' + spec.scene + tail).trim();
     if (!spec.kind) return tail.trim();
-    const n = Math.max(1, Math.round(spec.n || 1)), w = SAY[spec.kind] || [spec.kind, spec.kind];
+    const kind = sayKind(spec), n = Math.max(1, Math.round(spec.n || 1)), w = SAY[kind] || [kind, kind];
     const out           = [String(n)];
     if (spec.cls === 'men' && spec.grade) out.push(spec.grade);
     out.push(n === 1 ? w[0] : w[1]);
@@ -454,6 +541,12 @@
     if (spec.cls !== 'infected' && spec.side != null) out.push('for', saySide(spec.side));
     const dflt = spec.side === 0 ? 1 : spec.side === 1 ? 0 : null;
     if (spec.against != null && spec.against !== dflt && spec.cls !== 'infected') out.push('against', saySide(spec.against));
+    /* (At a word 7.373) by air: the way, where the kind does not say it already; by hand; the height and the rig in
+       the standard form, which reads back exactly */
+    if (spec.drop && spec.cls !== 'load' && (spec.cls !== 'men' || KIND_DROP[kind] !== spec.drop)) out.push(spec.drop === 'halo' ? 'by free fall' : spec.drop === 'haho' ? 'by high opening' : 'dropping');
+    if (spec.hand) out.push('by hand');
+    if (spec.height != null) out.push('height=' + spec.height);
+    if (spec.rig) out.push('rig=' + spec.rig);
     /* A point (a click kept, "412,300") is said in the standard form, key=value, which reads back exactly; a place with a
        name is said in words. "holding the bridge", "attacking the farm", "sneaking to here": as a man would say them, and
        as the reader reads them (a place straight after a verb is where it is done; after "to", where they go). */
@@ -485,7 +578,9 @@
     const clamp = (v        , a        , b        ) => Math.max(a, Math.min(b, v));
     /* Limits. The field can hold what the battle can step: 240 men and 16 vehicles is the Lab's own limit, and the
        infected are rows of the store, which is built for hundreds (z-store.js); the most a line puts down at once. */
-    const MAKE = { men: 240, vehicles: 16, infected: 400, county: 5000, people: 40, police: 12, spacing: 1.6 };
+    /* (At a word 7.373) loose things in one line; vehicles dropped in one line, each a platform from its own aircraft,
+       and how far apart their marks are across the run (m: a platform's length and the spread of its canopies) */
+    const MAKE = { men: 240, vehicles: 16, infected: 400, county: 5000, people: 40, police: 12, spacing: 1.6, things: 20, platforms: 4, abreast: 45 };
     LINE.make = MAKE;
     /* Each line draws its own dice, never the battle's (the step frame's placement rule, sandbox.js's adminDice). */
     const lineDice = (sim     , k        ) => {
@@ -505,6 +600,18 @@
         if (spec.type === 'spitfire') return 'The Spitfire flies only in the air viewer: no battle reads Wings yet. It joins the battle with the seam (the road\'s piece A).';
         return 'The battle\'s own jets and gunships (In hot) are the line\'s piece 4: not yet.';
       }
+      /* (At a word 7.373) by air: what can come that way, and whether this battle drops anything (sandbox.ts adminCan) */
+      if (spec.drop) {
+        if (spec.cls !== 'men' && spec.cls !== 'vehicle' && spec.cls !== 'load') return 'Only men, vehicles and loads come by parachute.';
+        if (spec.hand && spec.cls !== 'men') return 'Only men are let go by hand: a vehicle or a load leaves an aircraft.';
+        const cant = this.adminCan ? this.adminCan(spec.hand ? 'jump' : 'drop') : 'Nothing in this battle drops men.';
+        if (cant) return cant;
+        const H = S.airborneModel && S.airborneModel.heavy;
+        if (spec.cls === 'vehicle' && H && !H.classes.includes(spec.vehicle)) return 'No platform takes ' + (S.vehicleClasses && S.vehicleClasses[spec.vehicle] ? 'a ' + S.vehicleClasses[spec.vehicle].name : 'that') + ': what is dropped is ' + H.classes.map((c        ) => S.vehicleClasses && S.vehicleClasses[c] ? 'a ' + S.vehicleClasses[c].name : c).join(', ') + '.';
+        const R = root.CinderCanopies && root.CinderCanopies.RIGS, rig = spec.rig && R ? R[spec.rig] : null;
+        if (spec.rig && spec.cls !== 'vehicle' && R && (!rig || rig.n || !!rig.cargo !== (spec.cls === 'load'))) return 'No ' + (spec.cls === 'load' ? 'cargo canopy' : 'rig') + ' "' + spec.rig + '". ' + (spec.cls === 'load' ? 'The cargo canopies: ' : 'The rigs: ') + Object.keys(R).filter(k => !R[k].n && k.indexOf(':') < 0 && !!R[k].cargo === (spec.cls === 'load')).join(', ') + '.';
+      }
+      if (spec.cls === 'thing') return this.adminCan ? this.adminCan('thing') : 'Loose things are off in this battle.';
       if (spec.against === 'everyone') return 'A side that fights everyone is a piece of its own: most of the battle reads the enemy as the other side.';
       if (spec.cls === 'infected' && spec.side !== 'infected') return 'The infected are nobody\'s side.';
       if (spec.cls !== 'infected' && spec.side === 'infected') return 'Only the infected are the infected.';
@@ -576,8 +683,20 @@
        side is reflected across, p' = p - 2 ((p - at) . side) side, so a party at the edge stands in a half-disc on the
        map's side of it (side pointing in), or a horde beyond it on the far side (side pointing out, `off` true: off
        the map, so neither clamped nor asked whether the ground is open). */
-    P.spawnLineSpots = function (at     , n        , gap        , r        , side      , off          )        {
+    P.spawnLineSpots = function (at     , n        , gap        , r        , side      , off          , vehicle          )        {
       const out        = [];
+      /* (At a word 7.373) One body: where the line said, or the open ground nearest it, by rings a metre apart with a
+         point every metre and a half round each. The spiral's own first points are most of a gap out and further, so
+         a tank whose own spot was tighter than the line's clearance was remade 17 m away with open ground 2 m from
+         where it had stood ("describe", then the lines again). Past two and a half gaps, the spiral as before. */
+      if (n === 1 && !side && !off) {
+        const open = (x        , y        ) => x >= 2.5 && y >= 2.5 && x <= this.map.w - 2.5 && y <= this.map.h - 2.5 && !this.blocked(x, y, r) && !(vehicle && this.blocked(x, y, r, true));
+        if (open(at.x, at.y)) return [{ x: at.x, y: at.y }];
+        for (let d = 1; d <= Math.max(12, gap * 2.5); d++) {
+          const m = Math.max(8, Math.round(2 * Math.PI * d / 1.5));
+          for (let j = 0; j < m; j++) { const a = j * 2 * Math.PI / m, x = at.x + M.cos(a) * d, y = at.y + M.sin(a) * d; if (open(x, y)) return [{ x, y }]; }
+        }
+      }
       for (let k = 0; out.length < n && k < n * 4 + 40; k++) {
         const rad = gap * Math.sqrt(k + 0.5), a = k * 2.39996;
         let x = at.x + M.cos(a) * rad, y = at.y + M.sin(a) * rad;
@@ -743,6 +862,8 @@
       const team = out.team = spec.side === 1 ? 1 : 0;
       const to = out.to = this.spawnLinePoint(spec.to, ctx, team);
       if (spec.to && !to) { out.error = 'Nowhere on this map is ' + placeName(spec.to) + '.'; return out; }
+      /* (At a word 7.373) what comes by air has a plan of its own, below: its place is a drop zone, its "from" a run in */
+      if (spec.drop) return this.spawnLineDropPlan(out, ctx);
       const where = spec.at || spec.from;
       const at = out.at = where ? this.spawnLinePoint(where, ctx, team) : ctx.here ? { x: ctx.here.x, y: ctx.here.y } : null;
       if (!at) { out.error = where ? 'Nowhere on this map is ' + placeName(where) + (where.edge ? ' open to come in by.' : '.') : 'Click the map first, or say where ("at the centre", "from the north").'; return out; }
@@ -795,9 +916,80 @@
         const live = (this.vehicles || []).filter((v     ) => v.alive && v.hp > 0 && !v.editorRemoved).length, m = Math.min(n, MAKE.vehicles - live);
         if (m < 1) { out.error = 'The field is full: ' + MAKE.vehicles + ' vehicles at most.'; return out; }
         const C = S.vehicleClasses[spec.vehicle], rad = (C.navRadius || 1.6) + 0.9;
-        out.spots = this.spawnLineSpots(at, m, Math.max(C.w, C.d) + 3, rad, edgeIn).filter((p     ) => !this.blocked(p.x, p.y, rad, true));
+        out.spots = this.spawnLineSpots(at, m, Math.max(C.w, C.d) + 3, rad, edgeIn, false, true).filter((p     ) => !this.blocked(p.x, p.y, rad, true));
+      }
+      /* (At a word 7.373) loose things: a row across the way they face, as the maker lays them (sandbox.ts adminThing) */
+      else if (spec.cls === 'thing') {
+        const m = Math.min(n, MAKE.things), gap = spec.thing === 'shape' ? 2.5 : 1;
+        out.spots = Array.from({ length: m }, (_v, i) => ({ x: at.x, y: at.y + (i - (m - 1) / 2) * gap }));
       }
       if (!out.spots || !out.spots.length) out.error = 'No room for them there.';
+      return out;
+    };
+
+    /* (At a word 7.373) THE PLAN OF A LINE THAT COMES BY AIR. Where it is put is its drop zone: the place said, or the
+       click, or with neither the place it was sent to. "From" is the side its aircraft runs in from (an edge, or a
+       point the run passes over on its way). The run, its height, how many the ground takes in a pass, the point the
+       green light comes on at and the length the stick is strung along are the battle's own plan of that drop
+       (paratroopers.ts dropPlan), so the ghost drawn before Enter is the drop that would be flown, in the wind there
+       is. Men let go by hand have no run: they are let go on a spiral about the point, at their height.
+       -> out with { at, drop: { kind, hand, asked, axis, height, green, stick, aircraft, perPass, eta, standOff },
+                     groups (men, as any line's), spots (the marks: where they are expected down), marks (vehicles) } */
+    P.spawnLineDropPlan = function (out     , ctx     )      {
+      const spec = out.spec, team = out.team, hand = !!spec.hand, kind = spec.drop, A = S.adminModel;
+      if (!A || !A.drops) { out.error = 'Nothing in this battle drops men.'; return out; }
+      const at = out.at = spec.at ? this.spawnLinePoint(spec.at, ctx, team) : ctx.here ? { x: ctx.here.x, y: ctx.here.y } : out.to ? { x: out.to.x, y: out.to.y } : null;
+      if (!at) { out.error = spec.at ? 'Nowhere on this map is ' + placeName(spec.at) + '.' : 'Click the map first, or say where they come down ("dropping at the centre").'; return out; }
+      if (!(at.x >= 4 && at.y >= 4 && at.x <= this.map.w - 4 && at.y <= this.map.h - 4)) { out.error = 'That drop zone is off the map.'; return out; }
+      /* the way the run is flown, where the line says: from an edge towards the middle, or from a point over the drop zone */
+      let asked                = null;
+      if (spec.from && !hand) {
+        if (spec.from.edge) asked = Math.atan2(-spec.from.dir[1], -spec.from.dir[0]);
+        else { const p = this.spawnLinePoint(spec.from, ctx, team); if (p && Math.hypot(at.x - p.x, at.y - p.y) > 1) asked = Math.atan2(at.y - p.y, at.x - p.x); }
+      }
+      const n0 = Math.max(1, Math.round(spec.n || 1));
+      let n = n0, most = n0;
+      if (spec.cls === 'men') {
+        const live = this.units.filter((u     ) => u.alive && !u.zombie).length;
+        most = Math.min(MAKE.men - live, hand ? A.jump.most : A.drops[kind].most);
+        n = Math.min(n0, most);
+        if (n < 1) { out.error = 'The field is full: ' + MAKE.men + ' men at most.'; return out; }
+        const per = LINE.sectionMax, count = Math.ceil(n / per), p = { x: clamp(at.x, 2.5, this.map.w - 2.5), y: clamp(at.y, 2.5, this.map.h - 2.5) };
+        out.groups = [];
+        for (let s = 0; s < count; s++) out.groups.push({ c: p, spots: Array.from({ length: Math.min(per, n - s * per) }, () => ({ x: p.x, y: p.y })) });
+      } else if (spec.cls === 'vehicle') {
+        const live = (this.vehicles || []).filter((v     ) => v.alive && v.hp > 0 && !v.editorRemoved).length;
+        most = Math.min(MAKE.vehicles - live, MAKE.platforms);
+        n = Math.min(n0, most);
+        if (n < 1) { out.error = 'The field is full: ' + MAKE.vehicles + ' vehicles at most.'; return out; }
+      } else { most = A.drops.bundle.most; n = Math.min(n0, most); }
+      if (n < n0) out.note = 'Only ' + n + ': ' + (spec.cls === 'vehicle' ? 'that many platforms at once' : hand ? 'the hand lets go that many at once' : 'one ' + (spec.cls === 'load' ? 'pass puts out' : 'drop takes') + ' that many') + '.';
+      const D      = out.drop = { kind, hand, asked, n };
+      if (hand) {
+        D.height = clamp(spec.height > 0 ? spec.height : A.jump.height[kind], A.jump.low, A.jump.high);
+        out.spots = Array.from({ length: n }, (_v, i) => { const r = n > 1 ? A.jump.apart * Math.sqrt(i + 0.5) : 0, a = i * 2.39996; return { x: clamp(at.x + M.cos(a) * r, 2, this.map.w - 2), y: clamp(at.y + M.sin(a) * r, 2, this.map.h - 2) }; });
+        out.face = 0;
+        return out;
+      }
+      const o      = { kind };
+      if (asked != null) o.axis = asked;
+      if (spec.height > 0) o.height = spec.height;
+      if (spec.rig) o.rig = spec.rig;
+      if (spec.cls === 'vehicle') o.cls = spec.vehicle;
+      const dp = this.dropPlan ? this.dropPlan(team, at, spec.cls === 'vehicle' ? 1 : n, o) : null;
+      if (!dp || dp.error) { out.error = dp && dp.error || 'Nothing in this battle drops men.'; return out; }
+      Object.assign(D, { axis: dp.axis, height: dp.height, green: dp.green, stick: dp.stick, aircraft: spec.cls === 'vehicle' ? n : dp.aircraft, perPass: dp.perPass, eta: dp.eta, standOff: dp.standOff, rig: dp.rig, crew: dp.crew });
+      out.face = dp.axis;
+      const ax = M.cos(dp.axis), ay = M.sin(dp.axis);
+      if (spec.cls === 'vehicle') {
+        /* each on its own platform from its own aircraft, their marks abreast across the run, a platform's length and its canopies' apart */
+        out.marks = Array.from({ length: n }, (_v, j) => ({ x: clamp(at.x - ay * (j - (n - 1) / 2) * MAKE.abreast, 6, this.map.w - 6), y: clamp(at.y + ax * (j - (n - 1) / 2) * MAKE.abreast, 6, this.map.h - 6) }));
+        out.spots = out.marks;
+      } else {
+        /* where a pass is expected down: strung along the run through the mark, a man's interval at the aircraft's speed apart */
+        const lot = Math.min(dp.perPass, n), gap = dp.speed * dp.interval;
+        out.spots = Array.from({ length: lot }, (_v, i) => ({ x: clamp(at.x + ax * (i - (lot - 1) / 2) * gap, 2, this.map.w - 2), y: clamp(at.y + ay * (i - (lot - 1) / 2) * gap, 2, this.map.h - 2) }));
+      }
       return out;
     };
 
@@ -844,7 +1036,8 @@
       if (spec.code != null) { const c = runCode(this, spec.code, out.made, ctx); if (c.error) out.said += ' The code failed: ' + c.error; }
       /* The line as it is kept: a click ("here") written down as the point it was, so the log can make the same battle
          again from the seed. */
-      const kept = say({ ...spec, at: spec.at && !spec.at.here ? spec.at : spec.from && !spec.at ? undefined : { pt: { x: at.x, y: at.y } }, to: spec.to && spec.to.here && plan.to ? { pt: plan.to } : spec.to });
+      /* (a drop's "from" is its run in, so its drop zone is always written down) */
+      const kept = say({ ...spec, at: spec.at && !spec.at.here ? spec.at : spec.from && !spec.at && !spec.drop ? undefined : { pt: { x: at.x, y: at.y } }, to: spec.to && spec.to.here && plan.to ? { pt: plan.to } : spec.to });
       (this.adminLog || (this.adminLog = [])).push({ t: Math.round(this.time * 10) / 10, kind: 'line', x: Math.round(at.x * 10) / 10, y: Math.round(at.y * 10) / 10, what: out.said, line: kept, bed: !!(spec.args || spec.code != null) || undefined });
       if (spec.args || spec.code != null) this.testBed = true;
       this.adminUsed = true;
@@ -852,7 +1045,8 @@
       /* The command net is not reset here: each maker resets it before it gives its orders, and a reset after them
          would wipe an order still on its way over the radio (the company's own order arrived instead). */
       if (plan.note) out.said += ' ' + plan.note;
-      if (mark) this.adminKeep(mark, { made: out.made, partial: spec.code != null }, kept);
+      /* (At a word 7.373: what it put in the air and the loose things it put down are not on the lists the mark reads) */
+      if (mark) this.adminKeep(mark, { made: out.made, partial: spec.code != null, air: out.air, things: out.things }, kept);
       return { ok: true, made: out.made, sections: out.sections || [], said: out.said, at, to: plan.to, read: plan.read, line: kept };
     };
 
@@ -884,7 +1078,8 @@
     /* Men: sections of their own (at most eight), each man a battle soldier (newInfantry) of his grade and kit, and the
        section given its order as the player's own are, over its net (playerTask, giveSectionTask). */
     LINE.makers.men = function (           spec     , o     )      {
-      const n = o.spots.length, roles = rolesFor(spec, n), count = o.groups.length;
+      /* (counted by the sections' own places: a drop's `spots` are the marks its ghost shows, not where men are made) */
+      const n = o.groups.reduce((s        , g     ) => s + g.spots.length, 0), roles = rolesFor(spec, n), count = o.groups.length;
       const made        = [], sections           = [], armies = Object.keys(S.factions || {}).filter(f => f !== 'police' && f !== 'machines');
       let j0 = 0;
       o.groups.forEach((g     , s        ) => {
@@ -900,33 +1095,105 @@
           if (army) this.spawnLineKit(u, army);
           if (spec.training != null) this.spawnLineGrade(u, spec.training);
           if (spec.args) this.spawnLineSet(u, spec.args);
-          if (spec.doing === 'sneak') { u.covert = true; u.exposed = false; }
           made.push(u.id);
         }
       });
       if (!made.length) return { error: 'No room for them there.' };
-      if (spec.doing === 'sneak') {
-        /* A party going in unseen: covert in the detachments' sense (extraction.js concealmentOf: how slowly an eye
-           makes them out, by each man's fieldcraft and how low he is), holding its fire, and watched by the system
-           below for the moment it is found. */
-        this.covertWork = (this.covertWork || 0) + 1;
-        /* Hold fire as a standing order (roeOrder): a man's fire rule is set from it on every think (ai-soldier.js). */
-        for (const id of made) { const u = this.entity(id); if (u) { u.roeOrder = 'hold'; u.roe = 'hold'; } }
-        (this.lineParties || (this.lineParties = [])).push({ k: o.k, ids: made.slice(), sections: sections.slice(), team: o.team, since: this.time, found: null, arrived: null });
+      const g = spec.grade ? spec.grade + ' ' : '', kit = spec.outfit === 'random' ? ', in the kit of any army' : spec.outfit ? ', in ' + (S.factions[spec.outfit] ? S.factions[spec.outfit].name : spec.outfit) + ' kit' : '';
+      const where = o.to ? (spec.doing === 'assault' || spec.doing === 'flank' || spec.doing === 'suppress' ? '' : 'to ') + placeName(spec.to) : 'there';
+      /* (At a word 7.373) BY AIR. The line's own men (their grade, their kit, their mix, in their own sections) are held
+         off the field as an airborne element is and handed to the battle's drop (sandbox.ts adminDrop), or let go over
+         the point by hand (adminJump). What they were told to do is kept (sim.lineDrops) and given to each section when
+         the last of its men still coming is out of his harness (spawnLineLanded, below): an order sent to men under
+         canopies is an order to nobody. */
+      if (spec.drop) {
+        const men = made.map((id     ) => this.entity(id)).filter(Boolean);
+        for (const u of men) { u.airborneReserve = true; u.alive = false; u.dead = false; u.editorRemoved = true; u.path = []; }
+        const q      = { drop: spec.drop, x: o.at.x, y: o.at.y, team: o.team, men };
+        if (spec.height > 0) q.height = spec.height;
+        if (spec.rig) q.rig = spec.rig;
+        if (o.drop && o.drop.asked != null) q.axis = o.drop.asked;
+        const r = spec.hand ? this.adminJump(q) : this.adminDrop(q);
+        if (!r || !r.ok) {
+          /* nothing went: the men made for it are taken off again, and their sections with them */
+          for (const u of men) { u.airborneReserve = false; u.alive = false; u.editorRemoved = true; u.unmanned = true; }
+          for (const key of sections) { const sq = this.squads.find((x     ) => x.key === key); if (sq) sq.editorRemoved = true; }
+          return { error: r && r.error || 'They could not be dropped.' };
+        }
+        const kind = ORDER_OF[spec.doing];
+        if (kind) (this.lineDrops || (this.lineDrops = [])).push({ k: o.k, team: o.team, sections: sections.slice(), ids: made.slice(), kind, doing: spec.doing, to: o.to ? { x: o.to.x, y: o.to.y } : { x: o.at.x, y: o.at.y }, since: this.time });
+        const all = made.concat((r.made || []).filter((id     ) => !made.includes(id)));
+        return { made: all, sections, air: r.air, said: made.length + ' ' + g + 'men of ' + SIDE_NAME(o.team) + kit + ' (' + sections.join(', ') + '). ' + String(r.said).replace(/ of (BLUE|RED)/, '') +
+          (kind ? ' Once down and out of their harnesses: ' + (VERB[spec.doing] || spec.doing) + ' ' + where + '.' : '') };
       }
+      if (spec.doing === 'sneak') sneakParty(this, o.k, made, sections, o.team);
       netJoin(this);
       /* The order. A section that was told nothing is the company's to use, as any other. */
       const kind = ORDER_OF[spec.doing];
       let ordered = 0;
-      if (kind && this.playerTask && this.giveSectionTask) for (const key of sections) {
-        const t = this.playerTask(key, kind, o.to || o.at);
-        if (!t) continue;
-        if (spec.doing === 'sneak') { t.quiet = true; t.reason = 'Ordered: go there unseen'; }
-        if (this.giveSectionTask(key, t)) ordered++;
-      }
-      const g = spec.grade ? spec.grade + ' ' : '', kit = spec.outfit === 'random' ? ', in the kit of any army' : spec.outfit ? ', in ' + (S.factions[spec.outfit] ? S.factions[spec.outfit].name : spec.outfit) + ' kit' : '';
-      return { made, sections, said: made.length + ' ' + g + 'men of ' + SIDE_NAME(o.team) + kit + ' (' + sections.join(', ') + ')' + (ordered ? ', ' + (VERB[spec.doing] || spec.doing) + ' ' + (o.to ? (spec.doing === 'assault' || spec.doing === 'flank' || spec.doing === 'suppress' ? '' : 'to ') + placeName(spec.to) : 'there') : '') + '.' };
+      if (kind) for (const key of sections) if (orderSection(this, key, kind, o.to || o.at, spec.doing === 'sneak')) ordered++;
+      return { made, sections, said: made.length + ' ' + g + 'men of ' + SIDE_NAME(o.team) + kit + ' (' + sections.join(', ') + ')' + (ordered ? ', ' + (VERB[spec.doing] || spec.doing) + ' ' + where : '') + '.' };
     };
+    /* A party going in unseen: covert in the detachments' sense (extraction.js concealmentOf: how slowly an eye makes
+       them out, by each man's fieldcraft and how low he is), holding its fire, and watched by the system below for the
+       moment it is found. Hold fire is a standing order (roeOrder): a man's fire rule is set from it on every think
+       (ai-soldier.js). */
+    function sneakParty(sim     , k        , ids       , sections          , team        )       {
+      sim.covertWork = (sim.covertWork || 0) + 1;
+      for (const id of ids) { const u = sim.entity(id); if (u) { u.covert = true; u.exposed = false; u.roeOrder = 'hold'; u.roe = 'hold'; } }
+      (sim.lineParties || (sim.lineParties = [])).push({ k, ids: ids.slice(), sections: sections.slice(), team, since: sim.time, found: null, arrived: null });
+    }
+    /* A section given its order as the player's own are, over its net (playerTask, giveSectionTask). */
+    function orderSection(sim     , key        , kind        , at     , quiet         )          {
+      if (!sim.playerTask || !sim.giveSectionTask) return false;
+      const t = sim.playerTask(key, kind, at);
+      if (!t) return false;
+      if (quiet) { t.quiet = true; t.reason = 'Ordered: go there unseen'; }
+      return !!sim.giveSectionTask(key, t);
+    }
+    /* (At a word 7.373) Men and vehicles a line dropped, down: each section its order once nobody of it is still coming
+       (aboard, in the air, hung up, or in his harness) and somebody of it is on his feet; a vehicle sent on its way
+       once its crew have de-rigged it and taken their stations. A drop nobody is left of is let go. */
+    P.spawnLineLanded = function ()       {
+      const keep        = [];
+      let joined = false;
+      for (const d of this.lineDrops) {
+        if (d.vehicle) {
+          const crew = new Set(d.ids);
+          const v = (this.vehicles || []).find((w     ) => typeof w.id === 'string' && w.id.indexOf('drop-load-') === 0 && !w.editorRemoved && (w.crew || []).some((c     ) => c.unitId != null && crew.has(c.unitId)));
+          if (v && !v.rigged && v.hp > 0) { if (this.groupOrder) this.groupOrder([v.id], d.kind === 'hold' ? 'move' : d.kind, d.to); continue; }
+          /* still to come: its crew alive and on their way to it, in the air or aboard */
+          if (d.ids.some((id     ) => { const u = this.entity(id); return u && !u.dead && (u.alive || u.aboard != null); }) && this.time - d.since < 1800) keep.push(d);
+          continue;
+        }
+        const left           = [];
+        for (const key of d.sections) {
+          let coming = 0, up = 0;
+          const ids        = [];
+          for (const id of d.ids) {
+            const u = this.entity(id);
+            if (!u || u.squad !== key || u.dead) continue;
+            if (u.aboard != null || u.airborneReserve || u.jump || u.inAir) coming++;
+            else if (u.alive && !u.editorRemoved) { up++; ids.push(id); }
+          }
+          if (coming) { left.push(key); continue; }
+          if (!up) continue;
+          if (!joined) { netJoin(this); joined = true; }
+          if (d.doing === 'sneak') sneakParty(this, d.k, ids, [key], d.team);
+          orderSection(this, key, d.kind, d.to, d.doing === 'sneak');
+        }
+        if (left.length) { d.sections = left; keep.push(d); }
+      }
+      this.lineDrops = keep;
+    };
+    if (root.CinderEngine) root.CinderEngine.system({
+      name: 'spawnLine.landed',
+      reads: ['units', 'time'], writes: ['units'],
+      phase: 'end',
+      when: (sim     ) => !!sim.lineDrops && sim.lineDrops.length > 0,
+      every: 0.5,
+      run(sim     ) { sim.spawnLineLanded(); },
+    });
 
     /* A party going in unseen is found when one of the other side sees one of them, when one of them fires, or when
        they are fired on: then all of them are seen men (exposed), free to fire, and their move is an ordinary one. One
@@ -973,13 +1240,15 @@
     LINE.makers.police = function (           spec     , o     )      {
       const n = o.spots.length, made        = [], spots = o.spots;
       let said = '';
-      for (const p of spots) { const r = this.adminSpawn({ kind: spec.role === 'SERGEANT' ? 'sergeant' : 'officer', x: p.x, y: p.y, car: !!spec.car }); if (r.ok) { made.push(...r.made); said = r.said; } }
+      /* (adminSpawnNow, not adminSpawn: the line keeps one undo for all it made. Each officer had kept his own as
+         well, so a line of four took five presses of undo to be done with, four of them undoing nothing.) */
+      for (const p of spots) { const r = this.adminSpawnNow({ kind: spec.role === 'SERGEANT' ? 'sergeant' : 'officer', x: p.x, y: p.y, car: !!spec.car }); if (r.ok) { made.push(...r.made); said = r.said; } }
       if (!made.length) return { error: 'No room for them there.' };
       return { made, said: n > 1 ? spots.length + (spec.role === 'SERGEANT' ? ' sergeants' : ' officers') + (spec.car ? ', each with his car' : '') + '.' : said };
     };
     LINE.makers.people = function (           spec     , o     )      {
       const made        = [];
-      for (const p of o.spots) { const r = this.adminSpawn({ kind: 'civilian', x: p.x, y: p.y }); if (r.ok) made.push(...r.made); }
+      for (const p of o.spots) { const r = this.adminSpawnNow({ kind: 'civilian', x: p.x, y: p.y }); if (r.ok) made.push(...r.made); }
       if (!made.length) return { error: 'No room for anyone there.' };
       return { made, said: made.length + (made.length > 1 ? ' of the town\'s people.' : ' of the town\'s people.') };
     };
@@ -988,6 +1257,25 @@
        (groupOrder, which gives a vehicle its order as the player's own). */
     LINE.makers.vehicle = function (           spec     , o     )      {
       const C = S.vehicleClasses[spec.vehicle], made        = [];
+      /* (At a word 7.373) BY AIR: each on its platform from its own aircraft, its crew out after it to de-rig it (the
+         battle's own vehicle drop). The vehicle is the battle's from the moment it leaves the ramp; where it was sent
+         it goes when its crew have it (spawnLineLanded). */
+      if (spec.drop) {
+        const air      = { aircraft: [], loads: 0 }, kind = ORDER_OF[spec.doing];
+        let n = 0, why = '', said = '';
+        for (const p of o.marks) {
+          const q      = { drop: 'vehicle', x: p.x, y: p.y, team: o.team, cls: spec.vehicle };
+          if (spec.height > 0) q.height = spec.height;
+          if (o.drop && o.drop.asked != null) q.axis = o.drop.asked;
+          const r = this.adminDrop(q);
+          if (!r || !r.ok) { why = r && r.error || 'It could not be dropped.'; continue; }
+          n++; said = r.said; made.push(...r.made); air.aircraft.push(...r.air.aircraft);
+          if (kind && o.to) (this.lineDrops || (this.lineDrops = [])).push({ k: o.k, team: o.team, vehicle: true, ids: r.made.slice(), kind, to: { x: o.to.x, y: o.to.y }, since: this.time });
+        }
+        if (!n) return { error: why };
+        return { made, air, said: (n > 1 ? n + ' ' + C.name + 's, each on its platform with its crew after it' : 'A ' + C.name + ' on its platform, its crew after it') + ', of ' + SIDE_NAME(o.team) +
+          String(said).replace(/^.*? running in/, ' running in') + (kind && o.to ? ' De-rigged and crewed, ' + (n > 1 ? 'they go' : 'it goes') + ' to ' + placeName(spec.to) + '.' : '') };
+      }
       o.spots.forEach((p     , j        ) => {
         const v = this.makeVehicle(o.team, spec.vehicle, { x: p.x, y: p.y, angle: o.face }, 'line-' + spec.vehicle + '-' + o.k + '-' + (j + 1));
         v.placed = { x: v.x, y: v.y }; v.line = o.k;
@@ -997,6 +1285,24 @@
       const kind = ORDER_OF[spec.doing];
       if (kind && o.to && this.groupOrder) this.groupOrder(made, kind === 'hold' ? 'move' : kind, o.to);
       return { made, said: made.length + ' ' + C.name + (made.length > 1 ? 's' : '') + ' (' + C.role.toLowerCase() + ') of ' + SIDE_NAME(o.team) + (kind && o.to ? ', on the way to ' + placeName(spec.to) : '') + '.' };
+    };
+
+    /* (At a word 7.373) Loads, by the battle's own resupply drop: each a crate under its canopy off the ramp, an
+       ammunition point where it comes to rest. Loose things, by the battle's own (sandbox.ts adminThing): put down in
+       a row, or let fall from a height. */
+    LINE.makers.load = function (           spec     , o     )      {
+      const q      = { drop: 'bundle', x: o.at.x, y: o.at.y, team: o.team, count: o.drop ? o.drop.n : spec.n };
+      if (spec.height > 0) q.height = spec.height;
+      if (spec.rig) q.rig = spec.rig;
+      if (o.drop && o.drop.asked != null) q.axis = o.drop.asked;
+      const r = this.adminDrop(q);
+      if (!r || !r.ok) return { error: r && r.error || 'They could not be dropped.' };
+      return { made: r.made, air: r.air, said: String(r.said).replace(/ of (BLUE|RED)/, ' for ' + SIDE_NAME(o.team)) };
+    };
+    LINE.makers.thing = function (           spec     , o     )      {
+      const r = this.adminThing({ thing: spec.thing, x: o.at.x, y: o.at.y, count: o.spots.length, height: spec.height > 0 ? spec.height : 0 });
+      if (!r || !r.ok) return { error: r && r.error || 'No room for it there.' };
+      return { made: [], things: r.things, said: r.said };
     };
 
     /* ---- describe: the field said back as lines (7.33) -----------------------------------------------------------
@@ -1043,7 +1349,9 @@
     /* -> { lines, groups: [{ line, ids, spec }], unsaid: [{ line, why }] } */
     P.spawnLineDescribe = function ()      {
       const groups        = [], unsaid        = [];
-      const free = (u     ) => u.alive && !u.editorRemoved && !u.lifted && !u.departed && !u.aboardHost && !u.mounted && !u.embarkedUnit;
+      /* (At a word 7.373: a man in the air or still in his harness is said with the drop, below, not as a man standing
+         where his canopy happens to be) */
+      const free = (u     ) => u.alive && !u.editorRemoved && !u.lifted && !u.departed && !u.aboardHost && !u.mounted && !u.embarkedUnit && !u.inAir && !u.jump;
       /* Men in sections. */
       const bySquad = new Map               ();
       for (const u of this.units) {
@@ -1101,6 +1409,20 @@
         const s = g.spec;
         if (s.cls !== 'infected' && s.cls !== 'people' && s.against == null) s.against = s.side === 0 ? 1 : 0;
         g.line = say(s);
+      }
+      /* (At a word 7.373) What is in the air: said, and not remade. A line cannot put an aircraft back on its run with
+         its stick aboard, nor a man back under the canopy he has; so each is a comment with where and how far along. */
+      const AB = this.airborne;
+      if (AB) {
+        for (const a of AB.aircraft || []) if (a.remaining > 0) unsaid.push({
+          line: '# ' + (a.kind === 'bundle' ? a.remaining + (a.remaining > 1 ? ' loads' : ' load') : a.kind === 'vehicle' ? 'a vehicle on its platform and its crew' : a.remaining + (a.remaining > 1 ? ' men' : ' man')) + ' of ' + SIDE_NAME(a.team) + ' aboard an aircraft ' + (a.state === 'DROPPING' ? 'over' : 'running in on') + ' ' + r1(a.dz.x) + ',' + r1(a.dz.y),
+          why: 'a drop under way is not remade' });
+        for (const team of [0, 1]) {
+          const up = this.units.filter((u     ) => u.team === team && !u.dead && !u.editorRemoved && (u.inAir || u.jump));
+          if (up.length) unsaid.push({ line: '# ' + up.length + (up.length > 1 ? ' men' : ' man') + ' of ' + SIDE_NAME(team) + ' in the air or in their harnesses about ' + mid(up).x + ',' + mid(up).y, why: 'a man under his canopy is not remade' });
+        }
+        const loads = (AB.loads || []).filter((l     ) => l.state !== 'DOWN').length;
+        if (loads) unsaid.push({ line: '# ' + loads + (loads > 1 ? ' loads' : ' load') + ' under canopies', why: 'a load in the air is not remade' });
       }
       /* Lines still waiting on the battle's clock or a condition, as they were set: they are part of the scene. */
       const waiting = (this.linePending || []).map((p     ) => p.text);
@@ -1302,6 +1624,57 @@
         this.linePending = cm[2] ? [] : P0.filter((e     ) => e.id !== +cm[1]);
         const n = before - this.linePending.length;
         return n ? { ok: true, said: n + (n > 1 ? ' lines' : ' line') + ' cancelled.' } : { error: 'No line #' + cm[1] + ' is waiting ("timers" lists them).' };
+      }
+      /* (At a word 7.373) The wind near the ground, by hand (sandbox.ts adminWind): "wind" alone says it; "wind 8 from
+         the west" sets it, in metres a second unless knots, km/h or mph are said; "wind calm" stills it. Undone as any
+         edit is. */
+      /* (At a word 7.373) A fire mission by hand, the battle's own (sandbox.ts adminFire): "fire mortars on here", "fire
+         guns for B on the church", "fire air on the enemy", and "danger close" where the side's own men are inside
+         the asset's danger distance; "illuminate here" is one illumination round. The place is read as any line's. */
+      const fm = low.match(/^(?:fire mission|call for fire|fire|shell)\s+(?:the\s+|a\s+|an\s+)?(mortars?|guns?|artillery|battery|air ?strikes?|air|jets?)\b(.*)$/) || low.match(/^(illuminate|illumination|illum|light up)\b(.*)$/);
+      if (fm) {
+        if (!this.adminSpawn) return { error: 'No fire missions in this battle.' };
+        const asset = /^(illum|light)/.test(fm[1]) ? 'illum' : /^mortar/.test(fm[1]) ? 'mortar' : /^(gun|artillery|battery)/.test(fm[1]) ? 'gun' : 'air';
+        let close = false;
+        const rest = fm[2].replace(/\bdanger[ -]close\b/, () => { close = true; return ' '; });
+        const r = read('1 soldier ' + rest, ctx), sp = r.spec;
+        if (r.unread.length) return { error: 'The line cannot read "' + r.unread.join(' ') + '" of a fire mission. Say "fire mortars on here", "fire guns for B on the church danger close", "illuminate the centre".' };
+        const team = sp.side === 1 ? 1 : 0, where = sp.to || sp.at;
+        const p = where ? this.spawnLinePoint(where, ctx, team) : ctx.here ? { x: ctx.here.x, y: ctx.here.y } : null;
+        if (!p) return { error: where ? 'Nowhere on this map is ' + placeName(where) + '.' : 'Say where: "fire mortars on here" (click the map first), or on a place.' };
+        return this.adminSpawn({ kind: 'fire', asset, x: p.x, y: p.y, team, close });
+      }
+      const wm0 = low.match(/^(?:set\s+)?(?:the\s+)?wind\b(.*)$/);
+      if (wm0) {
+        if (!this.adminSpawn) return { error: 'The wind cannot be set in this battle.' };
+        const tk = clean(wm0[1]), q      = { kind: 'wind' }, SPEED                         = { kt: 0.5144, kts: 0.5144, knot: 0.5144, knots: 0.5144, mph: 0.447, kph: 0.2778, kmh: 0.2778 };
+        let bad = '', gustTo                = null, gustNext = false;
+        for (let j = 0; j < tk.length; j++) {
+          const w = tk[j];
+          if (/^\d+(\.\d+)?$/.test(w)) {
+            /* a speed and its unit: "8", "8 m/s" (read as "8 m s"), "15 kt", "30 km/h" */
+            let v = +w;
+            const u = tk[j + 1];
+            if (SPEED[u] != null) { v *= SPEED[u]; j++; }
+            else if (u === 'km' && tk[j + 2] === 'h') { v *= 0.2778; j += 2; }
+            else if (u === 'm' && tk[j + 2] === 's') j += 2;
+            else if (u === 'ms' || u === 'mps') j++;
+            if (gustNext) gustTo = v; else q.speed = v;
+            gustNext = false;
+            continue;
+          }
+          if (w === 'gusting' || w === 'gusts' || w === 'gust') { gustNext = true; continue; }
+          if (w === 'calm' || w === 'still' || w === 'none' || w === 'nil' || w === 'off') { q.speed = 0; continue; }
+          if (w === 'from' || w === 'the' || w === 'at' || w === 'of' || w === 'to' || w === 'is' || w === 'a') continue;
+          const two = COMPASS[w + ' ' + (tk[j + 1] || '')];
+          if (two) { q.from = two; j++; continue; }
+          if (COMPASS[w]) { q.from = COMPASS[w]; continue; }
+          if (w.endsWith('erly') && COMPASS[w.slice(0, -4)]) { q.from = COMPASS[w.slice(0, -4)]; continue; }
+          bad = w; break;
+        }
+        if (bad) return { error: 'The line cannot read "' + bad + '" of a wind. Say "wind 8 from the west" (metres a second unless kt, km/h or mph), "wind calm", or "wind" alone to hear it.' };
+        if (gustTo != null && q.speed > 0) q.gust = Math.max(1, gustTo / q.speed);
+        return this.adminSpawn(q);
       }
       const am = t.match(/^at\s+(\d+:\d{1,2}(?::\d{1,2})?|\d+(?:\.\d+)?\s*(?:s|sec|secs|second|seconds|m|min|mins|minute|minutes))\s+([\s\S]+)$/i);
       if (am) {

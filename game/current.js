@@ -298,6 +298,20 @@ P.mainsTouch=function(u     ,reg     ,V        ){
  }
  return{I,F:Fp,V,Vb,R:Zb+Re,path:regs.length>1?regs.join(' and ')+' to '+Bs[0].path.split(' to ')[1]:Bs[0].path,legs:!c.lying,lying:!!c.lying,region:regs[main],regions:regs,flashed,on:true};
 };
+/* (Long way down 7.358) What a man across two conductors V volts apart takes (two phases of a line, a man in the air
+   against both: nothing of him need touch the earth). The current goes in at one part and out at the other, through
+   each part's own way to his middle (the segments of IEC 60479-1, as bodyPath's are to his feet), with a root at each
+   contact once the voltage has broken his skin down. Its share through the heart is the larger of the two parts' own,
+   a leg's only if both are legs. */
+P.mainsAcross=function(u     ,regA        ,regB        ,V        ){
+ const G=CU.seg,T=CU.touch,k=this.currentThresholds(u);
+ const mid=(r        )=>r==='brain'?G.head+G.neck+G.trunk*.25:r==='arms'?G.arm+G.trunk*.25:r==='legs'?G.leg+G.trunk*.5:G.trunk*.25;
+ const inside=(mid(regA)+mid(regB))*k.R;
+ let Zb=inside,I=0,Vb=V;
+ for(let it=0;it<12;it++){Zb=Vb>=T.skin?inside+2*CU.root:inside*bodyZ(Vb);I=V/Zb;if(Math.abs(I*Zb-Vb)<.5)break;Vb=I*Zb;}
+ const F=regA==='legs'&&regB==='legs'?CU.F.legs:Math.max(regA==='legs'?.1:CU.F[regA]||1,regB==='legs'?.1:CU.F[regB]||1);
+ return{I,F,V,Vb,R:Zb,path:regA+' to '+regB+', across two conductors',legs:false,lying:false,region:mid(regA)<mid(regB)?regA:regB,regions:[regA,regB],flashed:false,on:true};
+};
 P.mainsDose=function(u     ,L     ,dt        ){
  if(!u||u.dead||CU.on!==true)return;
  const t=this.time,M=CU.mains,I=L&&L.I||0;

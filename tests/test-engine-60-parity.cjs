@@ -350,6 +350,10 @@ const BATTLE_READS={
  'trial.js':['document.addEventListener','document.body','document.createElement','document.readyState'],
  'wasm-core.js':['location.protocol'],
  'town-worker.js':['location.protocol'],
+ /* (Reviewed at the Long way down) the man's skin (The rig 7.349) is read from its file, or from the copy embedded
+    beside it when the game is opened from the disk, where a fetch is refused: where its bytes come from, never what
+    the battle does with them; headless it reads nothing */
+ 'rig-skin.js':['location.protocol'],
  'personnel-db.js':['document.body','document.createElement'],
  'melee-log.js':['document.addEventListener','document.createElement','document.querySelector'],
  'duel-yard.js':['document.addEventListener','document.body','document.createElement','document.getElementById','document.readyState']
@@ -505,7 +509,8 @@ test('In the page, a cry is the battle\'s and sounds as the battle\'s own sound 
  const got=[];s.onSound=(t,p)=>got.push([t,p]);
  const u=s.units.find(x=>x.alive&&!x.vehicle);
  assert.equal(typeof s.cryOut,'undefined','the page still has a cry of its own');
- const asScream=(voice,volume)=>{got.length=0;s.sound('scream',{x:u.x,y:u.y,indoor:s.indoors(u),voice,rate:s.voiceRate(u),volume});return got.slice();};
+ /* (Cut off 7.347) marked as his, for the page to stop it when he can no longer make it */
+ const asScream=(voice,volume)=>{got.length=0;s.sound('scream',{x:u.x,y:u.y,indoor:s.indoors(u),voice,rate:s.voiceRate(u),volume,by:u.id});return got.slice();};
  const pairs=[];
  for(const kind of ['scream','gasp','moan']){
   got.length=0;s.cryRaise(u,{kind,L1:90,push:.7,len:.8,drive:1});

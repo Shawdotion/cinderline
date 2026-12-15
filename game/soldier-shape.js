@@ -109,7 +109,7 @@ shape.later.push(...'longShot trialMan'.split(' ').filter(f=>!shape.fields.inclu
 shape.later.push(...`
   _effortW fit _mzAt _muzzle knowDown _radioContact _unseenAt cries _radioSaid _cry _radioPend _toldAt _lieAt frozen
   frozenAt alert rotorLookAt rotorSeen rotorAim _under _kcrowd _kd _zcrowd _zcrowdS crowds crowdsT know _vicPace
-  unmanned civilian vip meleeArm roeOrder civ routine _mmCornT _mmCornV _mmCorn bittenAt turned risen proneAfterThrow
+  unmanned civilian vip meleeArm roeOrder civ routine _mmCornT _mmCornV _mmCorn bittenAt turned risen proneAfterThrow encounterHold
   _seek careSkip primaryBroken
   _msDice crewDress kitRole crewOf seat resupplyAt careNeedless careNeedlessAt aidPostOverride airDecided airUntil
   postCareUntil boardClear riverJob rotorSeat isCommander aaKind aaTubes aa mech series form mb liftCell corneredDecision
@@ -123,6 +123,8 @@ shape.later.push(...`
    working in a lorry's bed (unload.ts: where he stands in it and the floor under his feet); (Heavy things) what his left
    hand holds when each hand has one (handle.ts carry2) */
 shape.later.push(...['workParty','partyFill','inBed','carry2','pairJob'].filter(f=>!shape.fields.includes(f)&&!shape.later.includes(f)));
+/* (Through the glass 7.345) the binoculars he carries (attach.ts binosOf: a kind's key, null for none) */
+shape.later.push(...['binos'].filter(f=>!shape.fields.includes(f)&&!shape.later.includes(f)));
 /* (The halter 7.330) the Foundry's halter on his head (halter.ts): the drone's id while it is on him, and the record of
    what it has done to him */
 shape.later.push(...['halter','haltered'].filter(f=>!shape.fields.includes(f)&&!shape.later.includes(f)));
@@ -152,6 +154,31 @@ shape.later.push(...['dumped','magsWanted','packOff'].filter(f=>!shape.fields.in
    resupply (ammunition.ts). In the 906-man battle with a base they split the men into 8 layouts by 1.5 s; one side's
    watches alone split the army in two, 408 and 404. */
 shape.later.push(...['_watch','lifeState','resting','campId','campBed','campKit','onTube','campCrew','supplyAt'].filter(f=>!shape.fields.includes(f)&&!shape.later.includes(f)));
+/* (Found 2026-12-13, measuring the base on its own core) what a place, its battalion and a helicopter hang on a man: his
+   pid at the place and his id in the campaign (places.ts), whether he is asleep in his cot and the arms kept for him
+   while he lives there (battalion.ts, armoury.ts, life.ts), and the helicopter he crews, his part in it and his seat
+   (inseat.ts, ejection.ts). At the base (571 men) they split the men into four layouts by 4 s, the most the engine
+   reads by one guess at a field's place before it looks each up by its name. */
+shape.later.push(...['placePid','campaignId','asleepInCot','lifeArms','rotorCrewOf','crewRole','rotorSeated'].filter(f=>!shape.fields.includes(f)&&!shape.later.includes(f)));
+/* (Green light 7.354) a jumper: the life preserver worn for a drop near deep water (paratroopers.ts), and, since a man
+   who comes down in a river is the water's in any battle, the water's own records of him (cold.ts: the swimmer, what
+   the cold has done to him, and when his kit went into it) */
+shape.later.push(...['lpu','swimmer','cold','ditchedAt'].filter(f=>!shape.fields.includes(f)&&!shape.later.includes(f)));
+/* (Long way down) a man high in thin air: his oxygen bottle and the dose the height has given him (thin-air.ts);
+   and a dropped vehicle's crewman, the load he is making for (paratroopers.ts) */
+shape.later.push(...['oxygen','hypoxia','dropCrewFor'].filter(f=>!shape.fields.includes(f)&&!shape.later.includes(f)));
+/* (The face 7.365) an airman out of his aircraft (ejection.ts): what he flew ('jet-west', 'jet-east', 'rotor'), whose
+   flight helmet he still wears (helmets.ts), and the aircraft he left */
+shape.later.push(...['airman','ejectedFrom'].filter(f=>!shape.fields.includes(f)&&!shape.later.includes(f)));
+/* (Long way down) what getting into a vehicle hangs on a man: the vehicle he makes for and until when he is getting in,
+   when his way to its door was last found, the nearest he has come and when, whether he has tried, and the door he
+   was given (embark.ts, mounts.ts); the door he is bound for at a helicopter (boarding.ts); and what a dead man's
+   blood has still to give the ground (ground-marks.ts). Each was hung on him undeclared, and the men who had got in
+   anywhere went to a layout of their own. */
+shape.later.push(...['mountTarget','embusUntil','embarkRouteAt','embarkBest','embarkBestAt','embarkTried','embarkDoor','boardDoor','postmortemSeep'].filter(f=>!shape.fields.includes(f)&&!shape.later.includes(f)));
+/* (Flesh and bone) whether the battle holds a solid body for him (flesh-men.ts): 1 held to his plan, 2 off his feet
+   and free, when his place and his height are his body's. */
+shape.later.push(...['_solid'].filter(f=>!shape.fields.includes(f)&&!shape.later.includes(f)));
 /* And the battle's own: the fields the battle gains as it is fought (its caches, its indexes, its counters, the
    systems made at their first use), from the same 18 battles. sim.js declares each the battle has nowhere yet, on
    itself or its prototype, as its making ends. */

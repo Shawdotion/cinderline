@@ -712,6 +712,8 @@ AV.drawAircraft=function(D     ,a     ,opts     ){
   let Mp=m4.mul(M,m4.rt(m3.axis(part.axis,ang),part.pivot));
   if(part.offset)Mp=m4.mul(Mp,m4.rt([1,0,0,0,1,0,0,0,1],part.offset));
   (part.glass?D.glass:D.opaque).push({mesh:part.mesh,m:Mp,mat:part.glass?6:0,spec:part.glass?.9:.35,alpha:part.glass?.55:1});
+  /* (In his hands 7.370) the frame its glass is held in (air-models.ts canopy) */
+  if(part.frame)D.opaque.push({mesh:part.frame,m:Mp,mat:0,spec:.35,alpha:1});
  }
  /* The flame of an afterburner, and the heat of an engine at any power: a shimmer of thin smoke. */
  const lkE=.15+.85*(opts.dark==null?1:clamp(opts.dark,0,1));

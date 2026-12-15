@@ -205,6 +205,8 @@
   function solidity(o     )         {
     if (o.fixture === 'hedge') return 0.5;
     if (o.fixture === 'hedgehog') return 0.15;
+    /* (The mayfly 7.348) a thing that says how much of its box is in the air's way (a wire mesh, a rope net) */
+    if (typeof o.solidity === 'number') return o.solidity;
     return 1;
   }
 
@@ -355,6 +357,28 @@
       Field.injectSquare(field, x0, y0, size, 0, coarse * l0, true); Field.injectSquare(field, x0, y0, size, 1, coarse * l1, true); Field.injectSquare(field, x0, y0, size, 2, coarse * l2, true);
     }
     const x = x0 + size / 2, y = y0 + size / 2;
+    for (let i = M.length - 1; i >= 0 && i >= M.length - 8; i--) {
+      const m = M[i];
+      if (m.src === src && sim.time - m.t < 10 && (m.x - x) ** 2 + (m.y - y) ** 2 < 400) return;
+    }
+    M.push({ x, y, t: sim.time, src });
+    while (M.length > MADE_MAX || (M.length && sim.time - M[0].t > MADE_FOR)) M.shift();
+  }
+
+  /* (The mayfly 7.348) The same into the one cell that holds (x, y): what a narrow jet lifts from a metre of ground
+     (downwash.ts, which works such a jet cell by cell). It keeps no note of what made it: the caller notes each kind once
+     for the whole jet (noteKind), where a note for every cell searched the list fifty times a jet. */
+  function putKindCell(sim     , name        , x        , y        , amount        , l0        , l1        , l2        )       {
+    if (!isOn() || !(amount > 0)) return;
+    const kind = KINDS[name] || KINDS.blastDust, field = fieldOf(sim);
+    const grit = kind.grit || 0, fine = amount * (1 - grit), coarse = amount * grit;
+    if (fine > 0) Field.injectCell(field, x, y, fine * l0, fine * l1, fine * l2);
+    if (coarse > 0) Field.injectCell(field, x, y, coarse * l0, coarse * l1, coarse * l2, true);
+  }
+  /* What made the smoke about (x, y), noted for its colour where no note of it is within 20 m and 10 s. */
+  function noteKind(sim     , name        , x        , y        )       {
+    if (!isOn()) return;
+    const field = fieldOf(sim), M = sourcesOf(field).made, src = Math.max(0, KIND_NAMES.indexOf(name));
     for (let i = M.length - 1; i >= 0 && i >= M.length - 8; i--) {
       const m = M[i];
       if (m.src === src && sim.time - m.t < 10 && (m.x - x) ** 2 + (m.y - y) ** 2 < 400) return;
@@ -805,7 +829,7 @@
   }
 
   root.CinderSmoke = {
-    KINDS, SEE, model: SF, isOn, airOf, putKind, putKindSquare, solidsIn, solidity, colourAt, emitters, lineDepth, hiddenBeyond, trainingOf, thresholdOf, contrastOf,
+    KINDS, SEE, model: SF, isOn, airOf, putKind, putKindSquare, putKindCell, noteKind, solidsIn, solidity, colourAt, emitters, lineDepth, hiddenBeyond, trainingOf, thresholdOf, contrastOf,
     transmittance: (tau        ) => exp(-tau),
   };
   if (typeof module !== 'undefined') module.exports = root.CinderSmoke;

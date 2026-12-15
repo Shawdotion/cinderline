@@ -111,7 +111,7 @@ S.plainCandidates=plainCandidates;
    that compare with it are retired together. `check` (the tests):
    stop on any kept box that worldBox would no longer hand back as it is, which is a structure reshaped without the
    grid being rebuilt (operations.js rebuildSpatial, THE RULE). */
-const MODEL     ={field:true,hint:true,vehicleTargets:true,points:true,groundFirst:true,stats:null,check:false};
+const MODEL     ={field:true,hint:true,vehicleTargets:true,points:true,groundFirst:true,stats:null,check:false,patch:true,hullEye:true,over:true};
 S.losFastModel=MODEL;
 /* Whether the last line to a hull that was not answered by a structure was hidden by the ground (vehicleLOS): only
    ever which question is asked first, never the answer. */
@@ -146,12 +146,59 @@ function stale(F     ,k     ){const o=F.objs[k];
    al      hit points read once for a whole batch (inBatch), as 1 standing, 0 fallen; as, an: the batch each was read
            in (Room: read the first time a line of the batch meets the structure, standingIn)
    veh     some structure is also a vehicle: mounts.js's rule would then reach into the grid, and the narrowings
-           2 and 3 hand back; foreign: a cell holds a structure not at its own place in the list (see above) */
+           2 and 3 hand back; foreign: a cell holds a structure not at its own place in the list (see above)
+   cb, cv  (Over the walls 7.347) cell c's box at 5c, once cv[c]: the square round the plans of every structure in it
+           (x0, x1, y0, y1) and the highest top among them, a millimetre out each way (cellBox) */
 function field(sim     ){
  const F=sim._sightField;
- if(F!==undefined&&F.objs===sim.objects&&F.n===sim.objects.length&&F.gv===sim.gridVersion&&F.cells===sim.cells&&F.gw===sim.gridW)return F;
+ if(F!==undefined&&F.objs===sim.objects&&F.n===sim.objects.length&&F.cells===sim.cells&&F.gw===sim.gridW){
+  if(F.gv===sim.gridVersion)return F;
+  if(MODEL.patch&&patch(sim,F)){if(MODEL.stats)MODEL.stats.patch=(MODEL.stats.patch||0)+1;return F;}
+ }
  if(MODEL.stats)MODEL.stats.pack=(MODEL.stats.pack||0)+1;
  return pack(sim,F);
+}
+/* (Only what changed 7.346) The field brought up to the grid's version by what changed, not packed again. Where no cell has
+   changed since the field was packed (the grid is the same array: operations.ts gridUpdate), the packed cells, every
+   structure's cells and the counts of what each cell holds stand as they are, and the only thing a new version can have
+   changed is the box of a structure the grid saw moved within its own cells, or raised, lowered or turned in place
+   (S.gridDelta lists them, for each of the grid's last sixteen versions). Each of those is asked again what pack asks
+   of every structure: whether its kept edges still stand, and whether a box is kept for it now; and a structure that
+   starts or stops waiting for its box is counted in or out of the cells it is in, as pack would count it. A structure
+   whose cells are not a plain rectangle (rect empty, but in the grid) cannot be counted that way, and the field is
+   packed. Any version the record cannot speak for, and the field is packed, as before. Off (MODEL.patch false): packed
+   on every new version, as before, for the checks to set the two side by side. */
+function patch(sim     ,F     ){
+ const GD=S.gridDelta,to=sim.gridVersion,from=F.gv;
+ if(typeof GD!=='function'||!(to>from)||to-from>16)return false;
+ /* a rebuild asked for and not yet made (living.ts requestGridRebuild): something has changed since the last that no
+    record lists, and pack, asking every structure, would see it */
+ if(sim._gridDue===true){if(MODEL.stats)MODEL.stats.due=(MODEL.stats.due||0)+1;return false;}
+ const objs=F.objs,ok=F.ok,wb=F.wb,R=F.rect,cnt=F.cnt,U=F.unb,GW=F.gw;
+ for(let v=from+1;v<=to;v++){const l=GD(sim,v);if(l===null)return false;
+  for(let q=0;q<l.length;q++){const k=l[q],r=k*4;if(R[r+1]<R[r]&&cnt[k]!==0)return false;}}
+ for(let v=from+1;v<=to;v++){const l=GD(sim,v);
+  for(let q=0;q<l.length;q++){const k=l[q],o=objs[k],was=ok[k];
+   if(o==null){ok[k]=0;}
+   else{if(was===1&&!(o._wb===wb[k]&&kept(o)))ok[k]=0;
+    if(ok[k]===0&&kept(o))edges(F,k,o._wb);}
+   const now=ok[k];
+   if(now!==was){const r=k*4,d=now===0?1:-1;
+    for(let gy=R[r+2];gy<=R[r+3];gy++)for(let gx=R[r];gx<=R[r+1];gx++){U[gy*GW+gx]+=d;F.ub+=d;}}
+   clearCells(F,k);}}
+ F.gv=to;F.inBatch=false;
+ if(MODEL.check)fieldCheck(F);
+ return true;
+}
+/* With MODEL.check on, after each patch: every kept box is the one worldBox would hand back as it is, and no cell counts
+   fewer structures waiting for their box than it holds (walk passes a cell over on that count). */
+function fieldCheck(F     ){
+ const objs=F.objs,ok=F.ok,cs=F.cs,ci=F.ci,U=F.unb,NC=cs.length-1;let all=0;
+ for(let k=0;k<F.n;k++)if(ok[k]===1)stale(F,k);
+ for(let c=0;c<NC;c++){let w=0;for(let m=cs[c];m<cs[c+1];m++)if(ok[ci[m]]===0)w++;
+  if(U[c]<w)throw new Error('sight field: cell '+c+' counts '+U[c]+' structures waiting for their box and holds '+w);all+=w;}
+ if(F.ub<all)throw new Error('sight field: '+F.ub+' structures counted waiting for their box, '+all+' wait');
+ void objs;
 }
 function pack(sim     ,F     ){
  const objs=sim.objects,n=objs.length,cells=sim.cells,GW=sim.gridW|0,GH=sim.gridH|0,NC=GW*GH;
@@ -161,8 +208,8 @@ function pack(sim     ,F     ){
   const cap=Math.max(64,n+(n>>1)),G={objs,n:0,cap,gv:NaN,cells:null,gw:-1,box:new Float64Array(cap*6),ok:new Uint8Array(cap),wb:new Array(cap),
    st:new Int32Array(cap),al:new Uint8Array(cap),as:new Uint32Array(cap),an:0,rect:new Int32Array(cap*4),cnt:new Int32Array(cap),last:new Int32Array(cap),
    yw:new Uint8Array(cap),yt:new Float64Array(cap*4),
-   cs:null,ci:null,unb:null,ub:0,stamp:0,inBatch:false,veh:false,foreign:false};
-  if(keep){G.box.set(F.box);G.ok.set(F.ok);G.yw.set(F.yw);G.yt.set(F.yt);for(let k=0;k<F.n;k++)G.wb[k]=F.wb[k];G.stamp=F.stamp;G.st.set(F.st);G.cs=F.cs;G.ci=F.ci;G.unb=F.unb;}
+   cs:null,ci:null,unb:null,ub:0,stamp:0,inBatch:false,veh:false,foreign:false,cb:null,cv:null};
+  if(keep){G.box.set(F.box);G.ok.set(F.ok);G.yw.set(F.yw);G.yt.set(F.yt);for(let k=0;k<F.n;k++)G.wb[k]=F.wb[k];G.stamp=F.stamp;G.st.set(F.st);G.cs=F.cs;G.ci=F.ci;G.unb=F.unb;G.cb=F.cb;G.cv=F.cv;}
   F=sim._sightField=G;
  }
  const ok=F.ok,wb=F.wb,R=F.rect,cnt=F.cnt,last=F.last;
@@ -198,7 +245,9 @@ function pack(sim     ,F     ){
   unb[c]=u;ub+=u;}
  /* A structure is in every cell of the rectangle round the cells it is in, once each, or the hint does not use it. */
  for(let k=0;k<n;k++){const r=k*4;if(R[r+1]>=R[r]&&cnt[k]!==(R[r+1]-R[r]+1)*(R[r+3]-R[r+2]+1)){R[r]=GW;R[r+1]=-1;}}
- F.cs=cs;F.ci=ci;F.unb=unb;F.ub=ub;F.n=n;F.gv=sim.gridVersion;F.cells=cells;F.gw=sim.gridW;F.veh=veh;F.foreign=foreign;F.parts=parts;F.inBatch=false;
+ /* (Over the walls 7.347) each cell's box is worked out again the first time a line comes to it (cellBox) */
+ const cb=F.cb!==null&&F.cb.length===NC*5?F.cb:new Float64Array(NC*5),cv=F.cv!==null&&F.cv.length===NC?F.cv:new Uint8Array(NC);cv.fill(0);
+ F.cs=cs;F.ci=ci;F.unb=unb;F.ub=ub;F.n=n;F.gv=sim.gridVersion;F.cells=cells;F.gw=sim.gridW;F.veh=veh;F.foreign=foreign;F.parts=parts;F.inBatch=false;F.cb=cb;F.cv=cv;
  return F;
 }
 /* Room: whether structure k stands, in a batch (S.losBatch): its hit points read the first time a line of the batch
@@ -232,6 +281,54 @@ function fill(sim     ,F     ,k     ,o     ){
  edges(F,k,c);
  const R=F.rect,r=k*4,U=F.unb,GW=F.gw;
  for(let gy=R[r+2];gy<=R[r+3];gy++)for(let gx=R[r];gx<=R[r+1];gx++){U[gy*GW+gx]--;F.ub--;}
+ clearCells(F,k);
+}
+/* (Over the walls 7.347) Structure k's edges have been written: the boxes of the cells it is in are worked out again. */
+function clearCells(F     ,k     ){
+ const R=F.rect,r=k*4,cv=F.cv,GW=F.gw;if(cv===null)return;
+ for(let gy=R[r+2];gy<=R[r+3];gy++)for(let gx=R[r];gx<=R[r+1];gx++)cv[gy*GW+gx]=0;
+}
+/* (Over the walls 7.347) Cell c's box: the square round the plans of the structures in it, a turned one by the square
+   round it (its half-lengths along x and y by its cosine and sine), and the highest of their tops; a millimetre out each
+   way, which is far more than the rounding in any test it stands for (a box's edges are a few kilometres at most, so
+   the rounding is under a millionth of a millimetre). Asked only of a cell where no structure waits for its box, so
+   every edge is a kept one. A structure with an edge that is not a number can be struck by hitAt anywhere (its tests
+   never fail), so a cell holding one has a box round everything. */
+function cellBox(F     ,c     ){
+ const cs=F.cs,ci=F.ci,B=F.box,T=F.yt,yw=F.yw,CB=F.cb,o=c*5;
+ let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity,zt=-Infinity,bad=false;
+ for(let m=cs[c],e=cs[c+1];m<e;m++){const k=ci[m],j=k*6;
+  const top=B[j+5];if(!(top<=zt))zt=top;
+  if(yw[k]===1){const q=k*4,cx=T[q],cy=T[q+1],co=Math.abs(T[q+2]),si=Math.abs(T[q+3]),hw=Math.max(-B[j],B[j+1]),hd=Math.max(-B[j+2],B[j+3]);
+   const hx=co*hw+si*hd,hy=si*hw+co*hd,a0=cx-hx,a1=cx+hx,b0=cy-hy,b1=cy+hy;
+   if(!(a0<=a1&&b0<=b1))bad=true;else{if(a0<x0)x0=a0;if(a1>x1)x1=a1;if(b0<y0)y0=b0;if(b1>y1)y1=b1;}}
+  else{const a0=B[j],a1=B[j+1],b0=B[j+2],b1=B[j+3];
+   if(!(a0<=a1&&b0<=b1))bad=true;else{if(a0<x0)x0=a0;if(a1>x1)x1=a1;if(b0<y0)y0=b0;if(b1>y1)y1=b1;}}
+  if(!(B[j+4]<=top))bad=true;}
+ if(bad||zt!==zt){x0=-Infinity;x1=Infinity;y0=-Infinity;y1=Infinity;zt=Infinity;}
+ CB[o]=x0-1e-3;CB[o+1]=x1+1e-3;CB[o+2]=y0-1e-3;CB[o+3]=y1+1e-3;CB[o+4]=zt+1e-3;F.cv[c]=1;
+}
+/* (Over the walls 7.347) True when the line a + t*d, 0 <= t <= 1, can strike nothing in cell c: its plan misses the
+   cell's box, or it is over the highest top in the cell wherever its plan is inside that box. Every structure in the
+   cell is inside the box, so none of them can be struck anywhere along the line, and leaving them untested in this
+   cell leaves every answer as it was: nothing the walk would have found is in it, and a structure in it that is in a
+   later cell too is met there as before. The line is straight, so its height over the stretch is least at one end. */
+function overCell(F     ,c     ,ax     ,ay     ,az     ,dx     ,dy     ,dz     ,fx     ,fy     ){
+ if(F.cv[c]===0)cellBox(F,c);
+ const CB=F.cb,o=c*5;
+ let lo=0,hi=1,t1,t2,t;
+ if(fx){if(ax<CB[o]||ax>CB[o+1])return true;}
+ else{t1=(CB[o]-ax)/dx;t2=(CB[o+1]-ax)/dx;if(t1>t2){t=t1;t1=t2;t2=t;}if(t1>lo)lo=t1;if(t2<hi)hi=t2;if(lo>hi)return true;}
+ if(fy){if(ay<CB[o+2]||ay>CB[o+3])return true;}
+ else{t1=(CB[o+2]-ay)/dy;t2=(CB[o+3]-ay)/dy;if(t1>t2){t=t1;t1=t2;t2=t;}if(t1>lo)lo=t1;if(t2<hi)hi=t2;if(lo>hi)return true;}
+ const z0=az+dz*lo,z1=az+dz*hi;
+ return (z0<z1?z0:z1)>CB[o+4];
+}
+/* With MODEL.check on: a cell the walk passed over holds nothing the line strikes (counted in MODEL.stats.over). */
+function overCheck(F     ,c     ,ax     ,ay     ,az     ,dx     ,dy     ,dz     ,fx     ,fy     ,fz     ){
+ if(MODEL.stats)MODEL.stats.over=(MODEL.stats.over||0)+1;
+ for(let m=F.cs[c],e=F.cs[c+1];m<e;m++){const k=F.ci[m];
+  if(hitK(F,k,ax,ay,az,dx,dy,dz,fx,fy,fz)>=0)throw new Error('sight field: cell '+c+' was passed over and structure '+k+' in it is struck');}
 }
 function stampOf(F     ){if(F.stamp>=0x7ffffff0){F.st.fill(0);F.stamp=0;}return ++F.stamp;}
 /* sim.js's segmentBox on structure k's edges, for the line a + t*d: the same operations in the same order (the
@@ -274,6 +371,10 @@ function walk(sim     ,F     ,a     ,b     ,ignore     ,tb     ){
  const C=sim.GRID_CELL,pad=sim.GRID_PAD,GW=sim.gridW,GH=sim.gridH,cs=F.cs,ci=F.ci,objs=F.objs,unb=F.unb;
  const B=F.box,ok=F.ok,st=F.st,inB=F.inBatch,stamp=stampOf(F),ik=placeOf(objs,ignore),whole=tb!==undefined,chk=MODEL.check;
  const ax=a.x,ay=a.y,az=a.z,dx=b.x-ax,dy=b.y-ay,dz=b.z-az,fx=Math.abs(dx)<1e-9,fy=Math.abs(dy)<1e-9,fz=Math.abs(dz)<1e-9;
+ /* (Over the walls 7.347) A cell whose box the line passes over or beside is not looked into: in seed 23's skirmish a
+    line to a man is a kilometre and 140 cells, and of the 178 structures it tested 97% were below it where it passed
+    them. Not for a line with an end or a length that is not a number, which hitAt can find striking anything. */
+ const over=MODEL.over===true&&Number.isFinite(ax)&&Number.isFinite(ay)&&Number.isFinite(az)&&Number.isFinite(dx)&&Number.isFinite(dy)&&Number.isFinite(dz);
  let gx=Math.floor(ax/C)+pad,gy=Math.floor(ay/C)+pad;
  const ex=Math.floor(b.x/C)+pad,ey=Math.floor(b.y/C)+pad;
  const stepX=dx>0?1:dx<0?-1:0,stepY=dy>0?1:dy<0?-1:0;
@@ -284,7 +385,8 @@ function walk(sim     ,F     ,a     ,b     ,ignore     ,tb     ){
  for(let guard=0;guard<4096;guard++){
   if(gx>=0&&gy>=0&&gx<GW&&gy<GH){const c=gy*GW+gx;
    if(struck>=0){if(F.ub===0)return struck;}
-   if(struck<0||unb[c]!==0)for(let m=cs[c],e=cs[c+1];m<e;m++){const k=ci[m];
+   if(struck<0&&over&&unb[c]===0&&cs[c+1]>cs[c]&&overCell(F,c,ax,ay,az,dx,dy,dz,fx,fy)){if(chk)overCheck(F,c,ax,ay,az,dx,dy,dz,fx,fy,fz);}
+   else if(struck<0||unb[c]!==0)for(let m=cs[c],e=cs[c+1];m<e;m++){const k=ci[m];
     if(st[k]!==stamp&&(inB?standingIn(F,objs,k):objs[k].hp>0)){st[k]=stamp;if(k!==ik){
      if(ok[k]===0)fill(sim,F,k,objs[k]);else if(chk)stale(F,k);
      if(struck<0){const t=hitK(F,k,ax,ay,az,dx,dy,dz,fx,fy,fz);if(t>=0&&(!whole||t<=tb)){struck=k;if(!whole||F.ub===0)return k;}}}}}}
@@ -395,6 +497,28 @@ function walkNearer(sim     ,source     ,target     ,ignore     ,tb     ){
  return blocked;
 }
 
+/* (Over the walls 7.347) Whether a vehicle or a transport other than H and `ignore` is struck before H along the line,
+   by the original's list (operations.js collisionCandidates, reinforcements.js: the vehicles standing, each once, then
+   the transports not gone) and its tie rule (one listed before H wins a tie, one after it must be nearer). Every one of
+   them has been boxed already on this line, so this boxes nothing. */
+function before(sim     ,source     ,target     ,ignore     ,H     ,tH     ){
+ const vs=sim.vehicles,ts=sim.transports,stamp=sim._ccStamp=(sim._ccStamp||0)+1;
+ let ahead=true;
+ if(vs)for(let i=0;i<vs.length;i++){const v=vs[i];
+  if(!(v.hp>0)||v._cc===stamp)continue;v._cc=stamp;
+  if(v===H){ahead=false;continue;}
+  if(v===ignore)continue;
+  const h=segmentBox(source,target,sim.worldBox(v));
+  if(h&&(ahead?h.t<=tH:h.t<tH))return true;}
+ if(ts)for(let i=0;i<ts.length;i++){const t=ts[i];
+  if(t.departed)continue;
+  if(t===H){ahead=false;continue;}
+  if(t===ignore)continue;
+  const h=segmentBox(source,target,sim.worldBox(t));
+  if(h&&(ahead?h.t<=tH:h.t<tH))return true;}
+ return false;
+}
+
 /* ---- the hint table and the batch ------------------------------------------------------------------------------
    For each man looking (by id) and each man looked at (by id), the wall that last hid one from the other, as its
    place in the structure list plus one. sight-lines.js names the looker's row while it works out a batch. In memory
@@ -431,16 +555,27 @@ function vehicleLOS(sim     ,source     ,target     ,ignore     ,b     ,F     ,F
     no hull round the eye that the line strikes: mounts.js would cast again without it. Counted and looked for in
     one pass over each list (the battalion landing has sixty transports); a hull is only ever boxed here if the
     original would box it too, being one of its candidates, and the one looked at only once it is known to be. */
- let inV=0,inT=0,hull=false;
+ /* (The eye in a hull 7.347) Two hulls round the eye are still the original's; one is answered here, below. */
+ const most=MODEL.hullEye&&ignore==null?2:1;
+ let inV=0,inT=0,round=null,rounds=0;
  if(vs)for(let i=0;i<vs.length;i++){const v=vs[i];
   if(v===b){inV++;continue;}
-  if(!hull&&v!==ignore&&v.hp>0&&v.vehicle&&inHull(source,v)&&segmentBox(source,target,sim.worldBox(v)))hull=true;}
+  if(rounds<most&&v!==ignore&&v.hp>0&&v.vehicle&&inHull(source,v)&&segmentBox(source,target,sim.worldBox(v))){round=v;rounds++;}}
  if(ts)for(let i=0;i<ts.length;i++){const t=ts[i];
   if(t===b){inT++;continue;}
-  if(!hull&&!t.departed&&t!==ignore&&t.vehicle&&inHull(source,t)&&segmentBox(source,target,sim.worldBox(t)))hull=true;}
- if(hull||inV+inT!==1||(inV===1?!(b.hp>0):b.departed))return undefined;
+  if(rounds<most&&!t.departed&&t!==ignore&&t.vehicle&&inHull(source,t)&&segmentBox(source,target,sim.worldBox(t))){round=t;rounds++;}}
+ if(rounds>=most||inV+inT!==1||(inV===1?!(b.hp>0):b.departed))return undefined;
  if(F0!==null&&placeOf(F0.objs,b)>=0)return undefined;
  if(inHull(source,b))return undefined;
+ /* (The eye in a hull 7.347) A man riding in a carrier looks out through its hull: mounts.js casts the line, strikes the
+    hull round his eye first, and casts it again with that hull left out, and nothing else left out (it is left out in
+    place of the line's own `ignore`, which is none here). Whatever the first cast met first, the answer is the second
+    cast's: if the hull was first, it is the second cast; if something else was, that thing is struck before the hull
+    looked at in the second cast too, or is that hull, and either way the two agree; and the ground is asked to the
+    same place. So it is this same question with the hull round the eye as the one left out. Every such line had gone to
+    the original, two full casts of three hundred structures each: in seed 23's skirmish, with the sections riding,
+    one line in eighteen and 7.5% of the battle's time. Switch: MODEL.hullEye. */
+ if(rounds===1){ignore=round;if(MODEL.stats)MODEL.stats.hullEye=(MODEL.stats.hullEye||0)+1;}
  const hb=segmentBox(source,target,sim.worldBox(b));
  /* (Room for a battalion) A line that passes over the hull it is drawn to. A vehicle is looked at 1.7 m over the ground
     under it (sight-lines.js body), and a car or a motorbike is lower than that, so the line ends in the air over its
@@ -530,27 +665,46 @@ P.losBlocked=function(source     ,target     ,ignore     ,b     ){
  //    are still the original's to answer.
  //    A point a wall already hides, with nothing to leave out, is hidden whatever else the line meets: the hulls
  //    are only asked for their boxes, as the original's nearest-hit ray asked every candidate for its box.
- let inside=0;
+ let inside=0,tH=0,ignV=false,round=null;
  const quick=struck&&!ignore,vs=this.vehicles;
  if(vs){const stamp=this._ccStamp=(this._ccStamp||0)+1;
   for(let i=0;i<vs.length;i++){const v=vs[i];
   if(!(v.hp>0)||v._cc===stamp)continue;v._cc=stamp;
-  if(v===ignore)continue;
+  if(v===ignore){ignV=true;continue;}
   if(quick){if(!keptHull(v))this.worldBox(v);continue;}
-  if(segmentBox(source,target,this.worldBox(v))){
-   if(v.vehicle&&inHull(source,v))inside++;
+  const h=segmentBox(source,target,this.worldBox(v));
+  if(h){
+   if(v.vehicle&&inHull(source,v)){inside++;tH=h.t;round=v;}
    else struck=true;
   }}}
  const ts=this.transports;
  if(ts)for(let i=0;i<ts.length;i++){const t=ts[i];
-  if(t.departed||t===ignore)continue;
+  if(t.departed)continue;
+  if(t===ignore){ignV=true;continue;}
   if(quick){if(!keptHull(t))this.worldBox(t);continue;}
-  if(segmentBox(source,target,this.worldBox(t))){
-   if(t.vehicle&&inHull(source,t))inside++;
+  const h=segmentBox(source,target,this.worldBox(t));
+  if(h){
+   if(t.vehicle&&inHull(source,t)){inside++;tH=h.t;round=t;}
    else struck=true;
   }}
- /* For a point, a hull round the eye with the observer's own hull left out: the second cast would box that hull. */
- if(point&&inside&&ignore)return baseLOS.call(this,source,target,ignore,b);
+ /* For a point, a hull round the eye with the observer's own hull left out: the second cast would box that hull.
+    (Over the walls 7.347) With one hull round the eye and the one left out a live vehicle or transport (a crew asking
+    whether a launcher riding in a carrier sees a place it might stand: ai-vehicles.js), it is answered here. The first
+    cast meets the hull round the eye first unless something comes before it by the original's rule (a structure at or
+    before it, a hull or a transport listed before it at or before it, or after it before it, the ground before it, asked
+    to the same place as the first cast asks it): then that is struck, and the line is blocked. Otherwise the second
+    cast leaves out the hull round the eye and no longer the one left out, which it boxes, and the line is blocked if
+    anything else was struck, or that one is, or the ground. Those lines had gone to the original: two casts of three
+    hundred structures. */
+ if(point&&inside&&ignore){
+  if(!(MODEL.hullEye&&inside===1&&ignV&&placeOf(this.objects,ignore)<0))return baseLOS.call(this,source,target,ignore,b);
+  if(MODEL.stats)MODEL.stats.hullEyePoint=(MODEL.stats.hullEyePoint||0)+1;
+  let first=!(struck&&((F!==null?walk(this,F,source,target,ignore,tH)>=0:walkNearer(this,source,target,ignore,tH))||before(this,source,target,ignore,round,tH)));
+  if(first&&tH>0){const g=this.groundHit(source,target,tH);if(g&&g.t<tH)first=false;}
+  if(!first)return true;
+  if(segmentBox(source,target,this.worldBox(ignore))||struck)return true;
+  return !!this.groundHit(source,target,undefined);
+ }
  if(struck)return true;
  if(inside>1||inside&&ignore)return baseLOS.call(this,source,target,ignore,b);
  // 3. Nothing solid in the way: the ground, uncapped, exactly as battlefield.js asks it.

@@ -156,7 +156,7 @@ P.blast=function(p     ){
   const open=this.blastEffectOn(u,p,false);
   if(open.overpressure<THROW.startle&&open.velocity<THROW.stagger)continue;
   const shielded=!!this.ray({x:p.x,y:p.y,z:ground+.8},
-                            {x:u.x,y:u.y,z:(this.heightAt?.(u.x,u.y)||0)+.8});
+                            {x:u.x,y:u.y,z:(this.heightAt?.(u.x,u.y)||0)+(u.perchZ>0?u.perchZ:0)+.8});   // (Open sky 7.364: where he is, a man in the air or up on something)
   caught.push({u,e:shielded?this.blastEffectOn(u,p,true):open,wasDead:!!u.dead});
  }
  baseBlast.call(this,p);
@@ -317,13 +317,17 @@ function onSlope(sim     ,u     ,t     ,dt        ,R     ){
  let ex=gx,ey=gy;
  if(W){if((x<=2.01&&gx>0)||(x>=W-2.01&&gx<0))ex=0;if((y<=2.01&&gy>0)||(y>=Hm-2.01&&gy<0))ey=0;}
  const mu=R?R.mu:FLY.slide/9.81,hold=mu*9.81*cos+(t.brake||0)/M,push=9.81*Math.sqrt(ex*ex+ey*ey)*cos;
- let vx=t.vx-9.81*ex/q*dt,vy=t.vy-9.81*ey/q*dt;
+ /* (Green light 7.354) something pulling him over the ground (t.tow, N: a canopy still full of wind, paratroopers.ts): its
+    pull is with the slope's, against what holds him; held at the battle's edge as the slope's is */
+ let tx=t.tow?t.tow.x/M:0,ty=t.tow?t.tow.y/M:0;
+ if(W&&t.tow){if((x<=2.01&&tx<0)||(x>=W-2.01&&tx>0))tx=0;if((y<=2.01&&ty<0)||(y>=Hm-2.01&&ty>0))ty=0;}
+ let vx=t.vx+(tx-9.81*ex/q)*dt,vy=t.vy+(ty-9.81*ey/q)*dt;
  const vn=vx*gx+vy*gy,vs=Math.sqrt(vx*vx+vy*vy+vn*vn);
  const dec=hold+(R&&R.drag?R.drag*vs*vs/M:0),k=vs>1e-9?Math.max(0,1-dec*dt/vs):0;
  t.vx=vx*k;t.vy=vy*k;
  /* he follows the ground: his height's rate is the ground's along his way */
  t.vz=gx*t.vx+gy*t.vy;
- t.pushed=push>hold+1e-6;
+ t.pushed=push>hold+1e-6||Math.sqrt(tx*tx+ty*ty)>hold+1e-6;
  if(t.pushed&&vs>1)FLY.stats.slopeSlid++;
 }
 /* A body leaves the ground (or a held one is let go) with this velocity. o: {why, spin (rad/s; else from his caught
@@ -385,6 +389,9 @@ function landHurt(sim     ,u     ,t     ,vz     ,force      ){
  }
  return part;
 }
+/* (Long way down) the same law for a part of a man meeting the ground at a speed where he is not in flight here: a man
+   landing under a canopy who goes over (paratroopers.ts). part: 'feet', 'trunk' or 'head'. */
+P.bodyMeets=function(u     ,v        ,part        ){return landHurt(this,u,u.thrown||{pitch:0},v,part);};
 P.stepThrownBodies=function(dt     ){
  if(!this.thrown||!this.thrown.length)return;
  const still=[],C=root.CinderContact;

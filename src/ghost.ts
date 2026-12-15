@@ -38,7 +38,9 @@
      in): his weapon's raise, his brace and strain, his perch, his kit for snow and rock and hall. Two records it reads so
      are left at their pace: his carrier's cache (_carrierC, which holds his armour's record and his body) and what he
      expects (expect, a list of beliefs), each a walk of many values every step for a read of one. And _angle, which is
-     what his heading reads before he has a trunk (a man aboard: senses.ts), his heading itself not being sent (sentHot). */
+     what his heading reads before he has a trunk (a man aboard: senses.ts), his heading itself not being sent (sentHot).
+     (Green light 7.354) And his jump: where his canopy is over him, how full, which way it heads, drawn every frame
+     (canopy-fx.ts); nothing for every man who is not on a parachute. */
   GH.man = GH.man || `id alive x y weaponId squad weapon drillTarget editorRemoved shotAt vehicle activeSlot zombie carried
     angle pw head dead posture noFirearm team _travel mounted draggedBy melee sidearm suppression civilian inAir thrown cqc
     dragging hands mech meleeShield _handsHeld charges police civ pace isOperator onRope onCable exOut harness duelDress
@@ -50,7 +52,8 @@
     person blind kit grenadeLoad lessons armour seen wounds path magazines lessonLog z facing staggerUntil lastImpulse primaryWeapon physique intent
     _pr _body _mf vitals mbal _vx _vy _bp _ph _strideHz _stride _mmStep flinchLean commandRole _heart
     body memory fit startle _foot slot
-    raise coverDownAt _pw _pq coverDown helm braceBack braceSide strainNow hallKit perchZ hallStaff snowKit climbKit board dumped packOff _angle`
+    raise coverDownAt _pw _pq coverDown helm braceBack braceSide strainNow hallKit perchZ hallStaff snowKit climbKit board dumped packOff _angle
+    jump`
     .trim().split(/\s+/).filter((f: string, i: number, a: string[]) => a.indexOf(f) === i);
   /* The battle's members the page reads as plain values. */
   GH.sim = GH.sim || ['time', 'result', 'paused', 'autoplay', 'mode', 'scenario', 'operationLimit', 'tick', 'gridVersion', 'timeScale'];
@@ -175,20 +178,77 @@
   GH.fleets = GH.fleets || ['vehicles', 'transports', 'aircraft', 'boats', 'riverCraft', 'rcHulls', 'airWrecks',
     /* and the battle's other lists of records with ids of their own: a loose thing's object (heave.js) is one of the
        battle's objects, and was copied whole into every thing that held one, 281 MB of text in sk360 */
-    'objects', 'buildings', 'trees', 'foliage', 'things'];
-  let cur: any = null, curFleet: Map<any, string> | null = null;
-  /* the craft are listed afresh at every diff: a list's members can change with its length unchanged */
+    'objects', 'buildings', 'trees', 'foliage', 'things',
+    /* (7.352) the helicopters ('rotor-1': rotors.ts), which the field lists again among its craft and its
+       helicopters (airbase.ts), each walked by value in all three every step */
+    'rotors'];
+  /* (7.352) Lists of records inside one of the battle's members, each record kept by a key of its own, and sent
+     as a craft is: by its key wherever else it is held. A place's people (places.ts) are held by the place's own list and
+     again by the field's rolls by trade (airbase.men), by the marching body each walks in (battalion.ts: a body lists its
+     men, and each man's record names his body), by a crash's crew and a bowser's party. Each was walked by value wherever
+     it was held, and a man's body with every other man of it in turn, twelve records deep: 82 ms a step for the place's
+     people at the base ten seconds in, and as much again for the field's rolls. A station is held by its list and by the
+     man at it; a man's new station laid into his old one gave the ghost two stations of the one number. */
+  GH.rolls = GH.rolls || { 'place.people': 'pid', 'place.stations': 'id' };
+  /* (7.355) A listed record's own roll whose records are held elsewhere too, each [list, field, name] (made from the
+     members' policies: a field of a fleet sent as a roll with `held`): a vehicle's crewman is his soldier's person
+     (crewmen.ts), the man speaking on its intercom (crew-intercom.ts), a passenger in its occupants (embark.ts) and a
+     mate's patient. Named by his id wherever he is held, as a craft is, and sent as himself only in his crew: one record
+     on the ghost, as in the battle, and not copied whole into each holder. */
+  GH.held = GH.held || [];
+  /* a list by its path from the battle ('place.people') */
+  const listAt = (o: any, path: string): any => {
+    if (path.indexOf('.') < 0) return o[path];
+    let v = o; for (const k of path.split('.')) { if (v === null || typeof v !== 'object') return undefined; v = v[k]; }
+    return v;
+  };
+  /* a listed record's own key: a craft's id, a roll's by GH.rolls */
+  const keyOf = (v: any, f: string): any => { const k = GH.rolls[f]; return k === undefined ? v.id : v[k]; };
+  let cur: any = null, curFleet: Map<any, string> | null = null, rollKeys: string[] = [];
+  /* The craft are looked at afresh at every diff: a list's members can change with its length unchanged. They are listed
+     again only when one has (each list against its records as last listed, record by record; some lists are made anew
+     each step with the same craft in them, the transports and the aircraft): listed afresh every step, the base's 8,000
+     craft, trees, bushes and loose things, its 458 people and 2,353 stations, cost 0.63 ms a step. */
+  let boundRecs: Array<any[] | null> = [], boundFleets: any = null, boundRolls: any = null;
   const bind = (sim: any) => {
-    cur = sim; curFleet = new Map();
+    const lists: any[] = [];
+    for (const k of GH.fleets) lists.push(sim[k]);
+    for (const r in GH.rolls) lists.push(listAt(sim, r));
+    /* (7.355) and each listed record's own roll whose records are held elsewhere too (GH.held: a vehicle's crew) */
+    for (const [L, F] of GH.held) { const a = sim[L]; if (Array.isArray(a)) for (const x of a) lists.push(x && typeof x === 'object' ? x[F] : null); }
+    let same = cur === sim && curFleet !== null && boundFleets === GH.fleets && boundRolls === GH.rolls && lists.length === boundRecs.length;
+    for (let j = 0; same && j < lists.length; j++) {
+      const a = lists[j], was = boundRecs[j];
+      if (!Array.isArray(a)) { if (was !== null) same = false; continue; }
+      if (was === null || a.length !== was.length) { same = false; break; }
+      for (let i = 0; i < a.length; i++) if (a[i] !== was[i]) { same = false; break; }
+    }
+    cur = sim;
+    if (same) return;
+    curFleet = new Map();
     for (const k of GH.fleets) { const a = sim[k]; if (Array.isArray(a)) for (const x of a) if (x && typeof x === 'object') curFleet.set(x, k); }
+    const keys = new Set<string>();
+    for (const r in GH.rolls) {
+      if (GH.rolls[r] !== 'id') keys.add(GH.rolls[r]);
+      const a = listAt(sim, r); if (Array.isArray(a)) for (const x of a) if (x && typeof x === 'object') curFleet.set(x, r);
+    }
+    for (const [L, F, name] of GH.held) {
+      const a = sim[L]; if (!Array.isArray(a)) continue;
+      for (const x of a) { const b = x && typeof x === 'object' ? x[F] : null; if (Array.isArray(b)) for (const y of b) if (y && typeof y === 'object' && y.id !== undefined && y.id !== null) curFleet.set(y, name); }
+    }
+    rollKeys = [...keys];
+    boundRecs = lists.map((a: any) => (Array.isArray(a) ? a.slice() : null)); boundFleets = GH.fleets; boundRolls = GH.rolls;
   };
   /* (asked of every record the diff walks: one without an id is none of these, and is let go before the list of craft is
-     looked in, 10,000 records and more where the trees and the loose things are listed) */
+     looked in, 10,000 records and more where the trees and the loose things are listed; unless it has a roll's own key) */
   const isEntity = (v: any): boolean => {
     if (!v || typeof v !== 'object' || !cur) return false;
     if (v === cur) return true;
     const id = v.id;
-    if (id === undefined || id === null) return false;
+    if (id === undefined || id === null) {
+      for (let i = 0; i < rollKeys.length; i++) if (v[rollKeys[i]] !== undefined) return curFleet !== null && curFleet.has(v);
+      return false;
+    }
     if (typeof id === 'number' && cur.units[id] === v) return true;
     if (v.isRow === true && typeof v.r === 'number' && v.r >= 0) return true;
     return curFleet !== null && curFleet.has(v);
@@ -199,10 +259,21 @@
   /* a craft's reference names its list, so the ghost looks for it there */
   const refOf = (v: any): any => {
     if (v === cur) return { $sim: 1 };
-    const f = curFleet !== null ? curFleet.get(v) : undefined; return f ? { $ref: v.id, $f: f } : { $ref: v.id };
+    const f = curFleet !== null ? curFleet.get(v) : undefined; return f ? { $ref: keyOf(v, f), $f: f } : { $ref: v.id };
   };
   const isRef = (c: any): boolean => c !== null && typeof c === 'object' && (c.$ref !== undefined || c.$sim === 1);
-  const sameRef = (v: any, c: any): boolean => v === cur ? c.$sim === 1 : c.$ref === v.id;
+  /* A reference as it is kept (never as it is sent): with the record it names beside it, so that the same record in the
+     same field next step is known for the same reference by one look (diffv), not asked again whether it is a man or a
+     craft. (An object's building, its thing, a man's aim and his vehicle: each a question of the list of craft at every
+     compare, 0.9 ms a step of the base's diff in that question alone.) */
+  const keptRef = (v: any): any => { const r = refOf(v); r.$o = v; return r; };
+  /* (by its id, or a roll's own key where it has none) */
+  const sameRef = (v: any, c: any): boolean => {
+    if (v === cur) return c.$sim === 1;
+    const id = v.id;
+    if (id === undefined || id === null) for (let i = 0; i < rollKeys.length; i++) { const r = v[rollKeys[i]]; if (r !== undefined) return c.$ref === r; }
+    return c.$ref === id;
+  };
   /* (a dead row's handle is a frozen record, r -1, of where and how it fell: the drawing reads its body and its last hit,
      so it goes by value) */
   function copy(v: any, d: number): any {
@@ -256,7 +327,7 @@
   class RecStore { declare k: string[]; declare v: any[]; constructor(k: string[], v: any[]) { this.k = k; this.v = v; } }
   function store(v: any, d: number): any {
     if (v === null || typeof v !== 'object') return typeof v === 'function' ? undefined : v;
-    if (isEntity(v)) return refOf(v);
+    if (isEntity(v)) return keptRef(v);
     if (d > GH.depth) return { $deep: 1 };
     if (ArrayBuffer.isView(v)) { spend(1 + ((v as any).length >> 6)); return (v as any).slice(); }
     spend(1);
@@ -299,7 +370,8 @@
       if (v === c || (v !== v && c !== c)) return NOCH;
       h[k] = v; return v;
     }
-    if (isEntity(v)) { if (c !== null && typeof c === 'object' && sameRef(v, c)) return NOCH; const r = refOf(v); h[k] = r; return refOf(v); }
+    if (c !== null && typeof c === 'object' && c.$o === v) return NOCH;
+    if (isEntity(v)) { if (c !== null && typeof c === 'object' && sameRef(v, c)) { c.$o = v; return NOCH; } h[k] = keptRef(v); return refOf(v); }
     if (d > GH.depth) { if (c !== null && typeof c === 'object' && c.$deep === 1) return NOCH; h[k] = { $deep: 1 }; return { $deep: 1 }; }
     if (ArrayBuffer.isView(v)) {
       const a: any = v;
@@ -422,29 +494,185 @@
     for (const k in v) { const x = v[k]; if (typeof x !== 'function') o[k] = copy(x, 1); }
     return o;
   }
+  /* (7.355) A record whole but for the fields it leaves to the ghost, each sent as {$keep} (the ghost keeps its own, or
+     has none and makes it where it is wanted), and its fields with a leave of their own (fp) so too. Not copied first and
+     dropped after: a battalion lorry's chassis is 58,000 values of which the page reads under 200. A listed record's
+     own fields, as copyOwn takes them (not a reference to it). */
+  function copyLeave(v: any, leave: Set<string> | null, d: number, FP?: any): any {
+    if (v === null || typeof v !== 'object' || Array.isArray(v) || ArrayBuffer.isView(v) || v instanceof Set || v instanceof Map) return copy(v, d);
+    spend(1);
+    const o: any = {};
+    for (const k in v) {
+      const x = v[k]; if (typeof x === 'function') continue;
+      const fp = FP ? FP[k] : undefined;
+      o[k] = leave !== null && leave.has(k) ? KEEP : fp !== undefined && fp.leaveSet && partRec(x) ? copyLeave(x, fp.leaveSet, d + 1) : copy(x, d + 1);
+    }
+    return o;
+  }
   function copyK(v: any, keys: string[]): any {
     if (v === null || typeof v !== 'object' || Array.isArray(v) || isEntity(v)) return copy(v, 0);
     const o: any = {};
     for (const k in v) { const x = v[k]; if (typeof x === 'function') continue; o[k] = keys.includes(k) ? KEEP : copy(x, 1); }
     return o;
   }
+
+  /* ---- (7.355) a listed record's fields with policies of their own (a fleet's `fields`) --------------------------- */
+  /* The field's own compare, called by the list's compiled one with the record's store (L) and its phase (L.$ph): NOCH
+     when nothing is to be sent, else what to lay. */
+  function fieldDiff(v: any, L: any, f: string, fp: any): any {
+    const t0 = GH.timing ? clock() : 0;
+    const w = fp.how === 'roll' ? rollField(v, L, f, fp, L.$ph | 0) : fp.how === 'paced' ? pacedField(v, L, f, fp, L.$ph | 0)
+      : diffv(typeof v === 'function' ? undefined : v, L, f, 1, null);
+    if (GH.timing) { const k = curName + '>' + f; GH.timing[k] = (GH.timing[k] || 0) + clock() - t0; }
+    return w;
+  }
+  /* A list a roll is made of: records each with a key of its own, no two alike, none of them a man or a craft (each of
+     which goes by its reference wherever it is held), nor another roll's (own: this roll's name, GH.held). */
+  function rollable(v: any, key: string, own?: string): boolean {
+    if (!Array.isArray(v)) return false;
+    const seen = new Set<any>();
+    for (const x of v) {
+      if (x === null || typeof x !== 'object' || Array.isArray(x) || ArrayBuffer.isView(x) || x instanceof Set || x instanceof Map || (isEntity(x) && !(own !== undefined && curFleet !== null && curFleet.get(x) === own))) return false;
+      const id = x[key]; if (id === undefined || id === null || seen.has(id)) return false;
+      seen.add(id);
+    }
+    return true;
+  }
+  /* What is kept of a list sent as a roll: its records as last seen (to know at one look that it has not changed), their
+     keys in order, and what was sent of each record by its key. A record's fields sit two levels below the record holding
+     the list (the list, then the record), as they did when the list went by its patch, so a chain of records cut at
+     GH.depth is cut where the checks' dumps cut it. */
+  class RollStore {
+    declare arr: any[]; declare ids: any[]; declare m: Map<any, any>;
+    constructor(arr: any[], ids: any[], m: Map<any, any>) { this.arr = arr; this.ids = ids; this.m = m; }
+  }
+  /* A record of a roll kept as a record is (RecStore: its keys in order, their values beside them), with which of its
+     slots are slow (s, 1 each). Kept by name, each of a crewman's 36 fields was a look by a name in a variable, and a
+     look in the set of slow names: 0.28 ms a step for the base's 86 crewmen. */
+  class RollRec {
+    declare k: string[]; declare v: any[]; declare s: Uint8Array;
+    constructor(k: string[], v: any[], s: Uint8Array) { this.k = k; this.v = v; this.s = s; }
+  }
+  const slowSlots = (ks: string[], slow: Set<string>): Uint8Array => { const s = new Uint8Array(ks.length); for (let i = 0; i < ks.length; i++) if (slow.has(ks[i])) s[i] = 1; return s; };
+  const rollRec = (x: any, slow: Set<string>): RollRec => {
+    const ks: string[] = [], vs: any[] = [];
+    for (const q in x) { const y = x[q]; if (typeof y === 'function') continue; ks.push(q); vs.push(store(y, 3)); }
+    return new RollRec(ks, vs, slowSlots(ks, slow));
+  };
+  const copyRec = (x: any): any => { const o: any = {}; for (const q in x) { const y = x[q]; if (typeof y !== 'function') o[q] = copy(y, 3); } return o; };
+  /* the list kept as a roll when it is one, as any field when it is not (own: the roll's name, when its records are held
+     elsewhere too and so named by their ids: here they are themselves) */
+  function rollStore(v: any, fp: any, own?: string): any {
+    const key: string = fp.key || 'id';
+    if (!rollable(v, key, own)) return store(v, 1);
+    const m = new Map<any, any>(); for (const x of v) m.set(x[key], rollRec(x, fp.slowSet));
+    return new RollStore(v.slice(), v.map((x: any) => x[key]), m);
+  }
+  function rollField(v: any, h: any, k: string, fp: any, ph: number): any {
+    const c = h[k], key: string = fp.key || 'id';
+    let moved = !(c instanceof RollStore) || !Array.isArray(v) || v.length !== c.arr.length;
+    if (!moved) for (let i = 0; i < v.length; i++) if (v[i] !== c.arr[i]) { moved = true; break; }
+    if (moved && !rollable(v, key, fp.own)) {
+      /* not a roll now (none, or two records of one key): as any field, whole the step it stops being one */
+      if (c instanceof RollStore) { h[k] = store(v, 1); return copy(v, 1); }
+      return diffv(typeof v === 'function' ? undefined : v, h, k, 1, null);
+    }
+    const ch: any[] = [];
+    if (!(c instanceof RollStore)) {
+      /* a roll from now on: every record whole, each laid into the ghost's record of the same key */
+      const S = h[k] = rollStore(v, fp, fp.own);
+      for (const x of v) ch.push([x[key], 1, copyRec(x)]);
+      return { $roll: { key, ids: S.ids, ch } };
+    }
+    const S: RollStore = c;
+    let ids: any[] | null = null;
+    if (moved) {
+      const now = v.map((x: any) => x[key]);
+      if (now.length !== S.ids.length || now.some((id: any, i: number) => id !== S.ids[i])) ids = now;
+      S.ids = now; S.arr = v.slice();
+      const keep = new Set(now); for (const id of [...S.m.keys()]) if (!keep.has(id)) S.m.delete(id);
+    }
+    /* each record on its own phase (the holder's, then its place in the list), its slow fields on its second; a record
+       whose keys are no longer those kept (one come, one gone) compared field by field by name, all of it, and kept anew */
+    const slow: Set<string> = fp.slowSet;
+    for (let i = 0; i < v.length; i++) {
+      const x = v[i], id = x[key], R: RollRec | undefined = S.m.get(id);
+      if (!R) { S.m.set(id, rollRec(x, slow)); ch.push([id, 1, copyRec(x)]); continue; }
+      const sec = (curStep + ph + i) % curRK === 0, ks = R.k, vs = R.v, sl = R.s, n = ks.length;
+      let f: any = null, j = 0, shaped = true;
+      for (const q in x) {
+        const y = x[q]; if (typeof y === 'function') continue;
+        if (j >= n || ks[j] !== q) { shaped = false; break; }
+        if (sl[j] === 1 && !sec) { j++; continue; }
+        if (y === null || typeof y !== 'object') { const z = vs[j]; if (y !== z && (y === y || z === z)) { vs[j] = y; (f || (f = {}))[q] = y; } j++; continue; }
+        const w = diffv(y, vs, j, 3, null); if (w !== NOCH) (f || (f = {}))[q] = w;
+        j++;
+      }
+      if (!shaped || j !== n) { const w = reshape(x, R as any, 2, null, f); f = w === NOCH ? null : w.$p; R.s = slowSlots(R.k, slow); }
+      if (f) ch.push([id, 0, f]);
+    }
+    return ids || ch.length ? { $roll: { key, ids, ch } } : NOCH;
+  }
+  /* A record read in part (GH.readIn), each part at its pace over the one store; all of it once a second while it says of
+     itself that nothing in it moves (fp.still, true now and when last looked at). Not such a record, or not kept in part
+     yet: as any record read in part. */
+  function pacedField(v: any, h: any, k: string, fp: any, ph: number): any {
+    const c = h[k];
+    /* (new: whole, as any record read in part goes the first time, but for what it leaves to the ghost) */
+    if (fp.leaveSet && partRec(v) && !(c instanceof InStore)) { h[k] = storeIn(v, fp.all, 1); return copyLeave(v, fp.leaveSet, 1); }
+    if (!partRec(v) || !(c instanceof InStore)) return diffIn(typeof v === 'function' ? undefined : v, h, k, fp.all, 1);
+    const sec = (curStep + ph) % curRK === 0;
+    if (!sec && fp.still && v[fp.still] === true && (c as any)[fp.still] === true) return NOCH;
+    let P: any = null, w = diffIn(v, h, k, fp.stepS, 1);
+    if (w !== NOCH) P = w.$p;
+    if (sec || (curStep + ph) % Math.max(1, Math.round(0.1 / curDt)) === 0) { w = diffIn(v, h, k, fp.tenthS, 1); if (w !== NOCH) P = P ? Object.assign(P, w.$p) : w.$p; }
+    if (sec) { w = diffIn(v, h, k, fp.secondS, 1); if (w !== NOCH) P = P ? Object.assign(P, w.$p) : w.$p; }
+    return P ? { $p: P } : NOCH;
+  }
+  /* (for the checks' dumps: a field with a policy as that policy keeps it up; below level 2, without what goes slower
+     than every step) */
+  function dumpField(v: any, fp: any, lv: number): any {
+    if (fp.how === 'paced') return partRec(v) ? copyIn(v, lv > 1 ? fp.all : fp.stepS, 1) : copy(v, 1);
+    if (fp.how === 'roll' && rollable(v, fp.key || 'id', fp.own)) {
+      /* (its records themselves, which elsewhere are named by their ids: GH.held) */
+      if (lv > 1) return v.map(copyRec);
+      const slow: Set<string> = fp.slowSet;
+      return v.map((x: any) => { const o: any = {}; for (const q in x) { const y = x[q]; if (typeof y !== 'function' && !slow.has(q)) o[q] = copy(y, 3); } return o; });
+    }
+    return copy(v, 1);
+  }
   /* One of the ghost's listed records by its id: an index of each list, made again when the list is not the one indexed,
      has another length, or the record found no longer has that id (2,620 objects in the evacuation: a look along the
      list for every reference would be a millisecond an apply). */
   function fleetFind(g: any, f: string, id: any): any {
-    const a = g[f]; if (!Array.isArray(a)) return undefined;
+    if (f.indexOf('>') > 0) return heldFind(g, f, id);
+    const a = listAt(g, f); if (!Array.isArray(a)) return undefined;
+    const key = GH.rolls[f] || 'id';
     let IXg = IX.get(g); if (!IXg) { IXg = {}; IX.set(g, IXg); }
     let ix = IXg[f];
     if (!ix || ix.a !== a || ix.n !== a.length) ix = null;
-    else { const o = ix.m.get(id); if (o !== undefined && o.id === id) return o; ix = null; }
-    const m = new Map<any, any>(); for (const x of a) if (x && typeof x === 'object') m.set(x.id, x);
+    else { const o = ix.m.get(id); if (o !== undefined && o[key] === id) return o; ix = null; }
+    const m = new Map<any, any>(); for (const x of a) if (x && typeof x === 'object') m.set(x[key], x);
     IXg[f] = { a, n: a.length, m };
     return m.get(id);
   }
-  /* whether a record is one of the ghost's listed craft (GH.fleets) */
+  /* (7.355) A record of a listed record's own roll (GH.held, 'vehicles>crew') by its id, across the list: one index of all
+     of them, looked through again when an id is not found or is no longer the record's. A record out of every crew stays
+     in it: the battle's man who gets out and in again is the one record throughout, held by his soldier as his person all
+     the while, and the ghost's must be the one it had (fleetMake), not a new one beside it. */
+  function heldFind(g: any, f: string, id: any): any {
+    let IXg = IX.get(g); if (!IXg) { IXg = {}; IX.set(g, IXg); }
+    let m: Map<any, any> | undefined = IXg[f];
+    if (m !== undefined) { const o = m.get(id); if (o !== undefined && o.id === id) return o; } else m = IXg[f] = new Map<any, any>();
+    const i = f.indexOf('>'), L = f.slice(0, i), F = f.slice(i + 1), a = g[L];
+    if (Array.isArray(a)) for (const x of a) { const b = x && typeof x === 'object' ? x[F] : null; if (Array.isArray(b)) for (const y of b) if (y && typeof y === 'object') m.set(y.id, y); }
+    const o = m.get(id); return o !== undefined && o.id === id ? o : undefined;
+  }
+  /* whether a record is one of the ghost's listed craft (GH.fleets) or of its rolls (GH.rolls) */
   function isCraft(g: any, t: any): boolean {
-    const id = t.id; if (id === undefined || id === null) return false;
-    for (const f of GH.fleets) if (fleetFind(g, f, id) === t) return true;
+    const id = t.id;
+    if (id !== undefined && id !== null) for (const f of GH.fleets) if (fleetFind(g, f, id) === t) return true;
+    for (const f in GH.rolls) { const k = t[GH.rolls[f]]; if (k !== undefined && k !== null && fleetFind(g, f, k) === t) return true; }
     return false;
   }
   /* A copy laid back into live data on the ghost: ids back to its own men. */
@@ -471,6 +699,7 @@
   function lay(g: any, t: any, c: any): any {
     if (c !== null && typeof c === 'object') {
       if (c.$keep || c.$deep) return t;
+      if (c.$roll) return layRoll(g, t, c.$roll);
       /* a patch: only what changed, into what the ghost holds */
       if (c.$p) {
         if (t === null || typeof t !== 'object' || Array.isArray(t)) t = {};
@@ -503,6 +732,27 @@
     for (const k of Object.keys(t)) if (!(k in c) && typeof t[k] !== 'function') delete t[k];
     return t;
   }
+  /* (7.355) A roll inside a record (a vehicle's crew), laid by key into the list the ghost holds: each record into the
+     ghost's own of the same key (a new key a record of its own), then the list put in the battle's order when that came.
+     The list itself is the ghost's, kept. */
+  function layRoll(g: any, t: any, r: any): any {
+    const K: string = r.key || 'id';
+    if (!Array.isArray(t)) t = [];
+    const by = new Map<any, any>(); for (const o of t) if (o && typeof o === 'object') by.set(o[K], o);
+    for (const [id, whole, f] of r.ch) {
+      let o = by.get(id);
+      if (whole) {
+        if (!o) { o = {}; by.set(id, o); }
+        for (const k in f) o[k] = lay(g, o[k], f[k]);
+        for (const k of Object.keys(o)) if (!(k in f) && typeof o[k] !== 'function') delete o[k];
+        continue;
+      }
+      if (!o) continue;
+      for (const k in f) { const y = f[k]; if (y !== null && typeof y === 'object' && y.$del) delete o[k]; else o[k] = lay(g, o[k], y); }
+    }
+    if (r.ids) { t.length = 0; for (const id of r.ids) { let o = by.get(id); if (!o) { o = {}; o[K] = id; by.set(id, o); } t.push(o); } }
+    return t;
+  }
 
   /* the copier and the comparer, for the checks and the probes */
   GH.copy = copy; GH.same = same; GH.live = live; GH.lay = lay; GH.copyK = copyK;
@@ -517,17 +767,36 @@
   /* What the page reads of the battle besides its men, as each changes:
        whole     sent whole when any part differs from what was last sent (the deep compare)
        elements  a list sent element by element: only those that differ, and its length
-       fields    a record whose own fields each go their own way (whole unless named), less those it skips (the power grid:
-                 all but its 20 MB raster, its lamps and nodes one by one)
+       fields    a record whose own fields each go their own way (whole unless named, or as `rest` says), less those it
+                 skips (the power grid: all but its 20 MB raster, its lamps and nodes one by one); a field that is a
+                 record and has an `every` of its own goes at that pace, each field on its own phase
+       roll      (7.352) a list of records each kept by its own key (GH.rolls), what the page reads of each at its pace
+                 (`every`) and the rest once a second
        z         the infected's store: the columns the drawing reads (z-draw.js, drawRow), its count, its dead and gone
-     `every`: at most this often (s). */
+     `every`: at most this often (s).
+     (7.355) A fleet's `fields`: a field of each of its records with a policy of its own, in place of its patch every step:
+       roll      a list of records each kept by its own key (`key`), inside the record: a new one whole, the list's order
+                 when it changes, and of each record every field every step but those named `slow`, which go once a
+                 second, each record on its own phase
+       paced     a record read in part (GH.readIn), each of its names at the pace given it: every step but those named
+                 `tenth` (each tenth of a second) and `second` (once a second); and all of it once a second while the
+                 field it names `still` is true and was true when last looked at (a body that says of itself that
+                 nothing in it moves) */
+  /* (the paces the policies below share: every step; each tenth of a second; once a second, for a record the page reads
+     only when it builds what it draws from it (a place's layout); and once a second for what the page never reads,
+     `unread`, which the checks' dumps leave out below level 2 as they do a man's unread fields) */
+  const WHOLE_ = { how: 'whole' }, TENTH = { how: 'whole', every: 0.1 }, LAYOUT = { how: 'whole', every: 1 }, UNREAD = { how: 'whole', every: 1, unread: true };
   GH.members = GH.members || {
     projectiles: { how: 'whole' }, effects: { how: 'whole' }, casings: { how: 'whole' }, birds: { how: 'whole' },
     events: { how: 'whole' }, outbreak: { how: 'whole' }, plans: { how: 'whole' },
     medical: { how: 'whole' }, stats: { how: 'whole' }, coverage: { how: 'whole' }, casualtyStats: { how: 'whole' },
     meleeLog: { how: 'whole' }, commandNet: { how: 'whole', every: 0.25 }, sectionAI: { how: 'whole', every: 0.25 },
     objects: { how: 'fleet', every: 0.1 },
-    smokeField: { how: 'whole', every: 0.1 },
+    /* (7.352) the smoke field each tenth, and of each of its layers (smoke, dust) what the drawing reads (its
+       cells as they are, cur; its ground, its tiles, its counts and box), not the solver's own scratch: its next cells,
+       which it swaps with its cells at every step it solves, and its marks of the tiles to clear (smoke-field.ts). Sent,
+       its next was as large as its cells, and different from the last sent at every look. */
+    smokeField: { how: 'fields', every: 0.1, fields: { smoke: { how: 'fields', skip: ['next', 'dirty'], fields: {} }, dust: { how: 'fields', skip: ['next', 'dirty'], fields: {} } } },
     /* every part of the power grid but its light raster (20 MB, never read by the page): its lamps and nodes one by one */
     power: { how: 'fields', skip: ['raster'], fields: { lights: { how: 'elements' }, nodes: { how: 'elements' } } },
     Z: { how: 'z' },
@@ -536,14 +805,97 @@
     interiorLight: { how: 'rebake', bake: 'interiorBake', flag: '_ilBaked' },
     /* the ground's ruts live in chassis-ground's own table by the battle, not on it (rutCells, rutLay) */
     ruts: { how: 'ruts', every: 0.25 },
+    /* (The mayfly 7.348) a place (the base, a depot, the wing) field by field, and never its walkers' nav grids
+       (places.ts PL.navs: each precinct's free cells as typed arrays, 15.6 MB at the base, read by nothing but the
+       walkers' own routing). As one of the members the page reads, the whole place was walked at every step, navs and
+       all: 0.44 s a step at the base (559 people), where the step itself is 0.014 s, so a base fought on a core of its
+       own came to the page at about two steps a second. Without them 0.057 s (its people 0.021, the airbase 0.017). */
+    /* (7.352) Each of its fields at the pace the page uses it. Its layout (its rooms, props and decor, its spots
+       and slots, the routes between them, its precincts and the setup's own record) is read when the page builds the
+       place's look, made at the setup and changed by nothing since: a second late at most. What the page reads for its
+       panels each tenth (its people and stations, below; the lines the range's flags fly from, the field's socks and
+       stands). What the page reads every frame every step (the hall's test; a plain value always). */
+    place: { how: 'fields', skip: ['navs'], rest: UNREAD, fields: {
+      /* its people and its stations each by its own key (GH.rolls), what the page reads of them each tenth and the rest
+         once a second. Read of a man: his name, trade and cell, his unit, where he is in his day and what he wants of
+         it, his station (the places panel and placeReport; the tower cab's positions, airbaseTowerData), and of his
+         battalion's record what battalionReport counts. Of a station: what it is, which position, who has it. */
+      people: { how: 'roll', key: 'pid', every: 0.1,
+        read: 'pid name kind cell campaignId unit state want wantKey station fatigue hours trade nightDuty index chief bn'.split(' '),
+        readIn: { bn: { asleep: 1, guard: 1, meal: 1, strag: 1, body: { kind: 1, state: 1 } } } },
+      stations: { how: 'roll', key: 'id', every: 0.1, read: ['id', 'kind', 'pos', 'busy'] },
+      lines: TENTH, field: TENTH,
+      lab: WHOLE_, props: WHOLE_,
+      /* (The Relief Column 7.366) its queue, its rooms' sheets, its day book: the panel and the whiteboards, each tenth */
+      column: TENTH,
+      spec: LAYOUT, rooms: LAYOUT, decor: LAYOUT, routes: LAYOUT, spots: LAYOUT, slots: LAYOUT, cells: LAYOUT, errands: LAYOUT,
+      sleep: LAYOUT, origin: LAYOUT, compound: LAYOUT, precincts: LAYOUT, links: LAYOUT, power: LAYOUT,
+    } },
+    /* (7.352) The field (airbase.ts), each of its fields at the pace the page uses it. Drawn every frame: its
+       cables, its crash (the crash lamp), its runway's way and its lights (airbase-fx.ts). Read by the panels and the
+       tower cab a few times a second (airbaseReport, airbaseTowerData): its aircraft, its tower, its sorties, its log and
+       counts, its stock, its standby, its drills, its tug, the call on the air, its people by trade. The rest (its
+       taxiway graph, its bowsers', tenders', armourers' and hulls' working records, its dice and its talk's workings)
+       by nothing on the page: once a second. Its aircraft and its people are the battle's own (the jets in aircraft, the
+       helicopters in rotors, its people the place's), sent there and named here by reference. */
+    airbase: { how: 'fields', rest: UNREAD, fields: {
+      cables: WHOLE_, crash: WHOLE_, runway: WHOLE_, lit: WHOLE_,
+      craft: TENTH, jets: TENTH, helos: TENTH, tower: TENTH, sorties: TENTH, events: TENTH, stats: TENTH, stock: TENTH,
+      standby: TENTH, drill: TENTH, casevac: TENTH, run: TENTH, tug: TENTH, onAir: TENTH, men: TENTH,
+    } },
+    /* (7.352) The radars (radar.ts): their sets, drawn every frame (the aerials, airbase-fx.ts) and shown on the
+       scopes (radarPicture, aew-scope.ts, the tower cab), each tenth (an aerial's turn is worked out on the page from
+       the set and the clock), and the chaff clouds, every step. The rest is the radar's own working (what
+       each object was last seen at, each stream's dice, the step's list of targets, its counters), read by nothing on
+       the page: once a second. */
+    radar: { how: 'fields', rest: UNREAD, fields: { sets: TENTH, chaff: WHOLE_ } },
+    /* (Green light 7.354) The airborne element (paratroopers.ts): its aircraft and its loads under their canopies are
+       drawn every frame (battle-air.ts, canopy-fx.ts), so every step; the rest (how many are held, who is up, the
+       canopies let fall, each commander's call) is read by the control and the drawing of things that lie still: each
+       tenth. */
+    airborne: { how: 'fields', rest: TENTH, fields: { aircraft: WHOLE_, loads: WHOLE_ } },
+    /* (7.355) The battle's vehicles, each by its id (GH.fleets) in the fields the page reads of it (GH.fleetRead), and two
+       of those at paces of their own. At the base (43 vehicles, 86 crewmen) the vehicles were 1.8 ms of each step's diff:
+       their crews 0.8 and their chassis 0.8, every step whatever the page did with them.
+       Its crew, each man by his own id. A crewman's record is two things. His seat: his station, his state, whether he
+       is up in his hatch or climbing out, his ride and where he looks (armor.ts, aboard.ts, crew-look.ts, boarding.ts
+       crewOutside), which the drawing reads every frame: every step. And his person (people.ts: the record is his
+       soldier's person, crewmen.ts): his talent, skills, practice, growth, quirks, traits, journal and the losses he has
+       seen, and a passenger's own record that he carries as personRef (embark.ts), read by the panels as a man's own
+       person is (GH.slow): once a second. Kept by his id, not by his place in the list: the list is made anew as men get
+       in and out (embark.ts, boarding.ts), and compared place by place a man who got out moved every man after him into
+       the record of the man before, on the ghost.
+       Its chassis (chassis.ts, read in part: GH.readIn). What the drawing reads every frame (whether it sleeps, its speed,
+       its turn, each wheel's grip and slip, its tracks) every step while it is awake; its engine (the gear on a driver's
+       readout) each tenth; its grips (where a hand may take the hull, fixed when it is made) once a second. And a body
+       asleep, and asleep when last looked at, once a second: a sleeping body is not stepped (chassis.ts: woken by its
+       controls, a hand, its turret, a load, the ground or anything that places it, before any of it moves), and the
+       drawing reads nothing more of it than that it sleeps.
+       A crewman is held elsewhere too (GH.held: his soldier's person, the intercom, the occupants) and is named there by
+       his id: sent as himself here only.
+       Every other field a vehicle carries (rest), once a second on its phase: the read map was counted in two battles
+       (sk360 and the evacuation), and a field it did not meet stayed on the ghost as it was first seen (a lorry bogged,
+       a hull stalled, a ship sunk). Not what it leaves (leave): the driver's own working (driver.ts _dv) and the eye's
+       probes (vision.ts _vp...), 35,000 values for six vehicles in the skirmish, read by nothing on the page and made
+       again wherever they are wanted; nor its chassis's ground scratch (chassis-ground.ts gnd: what it met this step,
+       58,000 values for a battalion's lorry at the base), not even in its first sight: the ghost keeps its own. */
+    vehicles: { how: 'fleet', rest: 1, leave: '_dv _vpRec _vpL _vpList', fields: {
+      crew: { how: 'roll', key: 'id', held: true, slow: 'talent skills practice growth quirks traits journal observedLosses personRef' },
+      _ch: { how: 'paced', still: 'asleep', tenth: 'eng', second: 'grips', leave: 'gnd' },
+    } },
   };
   /* What the page reads of each listed record (7.67's read map: every field of every record a counting accessor, the
      battle stepped and the page's drawing counted, sk360 at 40-44 s and the evacuation at 24-34 s). A list not mapped is
-     looked at in all its fields. */
+     looked at in all its fields. (7.355) A vehicle's last line, read since or in battles those two did not have: the
+     engine's revs and gear (vehicle-voice.ts, the driver's readout: chd), the tracks' clatter and the turret's whine
+     (speedNow, turretSlew), the gun laid on its target (gl-world.ts: gunTarget), its doors swinging and its lamps lit
+     (gl-vehicles.ts), the engine stalled, cranking, pushed, bogged or drowned (vehicle-voice.ts), one gone or taken off,
+     and men still coming to their seats (gl-world.ts _seatRes). */
   GH.fleetRead = GH.fleetRead || {
     vehicles: `x y crew fire vehicle id vehicleClass chq systems destroyed angle turretAngle _armorOwner _seating occupants
       mounts z knockedOut _ch w d floatZ team h hp swim gunEl watch shotAt repair seatsEmptied _occupantOwner buttonedUntil
-      chw gunKick _gun ddScreen droneCage droneEW towing structure weapon maxHp chk cht`,
+      chw gunKick _gun ddScreen droneCage droneEW towing structure weapon maxHp chk cht
+      chd speedNow turretSlew gunTarget doors lamps pushing restartUntil derelict bogged sunk departed editorRemoved alive _seatRes`,
     objects: 'hp h w z x y fixture material d building _wb id furniture drawnBy thing',
     buildings: 'w x d y id windows doors kind material courtyards ruined roofless rooms',
     trees: 'crownR seed felled kind x y crownZ h inLeaf id d felledAt leaf crown fellAngle',
@@ -553,9 +905,11 @@
   /* What the page reads INSIDE a listed record's field, where that is far less than the field (specOf: a name alone that
      field whole, name:a,b each element of a list in those fields). A vehicle's chassis record (_ch) is the physics' own
      working, its contact pools and solver (118,000 values for six vehicles in sk360, 3.8 ms a step to walk), and the page
-     reads whether it sleeps, its speed, mass and turn, its engine, its grips and a few things of each wheel and track. */
+     reads whether it sleeps, its speed, mass and turn, its engine, its grips and a few things of each wheel and track
+     (7.355: each at its own pace, GH.members.vehicles; and whether it is a bike, gl-world.ts, and where a landing
+     craft's keel lies, landing-fx.ts: its height and its centre of gravity). */
   GH.readIn = GH.readIn || {
-    vehicles: { _ch: 'asleep vx vy m R eng grips wheels:on,N,axle,slip,sa,x,y,g tracks:idx,w,r' },
+    vehicles: { _ch: 'asleep vx vy m R eng grips wheels:on,N,axle,slip,sa,x,y,g tracks:idx,w,r bike pz cgx cgy cgz' },
   };
   /* the craft and the other listed records: each list its own way */
   for (const k of GH.fleets) {
@@ -563,6 +917,33 @@
     const pol = GH.members[k] || (GH.members[k] = { how: 'fleet' });
     if (pol.how === 'fleet' && read && !pol.read) pol.read = read;
     if (pol.how === 'fleet' && GH.readIn[k] && !pol.readIn) { pol.readIn = {}; for (const f in GH.readIn[k]) pol.readIn[f] = specOf(GH.readIn[k][f]); }
+    if (pol.how === 'fleet' && pol.fields) for (const f in pol.fields) fieldPolicy(pol.fields[f], pol.readIn ? pol.readIn[f] : undefined);
+    /* (7.355) what a record of it leaves to the ghost, and what its rest is not (what is read of it, and what it leaves) */
+    if (pol.how === 'fleet') {
+      pol.leaveSet = pol.leave ? new Set(namesOf(pol.leave)) : null;
+      if (pol.rest && pol.read) pol.restSkip = new Set([...pol.read, ...namesOf(pol.leave)]);
+      if (pol.fields) for (const f in pol.fields) {
+        const fp = pol.fields[f]; if (fp.how !== 'roll' || !fp.held) continue;
+        fp.own = k + '>' + f;
+        if (!GH.held.some((h: any) => h[2] === fp.own)) GH.held.push([k, f, fp.own]);
+      }
+    }
+  }
+  function namesOf(s: any): string[] { return typeof s === 'string' ? s.trim().split(/\s+/).filter(Boolean) : s || []; }
+  /* (7.355) A fleet's field policy made ready: a roll's slow names as a set; a paced record's spec (what the page reads
+     of it, GH.readIn) split by pace, each part a spec of its own over the one store, and what it leaves to the ghost. */
+  function fieldPolicy(fp: any, spec: any): void {
+    const names = namesOf;
+    if (fp.how === 'roll') fp.slowSet = new Set(names(fp.slow));
+    if (fp.how === 'paced') {
+      const all = spec || {}, tenth = names(fp.tenth), second = names(fp.second);
+      const part = (keep: (n: string) => boolean): any => { const o: any = {}; for (const n in all) if (keep(n)) o[n] = all[n]; return o; };
+      fp.leaveSet = fp.leave ? new Set(names(fp.leave)) : null;
+      fp.all = all;
+      fp.stepS = part((n) => !tenth.includes(n) && !second.includes(n));
+      fp.tenthS = part((n) => tenth.includes(n));
+      fp.secondS = part((n) => second.includes(n));
+    }
   }
   /* The members the page was seen to read every frame (7.67's read map), sent whole when they differ from what was last
      sent, if the battle has them; every other member of the battle goes too, at most GH.restEvery late (below). What the
@@ -590,8 +971,9 @@
     .filter((f: string, i: number, a: string[]) => a.indexOf(f) === i);
   GH.zCols = GH.zCols || ['x', 'y', 'px', 'py', 'vx', 'vy', 'hx', 'hy', 'flag', 'kind', 'mode', 'zid', 'partner', 'rad', 'pid', 'cnt', 'ctrl'];
   const NONE = undefined, WHOLE = { how: 'whole' };
-  let curStep = 0, curK: number[] = [], curRK = 30, curRP = 3;   // the diff's step and slow periods, for the infected's handles
-  function memberDiff(v: any, pol: any, box: any): any {
+  let curStep = 0, curK: number[] = [], curRK = 30, curRP = 3, curDt = 1 / 30;   // the diff's step, its length and slow periods (the infected's handles, the rolls)
+  let curName = '';   // (the member a fleet's field policies are working for, for GH.timing)
+  function memberDiff(v: any, pol: any, box: any, name?: string): any {
     switch (pol.how) {
       case 'elements':
         if (Array.isArray(v)) {
@@ -648,27 +1030,114 @@
         const ch: any[] = [];
         /* after its first sight, a record of a list the page's reads were mapped for (GH.fleetRead) is looked at only in the
            fields the page reads, by a compare compiled for those fields (compileList), each read by its own name */
-        const RL: string[] | undefined = pol.read, IN: any = pol.readIn || null;
+        const RL: string[] | undefined = pol.read, IN: any = pol.readIn || null, FP: any = pol.fields || null;
+        /* (7.355) every other field (rest) once a second, what it leaves never; each record's phase for the paces of its
+           fields, by its place in the list when first seen */
+        const RS: Set<string> | null = RL && pol.restSkip ? pol.restSkip : null, LS: Set<string> | null = pol.leaveSet || null;
+        const RK = RS !== null ? Math.max(1, Math.round(pol.rest / curDt)) : 0;
+        let ix = -1;
+        curName = name || '';
         for (const x of v) {
+          ix++;
           if (!x || typeof x !== 'object') continue;
           let L = last.get(x.id);
           if (!L) {
             if (RL) {
               /* the compare compiled for this record's shape as first seen (its keys), kept on its store */
-              const CL = compileList(RL, IN, Object.keys(x).join(','));
-              L = new CL.Last(); L.$fn = CL.diff;
-              for (const k of RL) { const y = x[k], s = IN !== null ? IN[k] : undefined, y2 = typeof y === 'function' ? undefined : y; L[k] = s !== undefined ? storeIn(y2, s, 1) : store(y2, 1); }
+              const CL = compileList(RL, IN, Object.keys(x).join(','), FP);
+              L = new CL.Last(); L.$fn = CL.diff; L.$ph = ix;
+              for (const k of RL) {
+                const y = x[k], s = IN !== null ? IN[k] : undefined, y2 = typeof y === 'function' ? undefined : y, fp = FP !== null ? FP[k] : undefined;
+                L[k] = fp !== undefined && fp.how === 'roll' ? rollStore(y2, fp, fp.own) : s !== undefined ? storeIn(y2, s, 1) : store(y2, 1);
+              }
+              if (RS !== null) { const R: any = L.$rest = {}; for (const k in x) { const y = x[k]; if (typeof y !== 'function' && !RS.has(k)) R[k] = store(y, 1); } }
             } else L = storeOwn(x);
-            last.set(x.id, L); ch.push([x.id, 1, copyOwn(x)]); continue;
+            /* whole but for what it leaves, and a roll inside it by its keys (laid by key into the ghost's list: a record
+               sent whole after an order on the page changed the ghost's crew keeps each man the ghost's same record) */
+            const whole = LS !== null || FP !== null ? copyLeave(x, LS, 0, FP) : copyOwn(x);
+            if (FP !== null) for (const k in FP) { const S2 = L[k]; if (FP[k].how === 'roll' && S2 instanceof RollStore) { const key = FP[k].key || 'id'; whole[k] = { $roll: { key, ids: S2.ids.slice(), ch: x[k].map((r: any) => [r[key], 1, copyRec(r)]) } }; } }
+            last.set(x.id, L); ch.push([x.id, 1, whole]); continue;
           }
           if (quick) continue;
           let f: any = null;
-          if (RL) f = L.$fn(x, L);
-          else {
+          if (RL) {
+            f = L.$fn(x, L);
+            if (RS !== null && (curStep + L.$ph) % RK === 0) {
+              const R = L.$rest;
+              for (const k in x) { const y = x[k]; if (typeof y === 'function' || RS.has(k)) continue; const w = diffv(y, R, k, 1, null); if (w !== NOCH) (f || (f = {}))[k] = w; }
+              for (const k in R) if (!(k in x) || typeof x[k] === 'function') { delete R[k]; (f || (f = {}))[k] = DEL; }
+            }
+          } else {
             for (const k in x) { const y = x[k]; if (typeof y === 'function') continue; const w = diffv(y, L, k, 1, null); if (w !== NOCH) (f || (f = {}))[k] = w; }
             for (const k in L) if (!(k in x) || typeof x[k] === 'function') { delete L[k]; (f || (f = {}))[k] = DEL; }
           }
           if (f) ch.push([x.id, 0, f]);
+        }
+        if (ch.length) { out.ch = ch; any = true; }
+        box.sent = 1;
+        return any ? { fleet: out } : NONE;
+      }
+      case 'roll': {
+        /* (7.352) a list of records each kept by its own key (GH.rolls: a place's people by pid), sent as a fleet is: a new
+           one whole, its order when that changes, and after that what the page reads of each (pol.read, inside a record
+           only what pol.readIn names) every pol.every (every step without it), and every other field once a second, each
+           record on its own phase, by its place in the list. A man's day (his station, what he wants, what he is doing for
+           the battalion) is read by the page's panels and by the battle's own reports run on the ghost (places.ts
+           placeReport, battalion.ts battalionReport, airbase-tower.ts airbaseTowerData), a few times a second; the rest of
+           him (his route, his tries, his clock) by nothing the page draws or shows, so is a second late at most and never
+           wrong. */
+        if (!Array.isArray(v)) { if (box.sent && box.ids === null && same(v, box.c, 0)) return NONE; box.c = copy(v, 0); box.sent = 1; box.ids = null; box.last = null; box.arr = null; box.Ls = null; return { w: box.c }; }
+        const key: string = pol.key || 'id', last: Map<any, any> = box.last || (box.last = new Map()), out: any = key === 'id' ? {} : { key };
+        let any = false;
+        /* Whether the list changed, by its records themselves: a record's own key never changes (a man's pid, a station's
+           number), so the same records in the same places are the same keys. Asked of each record by its key, the
+           base's 2,353 stations cost 0.4 ms a step before one was looked at. */
+        const was: any[] | null = box.arr || null;
+        let moved = !was || was.length !== v.length;
+        if (!moved) for (let i = 0; i < v.length; i++) if (v[i] !== (was as any[])[i]) { moved = true; break; }
+        if (moved) {
+          const ids = v.map((x: any) => (x && typeof x === 'object' ? x[key] : null)), had = box.ids;
+          if (!had || had.length !== ids.length || ids.some((id: any, i: number) => id !== had[i])) { out.ids = ids; any = true; }
+          box.ids = ids; box.arr = v.slice(); box.Ls = null;
+          const now = new Set(ids); for (const id of [...last.keys()]) if (!now.has(id)) last.delete(id);
+        }
+        const RL: string[] = pol.read || [], IN: any = pol.readIn || null;
+        const RS: Set<string> = pol.readSet || (pol.readSet = new Set(RL));
+        /* each record on its own phase: what is read of it every RP steps, the rest every RK (a whole number of RP, so a
+           record's second always falls on one of its looks) */
+        const RP = pol.every ? Math.max(1, Math.round(pol.every / curDt)) : 1, RK = RP * Math.max(1, Math.round(curRK / RP));
+        const ch: any[] = [];
+        /* what is kept of each record, by its place in the list, made again when the list changes: a new record whole */
+        let Ls: any[] | null = box.Ls;
+        if (!Ls) {
+          Ls = box.Ls = new Array(v.length).fill(null);
+          for (let i = 0; i < v.length; i++) {
+            const x = v[i]; if (!x || typeof x !== 'object') continue;
+            const id = x[key]; let L = last.get(id);
+            if (!L) {
+              const CL = compileList(RL, IN, Object.keys(x).join(','));
+              L = new CL.Last(); L.$fn = CL.diff; L.$rest = {}; L.$id = id;
+              for (const k of RL) { const y = x[k], s = IN !== null ? IN[k] : undefined, y2 = typeof y === 'function' ? undefined : y; L[k] = s !== undefined ? storeIn(y2, s, 1) : store(y2, 1); }
+              for (const k in x) { const y = x[k]; if (typeof y === 'function' || (RS.has(k) && (IN === null || IN[k] === undefined))) continue; L.$rest[k] = store(y, 1); }
+              last.set(id, L); ch.push([id, 1, copyOwn(x)]);
+            }
+            Ls[i] = L;
+          }
+        }
+        for (let i = ((-curStep % RP) + RP) % RP; i < v.length; i += RP) {
+          const x = v[i], L = Ls[i]; if (L === null || L === undefined) continue;
+          let f: any = L.$fn(x, L);
+          if ((curStep + i) % RK === 0) {
+            /* the rest of him, and whole what is read of him in part (his battalion's record, of which the page reads
+               whether he sleeps, his guard, his meal and his body's kind and state) */
+            const R = L.$rest;
+            for (const k in x) {
+              const y = x[k]; if (typeof y === 'function' || (RS.has(k) && (IN === null || IN[k] === undefined))) continue;
+              const w = diffv(y, R, k, 1, null); if (w !== NOCH) (f || (f = {}))[k] = w;
+            }
+            for (const k in R) if (!(k in x) || typeof x[k] === 'function') { delete R[k]; (f || (f = {}))[k] = DEL; }
+          }
+          if (f) ch.push([L.$id, 0, f]);
         }
         if (ch.length) { out.ch = ch; any = true; }
         box.sent = 1;
@@ -683,9 +1152,21 @@
       case 'fields': {
         if (!v || typeof v !== 'object') { if (box.sent && box.c === v) return NONE; box.c = v; box.sent = 1; return { w: v }; }
         const out: any = {}; let any = false;
+        /* (GH.timing: each field's part, named member>field, when the member's name is given) */
+        const TM = name ? GH.timing : null;
+        let j = 0;
         for (const f in v) {
-          if ((pol.skip && pol.skip.includes(f)) || typeof v[f] === 'function') continue;
-          const b = box[f] || (box[f] = {}); const d = memberDiff(v[f], pol.fields[f] || WHOLE, b); if (d !== NONE) { out[f] = d; any = true; }
+          const x = v[f];
+          if ((pol.skip && pol.skip.includes(f)) || typeof x === 'function') continue;
+          j++;
+          /* a field not named goes as pol.rest says (whole, by its patch, unless it says otherwise); a record with a pace of
+             its own (`every`) goes at that pace, each on its own phase, and a plain value every step whatever its pace (a
+             look at one costs no more than knowing whether to look). A roll keeps its own pace, record by record. */
+          const sub = pol.fields[f] || pol.rest || WHOLE, b = box[f] || (box[f] = {});
+          if (sub.every && b.sent && sub.how !== 'roll' && x !== null && typeof x === 'object' && (curStep + j) % Math.max(1, Math.round(sub.every / curDt)) !== 0) continue;
+          const t0 = TM ? clock() : 0;
+          const d = memberDiff(x, sub, b); if (d !== NONE) { out[f] = d; any = true; }
+          if (TM) { const k = name + '>' + f; TM[k] = (TM[k] || 0) + clock() - t0; }
         }
         box.c = undefined;
         return any ? { f: out } : NONE;
@@ -733,14 +1214,19 @@
     if (d.fleet) {
       /* the craft were made and put in order before anything was laid (fleetMake); here their fields */
       const a = holder[key]; if (!Array.isArray(a) || !d.fleet.ch) return;
-      const byId = new Map<any, any>(); for (const x of a) if (x && typeof x === 'object') byId.set(x.id, x);
+      const K: string = d.fleet.key || 'id';
+      const byId = new Map<any, any>(); for (const x of a) if (x && typeof x === 'object') byId.set(x[K], x);
       for (const [id, whole, c] of d.fleet.ch) {
         const o = byId.get(id); if (!o) continue;
         if (whole) {
           /* a record new to the ghost (made just now by fleetMake) takes every field; one the ghost made at its own setup
              takes only those the page reads, and keeps the rest as it has them: the same from the same setup, and what the
-             page has hung on it (a building's drawn walls) not stripped by a copy that never had them */
-          if (fresh.has(o)) { fresh.delete(o); for (const k in c) o[k] = lay(g, o[k], c[k]); }
+             page has hung on it (a building's drawn walls) not stripped by a copy that never had them. A roll's record
+             takes every field: every field of it is kept up, the rest at its slower pace. */
+          if (fresh.has(o) || (pol && pol.how === 'roll')) { fresh.delete(o); for (const k in c) o[k] = lay(g, o[k], c[k]); }
+          /* (a list whose every field is kept up, the rest at its slower pace: GH.members.vehicles, all of them, what it
+             leaves kept as the ghost has it; the rest is sent from here on only as it changes) */
+          else if (pol && pol.restSkip) { for (const k in c) o[k] = lay(g, o[k], c[k]); }
           else if (pol && pol.read) { for (const k of pol.read) if (k in c) o[k] = lay(g, o[k], c[k]); }
           else for (const k in c) o[k] = lay(g, o[k], c[k]);
           continue;
@@ -864,23 +1350,29 @@
      records come in (their keys as first seen), so each compare reads one shape only; a record whose fields change later
      is still read rightly, only slower. Its store holds the read fields only, and the compare to look at it with ($fn). */
   const listCompiled = new Map<string, any>();
-  function compileList(F: string[], IN: any, shape?: string): any {
-    const key = F.join(' ') + '|' + (IN ? JSON.stringify(IN) : '') + '|' + (shape || '');
+  /* (a fleet's field policies, GH.members' `fields`, each set by its own number in the compare's key) */
+  const fpIds = new WeakMap<object, number>();
+  let fpN = 0;
+  const fpId = (FP: any): string => { if (!FP) return ''; let n = fpIds.get(FP); if (n === undefined) { n = ++fpN; fpIds.set(FP, n); } return 'fp' + n; };
+  function compileList(F: string[], IN: any, shape?: string, FP?: any): any {
+    const key = F.join(' ') + '|' + (IN ? JSON.stringify(IN) : '') + '|' + (shape || '') + '|' + fpId(FP);
     const had = listCompiled.get(key); if (had) return had;
     const q = (f: string) => JSON.stringify(f);
     /* (each compare's text its own, by a number: the engine keeps what a function has seen with its text, and two of the
        same text could share it) */
     const tag = '/* shape ' + listCompiled.size + ' */\n';
-    const Last = new Function(tag + [...F, '$fn'].map(f => 'this[' + q(f) + ']=undefined;').join(''));
+    const Last = new Function(tag + [...F, '$fn', '$rest', '$id', '$ph'].map(f => 'this[' + q(f) + ']=undefined;').join(''));
     let body = tag + 'let row=null,v,c,w;\n';
     for (const f of F) {
+      /* (7.355) a field with a policy of its own: its own compare, which knows its store, its pace and a plain value */
+      if (FP && FP[f]) { body += 'w=FD(x[' + q(f) + '],L,' + q(f) + ',FP[' + q(f) + ']);if(w!==NOCH)(row||(row={}))[' + q(f) + ']=w;\n'; continue; }
       const rec = IN && IN[f] !== undefined ? 'diffIn(v,L,' + q(f) + ',IN[' + q(f) + '],1)' : 'diffv(v,L,' + q(f) + ',1,null)';
       body += 'v=x[' + q(f) + '];c=L[' + q(f) + '];if(v!==c){if(v===null||(typeof v!=="object"&&typeof v!=="function")){if(v===v||c===c){L[' + q(f) + ']=v;(row||(row={}))[' + q(f) + ']=v;}}' +
         'else if(typeof v==="object"){w=' + rec + ';if(w!==NOCH)(row||(row={}))[' + q(f) + ']=w;}}\n';
     }
     body += 'return row;';
-    const fn = new Function('x', 'L', 'diffv', 'diffIn', 'NOCH', 'IN', body);
-    const compiled = { Last, diff: (x: any, L: any) => fn(x, L, diffv, diffIn, NOCH, IN) };
+    const fn = new Function('x', 'L', 'diffv', 'diffIn', 'NOCH', 'IN', 'FD', 'FP', body);
+    const compiled = { Last, diff: (x: any, L: any) => fn(x, L, diffv, diffIn, NOCH, IN, fieldDiff, FP || null) };
     listCompiled.set(key, compiled);
     return compiled;
   }
@@ -945,7 +1437,7 @@
     curStep = step;
     if (!st.K || st.dt !== dt || st.K.length !== C.slowPer.length) { st.dt = dt; st.K = C.slowPer.map((p: number) => Math.max(1, Math.round(p / dt))); }
     const K = st.K, stats = GH.stats;
-    curK = K; curRK = RK; curRP = RP;
+    curK = K; curRK = RK; curRP = RP; curDt = dt;
     const restSet = new Set(C.rest);
     for (const u of this.units) {
       if (!u) continue;
@@ -977,6 +1469,12 @@
         if (!was || Object.keys(row.f).length) out.men.push(row);
         continue;
       }
+      /* (7.352) A man put out of the battle at its setup (unmanned) or parked asleep in his cot (battalion.ts), and sent
+         so, is drawn by nothing and moved by nothing: looked at once a second on his own phase, as the fields the page
+         never reads are. The step he comes back his return is seen and he is looked at as any man. 121 of the base's
+         571 men at 4 s. Not every man off the field: a crewman or a rider is off it too (editorRemoved), and his place
+         goes with his hull every step; a skirmish's crews a step behind were 0.3 mm out on the ghost at half a second. */
+      if (u.editorRemoved === true && last.editorRemoved === true && (u.unmanned === true || u.asleepInCot === true) && (step + u.id) % RK !== 0) continue;
       const row = C.man(u, last, u.id, step, K, RK, RP, stats);
       if (row !== null) out.men.push(row);
     }
@@ -991,7 +1489,7 @@
       const between = !!pol.every && box.sent && step % Math.max(1, Math.round(pol.every / dt)) !== 0;
       if (between && pol.how !== 'fleet') continue;
       box.quick = between;
-      const d = memberDiff(pol.how === 'ruts' ? (this.rutCells ? this.rutCells() : null) : this[k], pol, box);
+      const d = memberDiff(pol.how === 'ruts' ? (this.rutCells ? this.rutCells() : null) : this[k], pol, box, k);
       if (d !== NONE) out.mem[k] = d;
       if (TM) { const t1 = clock(); TM[k] = (TM[k] || 0) + t1 - t0; t0 = t1; }
     }
@@ -1001,8 +1499,8 @@
       const box = mem[k] || (mem[k] = {});
       const d = memberDiff(v, WHOLE, box);
       if (d !== NONE) out.mem[k] = d;
+      if (TM) { const t1 = clock(); TM[':' + k] = (TM[':' + k] || 0) + t1 - t0; TM['(read)'] = (TM['(read)'] || 0) + t1 - t0; t0 = t1; }
     }
-    if (TM) { const t1 = clock(); TM['(read)'] = (TM['(read)'] || 0) + t1 - t0; t0 = t1; }
     /* every other member: a plain value when it differs, a record at most GH.restEvery late, each on its own phase */
     const RM = restMembers(st, this, step, RK);
     for (let i = 0; i < RM.length; i++) {
@@ -1054,14 +1552,32 @@
     }
     return ro;
   }
-  function fleetMake(g: any, D: any): void {
-    if (!D.mem) return;
-    for (const k in D.mem) {
-      const d = D.mem[k]; if (!d || !d.fleet) continue;
-      let a = g[k]; if (!Array.isArray(a)) a = g[k] = [];
-      const byId = new Map<any, any>(); for (const x of a) if (x && typeof x === 'object') byId.set(x.id, x);
-      if (d.fleet.ch) for (const [id, whole] of d.fleet.ch) if (whole && !byId.has(id)) { const o = { id }; fresh.add(o); byId.set(id, o); }
+  /* (and a roll's records inside a member laid field by field: a place's people, in its fields) */
+  function fleetMake(g: any, holder: any, mem: any): void {
+    if (!mem) return;
+    for (const k in mem) {
+      const d = mem[k]; if (!d) continue;
+      if (d.f) { let o = holder[k]; if (!o || typeof o !== 'object') o = holder[k] = {}; fleetMake(g, o, d.f); continue; }
+      if (!d.fleet) continue;
+      const K: string = d.fleet.key || 'id';
+      let a = holder[k]; if (!Array.isArray(a)) a = holder[k] = [];
+      const byId = new Map<any, any>(); for (const x of a) if (x && typeof x === 'object') byId.set(x[K], x);
+      if (d.fleet.ch) for (const [id, whole] of d.fleet.ch) if (whole && !byId.has(id)) { const o: any = {}; o[K] = id; fresh.add(o); byId.set(id, o); }
       if (d.fleet.ids) { a.length = 0; for (const id of d.fleet.ids) { const o = byId.get(id); if (o) a.push(o); } }
+      /* (7.355) and a roll's records new in one of them (a new vehicle's crew, a man come aboard), made and listed before
+         anything is laid: a man made this step whose person is one of them (crewmen.ts) names it, and the men are laid
+         first. Their fields come with the member (layRoll, by key into these). */
+      if (d.fleet.ch) for (const [id, , c] of d.fleet.ch) {
+        const o = byId.get(id); if (!o || !c || typeof c !== 'object') continue;
+        for (const f in c) {
+          const r = c[f] && typeof c[f] === 'object' ? c[f].$roll : undefined; if (!r || !Array.isArray(r.ids)) continue;
+          const RK: string = r.key || 'id'; let t = o[f]; if (!Array.isArray(t)) t = o[f] = [];
+          const have = new Set<any>(); for (const x of t) if (x && typeof x === 'object') have.add(x[RK]);
+          /* (one held elsewhere too: the ghost's record of that id if it has one, wherever it was) */
+          const held = GH.held.some((h: any) => h[0] === k && h[1] === f) ? k + '>' + f : null;
+          for (const id2 of r.ids) if (!have.has(id2)) { const was = held !== null ? heldFind(g, held, id2) : undefined; const n: any = was || {}; n[RK] = id2; t.push(n); }
+        }
+      }
     }
   }
   /* Which man a record laid into on the ghost belongs to. The battle can make one record and hand it to several men (a
@@ -1087,7 +1603,7 @@
       while (this.units.length < row.id) this.units.push(null);
       this.units[row.id] = this.soldier(row.id, row.team, row.x, row.y, row.weapon, row.squad);
     }
-    fleetMake(this, D);
+    fleetMake(this, this, D.mem);
     for (const row of D.men) {
       const u = this.units[row.id];
       for (const f in row.f) u[f] = layField(this, u, f, row.f[f]);
@@ -1110,7 +1626,7 @@
     else if (Array.isArray(t.sim)) for (const k of t.sim) st.sim[k] = FORGOT;
     if (st.mem && t.mem === true) { for (const k of Object.keys(st.mem)) delete st.mem[k]; }
     else if (st.mem && Array.isArray(t.mem)) for (const k of t.mem) delete st.mem[k];
-    if (st.mem && t.fleet) for (const k in t.fleet) { const box = st.mem[k]; if (box && box.last) for (const id of t.fleet[k]) box.last.delete(id); }
+    if (st.mem && t.fleet) for (const k in t.fleet) { const box = st.mem[k]; if (box && box.last) { for (const id of t.fleet[k]) box.last.delete(id); box.Ls = null; } }
   };
 
   /* ---- for the checks: what the page reads of the battle, as plain data ------------------------------------------ */
@@ -1131,23 +1647,38 @@
     }
     const sim: any = {}; for (const k of GH.sim) sim[k] = copy(this[k], 0);
     const mem: any = {};
-    for (const k in GH.members) {
-      const pol = GH.members[k], v = this[k];
-      if (pol.how === 'z') { mem[k] = v && v.c ? { n: v.n | 0, cols: Object.fromEntries(Object.keys(v.c).filter((c: string) => ArrayBuffer.isView(v.c[c])).map((c: string) => [c, Array.from(v.c[c].slice(0, c === 'ctrl' ? v.c[c].length : Math.min(v.n | 0, v.c[c].length)))])), dead: copy(v.dead, 0), gone: copy(v.gone, 0), deathT: copy(v.deathT, 0) } : null; }
-      else if (pol.how === 'fields') { mem[k] = v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).filter((f: string) => !(pol.skip && pol.skip.includes(f)) && typeof v[f] !== 'function').map((f: string) => [f, copy(v[f], 0)])) : copy(v, 0); }
-      else if (pol.how === 'fleet' && Array.isArray(v)) {
-        /* a list whose reads were mapped: what the page reads of each, as that is all that is kept up after its first sight */
-        const RL: string[] | undefined = pol.read, IN: any = pol.readIn || null;
-        mem[k] = v.map((x: any) => {
+    /* a member as its policy keeps it up (NONE: not dumped) */
+    const dumpOf = (v: any, pol: any): any => {
+      if (pol.how === 'z') return v && v.c ? { n: v.n | 0, cols: Object.fromEntries(Object.keys(v.c).filter((c: string) => ArrayBuffer.isView(v.c[c])).map((c: string) => [c, Array.from(v.c[c].slice(0, c === 'ctrl' ? v.c[c].length : Math.min(v.n | 0, v.c[c].length)))])), dead: copy(v.dead, 0), gone: copy(v.gone, 0), deathT: copy(v.deathT, 0) } : null;
+      if (pol.how === 'fields') {
+        if (!v || typeof v !== 'object') return copy(v, 0);
+        const sub = (f: string) => pol.fields[f] || pol.rest || WHOLE;
+        return Object.fromEntries(Object.keys(v).filter((f: string) => !(pol.skip && pol.skip.includes(f)) && typeof v[f] !== 'function'
+          && !(lv < 2 && sub(f).unread && v[f] !== null && typeof v[f] === 'object')).map((f: string) => [f, dumpOf(v[f], sub(f))]));
+      }
+      if ((pol.how === 'fleet' || pol.how === 'roll') && Array.isArray(v)) {
+        /* a list whose reads were mapped: what the page reads of each, as that is all that is kept up after its first sight
+           (a roll's every field, at level 2: the rest is kept up too, a second late at most) */
+        const RL: string[] | undefined = pol.read, IN: any = pol.readIn || null, key: string = pol.key || 'id', FP: any = pol.how === 'fleet' ? pol.fields || null : null;
+        return v.map((x: any) => {
           if (!x || typeof x !== 'object') return x;
-          if (!RL) return copyOwn(x);
-          const o: any = { id: x.id };
-          for (const f of RL) { const y = x[f], s = IN !== null ? IN[f] : undefined; o[f] = typeof y === 'function' ? undefined : (s !== undefined ? copyIn(y, s, 1) : copy(y, 1)); }
+          if (!RL || (pol.how === 'roll' && lv > 1)) return copyOwn(x);
+          const o: any = {}; o[key] = x[key];
+          for (const f of RL) {
+            const y = x[f], s = IN !== null ? IN[f] : undefined, fp = FP !== null ? FP[f] : undefined;
+            o[f] = typeof y === 'function' ? undefined : fp !== undefined ? dumpField(y, fp, lv) : (s !== undefined ? copyIn(y, s, 1) : copy(y, 1));
+          }
+          /* (a fleet's rest, at level 2: kept up too, a second late at most; not what it leaves to the ghost) */
+          if (lv > 1 && pol.how === 'fleet' && pol.restSkip) for (const f in x) { const y = x[f]; if (typeof y !== 'function' && !pol.restSkip.has(f)) o[f] = copy(y, 1); }
           return o;
         });
       }
-      else if (pol.how === 'rebake' || pol.how === 'ruts') continue;
-      else mem[k] = copy(v, 0);
+      return copy(v, 0);
+    };
+    for (const k in GH.members) {
+      const pol = GH.members[k];
+      if (pol.how === 'rebake' || pol.how === 'ruts') continue;
+      mem[k] = dumpOf(this[k], pol);
     }
     for (const k of GH.read) { if (GH.members[k] || GH.fixed.includes(k) || GH.local.includes(k) || !(k in this) || typeof this[k] === 'function') continue; mem[k] = copy(this[k], 0); }
     if (lv > 1) {

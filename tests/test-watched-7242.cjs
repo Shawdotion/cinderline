@@ -45,7 +45,8 @@ test('Headless, the battle\'s cry reaches the ear as its own sound of a scream, 
   const c=got.filter(g=>g[0]==='scream');
   assert.equal(c.length,1,'the battle\'s '+kind+' did not reach the ear once');
   const p=c[0][1];vol[kind+push]=p.volume;
-  got.length=0;s.sound('scream',{x:u.x,y:u.y,indoor:s.indoors(u),voice:p.voice,rate:p.rate,volume:p.volume});
+  /* (Cut off 7.347) and marked as his, for the page to stop it when he can no longer make it */
+  got.length=0;s.sound('scream',{x:u.x,y:u.y,indoor:s.indoors(u),voice:p.voice,rate:p.rate,volume:p.volume,by:u.id});
   const q=got[0][1];
   assert.deepEqual(Object.keys(p).sort(),Object.keys(q).sort());
   for(const k in p)assert(Object.is(p[k],q[k]),'the '+kind+'\'s '+k+' is not the scream\'s: '+p[k]+' against '+q[k]);

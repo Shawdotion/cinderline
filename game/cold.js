@@ -81,7 +81,10 @@
    a huddle with his crew, or still in the heat-escape posture; he keeps a hurt mate's face up; he calls on his survival
    radio while his hands still work.
 
-   Gated: a Pristan battle (sim.scenario==='pristan') for swimming; sim.coldWater set as well for the cold. Only this
+   Gated: a Pristan battle (sim.scenario==='pristan') looks for men in deep water; sim.coldWater set as well for the
+   cold. In any other battle the men keep out of deep water by their routes and nobody is looked for in it, but a man
+   something puts into it (a jumper come down in a lake: paratroopers.ts hands him over by coldEnter) is the water's
+   while he is in it: what floats him against his kit, what he gets out of, where he swims, whether he comes up. Only this
    file gives a man u.coreT. S.coldModel.on is the switch. Every figure is EST unless its source is named, and this is a
    gameplay model ordered by the sources, not a medical one. */
 (function(root){
@@ -147,7 +150,7 @@ Object.assign(COLD,{
  stats:{entered:0,left:0,shocked:0,aspirated:0,drowned:0,failed:0,arrests:0,collapses:0,calls:0,shed:0}
 });
 const H=COLD.heat;
-const swimOn=(sim     )=>COLD.on===true&&!!sim&&sim.scenario==='pristan';
+const swimOn=(sim     )=>COLD.on===true&&!!sim&&(sim.scenario==='pristan'||!!(sim.cold&&sim.cold.swimmers&&sim.cold.swimmers.length));
 const coldOn=(sim     )=>swimOn(sim)&&!!sim.coldWater;
 const nameOf=(sim     ,u     )=>sim.ensurePerson?.(u)?.name||(u&&u.squad)||'a man';
 function dice(sim     ,...a       ){let h=((sim.operationSeed||sim.seed||1)^0x2c1b3c6d)>>>0;for(const v of a){h^=(v|0)+0x9e3779b9;h=Math.imul(h^h>>>15,2246822507);h^=h>>>13;}return(h>>>0)/4294967296;}
@@ -325,7 +328,8 @@ P.coldWash=function(mouth     ,x     ,y     ){
 };
 /* What he gets out of next, if anything, and how long it takes him (the header's SHEDDING). */
 const SHED=['carrier','gun','helmet'];
-const SHED_WORDS     ={carrier:'his carrier and its plates',gun:'his weapon',helmet:'his helmet'};
+/* (a jumper's harness is the first thing he gets out of in the water: paratroopers.ts sets him to it) */
+const SHED_WORDS     ={carrier:'his carrier and its plates',gun:'his weapon',helmet:'his helmet',harness:'his parachute harness'};
 P.coldHas=function(u     ,item     ){
  const A=u.armour;
  if(item==='carrier')return!!(A&&(A.plate||A.soft))||(u.reserveRounds||0)>0||(u.grenades||0)>0||!!(u.breach&&u.breach.charge&&(u.charges|0)>0);
@@ -428,7 +432,8 @@ P.coldWaterAt=function(x     ,y     ){const W=waterAt(this,x,y);return{d:W.d,g:W
 P.coldSecond=function(dt     ){
  const st=this.coldState(),cold=coldOn(this),now=this.time;
  const swimmers=[];
- for(const u of this.units){
+ /* (outside a Pristan battle only the men already handed to the water are followed: the header) */
+ for(const u of this.scenario==='pristan'?this.units:st.swimmers.slice()){
   if(u.vehicle||u.zombie||u.editorRemoved)continue;
   const free=!u.aboardHost&&!u.onCable&&!u.onRope&&!u.inAir&&!u.mounted&&u.carriedBy==null;
   let depth=free&&this.waterDepth?this.waterDepth(u.x,u.y):0;
@@ -456,10 +461,12 @@ P.coldSecond=function(dt     ){
 };
 
 /* His heat this second. */
-P.coldHeat=function(u     ,dt     ,depth     ){
+P.coldHeat=function(u     ,dt     ,depth     ,air      ){
  const C=u.cold,T0=u.coreT,Tm=tempOf(this),v=u.vitals;
- const indoor=!u.swimmer&&this.indoors&&this.indoors(u);
- const Ta=indoor?COLD.air.indoor:Tm.a,wind=indoor?1:1+H.wind*Tm.wind;
+ /* (Long way down 7.358) the air somewhere other than the battle's ground (a man high under a canopy): its own
+    temperature (°C), the wind he makes going through it (m/s), and what his dress lets through of it (a share) */
+ const indoor=!air&&!u.swimmer&&this.indoors&&this.indoors(u);
+ const Ta=air?air.a:indoor?COLD.air.indoor:Tm.a,wind=air?1+H.wind*air.wind:indoor?1:1+H.wind*Tm.wind;
  const body=this.bodyOf?this.bodyOf(u):null,mass=body&&body.mass>0?body.mass:H.ref.mass,fat=body&&body.fat>0?body.fat:H.ref.fat;
  const bK=Math.pow(mass/H.ref.mass,2/3)*clamp(Math.sqrt(H.ref.fat/Math.max(.05,fat)),.7,1.5);
  const frac=u.swimmer?1:depth>COLD.wade?clamp((depth-COLD.wade)/(COLD.deep-COLD.wade),0,1):0;
@@ -471,7 +478,7 @@ P.coldHeat=function(u     ,dt     ,depth     ){
   const water=H.g.water*(H.suit[u.immersion||'none']??1);
   G=frac*water+(1-frac)*air;env=frac*Tm.w+(1-frac)*Ta;
  }
- G*=bK;
+ G*=bK*(air&&air.kit>0?air.kit:1);
  const loss=G*(T0-env);
  /* shivering: driven by the cold on his skin and by his core, failing as the core falls; less with blood lost */
  const Sh=H.shiver,skin=clamp(loss/(H.g.water*30),0,1),core=T0<Sh.from?clamp((Sh.from-T0)*Sh.core/Sh.max,0,1):0;
@@ -913,13 +920,13 @@ if(root.CinderEngine){
   name:'body.cold',
   reads:['units.position','units.vitals','units.injury','water.depth'],writes:['units.coreT','units.swimmer','units.alive','units.intent'],
   every:1,
-  when:(sim     )=>COLD.on===true&&sim.scenario==='pristan',
+  when:(sim     )=>swimOn(sim),
   run(sim     ,dt     ){sim.coldSecond(dt);}
  });
  root.CinderEngine.system({
   name:'body.swim',
   reads:['units.swimmer','water.flow'],writes:['units.position'],after:['body.cold'],
-  when:(sim     )=>COLD.on===true&&sim.scenario==='pristan'&&!!sim.cold&&(sim.cold.swimmers.length>0||!!(sim.floats&&sim.floats.length)),
+  when:(sim     )=>swimOn(sim)&&!!sim.cold&&(sim.cold.swimmers.length>0||!!(sim.floats&&sim.floats.length)),
   run(sim     ,dt     ){sim.coldSwimStep(dt);}
  });
 }

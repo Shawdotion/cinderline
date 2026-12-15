@@ -266,8 +266,10 @@ test('home with no brakes: the field turns out, she stops in the cable, is drawn
   /* everybody is his own man again, the vehicles on their slots */
   for (const q of s.place.people) if (q.kind === 'firecrew') assert.ok(!q.air, 'the fire section is stood down');
   for (const v of [AIR.tenders[0].v, AIR.tug.v]) assert.ok(Math.hypot(v.x - v.placeSlot.x, v.y - v.placeSlot.y) < 3 && v.wheel == null, v.id + ' is home on its slot, empty');
-  /* every state the board was asked to show has its words (airbase-ui.js falls back to the raw state) */
-  const ui = fs.readFileSync(base + 'airbase-ui.js', 'utf8'), words = (name) => new Set([...(new RegExp('const ' + name + '=\\{([^}]*)\\}').exec(ui) || ['', ''])[1].matchAll(/(\w+):'/g)].map((m) => m[1]));
+  /* every state the board was asked to show has its words (airbase-ui.js falls back to the raw state). (The built file
+     keeps the source's columns, so its type is blanked out where it stood: `const CREW     ={`. Read without the
+     spaces, as before, no list was found and the first word asked for failed, since TypeScript in 7.147.) */
+  const ui = fs.readFileSync(base + 'airbase-ui.js', 'utf8'), words = (name) => new Set([...(new RegExp('const ' + name + '\\s*=\\s*\\{([^}]*)\\}').exec(ui) || ['', ''])[1].matchAll(/(\w+):'/g)].map((m) => m[1]));
   for (const [name, set] of [['CREW', seen.crash], ['TUG', seen.tug], ['PHASE', seen.phases]]) { const W = words(name); for (const k of set) if (k !== 'idle') assert.ok(W.has(k), 'the board has words for ' + name + ' "' + k + '"'); }
 });
 

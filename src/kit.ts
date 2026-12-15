@@ -501,7 +501,9 @@ P.incapacitate=function(u: any,dead: any,reason: any){
  const r=baseIncap.apply(this,arguments);
  if(on()&&u&&!was&&u.dead&&!u.zombie&&!u.vehicle&&u.squad!=='HORDE'&&!u.editorRemoved){
   const H=S.handsHeld(u);
-  if(H.long!=='back'&&H.long!=='none')dropLong(this,u,'fall');
+  /* ((Open sky 7.364) a jumper's is in its case on his harness until he has had it out on the ground (paratroopers.ts,
+     J.armed): killed in the air or in his harness, it stays on him) */
+  if(H.long!=='back'&&H.long!=='none'&&!(u.jump&&!u.jump.armed))dropLong(this,u,'fall');
   if(u.activeSlot==='secondary'&&H.pistol==='hand'&&u.weaponId){
    const K=this.kitInit(u);
    const it=addItem(this,{kind:'pistol',weaponId:u.weaponId,x:u.x,y:u.y,angle:(u.angle||0)+1,n:u.rounds||0,size:(W[u.weaponId]&&W[u.weaponId].magazine)||0,from:u.id,state:'lying',why:'fall'});

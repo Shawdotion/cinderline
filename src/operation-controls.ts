@@ -93,13 +93,15 @@ function launchOperation(seed=freshSeed(),auto=true,overrides={}){if(autoAlways)
     itself at setup; the battle now takes it from here, so the same settings give the same battle in or out of the
     page (Engine 6.0). */
  airborneHeld:Number((document.querySelector('#airborneHeld') as any)?.value||0),
+ /* (Green light 7.354) and the other side's own, which its commander calls himself */
+ airborneHeldB:Number((document.querySelector('#airborneHeldB') as any)?.value||0),
  /* Factions 4.3: the armies, and the drones over the fight. */
  factions:[(document.querySelector('#factionBlue') as any)?.value||'coalition',(document.querySelector('#factionRed') as any)?.value||'federation'],
  drones:Number((document.querySelector('#drones') as any)?.value??1),
  /* (Shot at 7.331) the halters, 0 to 3; left unset, the Foundry's year decides (halter.ts fieldLevel) */
  ...((v: any)=>v===''||v==null?{}:{halters:Number(v)})((document.querySelector('#halters') as any)?.value),
  /* (The G90 7.191) the HF set the company commander and the headquarters carry (radio-net.ts): the Merlin, or the G90 */
- hfKit:(document.querySelector('#hfKit') as any)?.value||'merlin',...overrides};loopWith=(overrides as any).loopSame?overrides:null;sim=new Simulation(seed);sim.onSound=playSound;sim.setAutoplay(auto);paused=!auto;acc=0;pan={x:0,y:0};zoom=1;rotation=0;nextRoundAt=0;roundNumber++;rebuildRoster();select([]);document.querySelector('#result')!.classList.add('hidden');setupPanel.classList.add('hidden');sync();}
+ hfKit:(document.querySelector('#hfKit') as any)?.value||'merlin',/* (Into contact 7.342) the set-up: an encounter (encounters.ts) or the start lines at the edges */encounter:(()=>{const e: any=document.querySelector('#encounter');return e&&!e.disabled&&e.value&&e.value!=='none'?{kind:e.value}:null;})(),...overrides};loopWith=(overrides as any).loopSame?overrides:null;sim=new Simulation(seed);sim.onSound=playSound;sim.setAutoplay(auto);paused=!auto;acc=0;pan={x:0,y:0};zoom=1;rotation=0;nextRoundAt=0;roundNumber++;rebuildRoster();select([]);document.querySelector('#result')!.classList.add('hidden');setupPanel.classList.add('hidden');sync();}
 function toggleAuto(){sim.setAutoplay(!sim.autoplay);if(sim.autoplay)paused=false;autoBtn.textContent=sim.autoplay?'Ⅱ TAKE COMMAND':'▶ AUTOPLAY';sync();}
 autoBtn.onclick=toggleAuto;loopBtn.onclick=()=>{loopRounds=!loopRounds;loopBtn.textContent=loopRounds?'LOOP ON':'LOOP OFF';};newBtn.onclick=()=>{paused=true;setupPanel.classList.remove('hidden');sync();};(document.querySelector('#cancelSetup') as any)!.onclick=()=>setupPanel.classList.add('hidden');
 function launchFromForm(auto: any){for(const input of setupPanel.querySelectorAll('input')){if(!input.disabled&&!input.checkValidity()){input.reportValidity();return;}}const input: any=document.querySelector('#battleSeed');launchOperation(input.value?Number(input.value):freshSeed(),auto);}

@@ -61,9 +61,9 @@ const CONDUCT     ={
  scootAfter:30,            // seconds firing from one place, with something known that can kill it, before moving
  bound:55,                 // metres the lead may get past an overwatching vehicle before it bounds up
  closeRange:[35,95],       // metres from the objective a vehicle following an assault fires from
- /* Metres from what it is covering: the near limit is the point, the far one only keeps it on the field. A
-    120 mm or a 30 mm hits at two thousand metres; nothing on a field this size is out of its range. */
- range:{tank:[55,330],carrier:[65,330],guntruck:[110,330],recce:[110,330],utility:[110,330]},
+ /* Metres from what it is covering, at the nearest. (Wheels and tracks 7.344) The far limit was 330 m, which only kept it on
+    a small field; it is now the crew's own reach (vehicleRanges, vehicleReach). */
+ range:{tank:55,carrier:65,guntruck:110,recce:110,utility:110},
  /* Metres ahead of the leading fifth of its own infantry it may stand: a tank level with them in the open,
     everything thinner-skinned behind them. In close country everything is behind them. */
  front:{tank:8,carrier:-10,guntruck:-25,recce:-15,utility:-30},
@@ -71,7 +71,6 @@ const CONDUCT     ={
  hide:[8,14],              // metres behind a fire position a hide is looked for: close enough to reverse into
  screenOff:.9,             // radians off the axis a reconnaissance vehicle's post is put
  coverFor:90,              // seconds a vehicle covering a withdrawal waits for the infantry to pass
- battleRange:200,          // metres inside which a contact in its arc brings a vehicle up out of its hide
  holdFireNear:120          // metres inside which a vehicle holding its fire will still fire on a launcher or a gun
 };
 S.aiConduct=CONDUCT;
@@ -82,6 +81,10 @@ const wrapA=(a     )=>CinderDMath.atan2(CinderDMath.sin(a),CinderDMath.cos(a));
    is the turret's business, not the tracks'. */
 const AIM_MOVED=45;
 const ground=(sim     )=>sim.heightAt?(x     ,y     )=>sim.heightAt(x,y):()=>0;
+/* (The eye in a hull 7.347) Whether anything but v is in the way of the line from a to b: ray's answer, asked of losBlocked
+   (operations.js S.losAskModel), which gives it without listing every structure along the line. */
+const ASK=S.losAskModel||{on:false};
+const inWay=(sim     ,a     ,b     ,v     )=>ASK.on===true?sim.losBlocked(a,b,v):!!sim.ray(a,b,v);
 
 /* (the tracks 7.28) A crew's sense with its hull: the dodge below, and what the tracks file keeps of the rest. */
 const SENSE=S.tankSenseModel={on:true,dodgeAhead:16,dodgeAstern:12,fan:.5};
@@ -179,7 +182,7 @@ P.vehicleSmoke=function(v     ,toward     ){
    the crew already has, if it has one, is looked at first: it was chosen for being out of sight. */
 P.standoffPoint=function(v     ,at     ){
  const g=ground(this);
- const masks=(p     )=>!!this.ray({x:at.x,y:at.y,z:g(at.x,at.y)+1.3},{x:p.x,y:p.y,z:g(p.x,p.y)+1.6},v);
+ const masks=(p     )=>inWay(this,{x:at.x,y:at.y,z:g(at.x,at.y)+1.3},{x:p.x,y:p.y,z:g(p.x,p.y)+1.6},v);
  if(v.hideAt&&dist(v,v.hideAt)<25&&masks(v.hideAt)&&!this.hullAt?.(v,v.hideAt)){
   const route=this.pathTo(v,v.hideAt,true);
   if(route.length)return{p:v.hideAt,route,masked:true,range:dist(v.hideAt,at)};
@@ -212,7 +215,7 @@ P.vehicleStandoff=function(v     ,threats     ){
  if(at){
   /* Behind a wall from him and not close: nothing to open. */
   const g=ground(this);
-  const masked=!!this.ray({x:at.u.x,y:at.u.y,z:g(at.u.x,at.u.y)+1.3},{x:v.x,y:v.y,z:g(v.x,v.y)+1.6},v);
+  const masked=inWay(this,{x:at.u.x,y:at.u.y,z:g(at.u.x,at.u.y)+1.3},{x:v.x,y:v.y,z:g(v.x,v.y)+1.6},v);
   if(masked&&at.d>45)return null;
   const pick=this.standoffPoint(v,at.u);
   /* Nowhere that helps: fight him if he can be seen, and cover the ground between with smoke
@@ -268,6 +271,45 @@ P.canDefeatFrom=function(shooter     ,target     ,from     ){
  if(shooter.weapon==='AT')best=Math.max(best,this.vehiclePerforationChance(.3/plate));
  return best>.05;
 };
+/* ---- what a crew can see and hit (Wheels and tracks 7.344) ----------------------------------------------------
+
+   A crew picks its ground by how far it can see a man and hit him, and keeps out of the sight of a gun by how far that
+   gun can see and hit it. Both are the battle's own numbers. The eye's reach is perceive's (weapons.js): 600 m for a
+   hull's eye in clear air, times the target's size as the eye reads it (0.8 a man crouching, 1.5 a hull), times the
+   glass of its best point (vision.js hullEyeReach: a gunner's sight 6.5). The gun's is its range (the weapon table).
+       reach = min( range of its gun , 600 m x visibility x size x glass )
+   The figures before were a small field's: a fire position no further than 330 m from what it covered, a gun that could
+   kill it reaching 400 m, a reported contact worth turning to inside 260 m, one worth coming up out of the hide for
+   inside 200 m. Once the hulls saw through their sights, a carrier whose crew reckoned a known tank out of reach at
+   450 m was knocked out by it from 900 m (seed 23, 29 s). */
+const SIZE={man:.8,hull:1.5};
+/* The longest reach of the guns it can work: its main gun while it can lay it, and each mount's. (Through the glass
+   7.345) A mount's no further than its gunner takes on a man (mounts.js maxRange, 1,100 m): a Mule planned by its .50's
+   1,800 m and its gunner never fired past 1,100. */
+P.gunRange=function(v     ){
+ let r=0;
+ if((this.vehicleClass(v).guns||[]).length&&(!this.vehicleFirepower||this.vehicleFirepower(v)>0)){const w=this.ensureWeapon(v);r=Math.max(r,w&&w.range||0);}
+ const cap=S.mountModel&&S.mountModel.maxRange||Infinity;
+ for(const m of this.ensureMounts?this.ensureMounts(v):[]){const w=this.ensureWeapon(m);r=Math.max(r,Math.min(cap,w&&w.range||0));}
+ return r;
+};
+P.eyeReach=function(v     ,size        ){
+ return 600*(this.visibility||1)*size*(this.hullEyeReach?this.hullEyeReach(v):1);
+};
+/* How far this crew can see a man crouching and hit him: what it plans its own positions by. Kept a second. */
+const REACH=new WeakMap();
+P.vehicleReach=function(v     ){
+ const k=REACH.get(v);
+ if(k&&k.t===this.time)return k.r;
+ const g=this.gunRange(v),e=this.eyeReach(v,SIZE.man),r=g>0?Math.min(g,e):e;
+ REACH.set(v,{t:this.time,r});
+ return r;
+};
+/* How far a gun can see this target and hit it: what a crew keeps out of. */
+P.gunReach=function(shooter     ,target     ){
+ const g=this.gunRange(shooter),e=this.eyeReach(shooter,target&&target.vehicle?SIZE.hull:SIZE.man);
+ return g>0?Math.min(g,e):e;
+};
 /* ...and everything it has reason to keep out of the sight of: those launchers, which reach a hundred
    metres, and any gun it has seen or had reported that can kill it and that it cannot kill back, which
    reaches as far as it can see. A carrier used to take a fire position in full view of a tank its
@@ -282,7 +324,8 @@ P.killersKnown=function(v     ){
   /* A tank fights what it can beat. Anything thinner-skinned keeps out of the sight of any gun that can
      kill it, even one it could kill back: its job is the enemy's infantry, and in a duel between two
      carriers the one that fired first has won before the other has laid. */
-  if(this.canDefeatFrom(e,v,r)&&(v.vehicleClass!=='tank'||!this.canDefeatFrom(v,e)))out.push({x:r.x,y:r.y,reach:400,gun:true,z:2.2});
+  /* (Wheels and tracks 7.344) as far as that gun can see it and hit it, not 400 m */
+  if(this.canDefeatFrom(e,v,r)&&(v.vehicleClass!=='tank'||!this.canDefeatFrom(v,e)))out.push({x:r.x,y:r.y,reach:this.gunReach(e,v),gun:true,z:2.2});
  }
  for(const k of v.killers||[])if(k.until>this.time&&!out.some((o     )=>o.gun&&dist(o,k)<10))out.push(k);
  return out;
@@ -291,12 +334,12 @@ P.killersKnown=function(v     ){
    to catch up with it. */
 P.rememberKiller=function(v     ,e     ){
  v.killers=(v.killers||[]).filter((k     )=>k.until>this.time&&dist(k,e)>10);
- v.killers.push({x:e.x,y:e.y,reach:400,gun:true,z:2.2,until:this.time+45});
+ v.killers.push({x:e.x,y:e.y,reach:this.gunReach(e,v),gun:true,z:2.2,until:this.time+45});
 };
 P.exposedTo=function(v     ,q     ,launchers     ){
  const g=ground(this);
  return launchers.some((a     )=>dist(a,q)<(a.reach||CONDUCT.atStandoff)&&
-  !this.ray({x:a.x,y:a.y,z:g(a.x,a.y)+(a.z||1.3)},{x:q.x,y:q.y,z:g(q.x,q.y)+1.6},v));
+  !inWay(this,{x:a.x,y:a.y,z:g(a.x,a.y)+(a.z||1.3)},{x:q.x,y:q.y,z:g(q.x,q.y)+1.6},v));
 };
 P.routeExposed=function(v     ,route     ,launchers     ){
  for(let i=4;i<route.length;i+=5)if(this.exposedTo(v,route[i],launchers))return true;
@@ -313,15 +356,18 @@ P.closeCountryAt=function(p     ,r     ){
  for(const z of this.zones||[])if(z.type==='grove'&&(S.inGrove?S.inGrove(z,p.x,p.y,r):dist(z,p)<r+z.r))n++;
  return n;
 };
-/* Whether the gun at a place sees a point at a man's height. */
+/* Whether the gun at a place sees a point at a man's height: a line to it, and (Wheels and tracks 7.344) no further off
+   than its crew can see a man there and hit him (vehicleReach). By the line alone a Mule's ring gunner, who makes out a
+   crouching man at 480 m in clear air, was reckoned to cover ground a kilometre off as a tank's sight does. */
 P.gunSees=function(v     ,q     ,m     ){
+ if(dist(q,m)>this.vehicleReach(v))return false;
  const g=ground(this),z=v.muzzleZ||this.vehicleClass(v).muzzleZ||2.1;
- return !this.ray({x:q.x,y:q.y,z:g(q.x,q.y)+z},{x:m.x,y:m.y,z:g(m.x,m.y)+1},v);
+ return !inWay(this,{x:q.x,y:q.y,z:g(q.x,q.y)+z},{x:m.x,y:m.y,z:g(m.x,m.y)+1},v);
 };
 /* Whether the hull at a place is hidden from an eye at a point, so that only the turret shows. */
 P.hullHidden=function(v     ,q     ,m     ){
  const g=ground(this);
- return !!this.ray({x:m.x,y:m.y,z:g(m.x,m.y)+1.4},{x:q.x,y:q.y,z:g(q.x,q.y)+(v.h||2)*.45},v);
+ return inWay(this,{x:m.x,y:m.y,z:g(m.x,m.y)+1.4},{x:q.x,y:q.y,z:g(q.x,q.y)+(v.h||2)*.45},v);
 };
 /* The leading edge of the side's infantry along an axis: the leading fifth of them, not the one
    man furthest forward. */
@@ -413,8 +459,16 @@ P.companyOrders=function(team     ){
 P.vehicleRole=function(v     ){
  const c=v.vehicleClass;
  if(c==='recce')return'SCREEN';
- if(c==='utility')return'STANDBY';
+ if(c==='utility')return this.ringGunReady(v)?'OVERWATCH':'STANDBY';
  return'OVERWATCH';
+};
+/* (Wheels and tracks 7.344) A gun a Mule can fight with: one on its ring, rounds for it, and one of its crew able to work it
+   (its gunner, or another who climbs up when he is down: mounts.js mountCrewed). */
+P.ringGunReady=function(v     ){
+ const ms=this.ensureMounts?this.ensureMounts(v):[];
+ if(!ms||!ms.length)return false;
+ if(!(v.crew||[]).some((c     )=>!c.passenger&&this.crewAble(c)))return false;
+ return ms.some((m     )=>(m.rounds||0)+(m.reserveRounds||0)>0);
 };
 /* Where a vehicle with nothing to do waits: back from the company towards its rally point, off to one
    side of the others, and out of the way. */
@@ -435,7 +489,11 @@ P.vehicleTask=function(v     ){
  const ahead=(p     ,d     )=>({x:clamp(p.x+CinderDMath.cos(toward)*d,4,this.map.w-4),y:clamp(p.y+CinderDMath.sin(toward)*d,4,this.map.h-4)});
  const picture=this.picture?this.picture(team):[];
  const faceFrom=(p     )=>this.faceFor?this.faceFor(team,p,picture):ahead(p,80);
- if(cls==='utility'){
+ /* (Wheels and tracks 7.344) A Mule is a section's lift first (embark.js liftFree lends it whenever a section asks), and
+    between lifts it is a .50 on a ring: it takes the jobs a gun truck takes, from the same orders. It had stood by out of
+    sight for the whole of every battle, waiting for a lift that never came, and its gun never fired. One with no gun it
+    can work stands by, as all of them did. */
+ if(cls==='utility'&&!this.ringGunReady(v)){
   const anchor=this.rearAnchor(v);
   return{type:'STANDBY',anchor,look:faceFrom(anchor),key:'standby'};
  }
@@ -519,10 +577,10 @@ P.vehicleTask=function(v     ){
    has been reported on. */
 P.vehicleRanges=function(v     ,task     ){
  if(task.type==='CLOSE')return CONDUCT.closeRange;
- const band=CONDUCT.range[v.vehicleClass]||CONDUCT.range.carrier;
- let lo=band[0];
+ let lo=CONDUCT.range[v.vehicleClass]||CONDUCT.range.carrier;
  if(task.launcher)lo=Math.max(lo,v.vehicleClass==='tank'?CONDUCT.launcherRange*.85:CONDUCT.launcherRange);
- return[lo,band[1]];
+ /* (Wheels and tracks 7.344) as far out as its crew can see a man and hit him */
+ return[lo,Math.max(lo+40,this.vehicleReach(v))];
 };
 /* The places worth looking at for a job. */
 P.vehicleCandidates=function(v     ,task     ){
@@ -582,8 +640,8 @@ P.vehicleFirePosition=function(v     ,task     ,exclude     ){
  const light=v.vehicleClass!=='tank';
  const watchers=eyes.length?eyes:fire?[L]:[...depth,L];
  const g=ground(this);
- const fromDepth     =(q     )=>{let n=0;for(const m of depth)if(!this.ray({x:m.x,y:m.y,z:g(m.x,m.y)+2.2},{x:q.x,y:q.y,z:g(q.x,q.y)+(v.h||2)*.6},v))n++;return n;};
- const seenFromEnemy=(q     )=>watchers.some((e     )=>!this.ray({x:e.x,y:e.y,z:g(e.x,e.y)+1.4},{x:q.x,y:q.y,z:g(q.x,q.y)+(v.h||2)*.8},v));
+ const fromDepth     =(q     )=>{let n=0;for(const m of depth)if(!inWay(this,{x:m.x,y:m.y,z:g(m.x,m.y)+2.2},{x:q.x,y:q.y,z:g(q.x,q.y)+(v.h||2)*.6},v))n++;return n;};
+ const seenFromEnemy=(q     )=>watchers.some((e     )=>!inWay(this,{x:e.x,y:e.y,z:g(e.x,e.y)+1.4},{x:q.x,y:q.y,z:g(q.x,q.y)+(v.h||2)*.8},v));
  const cands=this.vehicleCandidates(v,task);
  const tried       =[];
  const scored=[];
@@ -667,7 +725,7 @@ P.vehicleHide=function(v     ,site     ,task     ){
  const L=task.look,marks=(task.marks&&task.marks.length?task.marks:[L]).slice(0,3);
  const d=dist(site,L)||1,ux=(site.x-L.x)/d,uy=(site.y-L.y)/d;
  const g=ground(this);
- const hidden=(q     )=>marks.every((m     )=>!!this.ray({x:m.x,y:m.y,z:g(m.x,m.y)+1.4},{x:q.x,y:q.y,z:g(q.x,q.y)+(v.muzzleZ||2.1)},v));
+ const hidden=(q     )=>marks.every((m     )=>inWay(this,{x:m.x,y:m.y,z:g(m.x,m.y)+1.4},{x:q.x,y:q.y,z:g(q.x,q.y)+(v.muzzleZ||2.1)},v));
  let best=null;
  for(const back of [CONDUCT.hide[0],(CONDUCT.hide[0]+CONDUCT.hide[1])/2,CONDUCT.hide[1],20])for(const side of [0,5,-5,10,-10]){
   const q={x:Math.round(site.x+ux*back-uy*side),y:Math.round(site.y+uy*back+ux*side)};
@@ -704,9 +762,11 @@ P.vehicleWatch=function(v     ){
  const seen=new Set(v.seen||[]);
  const arcFrom=v.task&&v.task.look?CinderDMath.atan2(v.task.look.y-v.y,v.task.look.x-v.x):this.enemyBearing?this.enemyBearing(v.team,v):v.angle||0;
  let best=null,score=Infinity;
+ /* (Wheels and tracks 7.344) a report as far off as the crew can see and hit, not inside 260 m */
+ const reach=this.vehicleReach(v);
  for(const r of this.picture?this.picture(v.team):[]){
   const age=this.time-r.time;if(age>20||r.id!=null&&seen.has(r.id))continue;
-  const d=dist(v,r);if(d>260||d<4)continue;
+  const d=dist(v,r);if(d>reach||d<4)continue;
   const kind=r.vehicle?-60:r.kind==='AT'?-45:r.kind==='MG'?-25:0;
   const off=Math.abs(wrapA(CinderDMath.atan2(r.y-v.y,r.x-v.x)-arcFrom));
   const s=d*.5+age*4+kind+off*20;
@@ -914,7 +974,8 @@ P.planVehicle=function(v     ){
    if(!why&&firing&&hunted&&v.upSince!=null&&this.time-v.upSince>CONDUCT.scootAfter){why='scoot';exclude=at;task.scoot=true;}
   }
  }
- if(why&&v.vehicleClass!=='tank'&&v.vehicleClass!=='utility'&&task.type!=='RESERVE'&&task.type!=='STANDBY'&&task.type!=='WITHDRAW'&&task.type!=='COVER'){
+ /* (Wheels and tracks 7.344) a Mule on a gun job lies low from a gun that can kill it as the gun truck does */
+ if(why&&v.vehicleClass!=='tank'&&task.type!=='RESERVE'&&task.type!=='STANDBY'&&task.type!=='WITHDRAW'&&task.type!=='COVER'){
   const guns=this.killersKnown(v).filter((k     )=>k.gun);
   if(guns.length){
    const probe=this.vehicleFirePosition(v,task,exclude);
@@ -939,7 +1000,8 @@ P.planVehicle=function(v     ){
  let want=v.siteAt,state=why==='bound'?'bound':why==='scoot'?'scoot':why==='blind'?'blind':null;
  v.fireHold=0;
  if(task.type==='BATTLE'&&v.hideAt){
-  const range=CONDUCT.battleRange;
+  /* (Wheels and tracks 7.344) a contact in its arc as far off as it can see and hit (it was 200 m) brings it up */
+  const range=this.vehicleReach(v);
   const contact=(this.picture?this.picture(v.team):[]).some((r     )=>this.time-r.time<25&&dist(r,v.siteAt)<range&&Math.abs(wrapA(CinderDMath.atan2(r.y-v.siteAt.y,r.x-v.siteAt.x)-v.faceTo))<1.2);
   const engaged=contact||(v.seen||[]).length||v.lastHit&&this.time-v.lastHit.time<20;
   if(engaged)v.upUntil=this.time+20;

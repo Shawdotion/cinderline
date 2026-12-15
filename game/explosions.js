@@ -86,15 +86,19 @@ const EX     ={
 };
 S.explosionModel=EX;
 
-const torso=(u     )=>u.posture==='prone'?.28:u.posture==='crouch'?.85:1.15;
+/* (Open sky 7.364) A man up on something or in the air is where he is (u.perchZ: his feet's height over the ground under
+   him), for the cover between him and a burst and for the fragments that reach him. It was the ground under him: a man
+   58 m up under a canopy took a fragment wound from a shell that burst on the ground beneath him. */
+const perch=(u     )=>u&&u.perchZ>0?u.perchZ:0;
+const torso=(u     )=>perch(u)+(u.posture==='prone'?.28:u.posture==='crouch'?.85:1.15);
 /* What is between the burst and a point on him: 'ground' (the earth of his hole, a fold in it), 'object' (a wall, a
    sandbag, a hull), or nothing. */
 P.burstCover=function(p     ,u     ,z     ){
  /* Under a roof, from anything outside it or on top of it: concrete or logs and earth all round him and over him (it was
     'object', a sandbag's share, and a rocket bursting on a pillbox's roof killed the two men inside it). */
- const over=this.roofOver(u.x,u.y);
+ const over=perch(u)>0?null:this.roofOver(u.x,u.y);   // (a man in the air over a roof is not under it)
  if(over&&!(Math.abs(p.x-over.x)<over.w/2-.3&&Math.abs(p.y-over.y)<over.d/2-.3&&(p.z??0)<(this.heightAt?this.heightAt(p.x,p.y):0)+over.roof))return'roof';
- const gz=this.heightAt?this.heightAt(p.x,p.y):0,uz=(this.heightAt?this.heightAt(u.x,u.y):0)+(z??torso(u));
+ const gz=this.heightAt?this.heightAt(p.x,p.y):0,uz=(this.heightAt?this.heightAt(u.x,u.y):0)+(z!=null?perch(u)+z:torso(u));
  const a={x:p.x,y:p.y,z:Math.max(p.z??gz+.3,gz+.15)},b={x:u.x,y:u.y,z:uz};
  if(this.groundHit){const h=this.groundHit(a,b,.97);if(h)return'ground';}
  if(this.ray(a,b))return'object';
@@ -175,7 +179,8 @@ P.blast=function(p     ){
      in the way of that patch. */
   const ug=this.heightAt?this.heightAt(u.x,u.y):0,uz=ug+torso(u);
   const d3=Math.max(.6,Math.hypot(d,uz-bz));
-  const up=clamp((bz-uz)/d3,0,1);
+  /* (a man in the air shows a burst under him his soles, as one over a man shows it his head and shoulders) */
+  const up=clamp((perch(u)>0?Math.abs(bz-uz):bz-uz)/d3,0,1);
   const per=N/(EX.omega*d3*d3)*CinderDMath.exp(-d3/L);
   const exposure=[];let lam=0;
   /* Close Quarters 2 (devices.js, deviceModel.materials): a wall is what it is made of. A fragment with more energy

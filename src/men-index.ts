@@ -303,6 +303,7 @@ P.crowdPass=function(){
     if(!isCand&&!shadowing){if(q>=cand.length)break;j=cand[q]-1;continue;}
     /* the old pair, word for word */
     const a=us[i],b=us[j],d=dist(a,b);if(d>.7||d===0)continue;
+    if(this.crowdLeaves&&this.crowdLeaves(a,b))continue;                 // (Flesh and bone) a held pair, a man off his feet: operations.ts
     if(!isCand){const v={kind:'crowd',id:a.id,other:b.id,tick:this.tick,d};if(MEN.violations.length<200)MEN.violations.push(v);if(MEN.shadow==='throw')throw new Error('men index: crowding pair '+a.id+'-'+b.id+' at '+d.toFixed(3)+' m was not a candidate');}
     const k=(.7-d)*.4,dx=(a.x-b.x)/d*k,dy=(a.y-b.y)/d*k;if(!this.blocked(a.x+dx,a.y+dy,.23)){a.x+=dx;a.y+=dy;moved+=Math.abs(k);}if(!this.blocked(b.x-dx,b.y-dy,.23)){b.x-=dx;b.y-=dy;moved+=Math.abs(k);}
     if(!(moved<=MEN.crowdSlack)){

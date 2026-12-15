@@ -147,6 +147,10 @@ P.layMount=function(v     ,mount     ,target     ,dt     ){
  if(mount.kind==='coax'){
   mount.bearing=v.turretAngle??v.angle??0;
   mount.off=target?coaxOff(v,target):Infinity;
+  /* (Open sky 7.364) it lies in the main gun's cradle: at a man up in the air or on something, the turret's bearing is
+     not enough, the gun must be able to rise to him (gunlay.ts gunBearsOn). Asked for a man up there only; one on the
+     ground is fired at as before. */
+  if(target&&target.perchZ>0&&this.gunBearsOn&&!this.gunBearsOn(v,target))return false;
   return mount.off<=MOUNT.coaxTolerance;
  }
  const want=target?CinderDMath.atan2(target.y-mount.y,target.x-mount.x):mount.bearing;

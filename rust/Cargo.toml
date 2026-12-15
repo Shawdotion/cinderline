@@ -2,7 +2,7 @@
 # dmath is the maths kit every core links; zrow is the store's column list and binding (the store! macro); each core
 # is a crate with crate-type ["cdylib", "rlib"], built by `node build-wasm.cjs` into wasm/<core>.wasm.
 [workspace]
-members = ["dmath", "zrow", "hdemo", "zcrowd"]
+members = ["dmath", "zrow", "hdemo", "zcrowd", "rig", "moves"]
 resolver = "2"
 
 # The one profile. build-wasm.cjs passes the same values on cargo's command line, so a profile in somebody's own

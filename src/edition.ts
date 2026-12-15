@@ -2785,7 +2785,424 @@
    seconds 2 to 10.6 (five runs each). Found measuring the battle on its own core: over the same battle seconds
    the worker's step costs what the page's does, and the core's lower speed at 906 men is its diff, built in line with
    each step. test-layout-7402.cjs now fights a battle with a base. test-onelayout-7339.cjs. UPDATE-ONELAYOUT-7339.md. */
-const EDITION='7.339';
+/* Own throats 7.340: the phrase bank (assets/radio), the voice every man spoke in until the live voice had loaded and
+   wherever it cannot run, was Windows' offline voices, Microsoft David and Zira (System.Speech), rendered once. It is
+   now said by the live voice's own network, Kokoro-82M, in three of its British men (bm_george, bm_lewis, bm_daniel;
+   the procedure is the British army's, and the live voice draws its British-taught men from the same four), the net's
+   clauses level and unhurried, the world's calls raised (scripts/make-radio-assets.cjs, run in node). A man no longer
+   changes from one machine voice to another a minute in. Zira, whom nothing chose, is not carried; the PowerShell
+   builder is gone. test-outloud-715.cjs follows; test-ownthroats-7340.cjs. UPDATE-OWNTHROATS-7340.md. */
+/* By the kerb 7.341: a town square's four benches (war-battle.ts dressTowns) stand by its streets as they are laid there
+   (L.roads: the width and the pavement), one in each corner, along its street, 0.3 m behind the back of the pavement,
+   with its back to the square and its seat to the road (box-geom.ts bench honours o.face), clear of the crossing, at a
+   bench's own height (seat 0.46 m, back to 0.85). They had been set on a ring at 0.62 of the square's radius by angle
+   alone: on four 2 km battles all 16 lay end-on to their street, 0.1 to 1.1 m into the pavement, 0.9 to 2.4 m from the
+   kerb, on a seat 0.26 m high. The square's figure on its plinth (or its monument, or a village's well) stood on the
+   middle of the crossing, its base 7.2 to 8.0 m into both streets; it stands in a corner of the square now, 3 m behind
+   both pavements, never the kiosk's corner, turned to look across the crossing. test-kerb-7341.cjs. UPDATE-KERB-7341.md. */
+/* Into contact 7.342: half of all random openings (random-start.ts, on a salted stream of their own, MEET, so an old
+   seed's other draws are as they were) are an encounter laid on the country's own ground (encounters.ts, in
+   country-scale.ts's window): patrols meeting in a wood, two ridges and the valley between, up either side of one hill,
+   a flank through a wood onto a hilltop or a village, an attack on a hamlet, the race for a crossing, an ambush on a
+   road. Each finder searches the 16 x 11 km country for the ground it needs (a crest falling 6 m in 280 m both ways,
+   crests 900-1,300 m apart, a wood 150-320 m off a post, a road with a wood 50-150 m off it), and the next most like it
+   when the country has none. Men on foot, two to four sections a side, a Mule on about one side in eight (never in a
+   wood), mortars on a quarter, a drone on a third; the defender's positions are a DEFEND mission, and what each side was
+   told is on its picture. The ambush lies up at the treeline as the campaign's road ambush does (campaign-tasks.ts),
+   fire held, and as lying up means: no work, nobody moving, flat unless kneeling is the lowest a man can see the patrol
+   from, never on his feet; it is sprung by the campaign's rule. The nearest men begin 242-632 m apart (1,340 m across
+   two ridges) where the old draw began them 967-2,969 m apart, and every encounter measured fired with an enemy within
+   400 m at 33 to 533 s, where two of six old draws did in fifteen minutes (381 and 554 s). The setup screen's SET-UP list and the hub's INTO
+   CONTACT cards ask for one. test-intocontact-7342.cjs; test-random-start.cjs counts with them.
+   UPDATE-INTOCONTACT-7342.md. */
+/* No drawl 7.343: a man's habitual pace (voice-live.ts voiceOf) is never under .88 and .02 more for each semitone his
+   calm pitch sits over 112 Hz, so the highest voice (155 Hz) is never slower than the average man (.99): 10 men in 300
+   were lifted, the slowest among those at 125 Hz and over from .88 to .919, and nobody else's draw moved. Every line in
+   every throat, and the phrase bank, is said 1.06 times as fast (voice-model.ts K.pace.all): the median man's sounds went
+   from 4.95 to 5.24 syllables a second calm and from 4.92 to 5.21 under fire. tools/voice/drawl.cjs.
+   test-nodrawl-7343.cjs. UPDATE-NODRAWL-7343.md. */
+/* Wheels and tracks 7.344: the hulls fight from what their crews can see and hit, and carry the sections. A man in a seat
+   counts with his side (reorganisation.ts withSide: seed 23's blue side broke off "50 % down" at 96 s with its crews in
+   their hulls); a hull sees through the glass of the point that sees each man (vision.ts pointGlass: the gunner's 6.5x
+   sight, the Merlin's optics half as far again) and plans by its reach, min(gun range, 600 m x visibility x size x glass)
+   (ai-vehicles.ts vehicleReach), where it had planned by 330, 260, 200 and 400 m; the lift, orphaned since Revamp 2.2, is
+   an engine system (embark.ts transport.lifts), asked for when the ride beats the walk and put down short of the goal on
+   ground the vehicle can drive to, out of sight of the guns it knows; an armed Mule takes a gun truck's jobs; a company's
+   odds count its own armed hulls (ai-company.ts supportingArmour). On five 1 km random battles of 600 s the carriers fired
+   93 rounds a hull where no hull had fired one, the Merlins 101 and the tanks 10, the Mules carried 9 sections, and no
+   battle ended early (three of the five had). test-wheelstracks-7344.cjs. UPDATE-WHEELSTRACKS-7344.md. */
+/* Through the glass 7.345: binoculars are kit (attach.ts: the M22 7x50, the BPC 8x30, a hunter's 10x42, the 1940s' 6x30,
+   fitting no weapon), issued by each army to its crews by station (factions.ts kit.glass, crewmen.ts crewSoldier) and
+   looked through by the rule of a sight (attach.ts binosGlass, glassOf): searching, never while laid on a man, never on
+   the move. From a hatch, a ring, an open seat or a cab's glass while the hull is under 3 km/h and his gun has not fired
+   for 2 s (vision.ts seatGlass); a gun mount's own look is its gunner's (mountGlass). A crew plans by the pair it
+   carries (hullEyeReach), and a mount's range in planning is its gunner's 1,100 m, not the .50's 1,800 (ai-vehicles.ts
+   gunRange). On five 1 km random battles of 600 s, the same seeds with the switch (attachModel.binoculars.on) off and
+   on: the Mules fired 63.9 rounds a hull at a median 907 m where none had fired, the Jackals 56.0, the Merlins 138.5
+   where 59.8, the carriers 92.9 where 86.4; the tanks 9.2 where 38.4 (one tank's machine guns, which had fired at men
+   at 786 m, saw them at 820-880 m, past the 800 m their gunner trusts). test-throughglass-7345.cjs.
+   UPDATE-THROUGHGLASS-7345.md. */
+/* Only what changed 7.346: the battle works out again only what has changed, and the battle is the same to the bit. A
+   slab of the smoke field with nothing in it, kept beside a puff, is swept at its rim alone (smoke-field.ts rim: smoke
+   moves at most a cell a sweep, so only its 64 edge faces can bring any in, each worked out as the full sweep works it
+   out), and the thin smoke is cleared as the column step writes each cell (tidy reads no values). The grid keeps its
+   array where no cell changes and lists the structures whose box may have changed (operations.ts gridUpdate,
+   S.gridDelta); the sight field is patched from that list where it packed 21,000 structures and 29,000 cells again for
+   a fence panel a hull had shoved 4 cm (sim-fastpath.ts patch); the kept route grids mark without comparing every
+   structure where the record has the version's rebuild (keptMark). Switches: CinderSmokeField.MODEL.rim,
+   losFastModel.patch, groundTilesModel.light. test-onlychanged-7346.cjs. UPDATE-ONLYCHANGED-7346.md. */
+/* Cut off 7.347: a voice lasts while the man making it can (comms.ts, cry.ts, weapons.ts, sound-tap.ts, gunaudio.ts,
+   voices-out.ts, comms-ui.ts, voice-live.ts, radio-voice.ts), and the gauntlet's guards stand abreast and hold (arena.ts). Each arena
+   side stands in a line across the way it faces (arenaSides), where it stood in a file pointing at the enemy, every man
+   but the front one checking his fire; the guards' DEFEND order carries each man's own place as he was set out. The
+   instant a man can no longer key his set, a line still waiting is never said and the one on the air stops where his
+   words had got to (radioCutLine), his key down a moment by why, carrying what struck him and the breath it drove out,
+   then the squelch; the transcript has what he said as far as he got (S.airSaid). A cry stops when he is killed,
+   knocked out or faints, a shout or a call when his chest takes no air (cry.ts cryHushStep, 'hush'), and the page stops
+   each of his voices as that moment reaches the ear, by why (sound-tap.ts hushVoices, gunaudio.ts play's hush). On
+   20 gauntlet rounds a down man's voice on the net went from 28.95 s a round to 0.01 s, and in 20 rounds and 8 village
+   battles 19 cries heard after their men could no longer make them (13.8 s) to none, every battle the same. Switches:
+   S.radioCut.on, cryModel.hush.on. (Bound) A man in a section's own bound keeps moving while the other team covers
+   him (ai-section.ts boundSlots marks his slot, mates-firm.ts eligible reads it): in the standard battle he had spent
+   16 to 24% of his moving seconds firm, now 0.6 to 4.6%. A MOVE may go by rushes (rushLeg, rushTime), and the
+   gauntlet's runners cross by bounds in 9 m sprint rushes from a low wall across their start line (arena.ts): blue 0 of
+   20 rounds to 7, a round 5.2 s to 49.6 s, nobody yet over the line. (Over) A section's way is priced for the man it
+   carries (traverse.ts travSearch takes the planning point's `as`, from S.sectionWalker), so it goes over a wall he can
+   get over, where it had gone round every wall: the runners' bound stops past the wall's ends 56 to 8 in 20 rounds,
+   crossings of it begun 36 to 51 and men hit while on it 15 to 21, blue 7 to 8. test-cutoff-7347.cjs.
+   UPDATE-CUTOFF-7347.md. */
+/* The mayfly 7.348: a hover vehicle on pulsed rocket thrusters, a Laboratory at the base to test it in, and a dozen
+   flown by their own instruments through a house (thrusters.ts, mayfly.ts, mayfly-run.ts, laboratory.ts; the page's
+   mayfly-fx.ts, mayfly-audio.ts, laboratory-fx.ts, mayfly-ui.ts). A thing of the battle's (things.ts) given thrusters:
+   each a valve open or shut, a chamber that fills in milliseconds, a push of its rated force by chamber and feed
+   pressure, a mass flow of push over Isp g0, fed from tanks under a regulated helium bottle; a modulator turns a duty
+   into pulses, and one least-squares allocation flies any layout from a table (the ring: 72 kg, one 950 N engine,
+   four divert and eight attitude thrusters; a four-poster; any size by TR.sized). It steers by its own gyros,
+   accelerometers, flow sensor and altimeter, so it drifts. Its jet is the battle's wash (downwash.ts jetWash), scorch,
+   burns, light, dust and sound. The Laboratory (places.ts, laboratory.ts): a hall at the base, a 7 m mesh cage, a
+   control room behind glass, three staff; a test is called, held until the bay is empty, counted from six, flown as
+   the vehicle's own route, and kept as a record. The window run: an altimeter, a ring of eight rangers, a depth
+   camera and a sounder, each a line of the battle's own (sim.ray); an opening is a hole in ranges, glass an echo
+   nearer than the laser's range; twelve of 9 kg go in by one window, through a door and out by another, one in an
+   opening at a time. Seeds 5, 23, 47: with instruments 12 of 12 with the plan out by up to 0.75 m (10.3 at 1.0 m);
+   blind 0 of 12 with glass in, and with the windows open 12, 12, 9.3, 6.7 and 3.0 at 0 to 1.0 m. A pane now breaks
+   under a blow (things.ts: speed by the root of the plate's stiffness and the mass behind the corner, against twice
+   what it bears), so 9 kg breaks 6 mm at 2.8 m/s and not at 1.2. Found on the way and mended: a narrow jet's dust was
+   laid on 4 m squares asked once at their middle (0.07 to 86 times a fine sum, and through a house wall), now 1 m
+   cells with the friction held to a striking jet's measured most (Beltaos and Rajaratnam 1974) and the wall's lee on
+   0.25 m rings; a jet lit a cabinet through a brick wall (fire.ts ignite takes a reach); a thing's number was the
+   page's count, not its battle's, so the base's set-up differed from its worker's; the worker refused the Laboratory's
+   orders; a place's 15.6 MB of nav grids were walked for the page at every step (ghost.ts: 0.44 s a step at the base
+   to 0.057 s). Three hundred flying cost 44 us each a step, standing 0.3 us. Switches: thrusterModel.on,
+   mayflyModel.on, mayflyModel.sense.on, laboratoryModel.on. test-mayfly-7348.cjs. UPDATE-MAYFLY-7348.md. */
+/* The rig 7.349: a soldier seen close is one body in his clothes. He was drawn from 33 round segments (a tube a limb,
+   columns for his trunk, boxes for a boot: gl-world.ts drawSkeletonIn), so a shoulder was a ball on a column and a
+   boot lay flat with its toes forward whatever his shin did. The battle's man is unchanged: his pose is still the 17
+   joints ragdoll.ts makes and his widths the ones kit.ts gives his limbs. What is added is what a skin needs and a
+   pose does not say, which way each bone faces: a skeleton of 19 bones (rust/rig, in the page as WebAssembly, with
+   rig-core.ts the same arithmetic in script to the bit: + - * / and square root alone, no angles), whose frames come
+   from three rules (two points give a line; a bent limb's hinge is square to its plane; a straight limb takes the
+   least turn from what it hangs on), and one skin carried by it (game/assets/body/man.glb, glTF: 6324, 1988 and 444
+   triangles, made by scripts/make-body.cjs in Blender from the body's own measures, every shape cut to lie inside
+   the old figure so that kit sits as it did). gl-rig.ts draws every man of a picture in one call a level of detail:
+   his bones a row of a float texture, his camouflage laid as cloth is cut (a tube down each leg and sleeve, panels
+   on his jacket), lit as his limbs were. His shoulders and hips are balls that one bone carries whole; his knees and
+   elbows share their bend across the joint (shared as balls too, the front of a straight leg's shin sank to the bone
+   under the knee, and a knee knelt on stood 46 mm into the ground: now 6, where the old figure's was 9). An ankle is
+   a hinge across the shin (rig.ts bootLie): the boot of a knee on the ground lies back on its toes, a prone man's
+   lie behind him on their sides, and the least turn that clears the ground is worked from eighteen points of the
+   skin's own boot with their breadth (worked in its profile alone, a prone man's boots went 3 cm into the ground by
+   their breadth). A standing man's soles are on the ground: the old boot hung 2 cm over it. Measured in the page,
+   240 men at mid range: 61.8 ms a picture as segments, 61.5 in their skins (the same, by the runs' own spread), the
+   card's pieces 17,927 to 11,471. A man under 22 pixels a metre keeps his segments: the skin cost 0.4 ms of script
+   and 0.5 ms of the card's time more there for nothing seen. Of the script a picture of 240 men takes, 61 parts in
+   100 are the pose's clearance solver (ragdoll.ts clearPose), not the drawing: the next thing to mend. Not yet in a
+   skin: the infected, the Foundry's frames, a body with a limb hidden or cut, men aboard a tilted hull, men seen
+   from a craft's own frame, the hand's own view. A point shared across a knee or an elbow is carried as a hinge
+   carries it (rig-skin.ts carry, the vertex shader alike): the plain sum of its bones put it on the chord between
+   where each would, cos(turn/2) of its round (.76 at worst in the battle's poses), so the outside of a deep bend was
+   a flat with two corners; it is put back on the round on the outside of the bend (.96 to 1.03). And the trouser leg
+   is bloused over the boot in a soft roll that dives into it, where it ended square and the boot's rim stood through
+   it. Switch: CinderGL.rigOn. test-rig-7349.cjs. UPDATE-RIG-7349.md. */
+/* By the cleared way 7.350: the base's people keep to the ground the field has cleared, and the bearers reach the
+   casualty helicopter. A place's own route search (places.ts placePathIn, a half-metre grid of what is solid) knew
+   nothing of the ground, so in winter a way was the shortest line round the walls: along a road's plough bank, and
+   straight over 30 cm of snow beside the path the field clears to its casualty pad. On such a way the two medical
+   bearers' own reckoning (oversnow.ts) put their skis on (88 m: boots 165 s, skis 117 s with 45 s at the bindings),
+   and a skier let go of any point of his way within 2 m (slopeTrack), so the corner at the east gate's jamb went a
+   metre early: they steered for the pad through the compound wall, slid 80 s along its inside face at 0.3 m/s, and
+   were sent back to the gate from the next road; the lead, who took his skis off there, was at the gate when the
+   180 s ran out, his mate at her door after 176. Now a cell of the place's grid
+   has the snow's price as the battle's own search has it (trail.ts TR.wayCost: the root of the terrain factor of a
+   boot's print, less one; 28 cm of snow 2.64 metres of road a metre, a drift or a bank 3.92), the search is drawn on
+   by what is left to go by the snow and round the walls (the far end looked back from on 4 m cells in parts, each
+   the free ground of it that joins), and a corner is cut only where the straight line costs no more than the way
+   round. A skier going straight keeps every point of his way. Gate to the helicopter's door: 91 m with 77 m in snow
+   (walked as 276 m of road) to 113 m with 9 m in snow (128). Seed 11 / 4949, hour 12.4: the casualty off the
+   helicopter 31 s after she is down, where the bearers never reached her; the lead bearer 72 m in his boots,
+   where he went 79 m in 180 s, 55 of them on skis, 64 s at his bindings. Nothing where no snow lies: the ways are
+   as they were, to the bit. Switch: placeModel.snowWays.on. test-clearedway-7350.cjs. UPDATE-CLEAREDWAY-7350.md. */
+/* The base in real time 7.352: the campaign's base fought on a core of its own keeps up with the clock. The page's
+   ghost was sent each person at the base by value at every step, and a person's battalion record names his marching
+   body, which lists its men, each naming the body: walked twelve records deep, 82 ms a step at 10 s, and as much again
+   for the field's rolls by trade (airbase.men), the same people. Now a place's people (by pid) and stations (by id)
+   are rolls (ghost.ts GH.rolls, policy 'roll'): sent by reference wherever else the battle holds them, what the page
+   reads of each every tenth on its own phase, the rest once a second; the place's and the field's own fields at the
+   pace the page uses each (its layout once a second), the radars and the smoke field likewise; the helicopters are
+   craft; the lists of craft listed again only when one changes; men put out at the setup or asleep in their cots looked
+   at once a second; seven fields a place, its battalion and a helicopter hang on a man declared (four layouts to one).
+   A man's new station no longer laid into his old one. Seed 5, before and after on frozen copies under one load: step
+   and diff 81.1 to 31.6 ms steady, 84.7 to 31.4 during a hover test (0.41 and 0.39 of real time to 1.00); the ghost's
+   differences from the battle 5 to 4. test-basetime-7352.cjs. UPDATE-BASETIME-7352.md. */
+/* Bogged 7.353: the airfield's tug fetches a jet stopped in the cable and tows her to her stand, and the runway is
+   given back (cable 7.24's long check). The field's ways were the taxi graph's nodes, 45 m apart, read by the driver
+   as no bend at all: a right angle across two such legs is a 32 m bend (2 sin(θ/2) / D), so the tug took the corner
+   of link CHARLIE at 5.3 m/s onto the snow on the grass and down to the loam, and stood there with its foot eased
+   for the spin, not counted as trying, for the rest of the day. Now the field's corners are rounded to the tow's own
+   10 m turn (airbase.ts fieldPath, ROUND), an eased foot is trying (driver.ts d.spinning, vehicle-drive.ts trackPush),
+   and a bogged vehicle says so once a place. The tow's first corner is taken from the tug's heading (towWay, a lead
+   of 2 R tan(θ/2)), and the driver steers the route's first point, however far, at his look-ahead on the line to it
+   (driver.ts, switch driverModel.aimFirst): the arc through a far point was the whole turn, 2 sin α / D, 23 m across
+   the runway for the tow and 70 m south for the crash tender. The field's ways cross grass only where it bears the
+   vehicle by its own wheel (bears: rolling resistance under a tenth of the weight, sinkage under a fifth of the
+   radius), else by the paving: the crash tender stops on the link nearest the reels and its crew walk (reelWay), and
+   goes home likewise; no way joins the runway up the tapes. A vehicle is given to the place's ways turned as it
+   stands (places.ts hullsIn, openPath), so a fireman goes round a bogged tender to its door, where he walked into
+   its flank. Seed 11 / 4949: before, the tug stood at (1261,417) from 1,085 s and the runway was closed from 921 s
+   to the end; after, both emergencies run to their end on both days (closed 14.8 and 15.4 min, 15.5 without the
+   Laboratory). Cable 7.24's long check fails one clause still: the runway given back 338 s after the cables lie
+   rigged, against 300, the tender waiting on link DELTA inside the strip with the next flight held behind it.
+   test-bogged-7353.cjs. UPDATE-BOGGED-7353.md. */
+/* Green light 7.354: men and loads come down by parachute as the battle's own bodies, in its own air. A drop was a man
+   moved down at a set 5.5 m/s with the wind added, six to a pass, and a 9% roll for an injury whatever the wind. Now
+   a canopy is two bodies on lines that stretch (canopies.ts: seven rigs anchored on their published rates of descent;
+   the lines paid out, the canopy filled by the air it meets, the snatch and the opening's load; a round canopy's swing
+   and drift, a wing's glide, turn and flare). The aircraft is flown by its crew on the wings model along a run its
+   navigator works out by flying a standard man of the battle's own weight through the air as it is: the green light
+   comes on up the wind, and a pass is as many men as the clear ground under it is long (aircraft in trail for the
+   rest). Static line from 150 m (a D-6 off its drogue from 200), free fall from 3,700 m to a pull at 760 and a wing
+   flown to the mark, loads under cargo canopies that land as caches; each commander calls his own drop beside an
+   objective and a load after it. The landing is the man's: his legs feel the speed into the ground and as much of
+   the ground's going by as his boots' grip can pass (steep.ts footHold), eased by how much of a landing fall he
+   makes (his schooling, his load, the dark), and past 5 m/s the battle's fall law wounds him. A canopy the wind holds
+   up drags him against the ground's own grip on a lying body until he frees it; a tree or a roof hangs him up; deep
+   water takes him as a swimmer in a life preserver (cold.ts); ejected crews come down the same way. The cloth is
+   drawn: gores, seams and lines, a skirt of small masses on springs that flaps as it fills and breathes when open
+   (canopy-fx.ts). On an empty field, 240 men a wind, old code to new: the middle of the sticks 1, 80 and 160 m from
+   the mark at 0, 6 and 12 m/s to 5, 5 and 0; hurt 10.4% at every wind to 0, 0 and 14.6%. Full 4.9 s and 52 m after
+   the door at 4.3 g; free fall 56 s at 65 m/s. By 720 landings a cell: a T-11 on turf 0.1% hurt at 6 m/s, 4.6% at 8,
+   12.1% at 12, a T-10 2.6, 10.3 and 24.2%; on snow under half of that, and a man is dragged 7 m at 8 m/s where
+   turf has him 1. The drop's own flying 140 microseconds a step with thirty in the air. Switches: airborneModel.fly,
+   CinderCanopyFX.on. test-greenlight-7354.cjs. UPDATE-GREENLIGHT-7354.md. */
+/* Crews by name 7.355: what the page's ghost is sent of the battle's vehicles, at the pace the page uses it. Each
+   crewman's person (his talent, skills, practice, growth, quirks, traits: 114 values a man) went every step, where
+   the drawing reads only his seat and the panels read his person as they read a man's, once a second; and the crew
+   list went place by place, so a man out of the middle of it moved every man after him into the record of the man
+   before, on the ghost. And every chassis was looked at every step, where 37 of the base's 43 sleep and a sleeping
+   body is not stepped. Now a fleet's records may carry fields with policies of their own (ghost.ts
+   GH.members.vehicles.fields): the crew a roll by each man's id (his seat every step, his person once a second on his
+   own phase, each man laid into the ghost's own record of his id), the chassis read in part at paces (what the drawing
+   reads every step while it is awake, its engine each tenth, its grips each second, all of it once a second while it
+   sleeps). The base, seed 5, two pairs on frozen copies under one load: the vehicles' part of the diff 1.6 to 0.6 ms a
+   step steady and 1.4-1.5 to 0.5-0.6 during a hover test; the ghost's differences from the battle 4 and 4, the same
+   four. The skirmish of test-owncore-7334, 4 to 12 s: 0.87-1.08 to 0.59-0.72. Switch: delete
+   ghostModel.members.vehicles.fields. test-crewsbyname-7355.cjs. UPDATE-CREWSBYNAME-7355.md. */
+/* Off the strip 7.356: where the crash tender waits while its crew wind a cable in, on a day the grass will not bear
+   it (the clause of cable 7.24's long check that Bogged 7.353 left). It went up the link nearest the reels past the
+   next flight's two jets held there and stood 36 m off the centre line with them at its back; when the cable lay
+   rigged the runway was given back only after its crew had walked back to it and it had driven 440 m along the
+   runway to the next link. With aircraft on that link it now waits on the taxiway 25 m beside the link's mouth, off
+   the strip (airbase.ts reelWay, CRASH.aside: the 22 m a driver keeps off an aircraft's line, and room), and its crew
+   walk 75 and 140 m to the reels. The runway is not given back while any of the crash crew are on foot on the strip;
+   the tender waits for a man still coming to it, where after a flat 70 s it drove off with the far reel's man 2 m
+   from its door; and a jet with no brakes is not cleared to land while the crash crew are still with another
+   (landingClear: given back sooner, the runway had the wingman down into the cable with nobody turned out for him).
+   Seed 11 / 4949, frozen copies before and after: given back 172 and 166 s after the cable lay rigged to 77 and 81
+   with the Laboratory (closed 30.2 min in the two to 27.3), 172 and 169 s to 78 and 81 without it (30.3 to 27.4).
+   Cable 7.24 passes (its board-words check
+   read the built file without the spaces the build leaves, and could never pass since 7.147). test-offstrip-7356.cjs.
+   UPDATE-OFFSTRIP-7356.md. */
+/* Known already 7.357:the clearance (ragdoll.ts clearPose), which keeps each man's gun out of his body and turns his
+   elbows clear of his vest, his head and his gun, was 62% of the script of a picture of 300 riflemen (30.5 of 49 ms
+   sampled), nearly all of it segment tests (closestSS): 2,110 a man, most of them for elbow turns tried in searches
+   that could not clear. It asks now only what can change its answer. A capsule of the body or a part of the gun is
+   passed over when a bound from its middle, half its length and its radius says it cannot be the deepest (deepest,
+   partsPen: no two points of two segments are nearer than their middles less both half-lengths). A turn tried in the
+   elbow's search is asked only whether it clears and whether it is better than the best by a tenth of a millimetre,
+   and answered once the upper arm settles both (armPen). A turn, or a place for the hand, already tried is put back
+   as it was, not worked out again (elbowClear put, clearPose tryAt). The same pose to the bit: 2,107 clearances
+   recorded in the page (a field and a skirmish) replayed old and new, and test-known-7357 (1,344 pictures, cheap and
+   not). The field: 2,110 tests a man to 663, 128 to 54 us; a skirmish's men 752 to 273, 55 to 29 us; in the page a
+   picture of the field 47.0 to 28.7 ms, the near block 14.8 to 10.9. Switch: CinderRagdoll.CLEAR.cheap=false works
+   everything out, as before. test-known-7357.cjs. UPDATE-KNOWN-7357.md. */
+/* The long way down 7.358: what Green light left out, and its loose ends. A high opening: the team let go at 7,600 m up
+   to 40 km from the mark, on oxygen (thin-air.ts: the dose a height gives a man off it, and out past it), in the cold
+   up there (cold.ts), drawn far off past the battle's edge. The release point is worked through the met message's
+   winds a band at a time; under his wing a man holds up the wind of the mark by what the wind will still take from
+   him (paratroopers.ts backOf), keeps his gap by heading and runs in from there. In 8 m/s all 8 down 24 to 58 m from
+   the mark (the first build 416 m to 11.9 km). A vehicle on its platform: the battle's own vehicle rides out of the
+   ramp, hangs under its cluster (its height kept in floatZ), lands on its honeycomb (13.3 g, 0.15 m crushed) and stands
+   parked and rigged until its crew have freed it. Power lines: the battle's own grid (power-grid.ts gridWires); men see
+   a line below and steer off it, a man on it hangs and climbs down, a canopy across two bare conductors shorts them
+   (lightning.ts arcFlash, power.ts powerFault) and a man across two takes the current between them (current.ts
+   mainsAcross). Drag and high drift hurt, and a man the drag knocks out goes on until his cloth catches on a tree or a
+   wall or a mate runs him down; exits, line twists, a canopy in another's wake, entanglement and reserves;
+   the jumpmaster's weight limit, the excess to a door bundle; the pilot chute and bridle drawn. The first order's pause
+   384 to 81 ms (the transport trimmed at load). Fixed: a timer pressed with a man wrote a timer's state over him, and
+   the panel's mind report read men between the battle's own readings: both changed the battle for being looked at.
+   Nine fields of getting in declared. test-longway-7358.cjs. UPDATE-LONGWAY-7358.md. */
+/* 7.359, Wide ground (src/snow.ts, src/airbase.ts). The snow cleared off wide hard standing was banked as a road's
+   is, 1.5 Dm hw / bank, and an apron laid as a 156 m road had a wall 14.8 m high round it, the casualty pad 2.7 m,
+   the vehicle park 4.0 m, the runway 4.4 m. Now a plough's windrow stands no higher than a blade stacks it (1.2 m) and
+   what it cannot hold is cast by a blower over the 30 m beyond (never within 6 m of a building: that goes to a dump);
+   round a run's round end the snow a metre of rim is half a straight edge's and its cast thins outward; and the
+   windrow is laid as each node's mean over its cell, so it no longer vanishes where a road's edge lies on the grid. At
+   the base (seed 11 / 4949, hour 12.4) the deepest snow within 2.5 m of the apron 14.77 to 1.24 m, the pad 2.70 to
+   1.06, the park 4.00 to 1.62, the deepest on the map 14.77 to 1.64. In a place people live in, the outside doors are
+   dug out to the nearest road within 30 m: doors on snow 62 to 24 of 82 (the 24 are the cantonment's huts, over 30 m
+   from a road). The bearers' wait is found from the made ground by the pad (6 m off its edge, on its path: 0.28 m of
+   snow under them to none), and the way on foot to the flight line runs on the gate road (251 to 13 m of a 560 m walk
+   in snow, the 13 the grid's blur at road edges). test-wideground-7359.cjs. UPDATE-WIDEGROUND-7359.md. */
+/* 7.360, Slung (src/oversnow.ts). A skier's rifle goes onto his back, his hands to his poles, where that saves him more
+   on his way than slinging it and taking it up again cost him (hands.ts handsPlanT): his way reckoned with the rifle in
+   his hands (the ski law's technique 1.25 times) against slung. It was given only where his way was 25 m or more
+   (SK.run, the gate for stopping to change his kit), and up a slope his skins will not hold a way of 24 m is minutes of
+   skin track: on the atlas pass's 31.6 degree climb (test-oversnow-7281) whether he slung it fell on a 4 m piece of his
+   way read as the half-second tick came, and own pace (7.337) had tipped it. Rifle in hand he climbed at 0.18 m/s along
+   his track and was 17.5 m up at 228 s, past the test's 220; slung, 0.22 m/s and 189 s. Weighed at 11.5 s: 218.9 s
+   held, 176.6 s slung, against 0.98 + 1.42 s of hands. test-slung-7360.cjs. UPDATE-SLUNG-7360.md. */
+/* 7.361, The corner (src/oversnow.ts slopeTrack). On skis, a turn through the fall line where his skins do not hold it is
+   a kick turn. Where the way straight to his point came within what his skins hold, his track was let go and he went
+   straight; but on a slope whose fall line is steeper than his hold that way could lie the far side of the fall line from
+   his skis, and he swung through it on the move, then (the straight way steeper again) began a new stretch on the far
+   side with no kick turn. On the atlas pass (test-oversnow-7281): 139.4 s, fall 0.628, hold 0.493, 9.7 m short of his
+   point, 4.8 m off his line: 90 degrees turned in 6 s with no kick turn; now a kick turn there, his next stretch on the
+   side his skis point, the largest turn without one 39 degrees (the side-stepped last metres), 17.5 m up at 193.9 s
+   (188.8). His kit keeps the side (snowKit.ws, wu). test-corner-7361.cjs. UPDATE-CORNER-7361.md. */
+/* 7.362, The tourniquet (src/medical.ts treatedForward, src/airbase.ts casualtyAboard). A casualty flown in to the
+   field's casualty pad is dressed forward by the battle's own care: careTier picks a medic's tourniquet for a limb and
+   packing for anything else, applyCare puts it on, a tourniquet that slipped is put on again. The field's code set his
+   bleeding to nought once (u.vitals.bleed = 0), a figure medical.ts works out afresh every step from his wounds, each
+   with no control on it: so he was flown undressed, and a thigh with its artery open (0.019 x 0.8 of his blood a
+   second, by the root of what is left) had him out at 29 s and dead at 55 s. Of 239 made by the field's wound table and
+   left alone: 13 dead in two minutes and 19 in five undressed, none and 1 treated forward. Packing holds 0.78 of a
+   torso wound: a belly with its artery open lasts 385 s where it lasted 115. The bleeding inside a break (injuries.ts)
+   is a splint's and is not touched. test-tourniquet-7362.cjs. UPDATE-TOURNIQUET-7362.md. */
+/* 7.363, Brought down: the drop's transport is in the battle (src/stork-model.ts, src/wings-struck.ts, src/wings.ts,
+   src/paratroopers.ts, src/rotors.ts, src/battle-air.ts, src/strength.ts, src/reorganisation.ts). It is drawn from the
+   figures it flies by, where the old drawing laid its wings three metres ahead of the flying wing. The battle's rounds,
+   bursts and fire meet its parts as Wings places them (each stretch a round flies taken into the aircraft's axes and
+   crossed with every shape, paid for by the battle's own materials), and do what Wings says a strike does; a tank's
+   fuel lights by airframe.ts's law, an engine on fire is shut down, feathered and its bottle fired, a burning wing
+   folds. Its crew are the battle's men in their places; both pilots down or a wing or tailplane gone, it is lost, its
+   stick sent out, and it comes down, breaks by the blow (a = s^2 / 2c + g through strength.ts), burns and leaves a
+   wreck. A control's cables cut, its surface floats where its trim tab holds it and the pilot flies that axis on the
+   tab. It is in the ground's list of aircraft as a jet is (rotors.ts): seed 23, five transports over the other side's
+   men, 0 to 106 rounds laid at them and 0 to 128 strikes. test-broughtdown-7363.cjs. UPDATE-BROUGHTDOWN-7363.md. */
+/* 7.364, Open sky: a man in the air is in the battle where he is. He is laid on, reached and led at his own height
+   while he falls and under his canopy (operations.ts aimPointFor and rangeTo, gunlay.ts, weapons.ts, fire-modes.ts,
+   fall-of-shot.ts, by paratroopers.ts airVelocity): seed 31, a stick of ten over fourteen men, 374 rounds at men in the
+   air with a median miss of 45.6 m and one strike, to 41 rounds, 0.4 m and 25 strikes. Fragments and a burst's wind
+   are measured from where he is (explosions.ts, blast-throw.ts; the wind a push on his flight): forty shells on the
+   ground under a man 60 m up, 3 fragments to none; one 6 m beside him, none to 4. The crack of a round reaches him
+   (ballistics.ts crackPass), and a round through his rig cuts the line it passes within its radius and half the cord
+   of and holes the cloth (canopies.ts lines, clothMet, wear: a cut line frees half its share of skirt, a quarter more
+   for each neighbour): six side by side, 21% of the cloth, 5.33 to 6.07 m/s down and 4.7 m to a side in 7 s. The
+   Sandbox's hand takes a man in the air (sandbox-ui.ts; handHold). His body is a pendulum under his risers (swing),
+   his hands and head two movements by the raise's law (limbs), his pack on its lowering line (packStep); a round that
+   cannot be turned keeps its cloth and lines where it opened (face). A jumper's rifle stays in its case when he is
+   killed up there (kit.ts). The drawing (canopy-fx.ts) hangs him from his harness, keeps lines straight under load,
+   trails cut ends by the air's push and their weight, and gives a man out of it the battle's falling body held in his
+   harness. test-opensky-7364.cjs. UPDATE-OPENSKY-7364.md. */
+/* 7.365, The face: an airman's head, his helmet, his leaving and the camera that watches him. His head is a modelled
+   head (src/head-human.ts) under a flight helmet with its visor, mask and hose (src/flight-kit.ts, src/helmets.ts
+   flightOf). An ejection is flown as bodies in the air (src/ejection.ts): the canopy thrown off, the seat up its rails,
+   its rocket, its drogue turning it by the air's torque, the windblast on his limbs and helmet against what holds them,
+   the seat falling away, his canopy; and drawn where the battle has each (src/ejection-fx.ts). The camera on the panel
+   is a device (src/camera-lens.ts): a lens's law, a sensor's exposure, a mount that shakes, a body on the coaming, and
+   the canopy as glass is from inside (src/battle-air.ts). UPDATE-THEFACE-7365.md. */
+/* 7.366, The Relief Column: the base's money office. A man's money is an account (src/purse.ts): his pay by his rank
+   and years, what goes out, what he owes, each debt with its lender, its rate and its terms, run a month at a time;
+   the moves a counsellor makes on it (the picture, a car's true cost, the credit union, the add-ons, the Ninth
+   Schedule's cap on what he owed before he enlisted, the dental officer, the hospital's assistance, the Fund's
+   interest-free loan, the order of attack, a month aside, the allotment), each tried on the account and kept for what
+   it saves. The office (src/relief-column.ts) is a building at the base with its six staff, each knowing what years
+   and wits give, its counter, its queue, its interview rooms and its day; men of the battalion walk in when their own
+   accounts are in trouble, and the battalion lets them go (src/battalion.ts elsewhere). Its boards and furniture are
+   drawn by src/column-fx.ts, the whiteboard the counsellor's live siege sheet; its panel (src/column-ui.ts) books you in
+   with your own sheet. test-reliefcolumn-7366.cjs. UPDATE-RELIEFCOLUMN-7366.md. */
+/* 7.367, One sheet: a pale line across the grass seen lying down. From a man's eyes the ground under long grass is
+   drawn risen towards the grass's top, and each vertex took its own rise; where the ground is laid in two grids (fine
+   squares for drains and road beds against the coarse ground) the coarse edge rose along a straight line between its
+   corners while the fine border's points rose each by itself, and where the grass's height changed along the edge the
+   two parted, up to 33 cm, and the fog showed through. Now every vertex takes its rise from its coarse quad's four
+   corners, read from the drawn heights and mixed as the quad's triangles mix them (src/gl-core.ts TERRAIN_VS,
+   src/ground-life.ts terrain), so both grids rise alike on every edge. test-onesheet-7367.cjs. UPDATE-ONESHEET-7367.md. */
+/* 7.367.1, Into the turn: the radar aircraft (src/aew.ts) drawn banked into its turns. Wings keeps a bank right wing
+   down positive; the drawing's frame leans an aircraft up toward port for a positive roll, so it wants the bank turned
+   over, as the transports (Brought down 7.363), the 172 and the jets have it. The radar aircraft was handed the bank as
+   the body has it and banked out of every turn it flew, and its cabin (src/aew-cabin.ts), on the same frame, leant the
+   crew's world the same wrong way. Both now turn it over (src/battle-air.ts). test-intoturn-73671.cjs.
+   UPDATE-INTOTURN-73671.md. */
+/* 7.368, Up at the transports: the battle's heat seekers engage a drop's transports. Each running turboprop's tailpipe
+   is light to a seeker at the temperature of the gas its own cycle lets out of the turbine (src/wings-lift.ts, a new
+   state; 551 K over a drop, 0.08 of a Mi-8 engine each, more from behind than ahead), with its plume; one shut down
+   cools out of it (src/heat.ts transportScene, transportHeat). A gunner's list has them as jets (src/manpads.ts
+   transportView). The fuze sees the transport's own shapes and the missile's own warhead goes through them, its blast
+   and its belt of fragments (src/wings-struck.ts frameOf, burstNear with heat.ts belt, which the jets' warhead now
+   shares to the bit). Seed 23: before, three gunners watch the drop for 70 s and fire nothing; after, three missiles,
+   two bursts on para-1. test-upat-7368.cjs. UPDATE-UPAT-7368.md. */
+/* 7.369, Race day: more races. On the circuit (src/racing.ts) a scratch start on five lights, out after a hold no one
+   can know, a grid by the plan's paper lap (the quickest on pole, or reversed), cars on slots that clear the car ahead,
+   each driver's own reaction to the lights and each getaway timed to 10 m; new fields in src/racing-ui.ts (twelve cars,
+   the fastest classes, everything at once, the armour). In the air (src/airrace.ts) courses laid gate by gate (the
+   crazy track, a low course for helicopters, a fast one for aeroplanes), the battle's helicopters racing beside the
+   aeroplanes on a flying start, each bend flown at the speed the crew's bank and its radius allow (a backward pass
+   brakes for it), helicopters keeping clear of each other, and a course through the other side's posts (machine guns
+   and heat seekers). The 172's camera follows a helicopter and N goes to the next racer (src/planes-page.ts); the PLAY
+   page has the four new air races (src/play-hub.ts). test-raceday-7369.cjs. UPDATE-RACEDAY-7369.md. */
+/* 7.370, In his hands: what The face 7.365 left out, and his hands. His visor is glass (src/gl-core.ts): no colour of its
+   own, 2.3% of his face let through (1.7% the gold), what is in front of it given back, and drawn after his face
+   (src/head-style-toynose.ts pack). Her canopy from inside and his visor give back the cockpit: a probe of it, six faces
+   of colour and depth round a point before his chin, drawn for each picture of the panel's window (src/gl-world.ts
+   probeDraw, each face only what lies in it: src/battle-air.ts probePass), and the mirrored ray walked across it
+   (gl-core.ts probeTrace). A thrown canopy keeps its frame (src/air-models.ts, src/ejection-fx.ts); the man under his
+   canopy wears his torso harness, the risers on its fittings (src/face-cam.ts, src/canopy-fx.ts). The window's HANDS
+   camera (src/sight-view.ts) looks down from his eyes at his gloved hands (src/pilot-hands.ts) in a cockpit built for each
+   type (src/jet-pit.ts): stick and throttle where the flight has them, fingers closed round each grip by chords, his thumb
+   on the weapon release through a run he is cleared for and down on it from the first bomb until the pair have gone (off
+   it on a dry pass), on the microphone's switch while he speaks, on the dispenser's when flares go, each move by the
+   battle's reach law; his arms laid through his wrists. The HUD is seen only from its eye box; the panel's camera sits
+   on the glareshield beside it. A thing whose middle is behind a camera but whose body reaches in front of it is drawn
+   (battle-air.ts passItems). test-inhands-7370.cjs. UPDATE-INHANDS-7370.md. */
+/* 7.371, Watch on wheels. Two mobile air-defence parties, the low course with them present,
+   and a view from their vehicles. See UPDATE-WATCH-7371.md and test-watch-7371.cjs. */
+/* 7.372, In step. A man on his feet is drawn from motion capture (moves.ts drive; moves-db.ts, rust/moves): the
+   frame chosen by motion matching among those that fit the battle's gait, played at the battle's own footfalls, his
+   feet held where they fall; ragdoll.ts draws it (s.rec) and stands a man stopped mid-stride on both feet. Numbered
+   below 7.373, which was out first. See UPDATE-INSTEP-7372.md, test-instep-372.cjs and test-instep-core.cjs. */
+/* 7.373, At a word. The field tools and the line reach the air: a drop asked of the side's own airborne element
+   (sandbox.ts adminDrop; paratroopers.ts requestDrop, dropPlan), by five ways out of an aircraft and one by hand, said
+   in a sentence (spawn-line.ts) and shown before it is sent; the wind by hand; a fire mission that is the side's own
+   call for fire (adminFire); vehicles, sections, loose things and an undo button in the panel. Mended: a section
+   riding an aircraft counts as aboard at the roll (reorganisation.ts squadStrength), where it was struck off in the air.
+   Numbered below 7.374, which was out first. See UPDATE-ATAWORD-7373.md and test-ataword-7373.cjs. */
+/* 7.374, Two wheels round. The two motorcycles race the circuit, their riders the battle's own (driver.ts, bikes.ts):
+   the brakes and the lean shared by the front's own grip as an ellipse, the push learnt against the front's spin let go
+   once the lean is felt past the one wanted, a rider's metre from the edge (racing.ts RACE.ride). Every driver's plan
+   prices a crest (the road's bend over its rise and fall). Cinder Fell, a rally's stage in the hills, run one car at a
+   time a minute apart; days of snow and of mud. See UPDATE-TWOWHEELS-7374.md and test-twowheels-7374.cjs. */
+/* 7.375, One gun. A gun was three guns: the modelled one its firer sees in his own hands (pov-weapons.ts), a handful of
+   capsules for everyone else (ragdoll.ts MODELS), and a third on a vehicle's mount (gl-vehicles.ts drawMG); sights hung
+   in the air on all three, a belt was a picture, and a pistol had two recoil tables that disagreed thirteen to one. Now
+   the modelled gun is the gun, laid in any man's hands by its grip from 110 pixels a metre (gl-world.ts nearGun, its
+   held fit), every part of every model joined to the rest, its belt its rounds by the battle's count and drawn across by
+   the gun's own cycle, a pistol's slide, barrel, port, case, next round, trigger and slide stop worked through the shot
+   (actions.ts, pistolXf), its recoil its own impulse about the wrist on the hands' spring (kick.ts pistolModel), cases
+   from each gun's own port (casings.ts WAY, caseOut), a finish that gives back the sky and edges broken to a round
+   (gl-core.ts gunSheen, BOX_FS), and a mounted gun's sights seated and its belt stepped by its own rounds
+   (gunlay.ts gunKick.n). See UPDATE-ONEGUN-7375.md and test-onegun-7375.cjs. */
+const EDITION='7.375';
 window.CINDERLINE_EDITION=EDITION;
 function show(folder: any){
  /* The interface shell (ui-shell.js) draws its own brand in the header; the page's original one is

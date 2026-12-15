@@ -168,6 +168,8 @@
       u.nightSight = false;
     }
     u.kitRole = 'crew';
+    /* (Through the glass 7.345) his binoculars, if his army issues a pair for his station (attach.ts issueBinos) */
+    u.binos = this.issueBinos ? this.issueBinos(u, c.station) || null : null;
     /* seated at his station, as a passenger is (embark.js takeSeat) */
     u.alive = false; u.editorRemoved = true; u.mounted = v.id; u.crewOf = v.id; u.seat = null;
     u.path = []; u.goal = null; u.x = v.x; u.y = v.y;

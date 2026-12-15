@@ -96,8 +96,10 @@ test('A rear sight close to the eye is drawn as the eye sees it, and the eye is 
   for(const q of P){if(q.k==='lens')continue;const e=extent(q);if(!e)continue;
    if(e.x0<.01&&e.x1>-.01&&e.y0<.003&&e.y1>-.003)assert(e.top<-.004,id+': a solid part on the line at the rear sight');}
  }
- /* The M249's rear sight is on the back of its receiver; the M240's and the PKM's ahead of the feed cover. */
- assert(-V.spec('m249').eyeX<.15&&-V.spec('m240b').eyeX>.24&&-V.spec('pkm').eyeX>.24);
+ /* The M249's rear sight is on the back of its feed cover and the M240's on the back of its receiver, behind the
+    cover (One gun 7.375: it had been drawn ahead of the cover, a forearm's length from the eye); the PKM's and the
+    RPD's are ahead of their covers. */
+ assert(-V.spec('m249').eyeX<.15&&-V.spec('m240b').eyeX<.2&&-V.spec('pkm').eyeX>.24&&-V.spec('rpd').eyeX>.24);
  assert.equal(V.spec('pkm').sightR,.663);assert.equal(V.spec('g3').sightR,.573);assert.equal(V.spec('mp5').sightR,.34);
  /* The A2's two apertures: the large one for a zero of 200 m and under. */
  const a2=V.parts('gl40').find(q=>q.kind==='rear').shape;

@@ -53,7 +53,7 @@
     c172rg: { mtow: 2650 * LB, VA: 105 * KT, note: 'POH D1174-13: 2,650 lb; V_A 105 KIAS at it (EST: its table not transcribed here)' },
   };
 
-                                                                                
+                                                                                                 
                                                                                                                                            
                                                                                                              
 
@@ -133,7 +133,7 @@
     };
     const up = spreadAt(n1), down = spreadAt(-RULE.neg * n1);
     const structs              = [];
-    const chain = (name        , axis           , idx          , rOf                    , root0                         , carried          ) => {
+    const chain = (name        , axis           , idx          , rOf                    , root0                         , carried          , rides           ) => {
       if (!idx.length) return;
       idx.sort((a, b) => rOf(ps[a]) - rOf(ps[b]));
       const r = idx.map((i) => rOf(ps[i]));
@@ -141,7 +141,7 @@
       for (let k = 0; k < idx.length; k++) {
         const rin = k === 0 ? root0(r) : (r[k - 1] + r[k]) / 2;
         const out = idx.slice(k).concat(carried.filter((i) => rOf(ps[i]) >= rin));
-        st.push({ r: rin, out, limUp: 0, limDown: 0 });
+        st.push({ r: rin, out, limUp: 0, limDown: 0, rides: (rides || []).filter((i) => rOf(ps[i]) >= rin) });
       }
       structs.push({ name, axis, parts: idx, r, stations: st, centre: false });
     };
@@ -149,7 +149,7 @@
        half its force at a quarter of its span out */
     const middle = (name        , i        ) => {
       const f = panelOf(ps[i]), span = f && f.c > 0 ? f.S / f.c : 2;
-      structs.push({ name, axis: 'z', parts: [i], r: [span / 8], stations: [{ r: 0, out: [i], limUp: 0, limDown: 0 }], centre: true });
+      structs.push({ name, axis: 'z', parts: [i], r: [span / 8], stations: [{ r: 0, out: [i], limUp: 0, limDown: 0, rides: [] }], centre: true });
     };
     const ofKind = (kind        , side        ) => ps.map((P     , i        ) => (P.kind === kind && (side === 0 ? Math.abs(P.at[1]) < 0.05 : Math.abs(P.at[1]) >= 0.05 && Math.sign(P.at[1]) === side) ? i : -1)).filter((i        ) => i >= 0);
     for (const side of [-1, 1]) {
@@ -157,7 +157,10 @@
       const wing = ofKind('wing', side);
       const tanks = ps.map((P     , i        ) => (P.kind === 'tank' && Math.sign(P.at[1]) === side ? i : -1)).filter((i        ) => i >= 0);
       /* (a wing's root: half a panel's spacing in from its first panel) */
-      chain(nm + ' wing', 'z', wing, (P) => Math.abs(P.at[1]), (r) => Math.max(0, r[0] - (r.length > 1 ? (r[1] - r[0]) / 2 : r[0] / 2)), tanks);
+      /* (Brought down 7.363) the engines hung on it go with what breaks off outboard of them (their weight is not yet
+         reckoned in its bending: it would relieve it, as the tanks' does) */
+      const engines = ps.map((P     , i        ) => (P.kind === 'engine' && Math.sign(P.at[1]) === side ? i : -1)).filter((i        ) => i >= 0);
+      chain(nm + ' wing', 'z', wing, (P) => Math.abs(P.at[1]), (r) => Math.max(0, r[0] - (r.length > 1 ? (r[1] - r[0]) / 2 : r[0] / 2)), tanks, engines);
       chain(nm + ' tailplane', 'z', ofKind('tailplane', side), (P) => Math.abs(P.at[1]), () => 0, []);
     }
     for (const i of ofKind('tailplane', 0)) middle('tailplane', i);
@@ -247,7 +250,9 @@
           const F = s.axis === 'z' ? -(b.pf[3 * i + 2] + (q ? q[2] : 0) - m * FR[2]) : (b.pf[3 * i + 1] + (q ? q[1] : 0) - m * FR[1]);
           M += F * arm;
         }
-        const ratio = M >= 0 ? M / st.limUp : -M / st.limDown;
+        /* (Brought down 7.363) what a fire has left of the structure there: the hotter of the two panels either side of the
+           station (b.heat, C, kept by whatever burns: wings-struck.ts), its alloy's strength at that heat (airframe.ts hotK) */
+        const k = hotAt(b, s, j), ratio = M >= 0 ? M / (st.limUp * k) : -M / (st.limDown * k);
         if (ratio > worst) { worst = ratio; wM = M; wSt = st; }
         if (ratio > 1 && !out.bent[j]) {
           out.bent[j] = true;
@@ -256,7 +261,7 @@
         }
         if (ratio > RULE.safety) {
           for (let j2 = 0; j2 < s.stations.length; j2++) if (s.stations[j2].r >= st.r) out.broke[j2] = true;
-          const mp = W.breakOff(b, st.out);
+          const mp = W.breakOff(b, st.rides.length ? st.out.concat(st.rides) : st.out);
           rec.book.push({ t: sim.time || 0, what: 'broke', part: s.name, at: st.r, M, limit: M >= 0 ? st.limUp : -st.limDown, mass: mp });
           if (sim.log) sim.log('THE ' + String(rec.mark).toUpperCase(), rec.id + ': its ' + s.name + ' broke off ' + st.r.toFixed(2) + ' m out (' + (ratio * 100).toFixed(0) + ' % of its limit load).');
           break;
@@ -272,15 +277,26 @@
     const out        = [];
     for (const r of sim.planes || []) out.push(r);
     for (const r of sim.aew || []) { if (!r.book) r.book = []; out.push(r); }
+    /* (Brought down 7.363) and the transports flying a drop (paratroopers.ts: each one's crew record holds its body) */
+    const A = sim.airborne;
+    if (A && A.aircraft) for (const ac of A.aircraft) { const w = ac.w; if (w && w.b) { if (!w.book) w.book = []; out.push(w); } }
     return out;
+  }
+  /* (Brought down 7.363) the share of its strength a structure keeps at station j, by the heat in the panels either side of
+     it */
+  function hotAt(b     , s           , j        )         {
+    const H = b.heat, AF = root.CinderAirframe;
+    if (!H || !AF || !AF.hotK) return 1;
+    const i0 = s.parts[j], i1 = j > 0 ? s.parts[j - 1] : i0, T = Math.max(H[i0] || 0, H[i1] || 0);
+    return AF.hotK(T);
   }
   /* Its plates (the rules' figures and each station's strength), for the station's readouts and the checks. */
   function figuresOf(rec     )              { return rec && rec.b ? planOf(rec.mark, rec.b.af) : null; }
 
   const E = root.CinderEngine;
   if (E) E.system({
-    name: 'planes.strength', reads: ['planes'], writes: ['planes.parts'], phase: 'end', after: ['planes.fly'],
-    when: (sim     ) => ST.on === true && !!((sim.planes && sim.planes.length) || (sim.aew && sim.aew.length)),
+    name: 'planes.strength', reads: ['planes', 'airborne'], writes: ['planes.parts'], phase: 'end', after: ['planes.fly'],
+    when: (sim     ) => ST.on === true && !!((sim.planes && sim.planes.length) || (sim.aew && sim.aew.length) || (sim.airborne && sim.airborne.aircraft && sim.airborne.aircraft.length)),
     run(sim     ) { for (const rec of holders(sim)) if (!rec.gone && !rec.crashed && rec.b) check(sim, rec); },
   });
 

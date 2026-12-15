@@ -327,7 +327,9 @@
   function aimZ(sim: any, t: any): number {
     if (t.aimZ != null) return t.aimZ;
     const g = sim.heightAt ? sim.heightAt(t.x, t.y) : 0;
-    return g + (t.vehicle ? 1.4 : t.posture === 'prone' ? 0.4 : t.posture === 'crouch' ? 0.9 : 1.2);
+    /* (Open sky 7.364) a man up on something or in the air is laid on up there (u.perchZ, as operations.ts aimPointFor
+       lays the round): the gun wants the elevation to him, and a cradle that cannot give it does not bear */
+    return g + (t.perchZ > 0 ? t.perchZ : 0) + (t.vehicle ? 1.4 : t.posture === 'prone' ? 0.4 : t.posture === 'crouch' ? 0.9 : 1.2);
   }
   /* A vehicle with a main gun, and whose gun this file lays. */
   function laid(sim: any, v: any): boolean {
@@ -350,6 +352,13 @@
     WANT.bears = WANT.e >= arc[0] - 0.005 && WANT.e <= arc[1] + 0.005;
     return WANT;
   }
+  /* (Open sky 7.364) Whether v's main gun can be brought onto t in its cradle. Its coaxial gun lies in the same cradle
+     (mounts.ts layMount), so what the gun cannot be raised to, the coax cannot fire at. True for a vehicle whose gun this
+     file does not lay. */
+  P.gunBearsOn = function (this: any, v: any, t: any): boolean {
+    if (!laid(this, v) || !t) return true;
+    return !!wantFor(this, v, t, arcOf(this.vehicleClass(v))).bears;
+  };
 
   /* Laying: after the turret has come round (vehicles.js slewTurret), the gun is brought up or down onto what the gunner
      is engaging (the target he last fired or tried to fire at, else the one the turret is on), at the elevating drive's
@@ -525,12 +534,23 @@
      the blast is still forming and the field has not yet got it. */
   const BLAST: any = GL.blast = {
     on: true, reach: 11, ref: 8.1, fwd: 0.75, smokeAt: [[1.5, 0.3, 1.2], [3.5, 0.4, 1.8], [6, 0.3, 2.4]],
-    ground: { road: 0.12, setts: 0.1, gravel: 0.3, track: 1, rubble: 0.8, mud: 0.05, sand: 1.1, beach: 0.4, loam: 0.8, plough: 1, forest: 0.35, marsh: 0.05, bed: 0, seabed: 0, 'gravel bed': 0.3 },
+    ground: { road: 0.12, setts: 0.1, gravel: 0.3, track: 1, rubble: 0.8, mud: 0.05, sand: 1.1, beach: 0.4, loam: 0.8, plough: 1, forest: 0.35, marsh: 0.05, bed: 0, seabed: 0, 'gravel bed': 0.3,
+      floor: 0.12 /* (The mayfly 7.348) a floor under a roof: as a made road (EST) */ },
     grass: 0.33, frozen: 0.4, snow: 0.7,
     /* the places on the ground it is read at: along the bore and across it, as shares of R */
     at: [[0.12, 0], [0.4, 0], [0.72, 0], [0.32, 0.42], [0.32, -0.42], [0.06, 0.32], [0.06, -0.32]], few: [[0.15, 0], [0.5, 0]],
   };
   function groundGives(sim: any, x: number, y: number, st: any): number {
+    /* (The mayfly 7.348) under a roof no snow lies, the day's rain has not wet the floor and the frost has not bound it:
+       a building's floor gives what a made floor does, whatever the weather outside. (A rocket lit in a hall in winter
+       blew snow off its concrete; so did a rifle fired in a kitchen.) */
+    const b = sim.buildingAt ? sim.buildingAt(x, y) : null;
+    if (b && !b.roofless && !b.ruined) {
+      /* a floor laid there that says what it gives (sim.floors, dust: a test bay's, sealed and swept) */
+      const FL = sim.floors;
+      if (FL) for (let i = 0; i < FL.length; i++) { const f = FL[i]; if (f.dust != null && x >= f.x0 && x <= f.x1 && y >= f.y0 && y <= f.y1) return f.dust; }
+      return BLAST.ground.floor;
+    }
     if (st && st.snow > 0.02) return BLAST.snow;
     const kind = sim.groundKindAt ? sim.groundKindAt(x, y) : 'loam';
     let f = BLAST.ground[kind] != null ? BLAST.ground[kind] : 0.8;

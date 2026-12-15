@@ -1,5 +1,8 @@
 /* GENERATED from src/voice-bank.ts by scripts/build-ts.cjs: edit the .ts, then run node scripts/build-ts.cjs. */ /* Portable, offline speech. Full procedure clauses are preferred to isolated words.
-   Unknown names still use the formant voice; no network speech service is involved. */
+   Unknown names still use the formant voice; no network speech service is involved.
+   (Own throats 7.340) The clauses are said by the live voice's own network, Kokoro, in three of its British men
+   (scripts/make-radio-assets.cjs), where they were Windows' David: the bank speaks until the live voice has loaded, and a
+   man now sounds like the same kind of man before it and after. A man's atlas is picked by his id among the men's. */
 (function(root){
 'use strict';
 const B     =root.CinderVoiceBank={ready:false,status:'loading',clips:null};

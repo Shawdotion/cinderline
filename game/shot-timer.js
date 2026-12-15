@@ -95,7 +95,9 @@
 
   const listOf = (sim     )        => sim.shotTimers || (sim.shotTimers = []);
   const thrOf = (T     ) => TM.sens.top - TM.sens.step * T.sens;
-  const timerOf = (sim     , T     ) => (typeof T === 'number' ? listOf(sim)[T] : T);
+  /* a timer is one of the range's own, by its place in the list or as itself: anything else (a man handed in by
+     mistake) is no timer, and pressing it must not write a timer's state over him (his `seen` became a number) */
+  const timerOf = (sim     , T     ) => { const L = listOf(sim); return typeof T === 'number' ? L[T] : L.includes(T) ? T : null; };
   const groundAt = (sim     , x        , y        ) => (sim.heightAt ? sim.heightAt(x, y) || 0 : 0);
   const SND = () => S.soundLevelModel || {};
   const absorbOf = (m     ) => { const A = SND().absorb || {}; return TM.absorb[m] != null ? TM.absorb[m] : A[m] != null ? A[m] : .05; };

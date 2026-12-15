@@ -88,6 +88,8 @@ const FACTIONS     ={
    mix:{MG:[['m249',.7],['m240b',.3]]},
    plate:{wear:1,limit:4200,front:.68,belly:.3,side:.45},soft:{wear:1,limit:520,cover:.8},helmet:{wear:1,limit:900,cover:.55},nvg:1,
    headgear:{helmet:1},
+   /* (Through the glass 7.345) binoculars, by crew station (attach.ts issueBinos): rich and standardised: a pair of M22s for every commander and most ring gunners */
+   glass:{Commander:[['m22',1]],Gunner:[['m22',.7]]},
    /* On the rail 7.37.19 (attach.ts issueFit): what is on its rifles, by role, and how far a man may carry his own
     choice instead (latitude): rich and standardised: a prism sight, a light and an IR laser on nearly every rifle; little room to differ. */
    fit:{latitude:.15,
@@ -113,6 +115,8 @@ const FACTIONS     ={
   kit:{weapons:{RIFLE:'ak74',MG:'pkm',MARKSMAN:'svd',AT:'rpg7',SCOUT:'ak74',MEDIC:'ak74',ENGINEER:'ak103',BREACHER:'shotgun',GRENADIER:'gl40',SUPPLY:'ak74',SNIPER:'sniper338'},
    plate:{wear:.9,limit:3200,front:.62,belly:.3,side:.25},soft:{wear:.95,limit:460,cover:.75},helmet:{wear:.95,limit:700,cover:.55},nvg:.3,
    headgear:{helmet:.92,cap:.05,beanie:.03},
+   /* (Through the glass 7.345) binoculars, by crew station (attach.ts issueBinos): state issue: the BPC 8x30 for every commander, a few for gunners */
+   glass:{Commander:[['bpc8',1]],Gunner:[['bpc8',.25]]},
    /* On the rail 7.37.19 (attach.ts issueFit): what is on its rifles, by role, and how far a man may carry his own
     choice instead (latitude): state issue, and poorer: iron sights for most, a few reflex sights and 1P78s, the PSO-1 for its marksmen; little room to differ. */
    fit:{latitude:.1,
@@ -138,6 +142,8 @@ const FACTIONS     ={
    mix:{SCOUT:[['g3',.6],['mp5',.4]]},
    plate:{wear:.85,limit:3400,front:.55,belly:.2,side:0},soft:{wear:.9,limit:460,cover:.55},helmet:{wear:.9,limit:700,cover:.5},nvg:.95,
    headgear:{helmet:.9,beanie:.1},
+   /* (Through the glass 7.345) binoculars, by crew station (attach.ts issueBinos): long-service men: issue M22s and their own hunting glasses, a pair for every commander and half the gunners */
+   glass:{Commander:[['m22',.7],['hunt10',.3]],Gunner:[['m22',.3],['hunt10',.2]]},
    /* On the rail 7.37.19 (attach.ts issueFit): what is on its rifles, by role, and how far a man may carry his own
     choice instead (latitude): long-service men who choose their own: the G3's claw-mount scope for nearly half, and wide room to carry what they like. */
    fit:{latitude:.5,
@@ -164,6 +170,8 @@ const FACTIONS     ={
    mix:{RIFLE:[['ak74',.5],['ak103',.5]],MG:[['pkm',.6],['rpd',.4]],SCOUT:[['ak103',.6],['ak74',.4]],GRENADIER:[['gl40',.5],['ak103',.5]]},
    plate:{wear:.12,limit:2300,front:.5,belly:.2,side:0},soft:{wear:.3,limit:420,cover:.6},helmet:{wear:.25,limit:350,cover:.5},nvg:.04,
    headgear:{helmet:.25,cap:.25,beanie:.15,scarf:.2,bare:.15},
+   /* (Through the glass 7.345) binoculars, by crew station (attach.ts issueBinos): whatever the war left: an old BPC or a hunter's pair for half the commanders, a few gunners */
+   glass:{Commander:[['bpc8',.3],['hunt10',.2]],Gunner:[['bpc8',.1],['hunt10',.1]]},
    /* On the rail 7.37.19 (attach.ts issueFit): what is on its rifles, by role, and how far a man may carry his own
     choice instead (latitude): whatever the war left: iron sights, a few hunting scopes and taken reflex sights, the gun his own and his choice his. */
    fit:{latitude:.7,
@@ -193,6 +201,8 @@ const FACTIONS     ={
       As with the generic load, ammunition expenditure does not yet shed kilograms. */
    loads:{RIFLE:28.4,SCOUT:26.8,MEDIC:32.6,MARKSMAN:30.2,SNIPER:31.4,ENGINEER:34.8,AT:36.2,MG:37.6,BREACHER:29.8,GRENADIER:31.2,SUPPLY:35},
    suppressed:['RIFLE','SCOUT','MEDIC','ENGINEER','MARKSMAN','SUPPLY','SNIPER'],radio:true,tourniquets:3,medicTreatments:10,
+   /* (Through the glass 7.345) binoculars, by crew station (attach.ts issueBinos): contractors who buy what they want: a good hunting pair or an M22 for every commander, most gunners */
+   glass:{Commander:[['hunt10',.6],['m22',.4]],Gunner:[['hunt10',.5],['m22',.2]]},
    /* On the rail 7.37.19 (attach.ts issueFit): what is on its rifles, by role, and how far a man may carry his own
     choice instead (latitude): contractors who buy what they want: a ring or a prism, a magnifier, a light and a laser on every rifle. */
    fit:{latitude:.6,
@@ -225,6 +235,8 @@ const FACTIONS     ={
   kit:{weapons:{RIFLE:'m4a1',MG:'m249',MARKSMAN:'m110',AT:'launcher',SCOUT:'m4a1',MEDIC:'m4a1',ENGINEER:'m4a1',BREACHER:'shotgun',GRENADIER:'gl40',SUPPLY:'m4a1',SNIPER:'sniper338'},
    plate:{wear:1,limit:3000,front:.6,belly:.25,side:.2},soft:{wear:1,limit:480,cover:.7},helmet:{wear:1,limit:700,cover:.55},nvg:.5,
    headgear:{helmet:1},
+   /* (Through the glass 7.345) binoculars, by crew station (attach.ts issueBinos): the median of the tables: an M22 for every commander and half the gunners */
+   glass:{Commander:[['m22',1]],Gunner:[['m22',.5]]},
    /* On the rail 7.37.19 (attach.ts issueFit): what is on its rifles, by role, and how far a man may carry his own
     choice instead (latitude): the median of every table and no man's own choice, so it stays the control group. */
    fit:{latitude:0,

@@ -330,6 +330,13 @@ P.stepBodies=function(dt     ){
 P.stepFall=function(u     ){
   const b=u.body;
   if(!b||b.settled||u.carried)return;
+  /* (Flesh and bone) a man whose solid body is free is where it is (flesh-men.ts): nothing slides him along the
+     ground, and he has landed when his body has. */
+  if(u._solid===2){
+   const r=this.fleshRec?this.fleshRec(u):null;
+   if(r&&r.mode==='falling'){b.fall=Math.min(.95,(this.time-b.born)/b.duration);return;}
+   b.travel=b.moved||0;if(this.time-b.born<b.duration)b.born=this.time-b.duration;
+  }
   const t=clamp((this.time-b.born)/b.duration,0,1);
   /* Ease out: most of the travel happens in the first half of the fall, while he still has the
      speed he was carrying. */

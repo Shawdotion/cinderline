@@ -194,7 +194,9 @@
 
   /* ---- the aircraft as drawn: its last two steps, and where it is between them ----------------------------------------- */
   const SNAP = new Map<string, any>();
-  function snapOf(w: any, t: number): number[] { const p = w.p; return [p.x, p.y, p.z, p.angle || 0, p.pitch || 0, p.roll || 0, p.dome || 0, t]; }
+  /* (the roll kept as the frame wants it, the body's turned over: battle-air.js draws the aircraft so, and the cabin and
+     the eye in it must bank with what is seen from outside) */
+  function snapOf(w: any, t: number): number[] { const p = w.p; return [p.x, p.y, p.z, p.angle || 0, p.pitch || 0, -(p.roll || 0), p.dome || 0, t]; }
   function drawnPose(sim: any, w: any): any {
     const t = sim.time;
     let r = SNAP.get(w.id);

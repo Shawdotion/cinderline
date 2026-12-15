@@ -67,7 +67,8 @@ ok('who is on the air: the net\'s own rule; the director\'s look-back finds ever
  const s=new S(4242);s.setAutoplay(true);
  let most=[0,0],checks=0;
  for(let i=1;i<=30*12;i++){s.step(1/30);if(i%15)continue;
-  const T=s.time,all=(s.radioLog||[]).filter(r=>r.time<=T&&T<r.time+(r.seconds||1));
+  /* (Cut off 7.347) a line leaves the air when its key is up: after its last word, or the hold of one cut as its man went down */
+  const end=r=>S.airEnd?S.airEnd(r):r.time+(r.seconds||1),T=s.time,all=(s.radioLog||[]).filter(r=>r.time<=T&&T<end(r));
   const seen=onAir(s);checks++;
   assert.deepEqual(seen.map(r=>r.id).sort((a,b)=>a-b),all.map(r=>r.id).sort((a,b)=>a-b),'at '+T.toFixed(1)+' s');
   for(const sd of [0,1])most[sd]=Math.max(most[sd],all.filter(r=>(r.team===1?1:0)===sd).length);}

@@ -82,7 +82,7 @@ function able(u     ){
 }
 function stateOf(u     ){
  return u.mbal||(u.mbal={mode:'steady',stance:'square',t0:0,until:0,why:null,J:null,F:null,later:null,ex:0,ey:0,
-  dir:null,sway:null,was:null,margin:null,byFight:false,fightT:0});   // byFight: body.ts put him in a fighting stance and gives it up; fightT: when his hands were last on a plan
+  dir:null,sway:null,was:null,margin:null,byFight:false,fightT:0,solid:false,jAt:-1});   // solid: his body carries this fall (flesh-men.ts); jAt: when ex, ey were last written   // byFight: body.ts put him in a fighting stance and gives it up; fightT: when his hands were last on a plan
 }
 function act(sim     ,u     ){(sim._mbActive||(sim._mbActive=new Set())).add(u);if(sim.bodyActive)sim.bodyActive(u);}
 
@@ -183,6 +183,8 @@ P.groundBody=function(v     ,out      ){
  const b=v.mbal,low=!!(b&&(b.mode==='down'||b.mode==='falling'));
  if(!(low||v.posture==='prone'||!v.alive))return null;
  const G=MB.ground,o=out||{},st=(this.bodyOf?this.bodyOf(v).stature:0)||1.75;
+ /* (Flesh and bone) his body says where he lies (flesh-men.ts): from his feet to his head, wherever the fall left him */
+ if(v._solid===2&&this.fleshLine&&this.fleshLine(v,o)){o.r=G.felled*st;return o;}
  if(low&&b.dir){o.x0=v.x-b.dir.x*G.feet*st;o.y0=v.y-b.dir.y*G.feet*st;o.x1=v.x+b.dir.x*G.head*st;o.y1=v.y+b.dir.y*G.head*st;}
  else{const D=DM(),c=D.cos(v.angle||0),s=D.sin(v.angle||0);o.x0=v.x-c*G.back*st;o.y0=v.y-s*G.back*st;o.x1=v.x+c*G.front*st;o.y1=v.y+s*G.front*st;}
  o.r=(low&&b.dir?G.felled:G.half)*st;return o;
@@ -212,8 +214,12 @@ function fall(sim     ,u     ,b     ,f     ,dir     ,why     ,t     ,placed     
  if(b.mode!=='rising')b.was=u._pw&&H[u._pw]!=null&&u._pw!=='prone'?u._pw:u.posture&&u.posture!=='prone'&&H[u.posture]!=null?u.posture:'stand';
  b.mode='falling';b.why=why||'pushed';b.t0=t;b.dir={x:dir.x,y:dir.y};
  b.fallFor=MB.fallFor*Math.sqrt(f.l/(MB.comH*1.75));
- b.until=t+b.fallFor;b.driven=false;
- if(!placed){
+ /* (Flesh and bone) his body takes the fall from here (flesh-men.ts): it says when he has landed and which way he lies,
+    and his height is his body's, step by step. Lying was written here at once, a whole fall before he lay. */
+ b.solid=!placed&&!!(sim.fleshFall&&sim.fleshFall(u,dir,why,f));
+ b.until=b.solid?Infinity:t+b.fallFor;b.driven=false;
+ if(b.solid){u.path=[];u.posture='prone';u.intent='Down: knocked off his feet';}
+ else if(!placed){
   /* down until he has landed and taken a moment (knocked down, his posture is what is written, at once: the fall
      itself is drawn from u.cqc over fallFor), as blast-throw.js puts a man down */
   u.downUntil=Math.max(u.downUntil||0,t+b.fallFor+MB.lie);
@@ -242,7 +248,10 @@ function stagger(b     ,f     ,dx     ,dy     ,need     ,steps     ,t     ,why  
 }
 function resolve(sim     ,u     ,b     ,t     ){
  const J=b.J,F=b.F;b.J=null;b.F=null;
- if(b.mode==='falling'||b.mode==='down'||u.thrown)return;
+ /* (Flesh and bone) what pushes him pushes his body, on his feet or off them (flesh-men.ts); a body already off its
+    feet is not knocked over a second time by the balance: the push moves it */
+ if(sim.fleshPushed&&(J||F))sim.fleshPushed(u,J,F);
+ if(b.mode==='falling'||b.mode==='down'||u.thrown||u._solid===2)return;
  /* (From life 7.336) knocked senseless on his feet he has no legs under him: he goes down the way the blow sent him. He was
     passed over here, so the blow that put him out moved him nowhere; he then knelt and lay down forward, toward
     the man who had hit him and across that man's feet. */
@@ -277,7 +286,7 @@ function resolve(sim     ,u     ,b     ,t     ){
  if(!J)return;
  const sx=J.x/(f.M*f.w0),sy=J.y/(f.M*f.w0),shift=Math.sqrt(sx*sx+sy*sy);
  if(shift<1e-6)return;
- b.ex=sx;b.ey=sy;
+ b.ex=sx;b.ey=sy;b.jAt=t;
  const mg=marginToward(u,b,f,sx,sy)*(1-.6*lean);
  b.margin=mg;
  const excess=shift-mg;
@@ -321,13 +330,15 @@ function advance(sim     ,u     ,b     ,t     ){
   case'falling':if(t>=b.until){b.mode='down';b.landed=t;}break;
   case'down':
    if(u.incapacitated||!(t>=(u.downUntil||0)))break;
+   if(b.solid&&sim.fleshCanRise&&!sim.fleshCanRise(u))break;   // (Flesh and bone) weight on him, or no limb to do it with
    /* he wants his feet again: a wish, which locomotion's posture body carries out at the power of his legs */
    if(b.was&&(sim.postureWant?sim.postureWant(u):u.posture)==='prone')u.posture=b.was;     // asked of where he is going (6.1's rule)
    b.mode='rising';b.t0=t;MB.stats.rises++;
    break;
   case'rising':{
+   if(u._solid===2)break;                                  // (Flesh and bone) still getting up: his body says when he is
    const want=H[u._pw]!=null?H[u._pw]:1,ph=u._ph!=null?u._ph:want;
-   if(ph>=want-1e-6||u._pw==='prone'||t-b.t0>MB.riseMax){b.mode='steady';b.why=null;b.was=null;}
+   if(ph>=want-1e-6||u._pw==='prone'||t-b.t0>MB.riseMax){b.mode='steady';b.why=null;b.was=null;b.solid=false;}
    break;}
  }
 }

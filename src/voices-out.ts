@@ -568,8 +568,14 @@ function play(L: any,pl: any,r: any,at: any,pl0: any,src: any){
   volume:volOf(L.e)*pl.audible*(wall>0?Math.pow(10,-F.wall.per*wall/20):1),
   rate:old?Math.pow(2,F.old.st*Math.max(0,L.e)/12):1,
   voiceShape:{shelf:-F.dir.shelf*(L.back||0)+(old?F.old.shelf*Math.max(0,L.e):0),lp:wall>0?clamp(F.wall.lp*Math.pow(10,-wall/40),250,20000):0}};
+ /* (Cut off 7.347) he can no longer say it: hushed since he began (sound-tap.js hushOf). A line rendered late is not begun
+    after that moment has reached the ear; one begun before stops there, now or when it comes (voiceOf: hushVoices). */
+ const T=TAP(),h=T&&T.hushOf?T.hushOf(L.by,L.t0):null;
+ if(h&&h.T+(pl.distance||0)/343<=at+.02){VO.stats.hushed=(VO.stats.hushed||0)+1;return;}
  const node=pl0.play(b,opt,'speech');
  if(!node)return;
+ if(h&&typeof node.hush==='function')node.hush(h.T+(node.delay||0),h.f,h.sag);
+ else if(T&&T.voiceOf)T.voiceOf(L.by,node,'line');
  VO.stats.played++;
  const dur=b.duration/(opt.rate||1);
  if(VO.log)VO.log.push({t0:L.t0,at,dur,by:L.by,text:L.text,said:L.said,kind:L.kind,src,e:+L.e.toFixed(1),db:+pl.db.toFixed(1),audible:+pl.audible.toFixed(3),wall,
@@ -622,7 +628,12 @@ function frameWords(){
  if(!ROWS.length&&!panel)return;
  const s=typeof sim!=='undefined'?sim:null;if(!s)return;
  const TW=root.CinderTween,t=TW&&TW.valid?TW.time:s.time;
- for(let i=ROWS.length-1;i>=0;i--){const R: any=ROWS[i];if(R.L.sim!==s||t>R.until)ROWS.splice(i,1);}
+ /* (Cut off 7.347) what he did not get to say is not shown: the words after he was hushed go (sound-tap.js hushOf), and
+    the one he was in the middle of ends where he stopped */
+ const T=TAP();
+ if(T&&T.hushOf)for(const R of ROWS)if(R.cut==null){const h=T.hushOf(R.L.by,R.L.t0);if(!h)continue;R.cut=h.t;
+  R.W=R.W.filter((w: any)=>w.t0<h.t);const w=R.W[R.W.length-1];if(w&&w.t1>h.t){w.t1=h.t;w.text=w.text.replace(/[.,!?]+$/,'')+'—';}}
+ for(let i=ROWS.length-1;i>=0;i--){const R: any=ROWS[i];if(R.L.sim!==s||t>R.until||R.cut!=null&&!R.W.length)ROWS.splice(i,1);}
  for(const R of ROWS)for(const w of R.W){
   if(w.state||t<w.t1)continue;
   if(!R.pl){w.state=-1;continue;}

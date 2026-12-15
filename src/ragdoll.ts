@@ -129,6 +129,9 @@ const GUNS: any={
  m4a1:{cls:'rifle',len:.84,grip:.21,fore:.5,sight:.065},
  ak74:{cls:'rifle',len:.94,grip:.25,fore:.53,sight:.05},
  ak103:{cls:'rifle',len:.9,grip:.25,fore:.52,sight:.05},
+ /* (One gun 7.375) the AKM is an AK in his hands, at its own length: it was held as an M4 (the rifle of its role: its
+    grip 4 cm nearer the butt, its sights higher) and drawn as an AK-103 shrunk to fit */
+ akm:{cls:'rifle',len:.88,grip:.25,fore:.52,sight:.05},
  m110:{cls:'rifle',len:1.03,grip:.26,fore:.58,bipod:true,sight:.075},
  svd:{cls:'rifle',len:1.22,grip:.29,fore:.62,sight:.075},
  sniper338:{cls:'rifle',len:1.25,grip:.28,fore:.62,bipod:true,sight:.08},
@@ -197,7 +200,7 @@ const W_=(a: any,b: any,w: any,c: any,dn=0,sd=0)=>({a,b,w,c,dn,sd});
 const D_=(at: any,len: any,w: any,c: any,lean=0,sd=0)=>({drop:true,at,len,w,c,lean,sd});
 const MODELS: any={
  m4a1:[W_(0,.2,.05,'black',.02),W_(.19,.47,.058,'black'),D_(.25,.09,.03,'black',-.35),D_(.37,.15,.036,'black',.12),
-  W_(.47,.7,.05,'black'),W_(.7,.84,.019,'metal'),W_(.29,.42,.034,'black',-.055)],
+  W_(.47,.7,.05,'black'),W_(.7,.84,.019,'metal'),W_(.29,.42,.034,'black',-.046)],
  ak74:[W_(0,.25,.05,'wood',.025),W_(.24,.53,.055,'metal'),D_(.3,.09,.03,'wood',-.4),D_(.43,.17,.034,'bakelite',.5),
   W_(.53,.69,.05,'wood'),W_(.53,.72,.017,'metal',-.035),W_(.69,.94,.019,'metal')],
  ak103:[W_(0,.24,.05,'black',.025),W_(.23,.51,.056,'metal'),D_(.29,.09,.03,'black',-.4),D_(.41,.17,.036,'black',.5),
@@ -208,20 +211,30 @@ const MODELS: any={
   W_(.45,1.01,.022,'metal'),W_(.45,.9,.022,'metal',.035),W_(.52,.67,.045,'black',.035)],
  gl40:[W_(0,.3,.055,'wood',.02),W_(.29,.4,.05,'metal'),D_(.33,.09,.03,'wood',-.3),W_(.4,.74,.052,'olive')],
  m249:[W_(0,.22,.055,'black',.02),W_(.21,.55,.074,'black'),D_(.27,.1,.032,'black',-.3),D_(.4,.12,.085,'olive',0,.05),
-  W_(.44,.55,.018,'black',-.065),W_(.55,1.04,.024,'metal'),W_(.62,.8,.05,'black')],
+  W_(.36,.55,.03,'black',-.035),W_(.55,1.04,.024,'metal'),W_(.62,.8,.05,'black'),
+  /* (One gun 7.375) Its feed cover, on the receiver (it was a bar hung 2 cm over it, joined to nothing: a sight in the
+     air). And what stands on the gun, as on the gun drawn close (pov-weapons.ts): the rear sight on the back of the
+     cover, the carrying handle on its two posts over the barrel, the front sight. The same for the other belt-fed
+     guns, and each rifle's telescope stands on its rings. */
+  D_(.37,-.062,.016,'black'),D_(.6,-.06,.012,'black'),D_(.68,-.06,.012,'black'),W_(.59,.69,.018,'black',-.055),D_(.84,-.045,.012,'black')],
  m240b:[W_(0,.25,.055,'black',.02),W_(.24,.62,.08,'black'),D_(.3,.1,.032,'black',-.3),D_(.46,.1,.075,'olive',0,.07),
   W_(.62,1.24,.028,'metal'),W_(.66,.84,.05,'black'),
   /* (Gunners 7.131) its carrying handle over the barrel ahead of the receiver (cinder-vids H5b 0:30), which a gunner carries
      it by at his side (ragdoll.js GUNS m240b hold.handle): two posts up from the barrel and the bar across them */
-  D_(.63,-.075,.016,'black'),D_(.73,-.075,.016,'black'),W_(.62,.74,.022,'black',-.075)],
+  D_(.63,-.075,.016,'black'),D_(.73,-.075,.016,'black'),W_(.62,.74,.022,'black',-.075),
+  D_(.3,-.062,.016,'black'),D_(1.12,-.045,.012,'black')],
  pkm:[W_(0,.27,.035,'wood',.03),W_(.26,.62,.07,'metal'),D_(.32,.1,.03,'wood',-.3),D_(.48,.11,.08,'olive',0,-.06),
-  W_(.62,1.17,.024,'metal'),W_(.62,.72,.04,'metal',.01)],
+  W_(.62,1.17,.024,'metal'),W_(.62,.72,.04,'metal',.01),
+  D_(.43,-.055,.014,'black'),D_(1.09,-.04,.012,'black'),D_(.64,-.054,.012,'black'),D_(.71,-.054,.012,'black'),W_(.63,.72,.018,'wood',-.048)],
  m110:[W_(0,.26,.05,'tan',.02),W_(.25,.5,.056,'tan'),D_(.3,.09,.03,'black',-.35),D_(.4,.1,.036,'black',.1),
-  W_(.5,.78,.05,'tan'),W_(.78,1.03,.02,'metal'),W_(.28,.54,.046,'black',-.07),W_(.27,.31,.03,'glass',-.07)],
+  W_(.5,.78,.05,'tan'),W_(.78,1.03,.02,'metal'),W_(.28,.54,.046,'black',-.07),W_(.27,.31,.03,'glass',-.07),
+  D_(.34,-.06,.014,'black'),D_(.47,-.06,.014,'black')],
  svd:[W_(0,.3,.045,'wood',.03),W_(.29,.56,.052,'metal'),D_(.34,.09,.03,'wood',-.35),D_(.46,.12,.034,'metal',.2),
-  W_(.56,.82,.048,'wood'),W_(.82,1.22,.018,'metal'),W_(.33,.53,.04,'black',-.07,.03)],
+  W_(.56,.82,.048,'wood'),W_(.82,1.22,.018,'metal'),W_(.33,.53,.04,'black',-.07,.03),
+  D_(.38,-.06,.014,'black',0,.03),D_(.48,-.06,.014,'black',0,.03)],
  sniper338:[W_(0,.3,.06,'olive',.02),W_(.29,.56,.06,'olive'),D_(.34,.09,.03,'black',-.35),D_(.45,.08,.036,'black'),
-  W_(.56,1.25,.028,'metal'),W_(.3,.62,.052,'black',-.08),W_(.29,.33,.036,'glass',-.08)],
+  W_(.56,1.25,.028,'metal'),W_(.3,.62,.052,'black',-.08),W_(.29,.33,.036,'glass',-.08),
+  D_(.37,-.066,.016,'black'),D_(.53,-.066,.016,'black')],
  /* Working parts 7.7.1: the turn-bolts that had a carbine drawn for them, so that the bolt can be seen worked. The Kar
     98k: its wooden stock to the upper band, a straight wrist, the receiver and the barrel standing out in front (1.11 m,
     as quoted). A townsman's .308 deer rifle: a sporter's stock and grip, a scope on the receiver (EST, a 22-inch
@@ -229,11 +242,12 @@ const MODELS: any={
  kar98:[W_(0,.3,.05,'wood',.03),W_(.28,.37,.036,'wood',.018),W_(.34,.52,.03,'metal',-.004),W_(.36,.95,.04,'wood',.014),
   W_(.5,1.11,.017,'metal',-.006),W_(.9,.93,.046,'metal',.012),D_(.42,.025,.03,'metal')],
  hunting308:[W_(0,.3,.05,'wood',.025),D_(.3,.07,.03,'wood',-.4),W_(.3,.5,.035,'metal',-.004),W_(.48,.72,.042,'wood',.012),
-  W_(.5,1.06,.017,'metal',-.006),W_(.31,.6,.034,'black',-.055),W_(.56,.62,.048,'black',-.055),D_(.4,.035,.03,'metal')],
+  W_(.5,1.06,.017,'metal',-.006),W_(.31,.6,.034,'black',-.055),W_(.56,.62,.048,'black',-.055),D_(.4,.035,.03,'metal'),
+  D_(.36,-.05,.012,'black'),D_(.47,-.05,.012,'black')],
  /* The launchers' sights on the left of the tube (ragdoll.js GUNS: where the gunner's eye is). */
  launcher:[W_(0,1,.1,'olive'),W_(.52,.62,.03,'black',-.045,.045),D_(.48,.08,.03,'black',-.2),D_(.7,.07,.03,'black')],
  rpg7:[W_(0,.1,.085,'tube'),W_(.08,.95,.055,'tube'),D_(.44,.08,.028,'wood',-.2),D_(.6,.07,.028,'wood'),
-  W_(.55,.66,.03,'black',-.02,.06),W_(.95,1.08,.1,'warhead'),W_(1.08,1.18,.05,'warhead')],
+  W_(.55,.66,.03,'black',-.02,.06),W_(.95,1.08,.1,'warhead'),W_(1.08,1.18,.05,'warhead'),W_(.585,.625,.022,'black',-.012,.036)],
  m9:[W_(0,.22,.034,'black',-.01),W_(.02,.19,.03,'black',.02),D_(.03,.1,.032,'black',-.28)],
  /* Living 2 (pistols.js): the handguns by shape, each laid out at the length ragdoll.js gives the shape and stretched
     to its own gun's: a slide and frame over a grip, a pocket gun's small one, a 1911's thin slide, a Luger's barrel
@@ -255,19 +269,20 @@ const MODELS: any={
  p9lance:[W_(0,.2,.05,'housing',.015),W_(.19,.5,.075,'alloy'),D_(.27,.06,.032,'housing',-.3),D_(.32,.1,.075,'cell',0),
   W_(.24,.42,.03,'coil',-.065),W_(.5,1.0,.026,'housing'),
   W_(.52,.56,.068,'coil'),W_(.6,.64,.068,'coil'),W_(.68,.72,.068,'coil'),W_(.76,.8,.068,'coil'),W_(.84,.88,.068,'coil'),
-  W_(.98,1.05,.04,'steel')],
+  W_(.98,1.05,.04,'steel'),D_(.27,-.062,.012,'housing'),D_(.39,-.062,.012,'housing')],
  m6saw:[W_(0,.2,.1,'housing',.01),W_(.04,.16,.03,'coil',-.065),W_(.19,.36,.11,'alloy'),W_(.36,.42,.07,'steel'),
   ...[0,1,2,3,4,5].map(i=>Object.assign(W_(.42,.85,.017,'metal',-.032*DMK.cos(i*Math.PI/3),.032*DMK.sin(i*Math.PI/3)),{spin:i*Math.PI/3})),
   W_(.55,.58,.085,'housing'),W_(.82,.85,.085,'housing'),D_(.26,.32,.05,'housing',-.75)],
  spike127:[W_(0,.28,.055,'housing',.015),W_(.27,.6,.066,'alloy'),D_(.32,.09,.032,'housing',-.3),D_(.42,.16,.052,'housing',.1),
   W_(.33,.6,.05,'black',-.078),W_(.58,.61,.042,'glass',-.078),W_(.6,1.36,.029,'metal'),W_(.85,1.0,.045,'housing'),
-  W_(1.36,1.45,.058,'black')],
+  W_(1.36,1.45,.058,'black'),D_(.4,-.066,.016,'housing'),D_(.54,-.066,.016,'housing')],
  /* The M107 (machines-men.js), the men's 12.7 mm rifle: a deep receiver most of its length, the barrel recoiling inside
     it and standing out past its front, the pistol grip, the ten-round box, a long telescope on the rail, the bipod at
     the receiver's front (BIPOD below), and on the muzzle the big brake with its two ports, the bore showing between. */
  m107:[W_(0,.06,.07,'black',.02),W_(.05,.3,.05,'black',.025),W_(.29,.96,.072,'black'),D_(.37,.1,.034,'black',-.3),
   D_(.5,.13,.062,'black',.06),W_(.42,.8,.05,'black',-.095),W_(.4,.44,.058,'glass',-.095),W_(.78,.81,.052,'glass',-.095),
-  W_(.96,1.34,.03,'metal'),W_(1.34,1.375,.072,'black'),W_(1.375,1.405,.034,'metal'),W_(1.405,1.45,.072,'black')]
+  W_(.96,1.34,.03,'metal'),W_(1.34,1.375,.072,'black'),W_(1.375,1.405,.034,'metal'),W_(1.405,1.45,.072,'black'),
+  D_(.5,-.082,.016,'black'),D_(.7,-.082,.016,'black')]
 };
 const ROLE_MODEL: any={RIFLE:'m4a1',MG:'m249',AT:'launcher',MARKSMAN:'m110',SNIPER:'sniper338',SCOUT:'m4a1',
  MEDIC:'m4a1',ENGINEER:'m4a1',GRENADIER:'gl40',BREACHER:'shotgun',SUPPLY:'m4a1',PISTOL:'m9',SMG:'mp5'};
@@ -838,6 +853,9 @@ const GAIT: any={
    tread on the other), skis a little narrower, parallel in their tracks (EST) */
 const FEET_WIDE: any={shoe:1.3,ski:.85,side:1.15};
 const LEG={thigh:.46,shin:.45};
+/* (In step 7.372) where a man standing puts his feet: a little forward of his hips, a little wider (FEET_WIDE for what is
+   on them); the stand branches below and standFigure read these */
+const STAND_FEET={front:.02,wide:.13};
 const gaitOf=(pace: any,crouch: any,feet?: any)=>crouch?GAIT.crouch:feet&&GAIT[feet]?GAIT[feet]:GAIT[pace]||GAIT.walk;
 /* One full stride — two steps — in metres of ground, for the renderer to turn ground covered into how far
    through it he is. `scale` is how far into his full stride he has got (a man setting off takes short
@@ -954,6 +972,17 @@ function scramblePose(out: any,s: any,C: any){
   const [E,Hh]=solve2(Sv,Tl,[-.5,sd*.7,.3],a,b);
   wr(el,E);wr(ha,Hh);
  }
+ return out;
+}
+/* (In step 7.372) A man standing, bare (no breath, no weight shifting, no shot), in the figure's frame (forward, his left,
+   up; the standard man): his trunk and where his feet are put, as the stand branch of livingPoseTrunk makes them for a
+   man not striding. moves.ts begins a man walking from it and brings him to rest on it. */
+function standFigure(B: any,out: any){
+ const lean=.02+(B&&B.lean||0),cz=.95+.47*Math.cos(lean),cf=.47*Math.sin(lean),w=STAND_FEET.wide*(B&&B.stance||1),stag=B&&B.feet||0;
+ const put=(j: number,a: number,b: number,c: number)=>{out[j*3]=a;out[j*3+1]=b;out[j*3+2]=c;};
+ put(J.pelvis,0,0,.95);put(J.chest,cf,0,cz);put(J.head,cf+.22*Math.sin(lean)+.02,0,cz+.22*Math.cos(lean));
+ put(J.lSh,cf-.01,.19,cz-.03);put(J.rSh,cf-.01,-.19,cz-.03);put(J.lHi,0,.1,.91);put(J.rHi,0,-.1,.91);
+ put(J.lFo,stag+STAND_FEET.front,w,.05);put(J.rFo,-stag+STAND_FEET.front,-w,.05);
  return out;
 }
 function livingPose(out: any,s: any){
@@ -1108,6 +1137,27 @@ function livingPoseTrunk(out: any,s: any){
  const lean=.02+((!moving?.02:pace==='sprint'?.3:pace==='run'?.2:.07)-.02)*ss+(B&&B.lean||0);
  if(GP!=null){
   const G=gaitOf(pace,false,s.feet),A=G.A*(B&&B.stride||1)*ss,runs=!s.feet&&(pace==='run'||pace==='sprint');
+  /* (In step 7.372) on his feet and going, the recorded man's legs and trunk (moves.ts drive, s.rec, in the figure's frame
+     and bare): his breath, his weight shifting and the shot put on them as on the gait's below, his knees bent to his
+     own legs the way the recorded knees bend, his arms and weapon held as always, swung in step with the recorded
+     stride. livingPoseTrunkFast has the same numbers. */
+  if(s.rec&&!s.carry&&!s.feet){
+   const R=s.rec,sh=shove,lt=shift,br=breath;
+   const pel=[R[0]-sh*.2,R[1]+lt,R[2]];P(J.pelvis,pel[0],pel[1],pel[2]);
+   const cf=R[3]-sh,cl=R[4]+lt*.55,cz=R[5]+br;P(J.chest,cf,cl,cz);
+   const nkR=[R[6]-sh*1.4,R[7]+lt*.4,R[8]+br*1.5];P(J.head,nkR[0],nkR[1],nkR[2]);
+   const shLr=[R[9]-sh,R[10]+lt*.55,R[11]+br],shRr=[R[18]-sh,R[19]+lt*.55,R[20]+br];
+   P(J.lSh,shLr[0],shLr[1],shLr[2]);P(J.rSh,shRr[0],shRr[1],shRr[2]);
+   const hipR=[[R[27]-sh*.2,R[28]+lt,R[29]],[R[36]-sh*.2,R[37]+lt,R[38]]];
+   P(J.lHi,hipR[0][0],hipR[0][1],hipR[0][2]);P(J.rHi,hipR[1][0],hipR[1][1],hipR[1][2]);
+   for(let k=0;k<2;k++){
+    const h=k?36:27,n=k?39:30,o=k?42:33;
+    reach(P,k?J.rKn:J.lKn,k?J.rFo:J.lFo,hipR[k],[R[o],R[o+1],R[o+2]],[R[n]-R[h],R[n+1]-R[h+1],R[n+2]-R[h+2]],LEG.thigh,LEG.shin);
+   }
+   holdWeapon(P,gun,{shR:shRr,shL:shLr,pz:pel[2],front:cf*.5,posture,moving,pace,aiming,kick,sw:R[45],head:true,
+    bob:R[46],neck:{chest:[cf,cl,cz],head:nkR,pelvis:pel},...hold});
+   return out;
+  }
   const [drop,lat0,yaw]=hipsAt(GP,G,ss,runs),lat=lat0+shift;
   const pz=.95-drop;
   P(J.pelvis,-shove*.2,lat,pz);
@@ -1122,7 +1172,7 @@ function livingPoseTrunk(out: any,s: any){
   P(J.lHi,...hips[0]);P(J.rHi,...hips[1]);
   /* Planted and swinging; standing, where he has put them, one a little ahead of the other. A man
      walking with his arm over somebody barely puts his bad leg forward. */
-  const limp=s.carry==='supported',wide=.13*(B&&B.stance||1)*(s.feet&&FEET_WIDE[s.feet]||1),stag=(B&&B.feet||0)*still;
+  const limp=s.carry==='supported',wide=STAND_FEET.wide*(B&&B.stance||1)*(s.feet&&FEET_WIDE[s.feet]||1),stag=(B&&B.feet||0)*still;
   /* (Over the snow 7.281) side-stepping, the stride goes the way he steps (s.stepDir: forward and to his left in his legs'
      frame, a unit or nought): offset by half a stride, the leading foot lands out as the other leaves, and the other lands
      closed up to it as the leading one leaves, so the stance opens and closes and the feet never pass */
@@ -1131,7 +1181,7 @@ function livingPoseTrunk(out: any,s: any){
    const side=k?-1:1,bad=limp&&k===0;
    const [fx,fz]=footAt((GP+k*.5)%1,G,A*(bad?.35:1));
    const ff=sd?fx*sd[0]:fx,fl=sd?fx*sd[1]:0;
-   reach(P,k?J.rKn:J.lKn,k?J.rFo:J.lFo,hips[k],[ff+side*stag+.02*still,side*wide+fl,.05+fz*(bad?.15:1)],[1,side*.15,0],LEG.thigh,LEG.shin);
+   reach(P,k?J.rKn:J.lKn,k?J.rFo:J.lFo,hips[k],[ff+side*stag+STAND_FEET.front*still,side*wide+fl,.05+fz*(bad?.15:1)*ss],[1,side*.15,0],LEG.thigh,LEG.shin);
   }
   if(s.carry){carryArms(P,s.carry,pz,cz,len);return out;}
   holdWeapon(P,gun,{shR,shL,pz,front:cf*.5,posture,moving,pace,aiming,kick,sw:Math.sin(GP*Math.PI*2)*ss,head:true,
@@ -1307,6 +1357,26 @@ function livingPoseTrunkFast(out: any,s: any){
   holdWeaponFast(gun);qFigure(out);
   return true;
  }
+ if(s.rec&&!s.feet){
+  /* (In step 7.372) the recorded man's legs and trunk, as livingPoseTrunk (s.carry has gone the old way) */
+  const R=s.rec,sh=shove,lt=shift,br=breath;
+  set3(F[J.pelvis],R[0]-sh*.2,R[1]+lt,R[2]);
+  const cf=R[3]-sh,cz=R[5]+br;
+  set3(F[J.chest],cf,R[4]+lt*.55,cz);
+  set3(F[J.head],R[6]-sh*1.4,R[7]+lt*.4,R[8]+br*1.5);
+  const l0=R[9]-sh,l1=R[10]+lt*.55,l2=R[11]+br,r0=R[18]-sh,r1=R[19]+lt*.55,r2=R[20]+br;
+  set3(F[J.lSh],l0,l1,l2);set3(F[J.rSh],r0,r1,r2);
+  const hl=set3(F[J.lHi],R[27]-sh*.2,R[28]+lt,R[29]),hr=set3(F[J.rHi],R[36]-sh*.2,R[37]+lt,R[38]);
+  for(let k=0;k<2;k++){
+   const hp=k?hr:hl,h=k?36:27,n=k?39:30,o=k?42:33;
+   set3(qS,hp[0],hp[1],hp[2]);set3(qH,R[o],R[o+1],R[o+2]);set3(qPo,R[n]-R[h],R[n+1]-R[h+1],R[n+2]-R[h+2]);qSolve2(false);
+   set3(F[k?J.rKn:J.lKn],qE[0],qE[1],qE[2]);set3(F[k?J.rFo:J.lFo],qT[0],qT[1],qT[2]);
+  }
+  Q[kShR0_]=r0;Q[kShR1_]=r1;Q[kShR2_]=r2;Q[kShL0_]=l0;Q[kShL1_]=l1;Q[kShL2_]=l2;Q[kPz_]=R[2];Q[kFront_]=cf*.5;Q[kSw_]=R[45];kHead=true;
+  Q[kBob_]=R[46];
+  holdWeaponFast(gun);qFigure(out);
+  return true;
+ }
  const lean=.02+((!moving?.02:pace==='sprint'?.3:pace==='run'?.2:.07)-.02)*ss+(B&&B.lean||0);
  const G=gaitOf(pace,false,s.feet),A=G.A*(B&&B.stride||1)*ss,runs=!s.feet&&(pace==='run'||pace==='sprint');
  qHipsAt(GP,G,ss,runs);
@@ -1320,13 +1390,13 @@ function livingPoseTrunkFast(out: any,s: any){
  set3(F[J.lSh],l0,l1,l2);set3(F[J.rSh],r0,r1,r2);
  const hl=set3(F[J.lHi],yaw*.1-shove*.2,.1+lat,pz-.04),hr=set3(F[J.rHi],-yaw*.1-shove*.2,-.1+lat,pz-.04);
  /* (nobody on his arm here: s.carry is not set, so no leg is the bad one and the factors for one are 1) */
- const wide=.13*(B&&B.stance||1)*(s.feet&&FEET_WIDE[s.feet]||1),stag=(B&&B.feet||0)*still;
+ const wide=STAND_FEET.wide*(B&&B.stance||1)*(s.feet&&FEET_WIDE[s.feet]||1),stag=(B&&B.feet||0)*still;
  const sd=s.feet==='side'?s.stepDir:null;   // (Over the snow 7.281: side-stepping, as livingPoseTrunk)
  for(let k=0;k<2;k++){
   const side=k?-1:1,hp=k?hr:hl;
   qFootAt((GP+k*.5)%1,G,A*1);
   const fx=Q[qFootF_],fz=Q[qFootZ_];
-  set3(qS,hp[0],hp[1],hp[2]);set3(qH,(sd?fx*sd[0]:fx)+side*stag+.02*still,side*wide+(sd?fx*sd[1]:0),.05+fz*1);set3(qPo,1,side*.15,0);qSolve2(false);
+  set3(qS,hp[0],hp[1],hp[2]);set3(qH,(sd?fx*sd[0]:fx)+side*stag+STAND_FEET.front*still,side*wide+(sd?fx*sd[1]:0),.05+fz*1*ss);set3(qPo,1,side*.15,0);qSolve2(false);
   set3(F[k?J.rKn:J.lKn],qE[0],qE[1],qE[2]);set3(F[k?J.rFo:J.lFo],qT[0],qT[1],qT[2]);
  }
  Q[kShR0_]=r0;Q[kShR1_]=r1;Q[kShR2_]=r2;Q[kShL0_]=l0;Q[kShL1_]=l1;Q[kShL2_]=l2;Q[kPz_]=pz;Q[kFront_]=cf*.5;Q[kSw_]=Math.sin(GP*Math.PI*2)*ss;kHead=true;
@@ -2760,10 +2830,12 @@ function trunkStd(){
  return TRUNK_SHAPE;
 }
 trunkStd();
-const CLEAR={on:true,gun:.025,mag:.02,magLen:.17,magAt:.42,stock:.1,cheek:.35,tube:.55,upper:.05,fore:.0425,head:.125,
+const CLEAR={on:true,cheap:true,gun:.025,mag:.02,magLen:.17,magAt:.42,stock:.1,cheek:.35,tube:.55,upper:.05,fore:.0425,head:.125,
  hips:.085,thigh:.065,shin:.055,pack:.14,margin:.005,iter:5,hold:.07,gripHold:.12,turn:.35,soft:.015,tubeR:.04,sh:.28,
  slide:[.05,.1,.15,.2,.25,-.05,-.1],relax:.06,relaxGrip:.01,
  steps:[0,.26,-.26,.52,-.52,.79,-.79,1.05,-1.05,1.31,-1.31,1.57,-1.57,1.83,-1.83,2.09,-2.09,2.36,-2.36,2.62,-2.62]};
+/* (Known already 7.357) CLEAR.cheap: the tests that cannot change the answer passed over, and what is known not worked out
+   again (deepest, partsPen, armPen, elbowClear, clearPose tryAt); false works everything out as before, to the same pose */
 /* closest points of segments p-q and r-s (Ericson 5.1.9), into CP (a on the first, b on the second); the distance.
    (Dressed) CPT: how far along r-s its point is (0 at r, 1 at s), for a tapered capsule's radius there. */
 const CP=new Float64Array(6);let CPT=0;
@@ -2790,7 +2862,12 @@ function closestSS(px: any,py: any,pz: any,qx: any,qy: any,qz: any,rx: any,ry: a
    gl-world.js drawSkeleton, kit.js S.limbsOf) */
 const OB=new Float64Array(18*8),OBK: any[]=[];   // OBK: what each is ('v' trunk, 'h' head, 'l' leg, 'p' pack)
 let OBN=0;
-function ob(k: any,x0: any,y0: any,z0: any,x1: any,y1: any,z1: any,r: any,r1?: any){const i=OBN*8;OB[i]=x0;OB[i+1]=y0;OB[i+2]=z0;OB[i+3]=x1;OB[i+4]=y1;OB[i+5]=z1;OB[i+6]=r;OB[i+7]=r1==null?r:r1;OBK[OBN]=k;OBN++;}
+/* (Known already 7.357) and each as a ball round it, for deepest: its middle, half its length, its widest
+   radius (OBX); and its kind as a bit (OBB, KBIT) */
+const OBX=new Float64Array(18*5),OBB=new Uint8Array(18),KBIT: any={v:1,h:2,l:4,p:8};
+function ob(k: any,x0: any,y0: any,z0: any,x1: any,y1: any,z1: any,r: any,r1?: any){const i=OBN*8;OB[i]=x0;OB[i+1]=y0;OB[i+2]=z0;OB[i+3]=x1;OB[i+4]=y1;OB[i+5]=z1;OB[i+6]=r;OB[i+7]=r1==null?r:r1;OBK[OBN]=k;
+ const c=OBN*5;OBX[c]=(x0+x1)/2;OBX[c+1]=(y0+y1)/2;OBX[c+2]=(z0+z1)/2;OBX[c+3]=Math.hypot(x1-x0,y1-y0,z1-z0)/2;OBX[c+4]=Math.max(OB[i+6],OB[i+7]);OBB[OBN]=KBIT[k]||0;
+ OBN++;}
 /* an obstacle's radius where the last closestSS put its point on it */
 const obR=(o: any)=>OB[o+6]+(OB[o+7]-OB[o+6])*CPT;
 const TF=new Float64Array(10);   // the trunk's frame: up (0-2), left (3-5), forward (6-8), its length (9)
@@ -2836,10 +2913,20 @@ function bodyObstacles(out: any,pack: any,lim?: any,trunkOnly?: boolean){
 /* the deepest overlap of capsule a-b (radius r) with the body's (those of the kinds in `kinds`): its depth, and in PUSH
    the way out (unit) and the point on a-b where it is (3-5) */
 const PUSH=new Float64Array(6);
+/* (Known already 7.357) Most of a picture's script was this test, run against every capsule of the body
+   for every turn of an elbow tried. A capsule that cannot be the deepest is passed over: no two points of two segments
+   are nearer than their middles' distance less both half-lengths (the triangle inequality), so a capsule whose
+   overlap at that nearest could not pass the deepest found so far is not tested. What is returned, and PUSH, are what
+   testing every capsule gave, to the bit (the 0.1 micrometre spare is many times the arithmetic's rounding). */
+const KMASK: any={};
+function kindsMask(kinds: string){let m=KMASK[kinds];if(m===undefined){m=0;for(const c of kinds)m|=KBIT[c]||0;KMASK[kinds]=m;}return m;}
 function deepest(ax: any,ay: any,az: any,bx: any,by: any,bz: any,r: any,kinds: any){
  let worst=-1;
+ const km=kindsMask(kinds),mx=(ax+bx)/2,my=(ay+by)/2,mz=(az+bz)/2,h=r+Math.hypot(bx-ax,by-ay,bz-az)/2,ch=CLEAR.cheap;
  for(let i=0;i<OBN;i++){
-  if(kinds.indexOf(OBK[i])<0)continue;
+  if(!(OBB[i]&km))continue;
+  const c=i*5,dx=OBX[c]-mx,dy=OBX[c+1]-my,dz=OBX[c+2]-mz;
+  if(ch&&h+OBX[c+3]+OBX[c+4]-Math.sqrt(dx*dx+dy*dy+dz*dz)<worst-1e-7)continue;
   const o=i*8,d=closestSS(ax,ay,az,bx,by,bz,OB[o],OB[o+1],OB[o+2],OB[o+3],OB[o+4],OB[o+5]),pen=r+obR(o)-d;
   if(pen>worst){
    worst=pen;
@@ -2892,6 +2979,8 @@ function capsOf(key: any){
    radius the farthest any part's skin is from the bore), so that a body's capsule clear of it is clear of every part and
    the parts need not be asked: what a part overlaps by can never be more than what this does */
 const GC=new Float64Array(16*7),GB=new Float64Array(7);let GCN=0;
+/* (Known already 7.357) and each part as a ball round it, for partsPen: its middle and half its length */
+const GCX=new Float64Array(16*4);
 function gunCaps(out: any,o: any,from: any){
  const B=J.butt*3,M=J.muzzle*3,bx=out[B],by=out[B+1],bz=out[B+2],c=o.caps;
  let ax=out[M]-bx,ay=out[M+1]-by,az=out[M+2]-bz;const L=Math.hypot(ax,ay,az)||1;ax/=L;ay/=L;az/=L;
@@ -2901,6 +2990,7 @@ function gunCaps(out: any,o: any,from: any){
   const t0=Math.max(c[i]*k,from),t1=c[i+1]*k;if(t1<=t0)continue;
   const dn=c[i+3],sd=c[i+4],ox=-ux*dn-sx*sd,oy=-uy*dn-sy*sd,oz=-uz*dn-sz*sd,j=GCN*7;
   GC[j]=bx+ax*t0+ox;GC[j+1]=by+ay*t0+oy;GC[j+2]=bz+az*t0+oz;GC[j+3]=bx+ax*t1+ox;GC[j+4]=by+ay*t1+oy;GC[j+5]=bz+az*t1+oz;GC[j+6]=c[i+2];
+  const q=GCN*4;GCX[q]=(GC[j]+GC[j+3])/2;GCX[q+1]=(GC[j+1]+GC[j+4])/2;GCX[q+2]=(GC[j+2]+GC[j+5])/2;GCX[q+3]=Math.hypot(GC[j+3]-GC[j],GC[j+4]-GC[j+1],GC[j+5]-GC[j+2])/2;
   if(t0<lo)lo=t0;if(t1>hi)hi=t1;R=Math.max(R,c[i+2]+Math.hypot(dn,sd));
   GCN++;
  }
@@ -3051,12 +3141,24 @@ function clearPose(out: any,o: any){
   if(o.held&&on===1){const bx=out[B],by=out[B+1],bz=out[B+2];gx=out[M]-bx;gy=out[M+1]-by;gz=out[M+2]-bz;L=Math.hypot(gx,gy,gz)||1;gx/=L;gy/=L;gz/=L;t0=(H0x-bx)*gx+(H0y-by)*gy+(H0z-bz)*gz;}
   /* the hand d along the gun from where the pose put it (if it is on the gun and d keeps it on it and in reach), the arm
      solved to it, the elbow cleared; its overlap */
+  /* (Known already 7.357) what each place tried gave is kept for this arm: a place asked again (the grip
+     it had, after the way back did not clear; the place chosen, at the end) is put back as it was (the elbow, the hand
+     and the elbow's turn), not worked out again. The same place gives the same arm to the bit, so nothing changes */
+  let tried=0;
   const tryAt=(d: any)=>{
+   if(CLEAR.cheap)for(let i=0;i<tried;i++)if(Object.is(TRY_D[i],d)){
+    if(TRY_F[i])return 1e9;
+    const s=i*7;out[ei]=TRY_S[s];out[ei+1]=TRY_S[s+1];out[ei+2]=TRY_S[s+2];out[hi]=TRY_S[s+3];out[hi+1]=TRY_S[s+4];out[hi+2]=TRY_S[s+5];ELB[0]=TRY_S[s+6];
+    return TRY_P[i];
+   }
+   const k=tried<TRY_D.length?tried++:-1;if(k>=0){TRY_D[k]=d;TRY_F[k]=1;}
    if(d&&(t0+d<CLEAR.stock||t0+d>L-.06))return 1e9;
    RX_T[0]=H0x+gx*d;RX_T[1]=H0y+gy*d;RX_T[2]=H0z+gz*d;
    if(Math.hypot(RX_T[0]-out[si],RX_T[1]-out[si+1],RX_T[2]-out[si+2])>a+b-.004&&d)return 1e9;
    armTo(out,sh,el,ha,RX_T,POLE,a,b);
-   return elbowClear(out,sh,el,ha,o,prevA);
+   const p=elbowClear(out,sh,el,ha,o,prevA);
+   if(k>=0){const s=k*7;TRY_F[k]=0;TRY_P[k]=p;TRY_S[s]=out[ei];TRY_S[s+1]=out[ei+1];TRY_S[s+2]=out[ei+2];TRY_S[s+3]=out[hi];TRY_S[s+4]=out[hi+1];TRY_S[s+5]=out[hi+2];TRY_S[s+6]=ELB[0];}
+   return p;
   };
   let d=prevD,pen=tryAt(prevD);
   if(prevD&&pen<=CLEAR.margin){
@@ -3091,7 +3193,10 @@ function clearPose(out: any,o: any){
    degree by halving between the last step that overlapped and the first that cleared. Left at that turn; returns the
    overlap left, the turn in ELB[0]. */
 const ELB=new Float64Array(1);
-function armPen(out: any,si: any,ei: any,hi: any,o: any,B: any,M: any){
+/* (Known already 7.357) the places an arm's hand was tried at (clearPose tryAt): each place, whether it was out
+   of reach (nothing moved), its overlap, and the arm it left (the elbow, the hand, the elbow's turn) */
+const TRY_D=new Float64Array(24),TRY_F=new Uint8Array(24),TRY_P=new Float64Array(24),TRY_S=new Float64Array(24*7);
+function armPen(out: any,si: any,ei: any,hi: any,o: any,B: any,M: any,m?: number,lim?: number){
  const Sx=out[si],Sy=out[si+1],Sz=out[si+2],ex=out[ei],ey=out[ei+1],ez=out[ei+2];
  /* the upper arm's outer six tenths, the forearm short of the hand by 9 cm (or by half) */
  const ux0=Sx+(ex-Sx)*.4,uy0=Sy+(ey-Sy)*.4,uz0=Sz+(ez-Sz)*.4;
@@ -3103,16 +3208,24 @@ function armPen(out: any,si: any,ei: any,hi: any,o: any,B: any,M: any){
  const Lm=CL_LIM,RU=Lm?(Lm.upper[0]+(Lm.upper[1]-Lm.upper[0])*.7)*.5:CLEAR.upper,RF=Lm?(Lm.fore[0]+Lm.fore[1])*.25:CLEAR.fore;
  /* against the trunk and the head an arm may lie as an arm lies on a vest, its cloth giving (CLEAR.soft); against the
     gun and its magazine, nothing */
- let pen=Math.max(deepest(ux0,uy0,uz0,ex,ey,ez,RU,ARMK),deepest(ex,ey,ez,fx1,fy1,fz1,RF,ARMK))-CLEAR.soft;
+ /* (Known already 7.357) Asked (m given) only whether the arm overlaps by more than m and by no less than
+    lim, as a turn tried in elbowClear's search is: what the whole overlaps by is at least what each part of it does, so
+    once the parts tested settle both, the rest is not tested, and what is answered (no more than the whole) says the
+    same. Asked for the overlap itself (no m), all of it is tested, as before. The upper arm first: in a search that
+    fails it is what lies against his vest (measured on a skirmish's men, 2026-12-13), and the larger of two overlaps is
+    the same whichever is found first. */
+ const du=deepest(ux0,uy0,uz0,ex,ey,ez,RU,ARMK);
+ if(m!==undefined&&du-CLEAR.soft>m&&du-CLEAR.soft>=lim!)return du-CLEAR.soft;
+ let pen=Math.max(du,deepest(ex,ey,ez,fx1,fy1,fz1,RF,ARMK))-CLEAR.soft;
+ if(m!==undefined&&pen>m&&pen>=lim!)return pen;
  if(o.held){
   if(o.caps&&GCN){
    /* (Drawn 7.135) each part of the gun as drawn (gunCaps, laid out by clearPose before the arms), a bone the gun's bound
       (GB) leaves clear passed over, as gunDeep does */
    const fl0=Math.max(pen,0);
-   if(GB[6]+RU-closestSS(ux0,uy0,uz0,ex,ey,ez,GB[0],GB[1],GB[2],GB[3],GB[4],GB[5])>fl0)
-    for(let i=0;i<GCN;i++){const j=i*7;pen=Math.max(pen,GC[j+6]+RU-closestSS(ux0,uy0,uz0,ex,ey,ez,GC[j],GC[j+1],GC[j+2],GC[j+3],GC[j+4],GC[j+5]));}
-   if(GB[6]+RF-closestSS(ex,ey,ez,fx1,fy1,fz1,GB[0],GB[1],GB[2],GB[3],GB[4],GB[5])>Math.max(pen,0))
-    for(let i=0;i<GCN;i++){const j=i*7;pen=Math.max(pen,GC[j+6]+RF-closestSS(ex,ey,ez,fx1,fy1,fz1,GC[j],GC[j+1],GC[j+2],GC[j+3],GC[j+4],GC[j+5]));}
+   if(GB[6]+RU-closestSS(ux0,uy0,uz0,ex,ey,ez,GB[0],GB[1],GB[2],GB[3],GB[4],GB[5])>fl0)pen=partsPen(ux0,uy0,uz0,ex,ey,ez,RU,pen);
+   if(m!==undefined&&pen>m&&pen>=lim!)return pen;
+   if(GB[6]+RF-closestSS(ex,ey,ez,fx1,fy1,fz1,GB[0],GB[1],GB[2],GB[3],GB[4],GB[5])>Math.max(pen,0))pen=partsPen(ex,ey,ez,fx1,fy1,fz1,RF,pen);
   }else if(!o.caps){
    const g0x=out[B]+(out[M]-out[B])*.12,g0y=out[B+1]+(out[M+1]-out[B+1])*.12,g0z=out[B+2]+(out[M+2]-out[B+2])*.12,gr=o.tube?CLEAR.tubeR:CLEAR.gun;
    pen=Math.max(pen,gr+RU-closestSS(ux0,uy0,uz0,ex,ey,ez,g0x,g0y,g0z,out[M],out[M+1],out[M+2]),
@@ -3123,20 +3236,35 @@ function armPen(out: any,si: any,ei: any,hi: any,o: any,B: any,M: any){
  }
  return pen;
 }
+/* (Known already 7.357) the deepest bone a-b (radius r) goes into the gun's parts as drawn (gunCaps), or
+   `pen` if no part goes deeper: a part that cannot is not tested (the bound of deepest: no two points of two segments
+   are nearer than their middles less both half-lengths), so the answer is what testing every part gave */
+function partsPen(ax: any,ay: any,az: any,bx: any,by: any,bz: any,r: any,pen: any){
+ const mx=(ax+bx)/2,my=(ay+by)/2,mz=(az+bz)/2,h=r+Math.hypot(bx-ax,by-ay,bz-az)/2,ch=CLEAR.cheap;
+ for(let i=0;i<GCN;i++){
+  const j=i*7,c=i*4,dx=GCX[c]-mx,dy=GCX[c+1]-my,dz=GCX[c+2]-mz;
+  if(ch&&h+GC[j+6]+GCX[c+3]-Math.sqrt(dx*dx+dy*dy+dz*dz)<pen-1e-7)continue;
+  pen=Math.max(pen,GC[j+6]+r-closestSS(ax,ay,az,bx,by,bz,GC[j],GC[j+1],GC[j+2],GC[j+3],GC[j+4],GC[j+5]));
+ }
+ return pen;
+}
 function elbowClear(out: any,sh: any,el: any,ha: any,o: any,prev: any){
  const si=sh*3,ei=el*3,hi=ha*3,B=J.butt*3,M=J.muzzle*3;
  const Sx=out[si],Sy=out[si+1],Sz=out[si+2];
  let kx=out[hi]-Sx,ky=out[hi+1]-Sy,kz=out[hi+2]-Sz;const kl=Math.hypot(kx,ky,kz);ELB[0]=0;if(kl<1e-6)return 0;kx/=kl;ky/=kl;kz/=kl;
  const E0x=out[ei],E0y=out[ei+1],E0z=out[ei+2];
- const at=(ang: any)=>{out[ei]=E0x;out[ei+1]=E0y;out[ei+2]=E0z;if(ang)turnAbout(out,el,Sx,Sy,Sz,kx,ky,kz,Math.cos(ang),Math.sin(ang));return armPen(out,si,ei,hi,o,B,M);};
+ /* the elbow put at a turn (put), and how far the arm overlaps there (at). (Known already 7.357) A turn
+    already tried is only put back where it ends: its overlap is known, and the same turn gives the same arm */
+ const put=(ang: any)=>{out[ei]=E0x;out[ei+1]=E0y;out[ei+2]=E0z;if(ang)turnAbout(out,el,Sx,Sy,Sz,kx,ky,kz,Math.cos(ang),Math.sin(ang));};
+ const ch=CLEAR.cheap,at=(ang: any,lim?: number)=>{put(ang);return lim===undefined||!ch?armPen(out,si,ei,hi,o,B,M):armPen(out,si,ei,hi,o,B,M,m,lim);};
  const m=CLEAR.margin;
  /* where it was last frame, if that still clears: from there back toward his own pose, no faster than CLEAR.relax a
     frame, as far as it still clears (it goes out at once to clear, and comes back slowly, so it never jumps) */
  let p0=at(prev);
  if(p0<=m){
   let ang=prev;
-  if(prev){const back=prev-Math.sign(prev)*Math.min(Math.abs(prev),CLEAR.relax*CL_REL),q=at(back);if(q<=m){ang=back;p0=q;}}
-  at(ang);ELB[0]=ang;return p0;
+  if(prev){const back=prev-Math.sign(prev)*Math.min(Math.abs(prev),CLEAR.relax*CL_REL),q=at(back,-Infinity);if(q<=m){ang=back;p0=q;}}
+  if(ch)put(ang);else at(ang);ELB[0]=ang;return p0;
  }
  /* out from where it was, its own way first, then the other way from his own pose, 15 degrees a step to 150, and to the
     degree by halving between the last step that overlapped and the first that cleared */
@@ -3146,14 +3274,14 @@ function elbowClear(out: any,sh: any,el: any,ha: any,o: any,prev: any){
   let lo=from,found=false;
   for(let k=1;k<=10;k++){
    const ang=from+sg*k*step;if(Math.abs(ang)>2.7)break;
-   const p=at(ang);
+   const p=at(ang,bestPen-1e-4);   // only whether it clears, or is better by a tenth of a millimetre (armPen)
    if(p<bestPen-1e-4){bestPen=p;best=ang;}
-   if(p<=m){let a0=lo,a1=ang;for(let n=0;n<4;n++){const mid=(a0+a1)/2;if(at(mid)<=m)a1=mid;else a0=mid;}best=a1;bestPen=at(a1);found=true;break;}
+   if(p<=m){let a0=lo,a1=ang,p1=p;for(let n=0;n<4;n++){const mid=(a0+a1)/2,q=at(mid,-Infinity);if(q<=m){a1=mid;p1=q;}else a0=mid;}best=a1;bestPen=ch?p1:at(a1);found=true;break;}
    lo=ang;
   }
   if(found)break;
  }
- at(best);ELB[0]=best;
+ if(ch)put(best);else at(best);ELB[0]=best;
  return bestPen;
 }
 
@@ -3429,7 +3557,7 @@ function handDown(out: any,w: number,trunk: number,g: number,at?: any){
  armTo(out,J.lSh,J.lEl,J.lHa,HD_T,HD_P,a,b);
 }
 
-root.CinderRagdoll={LIE,Ragdoll,Reaction,REACT,livingPose,zombiePose,J,JOINTS,BONES,RADIUS,rng,WEAPON_LEN,GUNS,gunOf,SUB,GAIT,strideLength,stoopPose,scramblePose};
+root.CinderRagdoll={LIE,Ragdoll,Reaction,REACT,livingPose,zombiePose,J,JOINTS,BONES,RADIUS,rng,WEAPON_LEN,GUNS,gunOf,SUB,GAIT,strideLength,stoopPose,scramblePose,NECK};
 root.CinderRagdoll.traversePose=traversePose;   // traverse.js: over, through and under
 root.CinderRagdoll.neckModel=NECK;   // (Raise 7.124) the head on its neck
 root.CinderRagdoll.reflexPose=reflexPose;root.CinderRagdoll.reflexEnv=reflexEnv;   // Weight and flinch 7.126: the startle
@@ -3439,4 +3567,5 @@ root.CinderRagdoll.clearPose=clearPose;root.CinderRagdoll.TRUNK_SHAPE=TRUNK_SHAP
 root.CinderRagdoll.plantFeet=plantFeet;root.CinderRagdoll.FEET=FEET;root.CinderRagdoll.heelUp=FT_UP;   // Clearance 7.127: feet on the ground under them
 root.CinderRagdoll.handDown=handDown;root.CinderRagdoll.HAND_DOWN=HAND_DOWN;root.CinderRagdoll.handSpot=HD_AT;   // Rush 7.132: a hand to the ground
 root.CinderRagdoll.REST=REST;   // (On the plate 7.256) his stock rests on his carrier (REST.on)
+root.CinderRagdoll.LEG=LEG;root.CinderRagdoll.ARM=ARM;root.CinderRagdoll.standFigure=standFigure;root.CinderRagdoll.STAND_FEET=STAND_FEET;   // (The rig 7.349) the bones' lengths, for the skin's rest pose
 })(typeof globalThis!=='undefined'?globalThis:this);

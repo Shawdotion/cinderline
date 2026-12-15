@@ -32,6 +32,21 @@
      THE BANKS      a made road's ploughed snow piled along each edge, `bank` metres wide: the carriageway's half-width
                     of the mean depth, as a parabola's area, 1.5 Dm hw / bank high at its middle (a 6 m road under 14 cm
                     piles banks 31 cm high).
+     WIDE GROUND    (Wide ground 7.359) a blade casts its windrow off its trailing end, and the windrow stands no higher
+                    than the blade lifts it: `windrow` metres. That law held a road's bank to what a road's snow makes,
+                    but hard standing is laid as a very wide road (an apron, a pad, a park), and 1.5 Dm hw / bank round
+                    a 156 m apron under 25 cm was a wall 14.6 m high, which nothing that clears snow builds. So the bank
+                    is the windrow, at most `windrow` high, and what it cannot hold (q - 2/3 bank H a metre of edge, q
+                    = Dm hw) is cast by a blower over the `cast` metres beyond it, evenly; where that band is cleared
+                    ground or within `castClear` of a building, its share is lorried to a dump off the ground (counted,
+                    not laid: where the dump is the plan does not say). A road under the
+                    snow a road gets (hw Dm < 2/3 bank windrow: 6 m under 53 cm) keeps its bank as it was.
+     THE DOORS      (Wide ground 7.359) in a place people live and work in, every outside door is dug out to the nearest
+                    cleared road within `shovel` metres, through the plough's bank: a man does not wade from his door.
+                    The dug path is every cell of the field's 2 m grid its line crosses, so it reads two to four metres
+                    wide where a spade digs one (the grid's, not the spade's); the snow off it, thrown to its sides, is
+                    too little to show at that grid and is not laid. Round the wide ground's round ends (the battle's
+                    road is a capsule) the snow a metre of rim is half a straight edge's, and its cast thins outward.
      ON THE GROUND  the depth is laid on the ground (battlefield.js groundLayer: a world's bake, or a bake of the snow
                     alone): everyone meets the snow's surface. A man stands and lies on it, a line of sight passes over
                     a drift or is stopped by it, a wheel rolls on it (and sinks into it by the chassis's own snow), the
@@ -61,6 +76,11 @@
     porous: 0.6,        // a tree's height as shelter (EST)
     steep: [40, 55],    // degrees: snow thins past the first, lies on none past the second (EST)
     bank: 2,            // m: a plough's bank beside a made road
+    windrow: 1.2,       // m: the highest a blade stacks its windrow, about the blade's own height (EST: 0.6 to 1.5 m, a
+                        // truck's one-way blade to a wing plough's lifted bank)
+    cast: 30,           // m: the band beyond the windrow a rotary blower casts the rest into (EST: 15 to 50 m by its size)
+    castClear: 6,       // m: a blower is not turned on a building: no cast this near one, that snow goes to the dump (EST)
+    shovel: 30,         // m: the farthest a door of a lived-in place is dug out to the nearest cleared road (EST)
     min: 0.01,          // m: under this mean depth no field is laid
     stats: null as any
   };
@@ -210,22 +230,72 @@
     }
     /* the banks beside the made roads: the ploughed snow, a parabola `bank` wide beside each edge, by the nearest
        carriageway's edge (once a cell, however many runs of road are near it: a bend's two runs, a junction's roads) */
-    const edge = new Float32Array(N).fill(Infinity), bankH = new Float32Array(N);
+    /* (Wide ground 7.359) the windrow no higher than a blade stacks it, and what it cannot hold cast beyond it: per
+       metre of edge q = Dm hw, the windrow's parabola holds 2/3 bank H, the band beyond gets the rest over `cast` m.
+       A cell in two bands (a corner, two wide grounds side by side) takes the deeper cast, not both. Round a run's
+       end the cleared ground is a half disc (the battle's road is round at its ends: drive.ts onRoad), and a disc's
+       snow pushed out to its rim is half a straight edge's a metre (pi r^2 / 2 over pi r), and spreads as it goes out
+       (the band's ring grows as r + e): so there q is Dm hw / 2 and the cast thins by hw / (hw + e). No cast within
+       `castClear` of a building: that share is loaded and carried to a dump off the ground. */
+    const nearB = new Uint8Array(N);
+    for (const b of this.buildings || []) {
+      if (!(b.w > 0 && b.d > 0)) continue;
+      const g = SN.castClear; box(b.x - b.w / 2 - g, b.y - b.d / 2 - g, b.x + b.w / 2 + g, b.y + b.d / 2 + g, k => { nearB[k] = 1; });
+    }
+    const edge = new Float32Array(N).fill(Infinity), bankH = new Float32Array(N), castD = new Float32Array(N);
+    const holds = 2 / 3 * SN.bank * SN.windrow;
+    let castWant = 0;
     for (const r of this.roads || []) {
       if (!r || r.track || !r.points || r.points.length < 2) continue;
-      const hw = (r.width || 4) / 2, Hb = 1.5 * Dm * hw / SN.bank, reach = hw + SN.bank;
+      const hw = (r.width || 4) / 2, q = Dm * hw, Hb = Math.min(1.5 * q / SN.bank, SN.windrow), Hc = Math.min(0.75 * q / SN.bank, SN.windrow);
+      const over = q > holds ? (q - holds) / SN.cast : 0, overC = q / 2 > holds ? (q / 2 - holds) / SN.cast : 0;
+      const reach = hw + SN.bank + (over > 0 ? SN.cast : 0);
+      if (overC > 0) castWant += 2 * Math.PI * hw * (q / 2 - holds);
       for (let s = 0; s + 1 < r.points.length; s++) {
-        const a = r.points[s], b = r.points[s + 1];
+        const a = r.points[s], b = r.points[s + 1], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+        if (over > 0) castWant += 2 * (q - holds) * Math.sqrt(l2);
         box(Math.min(a[0], b[0]) - reach, Math.min(a[1], b[1]) - reach, Math.max(a[0], b[0]) + reach, Math.max(a[1], b[1]) + reach, k => {
-          const i = k % nx, j = (k - i) / nx, e = runDist(a[0], a[1], b[0], b[1], X(i), Y(j)) - hw;
-          if (e < edge[k]) { edge[k] = e; bankH[k] = Hb; }
+          const i = k % nx, j = (k - i) / nx, x = X(i), y = Y(j), e = runDist(a[0], a[1], b[0], b[1], x, y) - hw;
+          const t = l2 > 0 ? ((x - a[0]) * dx + (y - a[1]) * dy) / l2 : 0, end = t < 0 || t > 1;
+          if (e < edge[k]) { edge[k] = e; bankH[k] = end ? Hc : Hb; }
+          const o = end ? overC * hw / (hw + e) : over;
+          if (o > castD[k] && e >= SN.bank && e < SN.bank + SN.cast) castD[k] = o;
         });
       }
     }
-    let banked = 0;
+    /* (Wide ground 7.359) in a place people live and work in, each outside door dug out to the nearest cleared road:
+       the line from its step to that road's nearest node */
+    let dug = 0;
+    if (this.place) for (const b of this.buildings || []) for (const d of b.doors || []) {
+      if (!d || !d.exterior) continue;
+      /* out: away from the building's middle, across the wall the door is in */
+      const nxo = d.axis === 'v' ? Math.sign(d.x - b.x) || 1 : 0, nyo = d.axis === 'h' ? Math.sign(d.y - b.y) || 1 : 0;
+      const sx0 = d.x + nxo * 0.6, sy0 = d.y + nyo * 0.6;
+      let best = -1, bd = SN.shovel;
+      box(sx0 - SN.shovel, sy0 - SN.shovel, sx0 + SN.shovel, sy0 + SN.shovel, k => {
+        if (none[k] !== 2) return;
+        const i = k % nx, j = (k - i) / nx, dd = Math.hypot(X(i) - sx0, Y(j) - sy0);
+        if (dd < bd) { bd = dd; best = k; }
+      });
+      if (best < 0) continue;
+      /* every cell of the grid the dug line crosses, its four corners: the depth is read between the nodes, so that is
+         what reads nought all along it (a node beside the line left deep would show through it) */
+      const bi = best % nx, ex = X(bi), ey = Y((best - bi) / nx), L = Math.hypot(ex - sx0, ey - sy0), steps = Math.max(1, Math.ceil(L / (c / 4)));
+      for (let q = 0; q <= steps; q++) {
+        const x = sx0 + (ex - sx0) * q / steps, y = sy0 + (ey - sy0) * q / steps, i = Math.floor((x + M) / c), j = Math.floor((y + M) / c);
+        for (const k of [j * nx + i, j * nx + i + 1, (j + 1) * nx + i, (j + 1) * nx + i + 1]) if (k >= 0 && k < N && !none[k]) { none[k] = 4; dug++; }
+      }
+    }
+    let banked = 0, cast = 0;
     for (let k = 0; k < N; k++) {
-      const e = edge[k]; if (none[k] || !(e > 0 && e < SN.bank)) continue;
-      const tt = e / SN.bank; D[k] += bankH[k] * 4 * tt * (1 - tt); banked++;
+      if (none[k]) { D[k] = 0; continue; }
+      /* (Wide ground 7.359) the windrow as each node's share of it, its mean over the node's own cell: a parabola
+         `bank` wide read at its middle alone vanished wherever the road's edge lay on the grid's lines (the nodes at
+         its foot and its far side both nought), so the apron's south edge had no bank at all. 4t(1 - t) has the
+         primitive 2t^2 - 4t^3/3. */
+      const e = edge[k], t0 = Math.max(0, (e - c / 2) / SN.bank), t1 = Math.min(1, (e + c / 2) / SN.bank);
+      if (t1 > t0) { const F = (t: number) => 2 * t * t - 4 / 3 * t * t * t; D[k] += bankH[k] * (SN.bank / c) * (F(t1) - F(t0)); banked++; }
+      if (castD[k] > 0 && !nearB[k]) { D[k] += castD[k]; cast += castD[k]; }
     }
     /* outside the map the mean depth, as the skirt carries it on */
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
@@ -234,7 +304,7 @@
     /* where the snow was cleared from what the drawing does not read as snow (a carriageway, a house), the cleared cells
        marked, so its picture of the depth carries the snow beside them in (gl-world.js snowBind): read smoothly between
        nodes, a cleared node pulled the depth down for two metres into the bank beside a road and the snow against a wall */
-    const cleared = new Uint8Array(N); for (let k = 0; k < N; k++) if (none[k] === 1 || none[k] === 2) cleared[k] = 1;
+    const cleared = new Uint8Array(N); for (let k = 0; k < N; k++) if (none[k] === 1 || none[k] === 2 || none[k] === 4) cleared[k] = 1;
     const field = { mean: Dm, c, nx, ny, x0: -M, y0: -M, D, cleared, wind: wd, sx0 };
     this.snow = field;
     /* laid on the ground: everyone meets its surface */
@@ -245,7 +315,7 @@
       const k = j * nx + i; if (none[k]) continue; open++;
       const d = D[k]; if (d > 2 * Dm) deep++; if (d < 0.25 * Dm) bare++; if (d > most) most = d;
     }
-    SN.stats = { mean: Dm, wind: wd, laid: !!B, open, banked, deep2: open ? deep / open : 0, thin: open ? bare / open : 0, most,
+    SN.stats = { mean: Dm, wind: wd, laid: !!B, open, banked, cast: cast * c * c, dump: Math.max(0, castWant - cast * c * c), dug, deep2: open ? deep / open : 0, thin: open ? bare / open : 0, most,
       lostCrown: lostCrown * c * c, lostSteep: lostSteep * c * c, ms: Date.now() - t0 };
     return SN.stats;
   };

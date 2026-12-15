@@ -33,11 +33,12 @@ function burst(K, n, T, dur) {
   return { pk, tr };
 }
 
-test('the M4 kicks as an M4 does; long guns have figures, pistols and launchers keep their tables', () => {
+test('the M4 kicks as an M4 does; long guns and pistols have figures, launchers keep their tables', () => {
   const m4 = KK.gun('m4a1');
   assert.ok(m4.E > 4.5 && m4.E < 5.5, 'M4 free recoil ' + m4.E.toFixed(2) + ' J');
   for (const id of ['ak74', 'ak103', 'svd', 'm249', 'pkm', 'm240b', 'mp5', 'g3']) assert.ok(KK.gun(id), id + ' has figures');
-  assert.equal(KK.gun('m9'), null); assert.equal(KK.gun('rpg7'), null);
+  /* (One gun 7.375) a pistol is worked out from its own figures too: the M9 is the catalogue's Beretta */
+  assert.ok(KK.gun('m9') && KK.gun('m9').pistol && KK.gun('m9').J > 2.5 && KK.gun('m9').J < 4.5); assert.equal(KK.gun('rpg7'), null);
 });
 test('a brake takes most of the gas: the AK-74 climbs less than the AK-103 and than its round with a flash hider', () => {
   const a74 = KK.gun('ak74'), a103 = KK.gun('ak103');

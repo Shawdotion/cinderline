@@ -637,6 +637,95 @@ function renderBurst(text: any,opt: any){
  return norm(out,.5);
 }
 
+/* ------------------------------------------------------------------ cut off (7.347)
+
+   What reaches his microphone after his words stop, when he goes down keying it (comms.ts radioCutLine: struck, breath,
+   hold): the length of the hold, silence but for these, the set adding the place round him as it does under any words
+   (radio-chain.ts). ref is his dry voice's speech level, so each is set against his own words at the capsule. A handset
+   is a few centimetres from his mouth; what struck him is a few tens of centimetres from it and far louder than any
+   voice, so the set's compressor and clipper take it as they take any overload, and the receiver hears a burst at full
+   deviation, not the sound itself. EST, at the capsule over his speech:
+     a round     the crack of the round's shock wave going by (a step of a few samples, ~+35 dB) and the thump of his body
+                 and kit taking it (a falling tone near 170 to 80 Hz over 90 ms, ~+18 dB), the rattle of kit after
+     a blast     the burst's overpressure: the capsule driven hard for a tenth of a second and more (~+40 dB), the rumble
+                 under it, then debris
+     a blow      a dull thump, the handset knocked (~+20 dB), and handling noise
+     a grunt     the breath a strike drives out of a man through a throat closing as he braces (an expiratory reflex,
+                 some 50 to 100 ms after it): voiced, short, an "uh" (F1 600, F2 1250, F3 2500 Hz) at his pitch, falling
+                 as it goes; at the capsule a few dB over his words
+     a gasp      a chest open to the air (cry.ts cryBreathless): no voice to speak of, the breath rushing in and out
+                 through the throat and what is in it, a wet rattle (the noise of it, 1 to 3 kHz, beaten at some 20 Hz)
+   Each is his own from seed (the line's id and his), never dice; the one for the same line is the same. */
+function cutSounds(sr: number,plan: any,seed: number,f0?: number,ref?: number){
+ const n=Math.max(Math.round(sr*.02),Math.round(sr*(plan&&plan.hold||0))),x=new Float32Array(n),rnd=mulberry32((seed>>>0)||1),R=ref||.22;
+ const S=plan&&plan.struck;
+ if(S==='round'){
+  const A=R*56;
+  for(let i=0;i<3&&i<n;i++)x[i]+=A*(i===0?1:i===1?.7:-.5);
+  const th=Math.min(n,Math.round(sr*.09));let ph=0;
+  for(let i=0;i<th;i++){const t=i/sr,f=170-90*t/.09;ph+=TAU*f/sr;x[i]+=A*.14*Math.exp(-t/.025)*Math.sin(ph);}
+  const rt=Math.min(n,Math.round(sr*.06));let lp=0;
+  for(let i=0;i<rt;i++){lp+=.45*((rnd()*2-1)-lp);x[i]+=A*.05*lp*Math.exp(-i/sr/.014);}
+ }else if(S==='blast'){
+  const A=R*100,len=Math.min(n,Math.round(sr*.6));let lp=0,lp2=0;
+  for(let i=0;i<len;i++){const t=i/sr,w=rnd()*2-1;lp+=.06*(w-lp);lp2+=.5*(w-lp2);
+   x[i]+=A*(t<.0015?1:Math.exp(-t/.09)*(lp*4)+Math.exp(-t/.25)*lp2*.04);}
+ }else if(S==='blow'){
+  const A=R*10,len=Math.min(n,Math.round(sr*.14));
+  for(let i=0;i<len;i++){const t=i/sr;x[i]+=A*Math.exp(-t/.03)*(Math.sin(TAU*95*t)+.5*(rnd()*2-1)*Math.exp(-t/.01));}
+ }
+ const B=plan&&plan.breath;
+ if(B==='grunt'){
+  /* glottal pulses at his pitch, jittered, through the three resonances of an open "uh", a little breath with them */
+  const at=Math.round(sr*(.05+.05*rnd())),len=Math.round(sr*(.17+.08*rnd())),F0=(f0||110+30*rnd()),v=new Float32Array(len);
+  let next=0;
+  for(let i=0;i<len;i++){const t=i/sr,f=F0*(1-.22*t/(len/sr));
+   if(i>=next){v[i]+=1;next=i+Math.max(2,Math.round(sr/f*(1+(rnd()*2-1)*.03)));}
+   v[i]+=(rnd()*2-1)*.06;}
+  const a=Float32Array.from(v),b=Float32Array.from(v),c=Float32Array.from(v);
+  biquad(a,bq('bp',600,5,sr),1);biquad(b,bq('bp',1250,7,sr),1);biquad(c,bq('bp',2500,8,sr),1);
+  let pk=1e-9;const y=new Float32Array(len);
+  for(let i=0;i<len;i++){y[i]=a[i]+.55*b[i]+.25*c[i];pk=Math.max(pk,Math.abs(y[i]));}
+  for(let i=0;i<len&&at+i<n;i++){const t=i/len,e=Math.min(1,i/(sr*.012))*(t<.6?1:Math.exp(-(t-.6)*9));x[at+i]+=R*2.4*y[i]/pk*e;}
+ }else if(B==='gasp'){
+  const at=Math.round(sr*(.08+.06*rnd())),len=Math.round(sr*(.26+.12*rnd())),a=new Float32Array(len);
+  for(let i=0;i<len;i++)a[i]=rnd()*2-1;
+  const b=Float32Array.from(a);biquad(a,bq('bp',1300,1.3,sr),1);biquad(b,bq('bp',2500,2,sr),1);
+  let pk=1e-9,ph=rnd()*TAU,f=18+10*rnd();const y=new Float32Array(len);
+  for(let i=0;i<len;i++){if(rnd()<.002)f=16+14*rnd();ph+=TAU*f/sr;y[i]=(a[i]+.6*b[i])*(1+.75*Math.sin(ph));pk=Math.max(pk,Math.abs(y[i]));}
+  for(let i=0;i<len&&at+i<n;i++){const t=i/len,e=Math.min(1,i/(sr*.05))*Math.exp(-t*2.2);x[at+i]+=R*1.3*y[i]/pk*e;}
+ }
+ return x;
+}
+/* (Cut off 7.347) The plan's place in a line as it is played: the share of its words said (frac) over the time its words
+   take, or, none said, the share of its switch's lead (lead) over the time before them. */
+function cutAt(plan: any,start: number,before: number,words: number){
+ return plan.frac>0?start+before+Math.min(1,plan.frac)*words:start+before*clamp(plan.lead??1,0,1);
+}
+/* Cut a line the old way said (a formant voice, radioChannel): his voice off at its place, then the ending through the
+   same channel, its own key-down under his last tenth of a second and its squelch after. */
+function cutOld(sp: any,out: any,L: any,plan: any){
+ if(out.cutDone||!plan)return;out.cutDone=true;
+ const ctx=sp.ctx,now=ctx.currentTime,pre=.09,post=.16;
+ const tc=cutAt(plan,out.at,pre,Math.max(.05,L.b.duration-pre-post)),T=Math.max(tc,now+.015);
+ try{L.g.gain.cancelScheduledValues(0);L.g.gain.setValueAtTime(L.gain,Math.max(now,T-.01));L.g.gain.linearRampToValueAtTime(0,T);L.src.stop(T+.03);}catch(e){}
+ const opt=L.opt,dry=cutSounds(sp.sr,plan,(plan.seed>>>0)^0x2545f491,undefined,.22);
+ const wet=radioChannel(dry,{sampleRate:sp.sr,quality:opt.quality,relay:opt.relay,seed:plan.seed,channel:opt.channel});
+ const b2=ctx.createBuffer(1,wet.length,sp.sr);b2.copyToChannel(wet,0);
+ const t0=T-pre,at2=Math.max(t0,now+.01),off=at2-t0;
+ const src=ctx.createBufferSource();src.buffer=b2;const g=ctx.createGain();
+ g.gain.setValueAtTime(0,at2);g.gain.setValueAtTime(0,Math.max(at2,T-.01));g.gain.linearRampToValueAtTime(L.gain,Math.max(at2+.001,T));
+ const offR=sp.route?sp.route(sp,g,opt):null;if(!offR)g.connect(sp.gain);
+ src.connect(g);sp.sources.add(src);
+ src.onended=()=>{sp.sources.delete(src);src.disconnect();g.disconnect();if(offR)offR();};
+ src.start(at2,off);
+ const end=at2+b2.duration-off;
+ if(sp.playingUntil<=out.at+L.b.duration+1e-6)sp.playingUntil=end;
+ if(out.env){const hz=LEVEL.hz,k=Math.max(0,Math.floor((T-out.at)*hz)),e2=levelTrack(wet,sp.sr),j=Math.floor((T-t0)*hz),m=new Float32Array(k+Math.max(0,e2.length-j));
+  m.set(out.env.subarray(0,Math.min(k,out.env.length)));if(j<e2.length)m.set(e2.subarray(j),k);out.env=m;}
+ out.duration=end-out.at;out.cutAt=T;
+}
+
 /* One complete transmission: the man, what he said, and the link it came over. (7.316) A datalink's is a modem's burst. */
 function renderTransmission(text: any,opt: any){
  opt=opt||{};
@@ -702,7 +791,10 @@ class Speaker{declare ctx: any; declare sr: any; declare gain: any; declare cach
   this.playingUntil=at+b.duration;
   /* (Keyed 7.327) with the line's level as it sounds (levelTrack), kept with its sound */
   const env=(b as any)._env||((b as any)._env=levelTrack(b.getChannelData(0),b.sampleRate));
-  return{at,duration:b.duration,env};
+  /* (Cut off 7.347) and the way to cut it if its man goes down as he says it (comms-ui.ts) */
+  const out: any={at,duration:b.duration,env};
+  out.cut=(plan: any)=>cutOld(this,out,{src,g,b,opt,gain:g.gain.value},plan);
+  return out;
  }
  setVolume(v: any){try{this.gain.gain.setTargetAtTime(clamp(v,0,1),this.ctx.currentTime,.02);}catch(e){this.gain.gain.value=clamp(v,0,1);}}
  stop(){for(const src of this.sources){try{src.stop();}catch(e){}src.disconnect();}this.sources.clear();this.playingUntil=0;
@@ -721,7 +813,7 @@ function levelTrack(data: any,sr: number){
   const db=10*Math.log10(s/Math.max(1,b-a)+1e-12);out[i]=clamp((db-LEVEL.from)/(LEVEL.to-LEVEL.from),0,1);}
  return out;
 }
-const API={PH,LEX,phonemes,wordPhones,spell,voiceFor,buildFrames,renderSpeech,radioChannel,
+const API={PH,LEX,phonemes,wordPhones,spell,voiceFor,buildFrames,renderSpeech,radioChannel,cutSounds,cutAt,
  renderTransmission,renderBurst,BURST,Speaker,hash,levelTrack,LEVEL};
 root.CinderRadioVoice=API;
 if(typeof module!=='undefined'&&module.exports)module.exports=API;

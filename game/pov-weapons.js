@@ -32,9 +32,13 @@
 (function(root){
 'use strict';
 
+/* (One gun 7.375) The dark finishes are the ones the gun seen across the street is drawn in (gl-world.ts GC: its black
+   #262c2d). They were a third darker here, which nobody could tell while this model was only ever in its firer's
+   hands; laid in another man's hands it was measured against the capsules it takes over from, the same gun at the same
+   moment from the same camera: 18, 22, 21 against 24, 30, 28. A gun does not darken as it is walked up to. */
 const COL={
- black:'#1d2022',dark:'#2a2f31',metal:'#3b4347',steel:'#525b60',park:'#30363a',tan:'#8c7b5b',tanDark:'#6f6248',
- od:'#566040',odDark:'#454c33',wood:'#7b4a28',woodDark:'#5c3519',plum:'#6c3326',rubber:'#18191a',
+ black:'#262a2c',dark:'#32383b',metal:'#3b4347',steel:'#525b60',park:'#363c41',tan:'#8c7b5b',tanDark:'#6f6248',
+ od:'#566040',odDark:'#454c33',wood:'#7b4a28',woodDark:'#5c3519',plum:'#6c3326',rubber:'#1f2122',
  brass:'#b08d3e',white:'#e8e6dc',tritium:'#b9f27a',glass:'#1b2a33',red:'#a8352b',warhead:'#4c5638',tube:'#5d6450'
 };
 
@@ -114,10 +118,13 @@ function arPost(b     ,x     ,base     ){
  b.box(x-.0022,x+.0022,0,-.0125,.0019,.025,COL.dark,'post');                   // the post: its top is z=0
 }
 /* A hooded post (AK, G3, MP5, PKM): a ring round the post. */
-function hooded(b     ,x     ,r     ,base     ){
+/* (One gun 7.375) `seat`: the top of what it stands on (the barrel, the gas block), which its block is carried down to:
+   the ring and its stem hung 6 to 8 mm over the barrel of every gun that has one. */
+function hooded(b     ,x     ,r     ,base     ,seat      ){
  b.tube(x-.006,x+.006,0,-.002,r,r,.0022,COL.black,10);
  b.box(x-.003,x+.003,0,(base-.011)/2,.006,Math.abs(base)+.006,COL.black);
  b.box(x-.0018,x+.0018,0,-.009,.0018,.018,COL.dark,'post');
+ if(seat!=null){const top=-.002-r+.003;if(seat<top)b.box(x-.008,x+.008,0,(seat+top)/2,.013,top-seat,COL.black);}
 }
 /* An open notch (AK, pistol, PKM): two blocks with the gap between them on the sight line. */
 function notch(b     ,x     ,gap     ,h     ,w     ,depth     ){
@@ -300,23 +307,25 @@ function arBuild(s     ){
  b.box(.03*K,.098*K,0,bz-.055*K,.029*K,.022,COL.black);
  b.box(-.004,.05*K,0,bz-.072*K,.019,.004,COL.black);
  b.box(.044*K,.05*K,0,bz-.06*K,.006,.026,COL.black);
- b.box(.008*K,.013*K,0,bz-.058*K,.004,.022,COL.dark,'trigger');
+ b.box(.008*K,.013*K,0,bz-.045*K-.0105,.004,.022,COL.dark,'trigger');
  // Pistol grip.
  b.hang(-.03*K,bz-.045*K,.098*K,-.36,.034,.027,dark);
  // Magazine.
  if(s.mag==='sr25')magazine(b,.066*K,bz-.062*K,.07,.026,.115,.02,COL.black,2);
  else magazine(b,.064*K,bz-.062*K,.062,.023,.17,.26,s.magCol||COL.park,3);
  // Buffer tube and stock.
- b.cyl(-.3*K,recB,0,bz+.012*K,.0145,COL.black);
+ /* (One gun 7.375) the stock's parts are marked: a sliding one (`stock`, on its `tube`) is run in to the shoulder the pose
+    gives it, a fixed one (`stockF`) made that long (fitStock below) */
+ b.cyl(-.3*K,recB,0,bz+.012*K,.0145,COL.black,'tube');
  if(s.stock==='sr25'||s.stock==='a2'){
-  b.box(-.37*K,-.07*K,0,bz+.005*K,.036,.05*K,dark);
-  b.obox([-.31*K,0,bz-.045*K],[Math.cos(.3),0,Math.sin(.3)],[-Math.sin(.3),0,Math.cos(.3)],[.13*K,.034,.04],dark);
-  b.box(-.385*K,-.365*K,0,bz-.02*K,.04,.115*K,COL.rubber);
-  if(s.cheek)b.box(-.3*K,-.15*K,0,bz+.038*K,.032,.016,dark);
+  b.box(-.37*K,-.07*K,0,bz+.005*K,.036,.05*K,dark,'stockF');
+  b.obox([-.31*K,0,bz-.045*K],[Math.cos(.3),0,Math.sin(.3)],[-Math.sin(.3),0,Math.cos(.3)],[.13*K,.034,.04],dark,'stockF');
+  b.box(-.385*K,-.365*K,0,bz-.02*K,.04,.115*K,COL.rubber,'stockF');
+  if(s.cheek)b.box(-.3*K,-.15*K,0,bz+.038*K,.032,.016,dark,'stockF');
  }else{
-  b.box(-.315*K,-.205*K,0,bz+.0,.036,.065,dark);
-  b.obox([-.27*K,0,bz-.055],[Math.cos(.28),0,Math.sin(.28)],[-Math.sin(.28),0,Math.cos(.28)],[.095,.034,.04],dark);
-  b.box(-.335*K,-.315*K,0,bz-.025,.04,.125,COL.rubber);
+  b.box(-.315*K,-.205*K,0,bz+.0,.036,.065,dark,'stock');
+  b.obox([-.27*K,0,bz-.055],[Math.cos(.28),0,Math.sin(.28)],[-Math.sin(.28),0,Math.cos(.28)],[.095,.034,.04],dark,'stock');
+  b.box(-.335*K,-.315*K,0,bz-.025,.04,.125,COL.rubber,'stock');
  }
  // Fore-end.
  const hg0=recF,hg1=s.hgEnd;
@@ -372,56 +381,220 @@ function akBuild(s     ){
  b.box(.02,.18,0,bz-.006,.042,.04,fur);
  b.cyl(.18,s.muzzle-s.brake,0,bz,.0095,COL.park);
  b.box(.31,.335,0,bz+.012,.018,.03,COL.park);
- hooded(b,s.sightR,.009,bz+.024);
+ hooded(b,s.sightR,.009,bz+.024,bz+.0085);
  b.cyl(s.muzzle-s.brake,s.muzzle,0,bz,.012,COL.park);
+ /* (One gun 7.375) the cleaning rod under the barrel, the selector on the right of the receiver, the trigger */
+ b.cyl(.18,s.muzzle-s.brake-.015,0,bz-.0125,.003,COL.steel);
+ b.box(-.14,-.06,.0158,bz-.01,.0014,.009,COL.dark);
+ b.box(-.122,-.117,0,bz-.039,.005,.02,COL.dark,'trigger');
  // Grip, guard, magazine (well curved), stock.
  b.hang(-.17,bz-.03,.1,-.32,.032,.026,fur);
  b.box(-.16,-.08,0,bz-.04,.018,.004,COL.park);
  magazine(b,-.065,bz-.03,.055,.024,.2,.55,s.magCol||COL.plum,4);
- if(s.stock==='wood'){b.obox([-.4,0,bz-.03],[Math.cos(.22),0,Math.sin(.22)],[-Math.sin(.22),0,Math.cos(.22)],[.3,.038,.07],fur);b.box(-.56,-.54,0,bz-.06,.042,.12,COL.rubber);}
- else{b.obox([-.4,0,bz-.025],[Math.cos(.2),0,Math.sin(.2)],[-Math.sin(.2),0,Math.cos(.2)],[.3,.034,.06],fur);b.box(-.56,-.545,0,bz-.055,.04,.11,COL.rubber);}
+ if(s.stock==='wood'){b.obox([-.39,0,bz-.03],[Math.cos(.22),0,Math.sin(.22)],[-Math.sin(.22),0,Math.cos(.22)],[.325,.038,.07],fur,'stockF');b.box(-.56,-.54,0,bz-.06,.042,.12,COL.rubber,'stockF');}
+ else{b.obox([-.39,0,bz-.025],[Math.cos(.2),0,Math.sin(.2)],[-Math.sin(.2),0,Math.cos(.2)],[.325,.034,.06],fur,'stockF');b.box(-.56,-.545,0,bz-.055,.04,.11,COL.rubber,'stockF');}
  if(s.sightFitted)fittedSight(b,s,bz);
  return b.parts;
 }
 
-/* The belt-fed guns: the gun's top cover and its rear sight, the belt going in from the left. */
-function mgBuild(s     ){
- const b     =builder(),bz=-s.sightH,rb=s.recB??-.16,rf=s.recF;
- /* Receiver and feed cover. The rear sight is at the origin: on the M249 at the back of the cover, close to the
-    eye; on the M240 and the PKM at the front of the receiver, ahead of the cover, a long way from it — so there the
-    receiver and the stock are behind the sight (`recB`). The cover is hinged at its front. */
- b.box(rb,rf,0,bz-.004,.05,.06,COL.black);
- const ahead=rb>-.2,c0=ahead?.012:rb+.03,c1=ahead?rf-.02:-.012;
- b.box(c0,c1,0,bz+.034,.055,.016,COL.black,'cover');s.coverHinge=[c1,0,bz+.042];
- if(s.sightFitted){}else if(s.rearNotch)notch(b,0,.003,.008,.007,.006);else rearSight(b,0,s.rear||REAR.m249);
- // Barrel shroud or heat shield, barrel, flash hider, gas cylinder, front sight.
- if(s.shield)b.box(rf,rf+.17,0,bz+.01,.034,.024,COL.black);
- b.cyl(rf,s.muzzle-.05,0,bz,.012,COL.park);
- b.cyl(s.muzzle-.05,s.muzzle,0,bz,.013,COL.black);
- b.cyl(rf,rf+.24,0,bz-.03,.01,COL.park);
- /* The carrying handle is on the barrel and is folded down to the left to shoot: it stood up through the sight
-    picture (on the PKM its top was the biggest thing in the sights). */
- b.rod([rf+.13,-.008,bz+.004],[rf+.13,-.026,bz+.006],.005,COL.black);
- b.rod([rf+.06,-.03,bz+.006],[rf+.2,-.03,bz+.006],.0065,COL.black);
- if(s.hood)hooded(b,s.sightR,.011,bz+.028);else{b.box(s.sightR-.008,s.sightR+.008,0,(bz-.01)/2,.012,Math.abs(bz)+.004,COL.black);b.box(s.sightR-.002,s.sightR+.002,0,-.006,.002,.012,COL.dark,'post');}
- // Stock and grip.
- b.hang(rb+.02,bz-.034,.1,-.34,.034,.028,s.wood?COL.woodDark:COL.black);
- b.box(rb-.26,rb,0,bz+.0,.04,.06,s.wood?COL.wood:COL.black);
- b.obox([rb-.16,0,bz-.05],[Math.cos(.32),0,Math.sin(.32)],[-Math.sin(.32),0,Math.cos(.32)],[.2,.038,.04],s.wood?COL.wood:COL.black);
- b.box(rb-.28,rb-.26,0,bz-.03,.045,.13,COL.rubber);
- // The box of rounds, and the belt into the feed tray.
- const side=s.feedRight?1:-1;
- b.box(s.boxX-.06,s.boxX+.06,side*.045,bz-.1,.075,.11,s.boxCol||COL.od,'box');
- const y0=side*.045,z0=bz-.05;
- for(let i=0;i<7;i++){
-  const t=i/6,x=s.boxX+.0+t*(.0),y=y0-side*t*(.04),z=z0+t*(.06);
-  b.obox([x,y,z],[0,1,0],[0,0,1],[.058,.011,.011],COL.brass,'belt');
-  b.obox([x+.031,y,z],[0,1,0],[0,0,1],[.008,.012,.012],COL.park,'belt');
+/* ---- the belt-fed guns (One gun 7.375) ---------------------------------------------------------------------------
+
+   Each is laid out along its own length from where the pose holds it (its butt in his shoulder, his hand on its grip:
+   ragdoll.ts GUNS, gripHand), so the gun his mates see is the gun he sees. The M249's aperture is on the back of its
+   feed cover and lifts with it. The M240's leaf stands in its bracket on the back of the receiver, BEHIND the feed
+   cover, 16 cm from the eye: it was drawn at the front of the receiver with 31 cm of receiver behind it, which made
+   a gun 11 cm longer than the battle's with its grip under the butt. The PKM's and the RPD's tangent leaf lies on the
+   block ahead of the cover, its notch at the back end of it. Every sight stands on the gun: its base is carried down
+   to the cover or the receiver under it (the M249's hung 25 mm over its receiver and the PKM's notch 22 mm).
+
+   THE BELT is its rounds, each a case, a bullet and the link round it, a pitch apart along the belt's run: across the
+   feed tray under the cover, over the tray's lip and down to the mouth of its box (beltPath, in the plane across the
+   gun). Slot j is the j-th round from the gun. What is in it is the battle's count (gl-world.ts partXf: the rounds
+   left in the gun, so the belt's end comes up out of the box and into the gun as it runs dry; one round in four a
+   tracer, as the battle fires them, fall-of-shot.ts), and the belt is drawn across by the gun's own cycle (actions.ts
+   `lag`). A PKM's or an RPD's belt does not come apart: the empty belt comes out of the other side of the tray and
+   hangs there, a link longer for every round fired (`beltOut`).
+
+   The receiver's wall on the side the cases leave by is built round its port, with the bolt inside: these guns fire
+   from an open bolt, so the port is empty while the bolt is held back, and the bolt is seen in it only as each round
+   goes (actions.ts `shut`). */
+/* The rounds as drawn, m: the case's length and radius, how far the bullet stands out of it, the links' pitch (the
+   figures actions.ts feeds the belt by), the case's metal (brass; a PKM's bimetal, an RPD's lacquered steel) and the
+   colour of a tracer's tip (orange on an M856 or an M62, green on a Soviet T-46 or T-45). EST from the cartridges'
+   drawings. */
+const BELT     ={
+ m249:{L:.045,r:.0048,nose:.012,pitch:.012,col:COL.brass,tip:'#c4622a'},
+ m240b:{L:.051,r:.006,nose:.02,pitch:.015,col:COL.brass,tip:'#c4622a'},
+ pkm:{L:.054,r:.0062,nose:.023,pitch:.018,col:'#8a6a44',tip:'#4c7a3a',whole:true},
+ rpd:{L:.039,r:.0057,nose:.017,pitch:.013,col:'#6b6748',tip:'#4c7a3a',whole:true}
+};
+const BULLET='#9a6843';
+/* A belt's run in the plane across the gun (y to its right, z up), from the middle of the feed tray (slot 0, the round
+   over the bolt) out to the tray's lip on the side `sd` it feeds from, round the lip and down to the mouth of its box,
+   and on into the box: sampled every 2 mm of its length, so a place along it is two samples and their mean. `sLip` and
+   `sMouth`: how far along it the corner ends and the box begins. */
+function beltPath(sd     ,yL     ,zT     ,yM     ,zM     ,tail     ){
+ const B=[sd*yL,zT],M=[sd*yM,zM],bm=Math.hypot(M[0]-B[0],M[1]-B[1])||1e-6,dy=(M[0]-B[0])/bm,dz=(M[1]-B[1])/bm;
+ const rc=Math.min(.014,yL*.5,bm*.4),P0=[B[0]-sd*rc,zT],P2=[B[0]+dy*rc,B[1]+dz*rc],E=[M[0]+dy*tail,M[1]+dz*tail];
+ const pts       =[];
+ for(let i=0;i<40;i++){const t=i/40;pts.push([P0[0]*t,zT]);}
+ for(let i=0;i<40;i++){const t=i/40,u=1-t;pts.push([u*u*P0[0]+2*u*t*B[0]+t*t*P2[0],u*u*P0[1]+2*u*t*B[1]+t*t*P2[1]]);}
+ const nLip=pts.length;
+ for(let i=0;i<=80;i++){const t=i/80;pts.push([P2[0]+(E[0]-P2[0])*t,P2[1]+(E[1]-P2[1])*t]);}
+ /* resampled at even steps of its own length */
+ const ds=.002,Y=[pts[0][0]],Z=[pts[0][1]];let acc=0,sLip=0,need=ds;
+ for(let i=1;i<pts.length;i++){
+  const a=pts[i-1],c=pts[i],l=Math.hypot(c[0]-a[0],c[1]-a[1]);
+  while(l>0&&acc+l>=need){const t=(need-acc)/l;Y.push(a[0]+(c[0]-a[0])*t);Z.push(a[1]+(c[1]-a[1])*t);need+=ds;}
+  acc+=l;if(i===nLip)sLip=acc;
  }
- /* Working parts 7.7.1: the run of one link along the belt toward the tray (the drawing moves the belt on by it a shot,
-    gl-world.js partXf), and the tray's edge it swings from */
- s.beltRun={step:[0,-side*.04/6,.06/6],top:[s.boxX,y0-side*.04,z0+.06]};
- bipodFolded(b,s.muzzle-.12,bz-.016,.25);
+ return{ds,Y,Z,len:(Y.length-1)*ds,sLip,sMouth:sLip+bm-rc,sd};
+}
+/* Where the belt is `s` metres along its run, and which way it runs there: [y, z, ty, tz] into `o`. */
+function beltAt(R     ,s     ,o     ){
+ const n=R.Y.length-1,f=Math.max(0,Math.min(n-1e-6,s/R.ds)),i=Math.floor(f),t=f-i;
+ const ty=R.Y[i+1]-R.Y[i],tz=R.Z[i+1]-R.Z[i],l=Math.hypot(ty,tz)||1;
+ o[0]=R.Y[i]+ty*t;o[1]=R.Z[i]+tz*t;o[2]=ty/l;o[3]=tz/l;
+ /* past either end it runs straight on */
+ if(s<0){o[0]+=o[2]*s;o[1]+=o[3]*s;}else if(s>R.len){o[0]+=o[2]*(s-R.len);o[1]+=o[3]*(s-R.len);}
+ return o;
+}
+/* A bar between two points of the gun's own upright plane (a stock's rail, a handle's post). */
+function beam(b     ,x0     ,z0     ,x1     ,z1     ,w     ,h     ,col     ,tag      ,y=0){
+ const l=Math.hypot(x1-x0,z1-z0)||1e-6,c=(x1-x0)/l,sn=(z1-z0)/l;
+ b.obox([(x0+x1)/2,y,(z0+z1)/2],[c,0,sn],[-sn,0,c],[l,w,h],col,tag);
+}
+function mgBuild(s     ){
+ const b     =builder(),bz=-s.sightH,rb=s.recB,rf=s.recF,hw=(s.recW||.05)/2,rt=bz+(s.recTop??.026),rl=bz+(s.recBot??-.034);
+ const sd=s.feedRight?1:-1,ps=s.portSide||0,fur=s.wood?COL.woodDark:COL.black,H=s.held;
+ const butt=H?Math.max(rb-.36,Math.min(rb-.14,H.butt)):rb-.25,mid=(rt+rl)/2,rh=rt-rl;
+ /* The receiver. On the side its cases leave by, the wall is four pieces round the port and the bolt's flank lies
+    inside it, built forward on the round (the drawing holds it back out of sight: partXf). */
+ if(ps&&s.port){
+  const [p0,p1,pz,ph]=s.port,wl=.004,yi=ps*(hw-wl/2),zt=bz+pz+ph/2,zb=bz+pz-ph/2;
+  b.box(rb,rf,-ps*wl/2,mid,hw*2-wl,rh,COL.black);
+  b.box(rb,p0,yi,mid,wl,rh,COL.black);b.box(p1,rf,yi,mid,wl,rh,COL.black);
+  b.box(p0,p1,yi,(rt+zt)/2,wl,rt-zt,COL.black);b.box(p0,p1,yi,(zb+rl)/2,wl,zb-rl,COL.black);
+  b.box(p0+.002,p1-.003,ps*(hw-wl+.0012),bz+pz,.0016,ph-.003,COL.steel,'bolt');
+ }else b.box(rb,rf,0,mid,hw*2,rh,COL.black);
+ /* The feed cover, hinged at its front, its pin across the receiver; the cocking handle in its slot on the right. */
+ const [c0,c1]=s.cover,ct=rt+.016;
+ b.box(c0,c1,0,rt+.008,hw*2+.005,.016,COL.black,'cover');s.coverHinge=[c1,0,ct];
+ b.rod([c1+.004,-hw-.003,rt+.005],[c1+.004,hw+.003,rt+.005],.0045,COL.dark);
+ if(s.cock!=null){
+  b.box(s.cock-.07,s.cock+.012,hw+.0008,bz+.004,.0016,.008,COL.dark);
+  b.rod([s.cock,hw,bz+.004],[s.cock,hw+.022,bz+.004],.0052,COL.black,'charge');
+ }
+ /* The rear sight, on what carries it. With a sight fitted on the rail the irons are left folded: their base alone. */
+ if(s.rearOn==='cover'){
+  /* on the back of the cover (the M249): its foot down to the cover, and both lift with it */
+  if(!s.sightFitted){rearSight(b,0,s.rear);b.parts[b.parts.length-1].tag='cover';}
+  b.box(-.012,.011,0,(ct-.0255)/2,.016,-.0255-ct,COL.black,'cover');
+ }else if(s.rearOn==='leaf'){
+  /* a folding leaf in its bracket on the receiver behind the cover (the M240): the bracket's floor and its two ears */
+  if(!s.sightFitted)rearSight(b,0,s.rear);
+  b.box(-.014,.016,0,rt+.003,.032,.006,COL.black);
+  for(const sy of [-1,1])b.box(-.01,.012,sy*.0138,rt+.014,.0036,.028,COL.black);
+ }else{
+  /* a tangent leaf on its block ahead of the cover (the PKM, the RPD): the notch at the back end of the leaf, the
+     slide with its two catches part way along it */
+  const tl=s.tangent||.09;
+  notch(b,0,.003,.008,.007,.006);
+  b.box(.0,tl,0,-.0145,.011,.005,COL.black);
+  b.box(-.004,tl+.014,0,(rt-.017)/2,.022,-.017-rt,COL.black);
+  b.box(tl*.3,tl*.3+.009,0,-.0145,.02,.007,COL.dark);
+  b.rod([tl+.006,-.012,-.019],[tl+.006,.012,-.019],.004,COL.dark);
+ }
+ /* The barrel in its socket, the flash hider, the gas cylinder under it and the block that joins them, the heat
+    shield over it and the hand guard under it where the gun has them. */
+ const br=s.barrelR||.012;
+ b.cyl(rf-.01,s.muzzle-s.hider,0,bz,br,COL.park);
+ b.cyl(rf-.004,rf+.03,0,bz,br+.005,COL.black);
+ b.cyl(s.muzzle-s.hider,s.muzzle,0,bz,br+.0022,COL.black);
+ b.cyl(rf-.012,s.gasX,0,bz-s.gasZ,.0095,COL.park);
+ b.box(s.gasX-.014,s.gasX+.012,0,bz-s.gasZ/2,.022,s.gasZ+.014,COL.black);
+ if(s.shield)b.box(s.shield[0],s.shield[1],0,bz+.014,.034,.017,COL.black);
+ if(s.guard)b.box(s.guard[0],s.guard[1],0,bz-s.gasZ-.003,.046,.038,s.wood?COL.wood:COL.black);
+ /* The carrying handle on the barrel: two posts and the bar across them. Built standing, as he carries the gun by
+    it; the drawing lays it over to the side away from the belt to shoot (gl-world.ts partXf: it stood through the
+    sight picture, on the PKM the biggest thing in the sights). */
+ if(s.handle){
+  const [h0,h1,hz]=s.handle;
+  for(const x of [h0+.008,h1-.008])b.rod([x,0,bz+br-.002],[x,0,bz+hz],.0055,COL.black,'handle');
+  b.rod([h0,0,bz+hz],[h1,0,bz+hz],.0085,s.wood?COL.woodDark:COL.black,'handle');
+ }
+ /* The front sight: a post between two ears on its block, or a post in a hood. */
+ const fs=s.sightR;
+ if(s.front==='hood')hooded(b,fs,.011,bz+.028,bz+br-.002);
+ else{
+  b.box(fs-.009,fs+.009,0,(bz+br-.004-.015)/2,.014,-.015-(bz+br-.004),COL.black);
+  b.box(fs-.002,fs+.002,0,-.008,.002,.016,COL.dark,'post');
+  for(const sy of [-1,1])b.box(fs-.0045,fs+.0045,sy*.0078,-.0085,.0026,.017,COL.black);
+ }
+ /* The pistol grip, the trigger in its guard. */
+ const gx=s.grip[0]+.02;
+ b.hang(gx,rl,.1,-.34,.034,.028,fur);
+ b.box(gx-.004,gx+.088,0,rl-.04,.014,.003,COL.black);
+ b.box(gx+.084,gx+.088,0,rl-.02,.014,.042,COL.black);
+ b.box(gx+.04,gx+.045,0,rl-.013,.005,.026,COL.dark,'trigger');
+ /* The stock, to the shoulder the pose gives it. */
+ const wd=s.wood?COL.wood:COL.black;
+ if(s.stock==='skeleton'){
+  /* the PKM's: two rails of laminate, the upper one to the top of the butt and the lower from the grip to its toe,
+     the hole between them */
+  beam(b,butt+.012,bz-.014,rb+.004,bz+.004,.032,.026,wd);
+  beam(b,butt+.012,bz-.098,rb+.004,rl+.006,.03,.024,wd);
+  b.box(butt+.004,butt+.03,0,bz-.056,.034,.118,wd);
+  b.box(butt,butt+.005,0,bz-.056,.036,.122,COL.metal);
+ }else if(s.stock==='club'){
+  /* the RPD's: a wooden butt dropping from the receiver, deeper at the shoulder */
+  beam(b,butt+.008,bz-.03,rb+.004,bz-.002,.036,.044,wd);
+  beam(b,butt+.008,bz-.075,rb-.06,bz-.03,.034,.04,wd);
+  b.box(butt,butt+.012,0,bz-.052,.038,.11,COL.metal);
+ }else{
+  const tall=s.stock==='m240';
+  b.box(butt+.016,rb,0,bz+(tall?-.004:.002),.04,tall?.056:.05,COL.black);
+  beam(b,butt+.02,bz-(tall?.085:.07),rb-.02,rl+.012,.036,.036,COL.black);
+  b.box(butt,butt+.02,0,bz-(tall?.04:.03),.044,tall?.14:.125,COL.rubber);
+ }
+ /* What its belt comes out of: a box under the receiver (the M249's 200, the PKM's 100), a pouch hung on its side
+    (the M240's 50) or a drum (the RPD's), with the collar the belt leaves by. */
+ const Bt=BELT[s.belt]||BELT.m249,fx=s.feedX,zT=rt+.006,my=sd*s.mouth[0],mz=bz+s.mouth[1];
+ if(s.drum){
+  const [dx,dr,dt]=s.drum,dzc=rl-dr-.002;
+  b.tube(dx-dt/2,dx+dt/2,0,dzc,dr,dr,.004,s.boxCol||COL.odDark,16,'box');
+  for(const x of [dx-dt/2+.002,dx+dt/2-.002])for(const a of [0,Math.PI/4])b.obox([x,0,dzc],[1,0,0],[0,Math.cos(a),Math.sin(a)],[.003,dr*1.82,dr*1.82],s.boxCol||COL.odDark,'box');
+  b.box(dx-.02,dx+.02,0,rl-.004,.03,.012,COL.black,'box');
+ }else{
+  const [x0,x1,yc,w,zt,h]=s.box;
+  b.box(x0,x1,sd*yc,bz+zt-h/2,w,h,s.boxCol||COL.od,'box');
+  b.box(x0+.004,x1-.004,sd*yc,bz+zt+.002,w+.004,.006,COL.odDark,'box');
+ }
+ b.box(fx-Bt.L/2-.004,fx+Bt.L/2+Bt.nose,my,mz+.002,Bt.pitch*1.7,.007,COL.dark,'box');
+ /* the tray's lip the belt comes in over, and the belt */
+ b.box(fx-Bt.L/2-.006,fx+Bt.L/2+Bt.nose*.7,sd*(hw+.008),zT-Bt.r-.0022,.018,.0028,COL.park);
+ const R=beltPath(sd,hw+.012,zT,s.mouth[0],mz,Bt.pitch*2.4),n=Math.floor(R.sMouth/Bt.pitch)+2,o=[0,0,0,0];
+ const put=(q     ,j        ,tip          )=>{q.tag='belt';q.j=j;if(tip)q.tip=true;b.parts.push(q);};
+ const xa=fx-Bt.L/2,xm=fx+Bt.L/2,xn=xm+Bt.nose;
+ for(let j=1;j<=n;j++){
+  beltAt(R,j*Bt.pitch,o);const y=o[0],z=o[1];
+  put({k:'cyl',a:[xa+Bt.r,y,z],b:[xm-.003,y,z],r:Bt.r,col:Bt.col},j);
+  put({k:'cyl',a:[xm-.004,y,z],b:[xn-Bt.r*.6,y,z],r:Bt.r*.6,col:BULLET},j);
+  put({k:'cyl',a:[xn-.009,y,z],b:[xn-Bt.r*.62,y,z],r:Bt.r*.64,col:Bt.tip},j,true);
+  put({k:'box',c:[fx+.003,y,z],ax:[1,0,0],az:[0,-o[3],o[2]],s:[.017,Bt.pitch*.97,Bt.r*2+.0018],col:COL.park},j);
+ }
+ s.beltRun={...R,x:fx,pitch:Bt.pitch,n,r:Bt.r};
+ /* the empty belt out of the other side, where the belt stays whole: its links alone, hanging from the tray's far lip */
+ if(Bt.whole){
+  const Q=beltPath(-sd,hw+.01,zT,hw+.016,zT-.2,.02),m=9;
+  b.box(fx-Bt.L/2-.004,fx+Bt.L/2+.004,-sd*(hw+.006),zT-Bt.r-.002,.014,.0028,COL.park);
+  for(let k=1;k<=m;k++){
+   beltAt(Q,(k+1)*Bt.pitch,o);
+   b.parts.push({k:'box',c:[fx+.003,o[0],o[1]],ax:[1,0,0],az:[0,-o[3],o[2]],s:[.03,Bt.pitch*.97,Bt.r*2+.0012],col:COL.park,tag:'beltOut',j:k});
+  }
+  s.beltOut={...Q,x:fx,pitch:Bt.pitch,n:m};
+ }
+ bipodFolded(b,s.bipodX,bz-br-.004,.24);
  if(s.sightFitted)fittedSight(b,s,bz);
  return b.parts;
 }
@@ -445,10 +618,14 @@ function sniperBuild(s     ){
  b.box(-.02,.06,0,bz-.035,.02,.004,COL.black);
  magazine(b,.06,bz-.03,.075,.03,s.magLen||.09,0,COL.black,1);
  // A chassis stock: spine, cheek rest, butt.
- b.box(-.43,-.07,0,bz-.01,.036,.04,fur);
- b.box(-.4,-.15,0,bz+.032,.034,.022,fur);
- b.obox([-.35,0,bz-.07],[Math.cos(.15),0,Math.sin(.15)],[-Math.sin(.15),0,Math.cos(.15)],[.13,.032,.03],fur);
- b.box(-.45,-.43,0,bz-.03,.042,.14,COL.rubber);
+ /* (One gun 7.375) the cheek rest stands on its two posts and the butt hook hangs on its strut (they hung 11 and 13 mm
+    clear of the spine); the stock is made the length the pose holds it at (fitStock) */
+ b.box(-.43,-.07,0,bz-.01,.036,.04,fur,'stockF');
+ b.box(-.4,-.15,0,bz+.032,.034,.022,fur,'stockF');
+ for(const x of [-.36,-.2])b.box(x,x+.016,0,bz+.016,.012,.014,COL.black,'stockF');
+ b.obox([-.35,0,bz-.07],[Math.cos(.15),0,Math.sin(.15)],[-Math.sin(.15),0,Math.cos(.15)],[.13,.032,.03],fur,'stockF');
+ b.box(-.41,-.39,0,bz-.046,.028,.036,fur,'stockF');
+ b.box(-.45,-.43,0,bz-.03,.042,.14,COL.rubber,'stockF');
  if(s.bipod)bipodFolded(b,s.hgEnd-.03,bz-.03,.22);
  if(s.sightFitted)fittedSight(b,s,bz);else telescope(b,{...telAt(s,s.tel),railZ:bz+.03});
  return b.parts;
@@ -457,26 +634,36 @@ function sniperBuild(s     ){
 /* The SVD, with the PSO-1 on its side mount: the scope's axis is the sight line, the bore below and to
    the right of it. */
 function svdBuild(s     ){
- const b     =builder(),bz=-s.sightH,by=.016;
- b.box(-.25,.02,by,bz,.03,.05,COL.park);
- b.box(-.24,.0,by,bz+.03,.026,.014,COL.park,'cover');
+ /* (One gun 7.375) Laid out again. The PSO-1's eyepiece (the origin) stands over the back of the receiver, a little
+    behind the grip: the receiver, the grip and the stock were drawn 19 cm behind it, a rifle 1.52 m long whose grip
+    was under the firer's chin, and its telescope's rings stood on nothing (the mount stopped short of them). `o`: where
+    the back of the receiver is. */
+ const b     =builder(),bz=-s.sightH,by=.016,o=-.06;
+ b.box(o,o+.27,by,bz,.03,.05,COL.park);
+ b.box(o+.01,o+.25,by,bz+.03,.026,.014,COL.park,'cover');
  /* Working parts 7.7.1: the carrier's flank in the port and its handle on the right, both back with every shot (the
     handle is part of the carrier, as a Kalashnikov's is); held back on the last round */
- b.box(-.13,-.08,by+.0155,bz+.008,.0012,.012,COL.steel,'bolt');
- b.rod([-.085,by+.016,bz+.012],[-.085,by+.038,bz+.012],.005,COL.steel,'charge');
- b.box(.02,.3,by,bz+.002,.046,.05,COL.wood);
- b.cyl(.3,s.muzzle-.08,by,bz,.0105,COL.park);
+ b.box(o+.12,o+.17,by+.0155,bz+.008,.0012,.012,COL.steel,'bolt');
+ b.rod([o+.165,by+.016,bz+.012],[o+.165,by+.038,bz+.012],.005,COL.steel,'charge');
+ b.box(o+.27,o+.51,by,bz+.002,.046,.05,COL.wood);
+ b.cyl(o+.5,s.muzzle-.08,by,bz,.0105,COL.park);
  b.cyl(s.muzzle-.08,s.muzzle,by,bz,.012,COL.park);
- b.hang(-.15,bz-.03,.11,-.25,.034,.026,COL.wood);
- magazine(b,-.04,bz-.03,.06,.026,.11,.12,COL.black,2);
+ b.box(o+.56,o+.585,by,bz+.012,.016,.034,COL.park);
+ b.box(s.muzzle-.105,s.muzzle-.085,by,bz+.016,.014,.04,COL.park);
+ b.hang(o+.1,bz-.024,.11,-.25,.034,.026,COL.wood,null,by);
+ b.box(o+.11,o+.19,by,bz-.05,.016,.004,COL.park);
+ b.box(o+.186,o+.19,by,bz-.037,.016,.026,COL.park);
+ b.box(o+.145,o+.15,by,bz-.036,.005,.022,COL.dark,'trigger');
+ {const m0=b.parts.length;magazine(b,o+.215,bz-.024,.06,.026,.11,.12,COL.black,2);for(let i=m0;i<b.parts.length;i++)b.parts[i].c[1]=by;}
  // The thumbhole stock and its cheek rest.
- b.box(-.62,-.22,by,bz+.005,.036,.04,COL.wood);
- b.box(-.5,-.3,by,bz+.034,.03,.022,COL.woodDark);
- b.obox([-.5,by,bz-.07],[Math.cos(.05),0,Math.sin(.05)],[-Math.sin(.05),0,Math.cos(.05)],[.25,.036,.06],COL.wood);
- b.box(-.64,-.62,by,bz-.035,.04,.13,COL.rubber);
- // The side rail and the mount reaching over to the scope.
- b.box(-.18,-.04,by-.018,bz+.02,.006,.03,COL.black);
- b.box(-.17,-.05,(by-.018)/2,-.03,.022,.024,COL.black);
+ b.box(o-.37,o+.03,by,bz+.005,.036,.04,COL.wood,'stockF');
+ b.box(o-.27,o-.07,by,bz+.034,.03,.022,COL.woodDark,'stockF');
+ b.obox([o-.25,by,bz-.066],[Math.cos(.05),0,Math.sin(.05)],[-Math.sin(.05),0,Math.cos(.05)],[.25,.036,.06],COL.wood,'stockF');
+ b.box(o-.39,o-.37,by,bz-.035,.04,.13,COL.rubber,'stockF');
+ // The side rail on the left of the receiver and the mount reaching up and over to the telescope's two rings.
+ b.box(o+.08,o+.27,by-.018,bz+.02,.006,.03,COL.black);
+ b.box(o+.1,o+.27,(by-.022)/2-.004,-.032,.03,.012,COL.black);
+ b.box(o+.1,o+.27,by-.024,(bz+.02-.03)/2,.006,-.03-(bz+.02)+.012,COL.black);
  if(s.sightFitted)fittedSight(b,s,bz);else telescope(b,{...telAt(s,{x0:0,x1:.3,tubeR:.0135,objR:.018,ocuR:.019,ocuL:.06,objL:.08,eyecup:.022,shade:.03,rings:[.09,.19],leftKnob:true,col:COL.black}),railZ:-.03});
  return b.parts;
 }
@@ -491,7 +678,7 @@ function mp5Build(s     ){
  b.box(.2,.32,0,bz-.012,.044,.04,COL.black);
  b.cyl(.32,.39,0,bz,.009,COL.park);
  b.cyl(.37,.395,0,bz,.011,COL.black);
- hooded(b,.34,.01,bz+.04);
+ hooded(b,.34,.01,bz+.04,bz+.008);
  // The drum, seen by the eye a few centimetres behind it.
  if(!s.sightFitted)rearSight(b,0,REAR.mp5);
  /* Working parts 7.7.1: the bolt in the port on the right, back with every shot; the cocking handle forward on the left
@@ -501,9 +688,9 @@ function mp5Build(s     ){
  b.hang(-.03,bz-.02,.1,-.3,.032,.026,COL.black);
  b.box(-.05,.12,0,bz-.025,.03,.03,COL.black);
  magazine(b,.09,bz-.035,.035,.02,.17,.35,COL.park,3);
- b.cyl(-.3,-.06,0,bz+.01,.012,COL.black);
- b.box(-.33,-.24,0,bz-.015,.036,.08,COL.black);
- b.box(-.345,-.33,0,bz-.015,.04,.1,COL.rubber);
+ b.cyl(-.3,-.004,0,bz+.01,.012,COL.black,'tube');
+ b.box(-.33,-.24,0,bz-.015,.036,.08,COL.black,'stock');
+ b.box(-.345,-.33,0,bz-.015,.04,.1,COL.rubber,'stock');
  if(s.sightFitted)fittedSight(b,s,bz);
  return b.parts;
 }
@@ -524,10 +711,10 @@ function shotgunBuild(s     ){
  b.box(.548,.556,0,-.012,.003,.024,COL.black,'post');
  b.box(.548,.556,-.008,-.014,.003,.02,COL.black);b.box(.548,.556,.008,-.014,.003,.02,COL.black);
  b.box(.546,.558,0,(bz+.0165-.024)/2,.022,Math.abs(bz+.0165-(-.024)),COL.black);
- b.hang(-.03,bz-.03,.1,-.34,.033,.026,COL.black);
- b.cyl(-.3,-.04,0,bz+.012,.014,COL.black);
- b.box(-.315,-.21,0,bz-.005,.036,.07,COL.black);
- b.box(-.335,-.315,0,bz-.025,.04,.12,COL.rubber);
+ b.hang(-.03,bz-.02,.11,-.34,.033,.026,COL.black);
+ b.cyl(-.3,-.04,0,bz+.012,.014,COL.black,'tube');
+ b.box(-.315,-.21,0,bz-.005,.036,.07,COL.black,'stock');
+ b.box(-.335,-.315,0,bz-.025,.04,.12,COL.rubber,'stock');
  return b.parts;
 }
 
@@ -562,14 +749,15 @@ function g3Build(s     ){
  b.box(s.sightR-.014,s.sightR+.014,0,bz+.03,.02,.024,COL.black);
  hooded(b,s.sightR,.01,-.014);
  if(!s.sightFitted)rearSight(b,0,REAR.g3);
+ b.box(-.012,.014,0,(bz+.027-.0245)/2,.022,-.0245-(bz+.027),COL.black);
  /* Working parts 7.7.1: the bolt in the port on the right, back with each shot (the cocking handle stays forward) */
  b.box(.12,.18,.0155,bz+.006,.0012,.013,COL.steel,'bolt');
  b.hang(.0,bz-.026,.1,-.3,.032,.026,COL.black);
  b.box(.0,.07,0,bz-.04,.018,.004,COL.black);
  magazine(b,.1,bz-.024,.032,.024,.19,.12,COL.black,3);
- b.box(-.33,-.02,0,bz-.006,.038,.05,COL.black);
- b.obox([-.2,0,bz-.055],[Math.cos(.2),0,Math.sin(.2)],[-Math.sin(.2),0,Math.cos(.2)],[.26,.036,.05],COL.black);
- b.box(-.35,-.33,0,bz-.03,.042,.12,COL.rubber);
+ b.box(-.33,-.02,0,bz-.006,.038,.05,COL.black,'stockF');
+ b.obox([-.2,0,bz-.055],[Math.cos(.2),0,Math.sin(.2)],[-Math.sin(.2),0,Math.cos(.2)],[.26,.036,.05],COL.black,'stockF');
+ b.box(-.35,-.33,0,bz-.03,.042,.12,COL.rubber,'stockF');
  if(s.sightFitted)fittedSight(b,s,bz);
  return b.parts;
 }
@@ -593,22 +781,25 @@ const PALIAS     ={m9:'beretta92',glock17:'g17'};
    slide runs behind the rear sight and past the front one; tang: the frame behind the slide; ga: the grip's rake
    from the vertical (rad; the Luger's 55 degrees to the bore); gl: the grip's length; hammer: 'sa' cocked between
    shots, 'dasa' cocked after a shot and let down after a lull, 'da' a revolver's, down, null a striker. */
+/* (One gun 7.375) The dark finishes are a third lighter than they were drawn: black oxide, nitride and blueing give back
+   three or four hundredths of the light on them, and at a hundredth and a half every face of a pistol was the same black
+   in daylight, its shape lost. */
 const PF     ={
- glock:{sw:.0255,sh:.028,blade:.0061,rear:.009,front:.008,tang:.012,ga:.38,gl:.125,col:'#1f2224',frame:'#272b2d'},
- sig:{sw:.0255,sh:.030,blade:.0058,rear:.008,front:.009,tang:.012,ga:.33,gl:.125,col:'#1c1e20',frame:'#222527'},
- mp:{sw:.025,sh:.028,blade:.0058,rear:.009,front:.008,tang:.012,ga:.33,gl:.122,col:'#1f2123',frame:'#25282a'},
- beretta:{sw:.028,sh:.027,blade:.0055,rear:.008,front:.007,tang:.012,ga:.30,gl:.125,hammer:'dasa',col:'#232527',grips:'#1a1a1a',open:true},
- p38:{sw:.027,sh:.025,blade:.005,rear:.008,front:.007,tang:.01,ga:.33,gl:.12,hammer:'dasa',col:'#2b2d2b',grips:'#3b2a20',open:true},
- m1911:{sw:.0235,sh:.024,blade:.004,rear:.012,front:.009,tang:.018,ga:.32,gl:.125,hammer:'sa',col:'#26282d',grips:'#6b3f22',beaver:true},
- hipower:{sw:.025,sh:.024,blade:.0045,rear:.011,front:.008,tang:.014,ga:.3,gl:.125,hammer:'sa',col:'#2f3133',grips:'#1c1c1c'},
- tt33:{sw:.0235,sh:.026,blade:.0042,rear:.012,front:.007,tang:.012,ga:.3,gl:.12,hammer:'sa',col:'#262729',grips:'#2b201a'},
- makarov:{sw:.030,sh:.024,blade:.0042,rear:.01,front:.008,tang:.01,ga:.3,gl:.105,hammer:'dasa',col:'#2a2c2e',grips:'#4a2b1b',round:true},
- compact:{sw:.025,sh:.026,blade:.0055,rear:.008,front:.008,tang:.011,ga:.33,gl:.1,col:'#1f2123',frame:'#25282a'},
- pocket:{sw:.018,sh:.02,blade:.0018,rear:.006,front:.006,tang:.008,ga:.3,gl:.072,col:'#1e2022',frame:'#24272a'},
- luger:{sw:.022,sh:.022,blade:.0045,rear:.004,front:.003,tang:.006,ga:.6,gl:.11,col:'#1f2228',grips:'#5c3a1f'},
- rimfire:{sw:.026,sh:.026,blade:.007,rear:.006,front:.004,tang:.02,ga:.32,gl:.12,col:'#1d1f20',frame:'#232526'},
- revolver:{sw:.02,sh:.02,blade:.0006,rear:.004,front:.003,tang:.004,ga:.42,gl:.11,hammer:'da',col:'#23262c',grips:'#6d4024',cylR:.0183,cylL:.0396},
- topbreak:{sw:.02,sh:.02,blade:.0035,rear:.006,front:.003,tang:.004,ga:.48,gl:.115,hammer:'da',col:'#1e2024',grips:'#191919',cylR:.0205,cylL:.033}
+ glock:{sw:.0255,sh:.028,blade:.0061,rear:.009,front:.008,tang:.012,ga:.38,gl:.125,col:'#282c2f',frame:'#272b2d'},
+ sig:{sw:.0255,sh:.030,blade:.0058,rear:.008,front:.009,tang:.012,ga:.33,gl:.125,col:'#24272a',frame:'#222527'},
+ mp:{sw:.025,sh:.028,blade:.0058,rear:.009,front:.008,tang:.012,ga:.33,gl:.122,col:'#282b2e',frame:'#25282a'},
+ beretta:{sw:.028,sh:.027,blade:.0055,rear:.008,front:.007,tang:.012,ga:.30,gl:.125,hammer:'dasa',col:'#2e3033',grips:'#1a1a1a',open:true},
+ p38:{sw:.027,sh:.025,blade:.005,rear:.008,front:.007,tang:.01,ga:.33,gl:.12,hammer:'dasa',col:'#383b38',grips:'#3b2a20',open:true},
+ m1911:{sw:.0235,sh:.024,blade:.004,rear:.012,front:.009,tang:.018,ga:.32,gl:.125,hammer:'sa',col:'#31343b',grips:'#6b3f22',beaver:true},
+ hipower:{sw:.025,sh:.024,blade:.0045,rear:.011,front:.008,tang:.014,ga:.3,gl:.125,hammer:'sa',col:'#3d4042',grips:'#1c1c1c'},
+ tt33:{sw:.0235,sh:.026,blade:.0042,rear:.012,front:.007,tang:.012,ga:.3,gl:.12,hammer:'sa',col:'#313335',grips:'#2b201a'},
+ makarov:{sw:.030,sh:.024,blade:.0042,rear:.01,front:.008,tang:.01,ga:.3,gl:.105,hammer:'dasa',col:'#37393c',grips:'#4a2b1b',round:true},
+ compact:{sw:.025,sh:.026,blade:.0055,rear:.008,front:.008,tang:.011,ga:.33,gl:.1,col:'#282b2e',frame:'#25282a'},
+ pocket:{sw:.018,sh:.02,blade:.0018,rear:.006,front:.006,tang:.008,ga:.3,gl:.072,col:'#272a2c',frame:'#24272a'},
+ luger:{sw:.022,sh:.022,blade:.0045,rear:.004,front:.003,tang:.006,ga:.6,gl:.11,col:'#282c34',grips:'#5c3a1f'},
+ rimfire:{sw:.026,sh:.026,blade:.007,rear:.006,front:.004,tang:.02,ga:.32,gl:.12,col:'#26282a',frame:'#232526'},
+ revolver:{sw:.02,sh:.02,blade:.0006,rear:.004,front:.003,tang:.004,ga:.42,gl:.11,hammer:'da',col:'#2e3139',grips:'#6d4024',cylR:.0183,cylL:.0396},
+ topbreak:{sw:.02,sh:.02,blade:.0035,rear:.006,front:.003,tang:.004,ga:.48,gl:.115,hammer:'da',col:'#272a2f',grips:'#191919',cylR:.0205,cylL:.033}
 };
 /* Each gun's own: finish (the M1911A1 parkerised with brown grips, the M17 and M18 coyote, the 686 stainless), the
    686's L-frame cylinder (1.56 in) and underlug and adjustable sight, the Enfield's spurless double-action hammer,
@@ -628,6 +819,7 @@ function pistolSpec(id     ){
  const SS=root.CinderSim&&root.CinderSim.Simulation,G=SS&&SS.pistolCatalogue&&SS.pistolCatalogue[PALIAS[id]||id],cat=PALIAS[id]||id;
  if(!G)return null;
  const pf=PFAM[id]||'glock',f={...PF[pf],...(PID[cat]||{})},w=SS.weaponProfiles&&SS.weaponProfiles[cat]||{};
+ const LD=SS.pistolLoads&&SS.pistolLoads[G.load]||{};
  /* The sight line over the bore: a slide's blade over the top of the slide; a revolver's over its top strap, which
     clears the cylinder round the bore (so a revolver's sights stand high over its barrel). */
  const rev=pf==='revolver'||pf==='topbreak',R=G.sight/1000,sightH=rev?f.cylR+.008+f.blade:f.blade+f.sh*.55;
@@ -641,6 +833,7 @@ function pistolSpec(id     ){
  const webZ=Math.min(webZ0,gz),webX=gx-.022;
  return{fam:'pistolX',id,cat,pf,f,G,rev,sightH,radius:R,s0,s1,eyeX:-.47,muzzle:s1+.002,zero:25,zeros:[15,25,50],weight:G.kg,cls:'pistol',
   web:[webX,0,webZ],gx,gz,ga,gl:f.gl,magDir:[-Math.sin(ga),0,-Math.cos(ga)],release:G.release,cap:G.cap,hammer:f.hammer||null,
+  caseLen:LD.cs||w.caseLen||.019,calR:(LD.bore||9)/2000,
   /* the slide's travel: the case's length and the run past the magazine (7.7.1: EST 21 mm, so about 40 mm for a 9 mm and
      46 for a .45, as the slides measure; it was the case and 9 mm) */
   holdOpen:!rev&&!f.noHold,travel:pf==='rimfire'?.024:Math.max(.03,(w.caseLen||.019)+.021),sights:G.sights,tritium:TRITIUM.has(cat),
@@ -672,37 +865,91 @@ function pistolSights(b     ,s     ,x0     ,top     ){
  if(k.dots||k.u)b.disc(R-.0027,0,-.0022,.0011,COL.white,dot);
  if(s.cat==='sw686')b.box(R-.0027,R-.0024,0,-.0022,k.post*.9,.0034,COL.red);
 }
+/* A darker shade of a finish, for what is cut into it. */
+function darker(hex        ,k        ){
+ const v=parseInt(hex.slice(1),16),c=(x        )=>Math.max(0,Math.min(255,Math.round(x*k))).toString(16).padStart(2,'0');
+ return '#'+c(v>>16&255)+c(v>>8&255)+c(v&255);
+}
 /* A slide pistol. */
 function slideBuild(s     ){
  const b     =builder(),f=s.f,bz=-s.sightH,top=-f.blade,bot=top-f.sh,sw=f.sw,col=f.col,frame=f.frame||col,s0=s.s0,s1=s.s1,R=s.radius;
  const mid=(top+bot)/2;
+ /* (One gun 7.375) The barrel is the frame's, and stays when the slide runs back: as long as the catalogue has it, so
+    the breech face is that far behind the muzzle, and as thick as its round. The slide is built round it in its real
+    pieces, its port a hole in it: the chamber fills the port with the gun in battery; with the slide back the bare
+    barrel stands out of its nose, the port is over the magazine and the next round shows in it. (It was one solid box,
+    with a black stub for a muzzle: back, it showed nothing of the gun inside it.) */
+ const B=Math.min((s.G.barrel||110)/1000,s1-s0-.04),xb=s1+.001-B,cl=s.caseLen||.019,cr=s.calR||.0045,br=cr+.0024;
+ const p0=xb-.002,p1=Math.min(s1-.028,xb+cl+.015);
  if(f.open){
-  /* The open top: a full slide at the back, then its two sides and the front ring with the barrel showing between. */
+  /* The open top: a full slide at the back, then its two sides and the front ring with the barrel showing between,
+     the chamber's square shoulders under the opening. */
   const xo=s0+(s1-s0)*.36,xr=s1-.024;
   b.box(s0,xo,0,mid,sw,f.sh,col,'slide');
   for(const sy of [-1,1])b.box(xo,xr,sy*(sw/2-.003),mid-.002,.006,f.sh-.004,col,'slide');
-  b.box(xr,s1,0,mid-.001,sw,f.sh-.002,col,'slide');
-  b.cyl(xo-.014,s1-.003,0,bz,.0068,COL.steel);
- }else if(f.round){
-  /* The Makarov's slide, round on top. */
-  b.box(s0,s1,0,mid-f.sh*.15,sw,f.sh*.7,col,'slide');
-  b.cyl(s0+.004,s1-.004,0,top-f.sh*.42,f.sh*.42,col,'slide');
- }else b.box(s0,s1,0,mid,sw,f.sh,col,'slide');
- // Grasping grooves at the back of the slide, each side.
+  b.box(xr,s1,0,mid,sw,f.sh,col,'slide');
+  b.cyl(xo-.014,s1+.0008,0,bz,br,COL.steel,'barrel');
+  b.box(xo-.012,xo+cl+.004,0,bz+.0005,br*2+.003,br*2+.001,COL.steel,'barrel');
+  /* its case leaves up through the open top (a P38's to the left) */
+  s.caseOut={at:[xo+.012,.003,top+.002],dir:s.pf==='p38'?[-.1,-.8,.6]:[-.15,.7,.7]};
+ }else{
+  /* A closed slide: the breech end and the nose solid, and round the port the left wall, the left of the top and the
+     foot of the right wall. A Makarov's is round on top. */
+  const wt=.0035,wh=f.round?f.sh*.7:f.sh,wz=f.round?mid-f.sh*.15:mid,ct=(f.round?top-f.sh*.3:top)-.0008;
+  const solid=(x0        ,x1        )=>{
+   b.box(x0,x1,0,wz,sw,wh,col,'slide');
+   if(f.round)b.cyl(x0+.004,x1-.004,0,top-f.sh*.42,f.sh*.42,col,'slide');
+  };
+  solid(s0,p0);solid(p1,s1);
+  b.box(p0,p1,-(sw/2-wt/2),wz,wt,wh,col,'slide');
+  b.box(p0,p1,-sw*.3,ct-.0007,sw*.4,.003,col,'slide');
+  b.box(p0,p1,sw/2-wt/2,bot+f.sh*.19,wt,f.sh*.38,col,'slide');
+  /* the chamber, square in the port, and the barrel on from it */
+  b.box(xb,xb+cl+.012,0,(ct+bz-br-.002)/2,sw-wt*2-.0016,ct-(bz-br-.002),COL.steel,'barrel');
+  b.cyl(xb+cl+.008,s1+.0008,0,bz,br,COL.steel,'barrel');
+  /* the extractor, in the right of the slide behind the port */
+  b.box(p0-.017,p0-.001,sw/2+.0002,mid+f.sh*.1,.0012,.0032,COL.dark,'slide');
+  /* a Colt's or a Tokarev's barrel bushing and the plug of its spring under it; a High Power's nose ring */
+  if(s.pf==='m1911'||s.pf==='tt33'||s.pf==='hipower'){
+   b.cyl(s1-.003,s1+.0003,0,bz,br+.002,col,'slide');
+   if(s.pf!=='hipower')b.cyl(s1-.003,s1+.0003,0,bz-br-.0048,.0042,col,'slide');
+  }
+  /* its case leaves as the slide nears the end of its run, the port by then that far back */
+  s.caseOut={at:[p0+(p1-p0)*.45-s.travel*.6,sw/2,top-.005],dir:[-.3,.85,.42]};
+ }
+ /* the bore, the recoil spring's rod under the barrel (a Makarov's spring is round its barrel), the next round at the
+    top of the magazine and the dark of the well round it */
+ b.cyl(s1-.006,s1+.0014,0,bz,cr*.92,COL.black,'barrel');
+ if(!f.round)b.cyl(xb+cl+.012,s1-.003,0,Math.max(bot+.0015,bz-br-.0042),.0028,COL.dark);
+ b.cyl(xb-cl-.011,xb-.011,0,bz-cr-.003,cr+.0006,'#b89a4e','next');b.cyl(xb-.012,xb-.0045,0,bz-cr-.003,cr*.88,'#a5673f','next');
+ b.box(xb-cl-.014,xb-.001,0,bot+.0009,sw-.01,.0018,COL.dark);
+ // Grasping grooves at the back of the slide, each side (and at the front of an M17's and an M&P's).
  for(let i=0;i<6;i++){const x=s0+.005+i*.0042;for(const sy of [-1,1])b.box(x,x+.0016,sy*(sw/2+.0003),mid,.0008,f.sh*.72,COL.black,'slide');}
- b.cyl(s1-.003,s1+.0012,0,bz,.0048,COL.black,'slide');
+ if(s.pf==='sig'||s.pf==='mp')for(let i=0;i<5;i++){const x=s1-.012-i*.0042;for(const sy of [-1,1])b.box(x,x+.0016,sy*(sw/2+.0003),mid,.0008,f.sh*.72,COL.black,'slide');}
  // The frame, the tang over the web of the hand (a 1911's grip safety), the trigger guard and trigger.
- const fb=bot-.016,tb=s0-f.tang;
- b.box(tb+.004,Math.min(s1-.01,R*.92),0,(bot+fb)/2,sw-.002,bot-fb,frame);
+ /* (the guard ends under the frame's own front: a pocket gun's stood out past its frame, joined to nothing) */
+ const fb=bot-.016,tb=s0-f.tang,fx1=Math.min(s1-.01,R*.92);
+ b.box(tb+.004,fx1,0,(bot+fb)/2,sw-.002,bot-fb,frame);
  b.box(tb,s0+.006,0,bot-.0035,sw-.003,.007,f.beaver?COL.dark:frame);
- const gx=tb+.03;
- b.box(gx+.028,gx+.08,0,fb-.022,sw*.5,.004,frame);
- b.box(gx+.076,gx+.082,0,fb-.011,sw*.5,.022,frame);
+ const gx=tb+.03,gf=Math.min(gx+.079,fx1-.004);
+ b.box(gx+.028,gf+.003,0,fb-.022,sw*.5,.004,frame);
+ b.box(gf-.003,gf+.003,0,fb-.011,sw*.5,.022,frame);
  b.box(gx+.034,gx+.039,0,fb-.008,.005,.016,COL.black,'trig');
- // The grip, raked back, its panels; the magazine in it, its base showing at the bottom.
+ /* (One gun 7.375) The controls on the left of the frame: the slide stop over the trigger (it rises into the slide's
+    notch when the slide is held open: gl-world.ts pistolXf), the take-down lever ahead of it, the magazine's button
+    where the guard meets the grip; the rail under a service pistol's dust cover; a Beretta's trigger bar, outside its
+    frame on the right. */
+ if(s.holdOpen)b.box(gx+.036,gx+.06,-(sw/2+.0002),bot-.0034,.0022,.0044,COL.black,'stop');
+ if(fx1>gx+.082)b.box(gx+.068,gx+.077,-(sw/2-.0002),bot-.0045,.0016,.0036,COL.black);
+ if(s.release==='button')b.rod([gx+.021,-(sw/2+.0016),fb-.0035],[gx+.021,-(sw/2-.004),fb-.0035],.0032,COL.black);
+ if(s.pf==='glock'||s.pf==='sig'||s.pf==='mp'||s.cat==='g2c')for(let i=0;i<3;i++){const x=gf+.009+i*.0085;if(x+.005<fx1-.003)b.box(x,x+.005,0,fb-.0012,sw-.005,.0028,frame);}
+ if(s.pf==='beretta')b.box(gx+.02,gx+.075,sw/2-.0004,bot-.0075,.0012,.003,COL.dark);
+ // The grip, raked back, its panels (the texture moulded into a polymer frame); the magazine in it and its base plate.
  b.hang(gx,fb+.004,s.gl,-s.ga,.05,sw+.002,frame);
  if(f.grips)for(const sy of [-1,1])b.hang(gx,fb-.004,s.gl*.8,-s.ga,.042,.003,f.grips,null,sy*(sw/2+.0015));
+ else for(const sy of [-1,1])b.hang(gx-.001,fb-.012,s.gl*.62,-s.ga,.034,.0012,darker(frame,.72),null,sy*(sw/2+.0012));
  b.hang(gx+.002,fb+.002,s.gl+.006,-s.ga,.03,sw-.006,COL.dark,'mag');
+ {const d=s.magDir,L=s.gl+.005;b.hang(gx+.002+d[0]*L,fb+.002+d[2]*L,.005,-s.ga,.038,sw+.0006,COL.dark,'mag');}
  // The hammer, pivoted low at the back of the slide (the drawing turns it).
  if(s.hammer){
   const hx=s0-.003,hz=bot+.003;
@@ -714,6 +961,9 @@ function slideBuild(s     ){
  const sf=s.G.safety;
  if(sf==='thumb')for(const sy of (s.cat==='m1911a1'||s.cat==='colt1911'?[-1]:[-1,1]))b.box(tb+.004,tb+.02,sy*(sw/2+.002),bot-.006,.003,.006,COL.black);
  if(sf==='slide'||sf==='decocker')for(const sy of (s.cat==='beretta92'?[-1,1]:[-1]))b.box(s0+.003,s0+.017,sy*(sw/2+.0022),mid+.002,.003,.006,COL.black,'slide');
+ /* how its barrel comes out of lock as the slide starts back: a Browning's breech drops (about a degree and a half of
+    tilt), after 3 mm with the slide; a Beretta's and a P38's stays level; a Makarov's is fixed in its frame */
+ s.tilt=f.open||f.round?0:.026;s.brec=f.round?0:.003;
  pistolSights(b,s,0,top);
  return b.parts;
 }
@@ -782,7 +1032,10 @@ function lugerBuild(s     ){
  b.box(R-.002,R+.002,0,(bz+.0066)/2,.0018,-(bz+.0066),COL.black,'post');
  const fb=bz-.016,gx=-.012;
  b.box(gx+.02,gx+.075,0,fb-.02,.012,.004,col);
+ b.box(gx+.07,gx+.075,0,fb-.009,.012,.02,col);
  b.box(gx+.03,gx+.035,0,fb-.006,.005,.014,'#b8862b','trig');
+ /* its case goes straight up out of the open breech as the toggle breaks */
+ s.caseOut={at:[.03,0,z0+.012],dir:[-.15,.1,1]};
  b.hang(gx,fb+.004,s.gl,-s.ga,.045,f.sw+.002,col);
  for(const sy of [-1,1])b.hang(gx,fb-.004,s.gl*.8,-s.ga,.038,.003,f.grips,null,sy*(f.sw/2+.0015));
  b.hang(gx+.002,fb+.002,s.gl+.008,-s.ga,.028,f.sw-.006,COL.dark,'mag');
@@ -804,8 +1057,10 @@ function rimfireBuild(s     ){
  const fb=bz-.014,gx=-.028;
  b.box(gx+.004,.06,0,(bz-.008+fb)/2,.022,.012,f.frame);
  b.box(gx+.03,gx+.08,0,fb-.022,.012,.004,f.frame);
+ b.box(gx+.075,gx+.08,0,fb-.0125,.012,.023,f.frame);
  b.box(gx+.034,gx+.039,0,fb-.008,.005,.016,COL.black,'trig');
  b.hang(gx,fb+.004,s.gl,-s.ga,.05,.03,f.frame);
+ s.caseOut={at:[-.005,.0125,bz+.003],dir:[-.1,.9,.35]};
  b.hang(gx+.002,fb+.002,s.gl+.006,-s.ga,.028,.02,COL.steel,'mag');
  b.box(gx+.004,gx+.02,-.018,fb+.004,.003,.006,COL.black);
  return b.parts;
@@ -824,9 +1079,10 @@ function launcherBuild(s     ){
  b.cyl(-.44,-.4,0,bz,.046,COL.odDark);b.cyl(.56,.62,0,bz,.046,COL.odDark);
  b.box(-.16,-.04,0,bz-.05,.03,.04,COL.black);
  b.hang(-.12,bz-.06,.07,-.15,.03,.026,COL.black);
- b.hang(.12,bz-.05,.06,.2,.026,.024,COL.black);
+ b.hang(.12,bz-.04,.07,.2,.026,.024,COL.black);
  // Rear sight (a small aperture on a post) and the front sight's frame with range posts.
  rearSight(b,0,REAR.at4);
+ b.box(-.004,.004,0,(bz+.04-.017)/2,.008,-.017-(bz+.04),COL.black);
  const fx=.34;
  b.box(fx-.004,fx+.004,0,(bz+.042-.02)/2,.03,Math.abs(bz+.042)-.02,COL.black);
  b.box(fx-.002,fx+.002,-.016,.0,.003,.04,COL.black);b.box(fx-.002,fx+.002,.016,.0,.003,.04,COL.black);
@@ -841,7 +1097,7 @@ function rpgBuild(s     ){
  b.cyl(-.6,.3,0,bz,.021,COL.tube);
  b.cyl(-.62,-.56,0,bz,.032,COL.tube);
  b.cyl(-.25,.04,0,bz,.028,COL.wood);
- b.hang(-.1,bz-.025,.08,-.2,.028,.024,COL.wood);b.hang(.08,bz-.025,.08,.05,.028,.024,COL.wood);
+ b.hang(-.1,bz-.025,.08,-.2,.028,.024,COL.wood);b.hang(.08,bz-.019,.086,.05,.028,.024,COL.wood);
  // The rocket: motor, warhead.
  b.cyl(.3,.42,0,bz,.024,COL.odDark,'round');
  b.tube(.42,.56,0,bz,.032,.042,.02,COL.warhead,12,'round');
@@ -881,14 +1137,16 @@ const SPECS     ={
  m110:{fam:'ar',k:1.12,sightH:.072,eyeX:-.09,muzzle:.74,hgEnd:.5,handguard:'free',stock:'sr25',cheek:true,mag:'sr25',flash:.07,bipod:true,
   zero:100,zeros:[100,200,300,400,500,600,700,800],weight:6.9,furniture:COL.tanDark,
   optic:{kind:'scope',id:'mk4lrt',mag:[3.5,10],apparent:.4,relief:.09,reticle:'mildot',tel:{...LEU,col:COL.black}},grip:[-.045,0,-.13],fore:[.32,0,-.11],cls:'rifle'},
- dmr762:{fam:'sniper',sightH:.07,eyeX:-.09,muzzle:.82,hgEnd:.5,brake:.06,bipod:true,zero:100,zeros:[100,200,300,400,500,600,700,800],weight:6.4,furniture:COL.tan,
+ dmr762:{fam:'sniper',sightH:.07,eyeX:-.09,muzzle:.745,hgEnd:.5,brake:.06,bipod:true,zero:100,zeros:[100,200,300,400,500,600,700,800],weight:6.4,furniture:COL.tan,
   optic:{kind:'scope',id:'mk4lrt',mag:[3.5,10],apparent:.4,relief:.09,reticle:'mildot'},tel:{...LEU,col:COL.black},grip:[-.05,0,-.125],fore:[.3,0,-.1],cls:'rifle',magLen:.1},
- sniper338:{fam:'sniper',sightH:.075,eyeX:-.09,muzzle:1.02,hgEnd:.42,brake:.085,brakeR:.019,barrelR:.012,bolt:true,bipod:true,zero:100,zeros:[100,200,300,400,500,600,700,800,900,1000],weight:7.4,furniture:COL.od,
+ sniper338:{fam:'sniper',sightH:.075,eyeX:-.09,muzzle:.875,hgEnd:.42,brake:.085,brakeR:.019,barrelR:.012,bolt:true,bipod:true,zero:100,zeros:[100,200,300,400,500,600,700,800,900,1000],weight:7.4,furniture:COL.od,
   optic:{kind:'scope',id:'pmii525',mag:[5,25],apparent:.37,relief:.09,reticle:'mildot'},tel:{x0:0,x1:.4,tubeR:.017,objR:.031,ocuR:.022,ocuL:.085,objL:.12,col:COL.black},grip:[-.05,0,-.13],fore:[.3,0,-.1],cls:'rifle'},
- amr127:{fam:'sniper',sightH:.085,eyeX:-.09,muzzle:1.3,hgEnd:.55,brake:.12,brakeR:.03,barrelR:.016,bipod:true,zero:300,zeros:[100,300,500,700,900,1100,1300,1500],weight:14,furniture:COL.black,magLen:.12,
+ amr127:{fam:'sniper',sightH:.085,eyeX:-.09,muzzle:1.0,hgEnd:.55,brake:.12,brakeR:.03,barrelR:.016,bipod:true,zero:300,zeros:[100,300,500,700,900,1100,1300,1500],weight:14,furniture:COL.black,magLen:.12,
   optic:{kind:'scope',id:'mk4m3',mag:10,apparent:.38,relief:.095,reticle:'mildot'},tel:{x0:0,x1:.36,tubeR:.015,objR:.03,ocuR:.021,col:COL.black},grip:[-.05,0,-.14],fore:[.4,0,-.12],cls:'rifle'},
- svd:{fam:'svd',sightH:.07,eyeX:-.068,muzzle:.88,zero:100,zeros:[100,200,300,400,500,600,700,800,900,1000],weight:4.5,
-  optic:{kind:'scope',id:'pso1',mag:4,apparent:.42,relief:.068,reticle:'pso1'},grip:[-.16,0,-.13],fore:[.15,0,-.1],cls:'rifle'},
+ /* (One gun 7.375) The chassis rifles' and the SVD's barrels end where the battle's guns do (ragdoll.ts GUNS: 1.10, 1.25,
+    1.45 and 1.22 m from the butt): the firer's models were 8 to 30 cm longer than the guns the battle holds. */
+ svd:{fam:'svd',sightH:.07,eyeX:-.068,muzzle:.926,zero:100,zeros:[100,200,300,400,500,600,700,800,900,1000],weight:4.5,
+  optic:{kind:'scope',id:'pso1',mag:4,apparent:.42,relief:.068,reticle:'pso1'},grip:[.03,.016,-.13],fore:[.33,.016,-.1],cls:'rifle'},
  /* Sight radii as quoted where marked in the notes above them; the eye relief at a cheek weld (`eyeX`) EST from the
     stocks' drawings. G3: 573 mm, the drum at the back of the receiver. */
  g3:{fam:'g3',sightH:.06,eyeX:-.09,muzzle:.66,brake:.05,sightR:.573,zero:300,zeros:[100,200,300,400],weight:4.4,
@@ -897,19 +1155,31 @@ const SPECS     ={
   grip:[-.18,0,-.11],fore:[.1,0,-.09],cls:'rifle'},
  ak103:{fam:'ak',sightH:.058,eyeX:-.3,muzzle:.48,brake:.06,sightR:.378,zero:300,zeros:[100,200,300,400,500,600],weight:3.8,furniture:COL.black,magCol:COL.black,
   grip:[-.18,0,-.11],fore:[.1,0,-.09],cls:'rifle'},
- rpd:{fam:'ak',sightH:.058,eyeX:-.3,muzzle:.62,brake:.04,sightR:.52,zero:300,zeros:[100,200,300,400,500,600,800],weight:7.4,furniture:COL.wood,stock:'wood',magCol:COL.park,
+ /* (One gun 7.375) the RPD is the belt-fed gun it is, its drum under it: it was drawn as a Kalashnikov with a magazine */
+ rpd:{fam:'mg',sightH:.058,eyeX:-.3,muzzle:.62,recB:-.22,recF:.1,recW:.046,sightR:.52,zero:300,zeros:[100,200,300,400,500,600,800],weight:7.4,
+  rearOn:'tangent',tangent:.08,cover:[-.2,-.03],belt:'rpd',feedX:-.085,drum:[-.085,.078,.066],mouth:[.04,-.05],boxCol:COL.odDark,
+  cock:-.06,hider:.03,gasX:.28,gasZ:.028,guard:[.1,.26],bipodX:.43,stock:'club',front:'hood',wood:true,barrelR:.011,
   grip:[-.18,0,-.11],fore:[.14,0,-.09],cls:'mg'},
- /* The belt-fed guns (Living 2 FPS). The M249's rear sight is on the back of the receiver, ten centimetres from the
-    eye, 490 mm from the front post (EST, drawings); it was drawn 2.6 cm across, with a solid block under it, as big as
-    a matchbox held at the end of the nose. The M240's leaf and the PKM's notch are at the FRONT of the receiver, ahead
-    of the feed cover, 27-30 cm from the eye (EST): they were put where the M249's is, and the PKM's carrying handle
-    stood up through the sight picture. PKM sight radius 663 mm (as quoted); M240 EST. The PKM feeds from the right. */
- m249:{fam:'mg',sightH:.078,eyeX:-.1,muzzle:.66,recB:-.09,recF:.22,sightR:.49,shield:true,boxX:.05,zero:300,zeros:[300,400,500,600,700,800,1000],weight:7.5,
-  rear:REAR.m249,grip:[-.09,0,-.128],fore:[.3,0,-.12],cls:'mg'},
- m240b:{fam:'mg',sightH:.085,eyeX:-.27,muzzle:.76,recB:-.31,recF:.1,sightR:.68,boxX:-.06,zero:300,zeros:[300,500,700,900,1100],weight:12.3,
-  rear:REAR.m240,grip:[-.31,0,-.135],fore:[.16,0,-.13],cls:'mg'},
- pkm:{fam:'mg',sightH:.06,eyeX:-.3,muzzle:.72,recB:-.3,recF:.04,sightR:.663,rearNotch:true,hood:true,wood:true,boxX:-.08,feedRight:true,boxCol:COL.odDark,zero:300,zeros:[300,500,700,900,1100,1500],weight:8.4,
-  grip:[-.3,0,-.11],fore:[.14,0,-.1],cls:'mg'},
+ /* The belt-fed guns (Living 2 FPS; laid out again in One gun 7.375, see mgBuild). Along the gun from its rear sight, m:
+    `recB`, `recF` the receiver; `cover` the feed cover, hinged at its front; `feedX` where the belt goes in and `mouth`
+    [out to the feed side, over the bore] where it leaves its `box` [from, to, out to the feed side, across, its top over
+    the bore, deep]; `port` [from, to, over the bore, high] on `portSide` (1 right, -1 left; none: the cases drop out
+    of the bottom); `cock` the cocking handle; `handle` the carrying handle [from, to, over the bore]; `bipodX` where
+    gl-world.ts BIPOD has its legs. The M249's sight radius 490 mm (EST, drawings); the PKM's 663 (as quoted); the
+    M240's EST 830, from its length (1.24 m), the leaf 30 cm from the butt plate and the blade 11 cm from the muzzle.
+    The PKM feeds from the right and throws its cases out to the left. */
+ m249:{fam:'mg',sightH:.078,eyeX:-.1,muzzle:.66,recB:-.13,recF:.22,sightR:.49,zero:300,zeros:[300,400,500,600,700,800,1000],weight:7.5,
+  rear:REAR.m249,rearOn:'cover',cover:[-.014,.2],belt:'m249',feedX:.095,box:[-.01,.13,.045,.075,-.045,.11],mouth:[.05,-.043],
+  port:[.045,.105,-.014,.022],portSide:1,cock:.13,hider:.05,gasX:.44,gasZ:.03,shield:[.225,.39],guard:[.225,.42],handle:[.245,.355,.062],
+  bipodX:.515,stock:'solid',grip:[-.09,0,-.128],fore:[.3,0,-.12],cls:'mg'},
+ m240b:{fam:'mg',sightH:.085,eyeX:-.16,muzzle:.94,recB:-.06,recF:.32,recW:.054,recTop:.03,recBot:-.045,sightR:.83,zero:300,zeros:[300,500,700,900,1100],weight:12.3,
+  rear:REAR.m240,rearOn:'leaf',cover:[.03,.28],belt:'m240b',feedX:.2,box:[.13,.25,.07,.06,-.05,.105],boxCol:COL.tanDark,mouth:[.07,-.048],
+  cock:.12,hider:.07,gasX:.6,gasZ:.035,shield:[.325,.5],guard:[.33,.52],handle:[.33,.43,.075],barrelR:.013,
+  bipodX:.72,stock:'m240',grip:[-.015,0,-.146],fore:[.17,0,-.155],cls:'mg'},
+ pkm:{fam:'mg',sightH:.06,eyeX:-.3,muzzle:.72,recB:-.2,recF:.12,recW:.048,sightR:.663,zero:300,zeros:[300,500,700,900,1100,1500],weight:8.4,
+  rearOn:'tangent',tangent:.09,cover:[-.195,-.012],belt:'pkm',feedX:-.06,feedRight:true,box:[-.135,.015,.03,.075,-.04,.1],boxCol:COL.odDark,mouth:[.052,-.038],
+  port:[-.1,-.04,-.006,.02],portSide:-1,cock:-.03,hider:.06,gasX:.3,gasZ:.028,handle:[.14,.24,.05],
+  bipodX:.5,stock:'skeleton',front:'hood',wood:true,grip:[-.145,0,-.11],fore:[.14,0,-.1],cls:'mg'},
  mp5:{fam:'mp5',sightH:.05,eyeX:-.07,muzzle:.395,sightR:.34,zero:100,zeros:[25,50,100,200],weight:2.9,grip:[-.04,0,-.1],fore:[.26,0,-.09],cls:'smg'},
  shotgun:{fam:'shotgun',sightH:.05,eyeX:-.075,muzzle:.58,sightR:.552,zero:50,zeros:[25,50,75,100],weight:3.8,grip:[-.04,0,-.11],fore:[.3,0,-.1],cls:'rifle'},
  m9:{fam:'pistol',sightH:.019,eyeX:-.36,muzzle:.207,zero:25,zeros:[15,25,50],weight:1,grip:[.02,0,-.06],fore:[.03,-.01,-.07],cls:'pistol'},
@@ -925,7 +1195,9 @@ SPECS.svd.optic.tel={x0:0,x1:.3,tubeR:.0135,objR:.018,ocuR:.019};
    their own: a townsman's pump as the shotgun with its fore-end worked by hand, an AKM as the AK-103, the patrol rifle as
    the M4, a deer rifle as the bolt gun in wood with a hunter's 3.5-10 power scope (EST, a 22-inch barrel). */
 SPECS.r870={...SPECS.shotgun,pump:true,fore:[.365,0,-.1]};
-SPECS.akm={...SPECS.ak103};
+/* (One gun 7.375) the AKM its own: wooden furniture, a steel magazine, and the short slant compensator on a 415 mm barrel
+   (it was the AK-103 over again, black polymer and 4 cm longer than the 88 cm the battle holds it at) */
+SPECS.akm={...SPECS.ak103,muzzle:.445,brake:.025,furniture:COL.wood,magCol:COL.park,weight:3.6};
 SPECS.ar15p={...SPECS.m4a1};
 SPECS.hunting308={...SPECS.sniper338,muzzle:.88,hgEnd:.4,brake:.035,brakeR:.0115,barrelR:.0105,bipod:false,weight:3.6,furniture:COL.wood,
  zero:100,zeros:[100,200,300,400],optic:{kind:'scope',id:'hunter',mag:[3,9],reticle:'duplex'},
@@ -944,10 +1216,80 @@ function keyOf(id     ,role     ){
  return SPECS[id]?id:ROLE[role]&&SPECS[ROLE[role]]?ROLE[role]:'m4a1';
 }
 function spec(id     ,role     ){return SPECS[keyOf(id,role)];}
+/* ---- One gun 7.375: the gun as the pose holds it ------------------------------------------------------------------
+
+   The same model is drawn in a man's hands seen from outside (gl-world.ts nearGun), where his hands, his shoulder and
+   the muzzle are the pose's (ragdoll.ts GUNS, gripOf, gripHand). So each model says where it sits on the pose's line from
+   butt to muzzle, `held`: `ot`, the model's origin (its rear sight) along that line, found by laying the model's grip on
+   the pose's firing hand; `butt`, the pose's butt plate in the model's own frame; `muz`, how far the model's muzzle is
+   past the pose's (negative: short of it); `be`, how far the model's own butt lies from the pose's once its stock is
+   fitted (negative: behind it, in his shoulder); `ok`, whether the two agree closely enough for the model to be the gun
+   in his hands (FIT: a butt within 3.5 cm behind and 5 cm ahead of his shoulder, a muzzle no more than 4.5 cm past the
+   battle's; a pistol has no butt to fit). A stock that slides (`stock` parts, on its `tube`) is run in to the pose's
+   shoulder, as a man sets his own, by no more than its travel; a fixed one (`stockF`) is made that long. The firer never
+   sees his own stock, so the models' were whatever length their drawing gave them: 6 to 12 cm long of the real guns. */
+/* (`can`: a suppressor is on the end of the same carbine, and the battle's muzzle is the carbine's own: a model with one
+   may stand that much further past it. The battle's clearance does not know the can: the 7 cm are outside what it keeps
+   clear, as they always were in the firer's own view.) */
+const FIT={butt:[-.035,.05],muz:.045,can:.04,slide:.09,scale:[.5,1.25]};
+function poseFit(k     ,s     ){
+ const RD=root.CinderRagdoll;
+ if(!RD||!RD.gripOf||!RD.gripHand||!RD.gunOf||!s.grip||s.cls==='tube')return null;
+ const role=s.cls==='pistol'?'PISTOL':s.cls==='mg'?'MG':s.cls==='smg'?'SMG':'RIFLE',id=String(k).split('@')[0];
+ const g=RD.gunOf(role,id),G=RD.gripOf(role,id);
+ if(!g||!G)return null;
+ const ot=RD.gripHand(G,g,[0,0,0],[1,0,0])[0]-s.grip[0];
+ return{ot,butt:-ot,muz:ot+s.muzzle-g.len,be:0,ok:false,len:g.len};
+}
+/* the rearmost and foremost reach of a part along the gun */
+function reachX(q     ){
+ if(q.k==='box'){const ax=q.ax,az=q.az,ayx=az[1]*ax[2]-az[2]*ax[1],e=(Math.abs(ax[0]*q.s[0])+Math.abs(ayx*q.s[1])+Math.abs(az[0]*q.s[2]))/2;return[q.c[0]-e,q.c[0]+e];}
+ if(q.a)return[Math.min(q.a[0],q.b[0]),Math.max(q.a[0],q.b[0])];
+ return[q.c[0],q.c[0]];
+}
+function fitStock(p       ,f     ){
+ let x0=1e9,xr=-1e9,slides=false,any=false;
+ for(const q of p)if(q.tag==='stock'||q.tag==='stockF'){any=true;if(q.tag==='stock')slides=true;const r=reachX(q);if(r[0]<x0)x0=r[0];if(r[1]>xr)xr=r[1];}
+ if(any&&slides){
+  const dx=Math.max(0,Math.min(FIT.slide,f.butt-x0));
+  for(const q of p){
+   if(q.tag==='stock'){if(q.c)q.c[0]+=dx;else{q.a[0]+=dx;q.b[0]+=dx;}}
+   /* its tube ends inside the stock run in on it */
+   else if(q.tag==='tube'&&q.a){const lo=x0+dx+.012;if(q.a[0]<lo)q.a[0]=lo;if(q.b[0]<lo)q.b[0]=lo;}
+  }
+ }else if(any){
+  const fx=Math.max(FIT.scale[0],Math.min(FIT.scale[1],(xr-f.butt)/Math.max(.02,xr-x0)));
+  for(const q of p)if(q.tag==='stockF'){
+   if(q.c){q.c[0]=xr+(q.c[0]-xr)*fx;if(q.s&&Math.abs(q.ax[0])>.7)q.s[0]*=fx;}
+   else{q.a[0]=xr+(q.a[0]-xr)*fx;q.b[0]=xr+(q.b[0]-xr)*fx;}
+  }
+ }
+ let lo=1e9;for(const q of p){const r=reachX(q);if(r[0]<lo)lo=r[0];}
+ f.be=lo-f.butt;
+}
 function parts(id     ,role     ){
  const k=keyOf(id,role);
  let p=CACHE.get(k);if(p)return p;
  const s=SPECS[k];
+ /* (One gun 7.375) where the pose holds this gun, before it is built: a builder may lay its stock by it (mgBuild) */
+ s.held=poseFit(k,s);
+ p=build(s);
+ /* (One gun 7.375) Where its case leaves it and which way (x forward, y right, z up), for the drawing's brass: a builder's
+    own (the pistols'), else out of the port its bolt shows in, thrown to that side, a little forward and up (an AR's
+    to the right, a PKM's to the left); a belt-fed gun whose receiver is whole on both sides (an M240, an RPD) drops it
+    out of the bottom. */
+ if(!s.caseOut&&s.cls!=='tube'){
+  const q=p.find((x     )=>x.tag==='bolt')||p.find((x     )=>x.tag==='charge');
+  const c=q?(q.c||[(q.a[0]+q.b[0])/2,(q.a[1]+q.b[1])/2,(q.a[2]+q.b[2])/2]):null;
+  if(s.fam==='mg'&&!(s.portSide&&s.port))s.caseOut={at:[(s.feedX||0)-.03,0,-s.sightH+(s.recBot??-.04)],dir:[0,.12,-1]};
+  else if(c)s.caseOut={at:[c[0],c[1],c[2]],dir:[.15,c[1]<0?-.85:.85,.35]};
+ }
+ if(s.held){fitStock(p,s.held);const f=s.held;const mz=FIT.muz+(s.can?FIT.can:0);f.ok=s.cls==='pistol'?f.muz<=FIT.muz:f.be>=FIT.butt[0]&&f.be<=FIT.butt[1]&&f.muz<=mz;}
+ CACHE.set(k,p);
+ return p;
+}
+function build(s     ){
+ let p;
  switch(s.fam){
   case'ar':p=arBuild(s);break;
   case'ak':p=akBuild(s);break;
@@ -963,7 +1305,6 @@ function parts(id     ,role     ){
   case'rpg':p=rpgBuild(s);break;
   default:p=arBuild(SPECS.m4a1);
  }
- CACHE.set(k,p);
  return p;
 }
 /* The optic as the camera needs it: the optic's own figures (pov-optics.js), where its eyepiece and objective are on
@@ -1018,5 +1359,5 @@ function fit(id     ,fitId     ){
 }
 const fittable=(id     )=>!!FITTABLE[String(id||'').split('@')[0]];
 
-root.CinderViewmodels={spec,parts,optic,key:keyOf,fit,fittable,COL,SPECS};
+root.CinderViewmodels={spec,parts,optic,key:keyOf,fit,fittable,COL,SPECS,FIT,beltAt};
 })(typeof globalThis!=='undefined'?globalThis:this);

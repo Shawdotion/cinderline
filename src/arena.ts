@@ -379,6 +379,13 @@ const PROBLEMS: any=S.arenaProblems={
    const n=L<=100?16:30;
    for(let i=0;i<n;i++){const x=L*(.2+.6*r()),y=L*(.06+.88*r());
     if(r()<.4)A.wall(x,y,x+(r()<.5?0:3.5),y+(r()<.5?3.5:0),{h:1.05,t:.35,look:'barrier',tint:PAL.barrier});else A.block(x,y,L<=100?2:2.8,.6,1.1,{yaw:r()*Math.PI});}
+   /* (Bound 7.347) the start line: a low wall across the runners' front, 3.4 m out from their box and 3.5 m past it at each
+      end, the field's barrier (1.05 m): cover to fight from, and a line to go over or round. On the open floor, 47 m from
+      six rifles lying ready, the runners lost the first exchange before anyone could move (20 rounds: Blue fired 37
+      rounds to Red's 225 and never got a man off the start line). Laid from the box, not the seed: each seed keeps its
+      field. */
+   const sb=startBox(L,0,sim.arena.match[0]);
+   A.wall(sb[2]+3.4,sb[1]-3.5,sb[2]+3.4,sb[3]+3.5,{h:1.05,t:.35,look:'barrier',tint:PAL.barrier});
    /* the green line 10 m deep on both floors: at 6 m in the hall a man could stand on only 4 m of it beside the wall, and a
       section set out along it left men short of it */
    const ex=10;
@@ -387,10 +394,23 @@ const PROBLEMS: any=S.arenaProblems={
   plan(sim: any,team: number,free: any[],picture: any[],tasks: any,why: any[]){
    const A2=sim.arena,L=A2.L,z=A2.zones.find((q: any)=>q.exit),T=S._newTask;
    if(team===0){
-    free.forEach((q: any)=>{tasks[q.key]=T('MOVE',{x:(z.x0+z.x1)/2,y:clamp(q.at.y,4,L-4)},{reason:'Across to the green line',label:'the line',pace:'run',arrive:2,pressOn:true});});
+    /* (Bound 7.347) across by bounds, a fire team down and firing while the other rushes from cover to cover, in the
+       short rushes of an assault's last forty metres (ai-section.ts moveDrill): the guards lie 47 m from the start line,
+       and a man up and running under six rifles at that range is hit inside a second or two */
+    const D=S.sectionDrill;
+    free.forEach((q: any)=>{tasks[q.key]=T('MOVE',{x:(z.x0+z.x1)/2,y:clamp(q.at.y,4,L-4)},{reason:'Across to the green line',label:'the line',pace:'sprint',arrive:2,pressOn:true,
+     bound:'always',rushLeg:D.rushLeg,rushTime:D.rushTime});});
     why.push('Running the gauntlet');return true;
    }
-   free.forEach((q: any,k: number)=>{tasks[q.key]=T('DEFEND',{x:L/2,y:L*(k+1)/(free.length+1)},{face:startOf(A2,0),reason:'Holding the middle'});});
+   /* (Abreast 7.347) each section holds the line it was set out on across the middle (arenaSides), each man from his own
+      place in it (ai-section.ts lineSlots' positions), kept from the first order of the round. Given only a point, the
+      section's line closed on the middle of the hall: once contact was made its men walked up to 17 m along the open
+      floor to their places in it, not firing ("Moving: withholding unaimed fire"), while the runners lay and shot. */
+   const H=A2.held||(A2.held={});
+   free.forEach((q: any,k: number)=>{
+    const pos=H[q.key]||(H[q.key]=sim.units.filter((u: any)=>u.squad===q.key&&u.team===team&&u.alive).map((u: any)=>({x:u.x,y:u.y})));
+    tasks[q.key]=T('DEFEND',{x:L/2,y:L*(k+1)/(free.length+1)},{face:startOf(A2,0),positions:pos.length?pos:undefined,reason:'Holding the middle'});
+   });
    why.push('Holding the middle');return true;
   },
   resolve(sim: any,a: any[],b: any[]){
@@ -528,6 +548,10 @@ function shell(sim: any,F: any){
 /* ---- the round ------------------------------------------------------------------------------------------------------ */
 const matchOf=(m: any)=>{const k=String(m||'1:1').split(/[:v]/).map(Number);return[clamp(k[0]|0||1,1,40),clamp(k[1]|0||1,1,40)];};
 S.arenaMatch=matchOf;
+/* Each side's start where its problem gives none: a box against its own wall in the middle of it, deep enough for its men.
+   (Bound 7.347) One rule for the round and for a problem that lays something by it (the gauntlet's start line). */
+const startBox=(L: number,team: number,n: number)=>{const d=Math.min(L*.18,2+Math.ceil(n/4)*1.4),h=Math.min(L*.6,4+n*1.1),y0=L/2-h/2;
+ return team?[L-1.2-d,y0,L-1.2,y0+h]:[1.2,y0,1.2+d,y0+h];};
 
 /* What a page launches a round with: the skirmish made small and bare (no district to generate, no vehicles, no guns
    off the map), both sides the exercise army (the same kit, no doctrine: the fair fight), enough men made for the
@@ -590,8 +614,7 @@ P.arenaBuild=function(spec: any){
   b.windows=win;b._win=undefined;
  }
  /* each side's start: the problem's, or a box against its own wall in the middle of it, deep enough for its men */
- const box=(team: number,n: number)=>{const d=Math.min(L*.18,2+Math.ceil(n/4)*1.4),h=Math.min(L*.6,4+n*1.1),y0=L/2-h/2;
-  return team?[L-1.2-d,y0,L-1.2,y0+h]:[1.2,y0,1.2+d,y0+h];};
+ const box=(team: number,n: number)=>startBox(L,team,n);
  /* a problem may give one side its start and leave the other its wall; every box kept clear of the arena's walls */
  const inner=(b: any)=>[clamp(b[0],1.2,L-1.2),clamp(b[1],1.2,L-1.2),clamp(b[2],1.2,L-1.2),clamp(b[3],1.2,L-1.2)];
  this.arena.starts=[inner(made.starts&&made.starts[0]||box(0,nA)),inner(made.starts&&made.starts[1]||box(1,nB))];
@@ -645,13 +668,24 @@ P.arenaSides=function(nA: number,nB: number){
   }
  });
  this.resetCommandNet?.();
+ /* (Abreast 7.347) Each side set out in a line across the way it faces (towards the other side's start), 1.3 m a man at
+    the least, in ranks behind the first only where its box is too narrow for them all abreast, each rear rank half a
+    place along so its men look between the men in front. Until now the men went into columns along x whichever way the
+    side faced: against an east or west wall that is a file pointing at the enemy. The gauntlet's six guards stood in one
+    file 1.3 m apart with the runners at the end of it, every man but the front one held his fire with a mate in his line
+    ("Check fire"), and in 20 rounds Red fired in 4 and Blue lost nobody. */
  const [sa,sb]=this.arena.starts;
  for(const [t,b] of [[0,sa],[1,sb]] as any){
-  const men=sides[t],cols=Math.max(1,Math.floor((b[2]-b[0])/1.3)),rows=Math.ceil(men.length/cols),taken: any[]=[];
+  const men=sides[t],o=t?sa:sb,fx=(o[0]+o[2]-b[0]-b[2])/2,fy=(o[1]+o[3]-b[1]-b[3])/2;
+  /* across: the box's side more nearly square to the facing; depth: the other, its front the edge nearer the enemy */
+  const acrossY=Math.abs(fx)>=Math.abs(fy),a0=acrossY?b[1]:b[0],a1=acrossY?b[3]:b[2],d0=acrossY?b[0]:b[1],d1=acrossY?b[2]:b[3];
+  const front=(acrossY?fx:fy)>=0?d1:d0,back=front===d1?-1:1;
+  const per=Math.max(1,Math.floor((a1-a0)/1.3)),ranks=Math.ceil(men.length/per),taken: any[]=[];
   men.forEach((u: any,k: number)=>{
-   const c=k%cols,r=Math.floor(k/cols);
-   const at=this.arenaFreeSpot(b,b[0]+(c+.5)*(b[2]-b[0])/cols,b[1]+(r+.5)*(b[3]-b[1])/Math.max(1,rows),taken);
-   taken.push(at);u.x=at.x;u.y=at.y;u.angle=t?Math.PI:0;
+   const r=Math.floor(k/per),n=Math.min(per,men.length-r*per),c=k-r*per,slot=(a1-a0)/n;
+   const a=clamp(a0+(c+.5+(r%2?.5:0))*slot,a0+.4,a1-.4),d=front+back*(r+.5)*(d1-d0)/ranks;
+   const at=this.arenaFreeSpot(b,acrossY?d:a,acrossY?a:d,taken);
+   taken.push(at);u.x=at.x;u.y=at.y;u.angle=Math.atan2(fy,fx);
    if(this.menMoved)this.menMoved(u);
   });
  }

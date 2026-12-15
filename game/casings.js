@@ -45,6 +45,9 @@ P.casingRandom=function(){
  return this._caseSeed/4294967296;
 };
 const pick=(sim     ,[a,b]     )=>a+sim.casingRandom()*(b-a);
+/* (One gun 7.375) The guns that do not throw their case out to the right: a PKM's port is in the left of its receiver, an
+   RPD's in the bottom of it (their belts stay whole, so no link goes with the case). */
+const WAY     ={pkm:'left',rpd:'down'};
 
 function calibre(w     ){
  if(!w||!w.caliber)return 'default';
@@ -119,7 +122,8 @@ P.ejectCase=function(u     ,spec     ){
     assumed: a shooter's angle comes from several layers and only one of them is this file's
     business. */
  const bore=[u.bearing,u.turretAngle,u.angle].find(a=>Number.isFinite(a))??0;
- const side=bore+pick(this,CASE.angle)*(u.ejectLeft?-1:1);
+ const way=WAY[u.weaponId];
+ const side=bore+pick(this,CASE.angle)*(u.ejectLeft||way==='left'?-1:1);
  const speed=pick(this,CASE.eject);
  const z=(this.heightAt?.(u.x,u.y)||0)+
   (u.mountShooter?(u.muzzleZ||2.4):u.vehicle?(u.muzzleZ||2):u.posture==='prone'?.3:u.posture==='crouch'?.85:1.15);
@@ -129,7 +133,8 @@ P.ejectCase=function(u     ,spec     ){
   spin:(this.casingRandom()-.5)*14,
   angle:this.casingRandom()*Math.PI*2,
   size:spec&&spec.caseLen||caseLength(spec)||CASE.size[calibre(spec)]||CASE.size.default,   // a pistol's own case (pistols.js)
-  born:this.time,rest:false,bounced:0
+  born:this.time,rest:false,bounced:0,
+  by:u.id   // whose gun it left (the drawing starts it at that gun's port)
  };
  /* (the kick 7.37.4) a gun on a vehicle: out of its own port (portOf), the same angle and speed drawn above */
  const P0=(u.vehicle||u.mountShooter||u.mount)?portOf(this,u):null;
@@ -144,6 +149,7 @@ P.ejectCase=function(u     ,spec     ){
     A link is steel, half a 7.62 mm case's length and scaled with the round by the cube root of its charge (a .50's
     4.1 cm). They lie together beside the gun: a gunner's position is marked by brass and links. A coax's go into its
     bag with the cases (above). */
+ if(way==='down'&&!P0&&!(spec&&spec.belt)){c.vx*=.25;c.vy*=.25;c.vz=-pick(this,[.2,.9]);}
  if(spec&&spec.belt&&!P0?.out){
   const lx=c.vx,ly=c.vy;
   c.vx*=.25;c.vy*=.25;c.vz=-pick(this,[.2,.9]);

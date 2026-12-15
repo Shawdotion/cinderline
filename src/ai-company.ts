@@ -596,6 +596,22 @@ P.planSeize=function(team: any,mission: any,free: any,picture: any,tasks: any,wh
    role and its task for as long as the shape holds. Changing a base of fire's position because the
    arithmetic moved it fifteen metres is how a section spends an attack walking between fire
    positions. */
+/* (Wheels and tracks 7.344) HIS OWN ARMOUR IN THE ODDS. The enemy's hulls near an objective count five men each against an
+   attack (below) and his own counted nothing, so a company with a tank and a carrier behind it reckoned itself at the odds
+   of its riflemen alone, and fixed where it could have attacked. His own count at the same weight: a hull of his side
+   under the AI's hand that can fire (its main gun, or a manned ring gun with rounds) and either drive or reach the place
+   from where it stands. */
+P.supportingArmour=function(team: any,o: any){
+ let n=0;
+ for(const v of this.vehicles||[]){
+  if(v.team!==team||!v.alive||v.knockedOut||v.destroyed||v.civilian||v.evac)continue;
+  if(this.vehicleUnderAI&&!this.vehicleUnderAI(v))continue;
+  if(!(this.vehicleCanFire&&this.vehicleCanFire(v))&&!(this.ringGunReady&&this.ringGunReady(v)))continue;
+  if(this.vehicleMobility&&this.vehicleMobility(v)<=0&&!(this.vehicleReach&&dist(v,o)<=this.vehicleReach(v)))continue;
+  n++;
+ }
+ return n;
+};
 P.planAttack=function(team: any,o: any,est: any,group: any,tasks: any,why: any,stance: any,centre: any){
  if(!group.length)return;
  const co=this.companyNode(team);
@@ -651,7 +667,7 @@ P.planAttack=function(team: any,o: any,est: any,group: any,tasks: any,why: any,s
    const e=co.efforts[o.id]??={mode:'advance',roles:{},since:this.time,contactAt:-99};
    if(!e.inter||dist(e.inter,mass)>25)e.inter={x:mass.x,y:mass.y,name,at:this.time};}
  }
- const ratio=men/Math.max(.5,est.men+est.vehicles*5);
+ const ratio=(men+this.supportingArmour(team,o)*5)/Math.max(.5,est.men+est.vehicles*5);
  let mode;
  if(!est.men&&!est.vehicles)mode=prior&&prior.mode!=='advance'&&(this.time-prior.contactAt<COMPANY.forget||this.attackUnderway(team,prior))?prior.mode:'advance';
  else{

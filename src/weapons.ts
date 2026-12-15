@@ -174,7 +174,9 @@ P.sightReach=function(u: any){
  if(!(amb>=.99))return Infinity;
  const AK=S.attachModel,G=AK&&AK.on&&this.glassOf?this.glassOf(u):null;
  const base=(u.weapon==='MARKSMAN'&&!(AK&&AK.on)?800:u.weapon==='SCOUT'?600:500)*this.visibility;
- const glass=G?Math.max(1,G.Mh||1,G.Ms||1):1,optic=u.tradeOptic>1?u.tradeOptic:1;
+ /* (Through the glass 7.345) and his binoculars, whether or not they are up this look */
+ const B=AK&&AK.on&&this.binosGlass?this.binosGlass(u):null;
+ const glass=Math.max(1,G?Math.max(G.Mh||1,G.Ms||1):1,B?B.Ms:1),optic=u.tradeOptic>1?u.tradeOptic:1;
  return base*1.5*glass*optic;
 };
 P.perceive=function(u: any){const w=this.ensureWeapon(u),elapsed=clamp(this.time-(u.lastPerception??this.time-.4),0,1);u.lastPerception=this.time;u.spotted??={};u.seen=[];/* (On the rail 7.37.19) a marksman's 800 m stood for the telescope on his rifle: with the kit on, his glass is his reach (attach.ts glassOf) */const AK=S.attachModel,G=AK&&AK.on&&this.glassOf?this.glassOf(u):null;const sightRange=(u.weapon==='MARKSMAN'&&!(AK&&AK.on)?800:u.weapon==='SCOUT'?600:u.vehicle?600:500)*this.visibility;
@@ -197,6 +199,9 @@ P.perceive=function(u: any){const w=this.ensureWeapon(u),elapsed=clamp(this.time
     first), and how well he observes is asked once, at the first man he has a clear line to, and kept for the look:
     nothing in a look changes it, and the asking keeps nothing but what its first call made (his person, his talent). */
  const myTeam=u.team;let obsF;
+ /* (Wheels and tracks 7.344) A hull's glass is the glass of the point that sees each man (vision.ts pointGlass: its
+    gunner's sight), chosen by the eye for him; read below as a man's own glass is. */
+ const VG=u.vehicle?this.pointGlass:undefined;
  /* (Drift 7.40.3) A look whose certainties experience.js's scanning drift will weigh: every certainty written in it is
     written down first with what it was (as trucks.js's and z-percept.js's writes are), so the drift finds those that
     grew without copying every certainty the man holds and walking them all. */
@@ -214,7 +219,7 @@ P.perceive=function(u: any){const w=this.ensureWeapon(u),elapsed=clamp(this.time
     let quiet=!askLight||!eyes||v.vehicle||v._llT===this.tick;
     if(!quiet&&asks!==undefined){quiet=true;if(asks.call(this,u,v,dist(u,v)))this.levelAtCached(v);}
     if(quiet){if(GL!==undefined)GL.push(v.id,u.spotted[v.id]||0);u.spotted[v.id]=clamp((u.spotted[v.id]||0)+(-elapsed*.8),0,1);continue;}}}
-  const distance=dist(u,v),concealed=this.groveAt(v),profile=v.vehicle?1.5:v.posture==='prone'?.55:v.posture==='crouch'?.8:1,low=dark&&!nv&&profile<1&&!(this.time-(v.shotAt??-99)<(S.conspicuityModel?.firingFor??3)&&!v.suppressor)?Math.pow(profile,2-this.darkRate(v)):profile,eye=eyes?this.eyeWeight(u,v,distance):null,eyeRate=eye?eye.rate:1,range=sightRange*low*(concealed?.5:1)*(lit?this.lightFactor(v):1)*(nv?2.2:1)*(eye?eye.range:1),gH=G&&eyeRate>0&&(u.aimTarget===v.id||(u.spotted[v.id]||0)>=G.held),gM=G&&eyeRate>0?(gH?G.Mh:G.Ms):1,gS=gM>1?(gH?1:G.search):0,los=eyeRate>0&&distance<range*gM&&this.sight(u,v),/* Leaves between them (trees.js): a crown or a bush in the line hides him — asked only of a man there is a line to. */leaf=los&&this.foliageSee?this.foliageSee(u,v):1,clear=los&&distance<range*gM*leaf;let certainty=u.spotted[v.id]||0;/* Smoke between them (smoke.ts smokeSee): through thin smoke a shape is made out more slowly; 1 in clear air and with the smoke field off. */
+  const distance=dist(u,v),concealed=this.groveAt(v),profile=v.vehicle?1.5:v.posture==='prone'?.55:v.posture==='crouch'?.8:1,low=dark&&!nv&&profile<1&&!(this.time-(v.shotAt??-99)<(S.conspicuityModel?.firingFor??3)&&!v.suppressor)?Math.pow(profile,2-this.darkRate(v)):profile,eye=eyes?this.eyeWeight(u,v,distance):null,eyeRate=eye?eye.rate:1,Gv=VG!==undefined&&eye?VG.call(this,u,v):G,range=sightRange*low*(concealed?.5:1)*(lit?this.lightFactor(v):1)*(nv?2.2:1)*(eye?eye.range:1),gH=Gv&&eyeRate>0&&(u.aimTarget===v.id||(u.spotted[v.id]||0)>=Gv.held),gM=Gv&&eyeRate>0?(gH?Gv.Mh:Gv.Ms):1,gS=gM>1?(gH?1:Gv.search):0,los=eyeRate>0&&distance<range*gM&&this.sight(u,v),/* Leaves between them (trees.js): a crown or a bush in the line hides him — asked only of a man there is a line to. */leaf=los&&this.foliageSee?this.foliageSee(u,v):1,clear=los&&distance<range*gM*leaf;let certainty=u.spotted[v.id]||0;/* Smoke between them (smoke.ts smokeSee): through thin smoke a shape is made out more slowly; 1 in clear air and with the smoke field off. */
 const smoky=clear&&this.smokeSee?this.smokeSee(u,v):1;
 certainty=clamp(certainty+(clear?leaf*eyeRate*elapsed*(fast?(obsF!==undefined?obsF:(obsF=this.observationFactor?.(u)||1)):(this.observationFactor?.(u)||1))/(gS>0?1/Math.max(distance<range*leaf?1/(.45+distance/150):0,gS/(.45+distance/gM/150)):(.45+distance/150))*this.conspicuity(v)*(dark?(nv?Math.max(.55,this.darkRate(v)):this.darkRate(v)):1)*smoky:-elapsed*.8),0,1);if(GL!==undefined)GL.push(v.id,u.spotted[v.id]||0);u.spotted[v.id]=certainty;if(clear&&certainty>=.9)u.seen.push(v.id);}
  if(u.seen.length){u.seen.sort((a: any,b: any)=>{const x=this.entity(a),y=this.entity(b);return(dist(u,x)+(u.weapon==='AT'&&x.vehicle?-500:0))-(dist(u,y)+(u.weapon==='AT'&&y.vehicle?-500:0));});const t=this.entity(u.seen[0]);u.memory={x:t.x,y:t.y,time:this.time,id:t.id,vehicle:!!t.vehicle,source:'sight'};}else {/* A gun that is still tracking a known target does not lose its sight picture
@@ -270,7 +275,7 @@ P.thinkUnit=function(u: any){think.call(this,u);
    starts again. */
 const HELD={on:.03,off:.14};S.heldAimModel=HELD;
 /* (The trial) u.longShot: told to fire at a mark at a known distance, he fires as far as that (sim.ts fireWhenReady) */
-P.shoot=function(u: any,target: any){if(u.zombie)return shoot.call(this,u,target);const w=this.ensureWeapon(u);if(u.rounds<=0){this.reloadWeapon(u);return;}if(this.time<(u.reloadUntil||0))return;const d=dist(u,target);if(d>Math.max(w.range,u.longShot||0))return;
+P.shoot=function(u: any,target: any){if(u.zombie)return shoot.call(this,u,target);const w=this.ensureWeapon(u);if(u.rounds<=0){this.reloadWeapon(u);return;}if(this.time<(u.reloadUntil||0))return;/* (Open sky 7.364) the range to him, up to him when he is in the air (operations.ts rangeTo) */const d=this.rangeTo?this.rangeTo(u,target):dist(u,target);if(d>Math.max(w.range,u.longShot||0))return;
  /* A soldier walking with a rifle does not shoot at something 200 m away; a gun on a mount
     does, which is most of what a mount is for. Applying the infantry rule to vehicles meant a
     carrier that was driving never fired at all — one of them went a whole battle without
@@ -303,7 +308,9 @@ P.shoot=function(u: any,target: any){if(u.zombie)return shoot.call(this,u,target
    resets his magazine and his aim, and done here it happened only when the page had sound on (Engine 6.0). The shot
    itself has always ensured his weapon first (shoot, above), so the sound is the same gun's. */
 /* (Muffs 7.267) every report and blast reaches the ears round it first (ear-defence.ts P.earDose: the shift it leaves, a stun) */
-P.sound=function(type: any,p: any){if(this.earDose)this.earDose(type,p,p&&p.weapon&&p.weaponId&&W[p.weaponId]?W[p.weaponId].sound:null);if(this.onSound){const w=p.weapon&&p.weaponId?W[p.weaponId]||null:null;this.onSound(type,{x:p.x,y:p.y,indoor:this.indoors(p),weaponId:p.weaponId||null,soundKey:w?.sound||type,size:p.blastScale||1,speed:p.speed||null,volume:p.volume==null?null:p.volume,angle:p.vehicle?(p.turretAngle??p.angle??null):(p.angle??null),material:(p.weapon||p.vehicle)?null:(p.material||null),voice:p.voice||null,rate:p.rate||null,suppressed:!!p.suppressor});}};
+/* (Cut off 7.347) a voice carries whose it is when its maker is given (by, his id), for the page to stop it when he can no
+   longer make it (sound-tap.ts hushVoices); only a voice: a stroke's `by` is the y of the point it struck (stroke.ts) */
+P.sound=function(type: any,p: any){if(this.earDose)this.earDose(type,p,p&&p.weapon&&p.weaponId&&W[p.weaponId]?W[p.weaponId].sound:null);if(this.onSound){const w=p.weapon&&p.weaponId?W[p.weaponId]||null:null;const o: any={x:p.x,y:p.y,indoor:this.indoors(p),weaponId:p.weaponId||null,soundKey:w?.sound||type,size:p.blastScale||1,speed:p.speed||null,volume:p.volume==null?null:p.volume,angle:p.vehicle?(p.turretAngle??p.angle??null):(p.angle??null),material:(p.weapon||p.vehicle)?null:(p.material||null),voice:p.voice||null,rate:p.rate||null,suppressed:!!p.suppressor};if(p.voice&&p.by!=null)o.by=p.by;this.onSound(type,o);}};
 })();
 /* How easy a man is to pick out, as a rate. Movement catches the eye; a muzzle flash and the
    report give a man away in a moment; a man lying still and not firing is found slowly, if at

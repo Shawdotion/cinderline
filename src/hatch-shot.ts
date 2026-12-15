@@ -31,6 +31,7 @@
   const CS = root.CinderSim;
   if (!CS || !CS.Simulation) return;
   const S = CS.Simulation, P = S.prototype, DM = root.CinderDMath;
+  const ASK: any = S.losAskModel || { on: false };
   const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
   if (S.soldierShape && S.soldierShape.fields) S.soldierShape.fields.push('_crewAim');
 
@@ -67,8 +68,10 @@
         const x = v.x + m.x * c - m.y * s, y = v.y + m.x * s + m.y * c, d = Math.hypot(x - u.x, y - u.y);
         if (d >= bd) continue;
         for (const part of m.how === 'head' ? ['head'] : ['chest', 'head']) {
-          const z = z0 + (part === 'head' ? m.hz : m.cz), hit = this.ray ? this.ray(muzzle, { x, y, z }, u.vehicle ? u : null) : null;
-          if (hit && hit.o !== v) continue;
+          /* (The eye in a hull 7.347) struck by anything but v: losBlocked's question (operations.js S.losAskModel) */
+          const z = z0 + (part === 'head' ? m.hz : m.cz), to = { x, y, z }, ign = u.vehicle ? u : null;
+          if (ASK.on === true && this.losBlocked) { if (this.losBlocked(muzzle, to, ign, v)) continue; }
+          else { const hit = this.ray ? this.ray(muzzle, to, ign) : null; if (hit && hit.o !== v) continue; }
           best = { c: m.c, x, y, z, part }; bd = d; break;
         }
       }

@@ -1,0 +1,61 @@
+{
+ "core": "moves",
+ "prefix": "mv_",
+ "sourceHash": "10b54afd198f53a6ad83ffc5b2600a744c14137a8eddc34ebcbadf74d45ec849",
+ "twinHash": "53e42434f80850a3db1ef7dec6a7e2aa668f305ae18045f4f5daa4493d3a6bb4",
+ "twinFiles": [
+  "moves-core.js",
+  "moves-schema.js"
+ ],
+ "version": 2,
+ "schemaHash": 730285399,
+ "wasmSha256": "b9f276153b34126d846b4fd82a7e076a4ba0325d9aefab0bb959195b64250dc1",
+ "bytes": 29450,
+ "target": "wasm32-unknown-unknown",
+ "targetFeatures": [
+  "bulk-memory",
+  "multivalue",
+  "mutable-globals",
+  "nontrapping-fptoint",
+  "reference-types",
+  "sign-ext"
+ ],
+ "targetFeaturesBuilt": [
+  "+bulk-memory",
+  "+bulk-memory-opt",
+  "+call-indirect-overlong",
+  "+multivalue",
+  "+mutable-globals",
+  "+nontrapping-fptoint",
+  "+reference-types",
+  "+sign-ext"
+ ],
+ "simdOps": 0,
+ "atomicOps": 0,
+ "rustc": "rustc 1.94.0 (4a4ef493e 2026-03-02)",
+ "cargo": "cargo 1.94.0 (85eff7c80 2026-01-15)",
+ "profile": "release (opt-level 3, lto fat, codegen-units 1, panic abort, debug false, debug-assertions false, overflow-checks false), rustflags none",
+ "imports": [],
+ "exports": [
+  "__data_end",
+  "__heap_base",
+  "memory",
+  "mv_alloc",
+  "mv_bind",
+  "mv_digest",
+  "mv_free",
+  "mv_sample",
+  "mv_schema_hash",
+  "mv_search",
+  "mv_version"
+ ],
+ "files": [
+  "rust/Cargo.lock",
+  "rust/Cargo.toml",
+  "rust/moves/Cargo.toml",
+  "rust/moves/src/lib.rs",
+  "rust/moves/src/phases.rs",
+  "rust/zrow/Cargo.toml",
+  "rust/zrow/src/lib.rs"
+ ]
+}

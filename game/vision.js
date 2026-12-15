@@ -255,6 +255,93 @@
     E.rate = v._vpRate; E.range = v._vpRange;
     return E;
   };
+  /* (Wheels and tracks 7.344) THE GLASS OF THE POINT THAT SEES. A gunner's sight on a turret roof, and a camera, are glass,
+     and each was weighed as a man's bare eye: the sight's 6.5 magnifications drew the view shown through it (fovY) and
+     reached no further than the eye of a man without one, 600 m to a man standing in the open and 330 m to one lying down,
+     where a rifleman's four-power sight carried his eye four times as far (attach.ts glassOf). Over a skirmish of a
+     kilometre, start line to start line, no hull of either side saw anything in five battles. The same glass now, by the
+     same rule (weapons.js perceive reads it as it reads a man's): the point's power both to find and to hold (it has the
+     one), its finding share half the eye's rate times the share of the eye's searching arc its true field covers (attach.ts
+     glassFor), held from a quarter sure. A point a man's own eyes look out of (a hatch, a ring, a cab, a periscope's block)
+     keeps the eye it has. */
+  const GLASS_OF = new Map          ();
+  P.pointGlass = function (           v     , b     )      {
+    if (!on() || !v || !fresh(this, v, b)) return null;
+    const K = v._vp && v._vp.K;
+    if (!K) return null;
+    /* (Through the glass 7.345) a man's own eyes: his binoculars, where he can use them (seatGlass below) */
+    if (K.man) return manGlass(this, v, v._vp.kind, v._vp.station, v._vp.c);
+    if (!(K.mag > 1)) return null;
+    const o = opticsOf(this, v);
+    let byOptics = GLASS_OF.get(K);
+    if (byOptics === undefined) GLASS_OF.set(K, byOptics = new Map());
+    let g = byOptics.get(o);
+    if (g === undefined) {
+      /* its glass times the class's own optics, and a field narrower by as much (more magnification, less of the field) */
+      const AG = S.attachModel && S.attachModel.glass, arc = 2 * ((S.senseModel && S.senseModel.fovea) || 0.35), M = K.mag * o;
+      g = { Ms: M, Mh: M, search: (AG ? AG.share : 0.5) * Math.min(1, (K.fovY || 1.05 / K.mag) / o / arc), held: AG ? AG.held : 0.25 };
+      byOptics.set(o, g);
+    }
+    return g;
+  };
+  /* (Wheels and tracks 7.344) A CLASS'S OWN OPTICS. The reconnaissance vehicle's class says optics are what it is for
+     (vehicles.js recce: sight 1.5, "half again the range of anything else here") and nothing read it; its sight is now the
+     turret sight's glass times that. A man's own eye at a point is not changed by it. */
+  function opticsOf(sim     , v     )         { return (sim.vehicleClass ? sim.vehicleClass(v).sight : 0) || 1; }
+  /* (Through the glass 7.345) A MAN'S OWN GLASS AT HIS POINT. A man whose own eyes look out of his point (his head out of a
+     hatch, at his ring, in an open seat, behind a cab's glass) looks through his binoculars from it as he would on foot
+     (attach.ts binosGlass): while the hull is halted (a pair held to the eyes on a moving hull shakes too much to find
+     anything with: EST, as a man on foot puts his sight down on the move), while his hands are free (not on his gun, which
+     has fired in the last two seconds; not driving; not tending a man) and never in night goggles. Not through a cupola's
+     periscopes or a driver's block, which his brow is pressed to. The same rule for a gun on a mount, which its gunner
+     looks along with his own eyes (mountGlass): one man, one pair, whichever look asks. */
+  const OWN      = { hatch: true, head: true, ring: true, open: true, window: true };
+  /* seconds since his gun fired that his hands are still on it (crewmen.js onGun's two), and the speed (km/h, the
+     chassis's) under which a hull is halted (crewmen.js moving's three) */
+  const HANDS = VM.hands = { onGun: 2, halted: 3 };
+  function halted(v     )          { return v.chd ? Math.abs(v.chd.kmh) <= HANDS.halted : !(v.path && v.path.length); }
+  function onHisGun(sim     , v     , st        )          {
+    for (const m of v.mounts || []) if (m.station === st && sim.time - (m.shotAt ?? -99) < HANDS.onGun) return true;
+    return st === 'Gunner' && sim.time - (v.shotAt ?? -99) < HANDS.onGun;
+  }
+  const soldierAt = (sim     , c     )      => c && c.unitId != null && sim.unitById ? sim.unitById(c.unitId) : null;
+  function manGlass(sim     , v     , kind               , st        , c     )      {
+    if (!kind || !OWN[kind] || st === 'Driver' || !sim.binosGlass || !c || c.aid) return null;
+    if (!halted(v) || onHisGun(sim, v, st)) return null;
+    const u = soldierAt(sim, c);
+    if (!u) return null;
+    if (sim.isDark && sim.isDark() && (sim.gogglesOn ? sim.gogglesOn(u) : u.nightSight)) return null;
+    return sim.binosGlass(u);
+  }
+  P.seatGlass = function (           v     , p     )      { return p ? manGlass(this, v, p.kind, p.station, p.c) : null; };
+  /* ...and the glass a gun on a mount is looked along with on its own look (mounts.js): its gunner's, as at his ring; a coaxial
+     gun is laid through the turret's sight, and has none of a man's */
+  P.mountGlass = function (           m     )      {
+    if (!on() || !m || !m.exposed || m.host == null || !this.stationCrew || !this.crewAble) return null;
+    let v = null;
+    for (const x of this.vehicles || []) if (x.id === m.host) { v = x; break; }
+    if (!v) return null;
+    return manGlass(this, v, 'ring', m.station, manAt(this, v, m.station));
+  };
+  /* the power of the pair the man at a point carries, used or not (1 for none): what the crew can see from a halt */
+  function carried(sim     , p     )         {
+    if (!OWN[p.kind] || p.station === 'Driver' || !sim.binosOf) return 1;
+    const u = soldierAt(sim, p.c), o = u ? sim.binosOf(u) : null;
+    return o ? o.mag[0] : 1;
+  }
+  /* (Wheels and tracks 7.344) THE FURTHEST A HULL'S EYES REACH, as a multiple of a bare eye's: of its points, the best of each
+     one's range (its eye's: rates) times its glass (with the class's optics). What a crew plans by when it picks a place to
+     fight from and reckons what can reach it (ai-vehicles.js vehicleReach, gunReach); what it sees is still chosen point by
+     point, man by man. With its gunner gone from his sight the hull's reach is its men's eyes. (Through the glass 7.345) A
+     man's own eyes reach as far as the pair he carries takes them from a halt. */
+  P.hullEyeReach = function (           v     )         {
+    const L = this.visionPoints(v);
+    if (!L || !L.length) return 1;
+    const o = opticsOf(this, v);
+    let best = 0;
+    for (const p of L) { const R = rates(p.K, p.station); best = Math.max(best, (R.range || 1) * (p.K.man ? Math.max(p.K.mag || 1, carried(this, p)) : (p.K.mag || 1) * o)); }
+    return best || 1;
+  };
   /* operations.js sight: the chosen point's line to b (chosen now if the look did not choose it), or undefined where v has no points */
   P.visionSight = function (           v     , b     )                     {
     if (!on() || !this.visionPoints(v)) return undefined;

@@ -945,6 +945,9 @@ function step(dt: any,now: any,auto?: any){
  /* Its kick and, near a wall, it is pulled back and up. */
  const kickBack: any=C.kick;
  let O=[hipO[0]+(adsO[0]-hipO[0])*a-F[0]*kickBack,hipO[1]+(adsO[1]-hipO[1])*a-F[1]*kickBack,hipO[2]+(adsO[2]-hipO[2])*a-F[2]*kickBack];
+ /* (One gun 7.375) a pistol turns about his wrists, under and behind its sights, so as its muzzle climbs the whole gun
+    comes back and up a little in his hands (the wrists' axis 7.5 cm under the rear sight and 3 cm behind it, EST) */
+ if(S.cls==='pistol'&&C.rp>0){const q: any=C.rp;O=[O[0]-F[0]*q*.075+U[0]*q*.03,O[1]-F[1]*q*.075+U[1]*q*.03,O[2]-F[2]*q*.075+U[2]*q*.03];}
  const muzzleLen=S.muzzle;
  C.obstruct+=(obstruction(O,F,muzzleLen)-C.obstruct)*Math.min(1,dt*12);
  if(C.obstruct>.01){const pull: any=C.obstruct*Math.min(.35,muzzleLen*.4);O=[O[0]-F[0]*pull,O[1]-F[1]*pull,O[2]-F[2]*pull+C.obstruct*.06];}
@@ -1091,7 +1094,8 @@ function kickFor(u: any,posture: any,skill: any,mk: any,F: any,R: any,U: any,O: 
   C.look.pitch=clamp(C.look.pitch+stay,...(PITCH[posture]||PITCH.stand));
   C.vry+=(Math.random()-.5)*K.rise*.12*hip;
   if(mk<.4)C.vry+=(Math.random()-.5)*.05;
-  C.shake=Math.max(C.shake,.012*K.kick);
+  /* (a pistol out at arm's length shakes his head less than a butt in his shoulder: nothing joins it to his face) */
+  C.shake=Math.max(C.shake,.012*K.kick*(K.gun&&K.gun.pistol?.35:1));
  }else{
  C.sp=null;
  const [kick,climb,side]=recoilOf(u);
@@ -1144,10 +1148,10 @@ function pistolView(u: any,S: any,dt: any,reloading: any,rl: any){
  const AP=window.CinderParts?CinderParts(u,u.weaponId):null,A=AP&&AP.sys;
  const kick=AP?AP.stroke:since>=0&&since<.045?(since<.015?since/.015:1-(since-.015)/.03):0;
  /* The rims of the rounds show only with the cylinder open: closed, the recoil shield hides them. */
- pv.hand=null;pv.item=null;pv.mag=0;pv.magHide=false;pv.swing=0;pv.brk=0;pv.rims=0;pv.pitch=0;pv.roll=0;
+ pv.hand=null;pv.item=null;pv.mag=0;pv.magHide=false;pv.swing=0;pv.brk=0;pv.rims=0;pv.pitch=0;pv.roll=0;pv.held=false;
  /* The slide, back on a shot; held back on an empty magazine (not on a first LCP) until the reload lets it go. */
  let slide=reloading?0:kick;
- if(S.holdOpen&&(reloading?C.rlEmpty&&rl<(S.release==='button'?.8:.9):u.rounds<=0))slide=1;
+ if(S.holdOpen&&(reloading?C.rlEmpty&&rl<(S.release==='button'?.8:.9):u.rounds<=0)){slide=1;pv.held=true;}
  pv.slide=S.pf==='luger'?0:slide;pv.toggle=S.pf==='luger'?slide:0;
  const decock=(window.CinderSim&&CinderSim.Simulation.pistolsModel||{}).decockAfter||5;
  if(A&&A.hammer)pv.hammer=A.hammer==='dasa'&&reloading&&C.rlEmpty?Math.max(1,AP.hammer):AP.hammer;
@@ -1347,11 +1351,15 @@ function ejectBrass(F: any,R: any,U: any,O: any){
  const S=C.spec;if(S.cls==='tube'||S.rev)return;
  /* A plasma gun throws no case (the Lance's bolt leaves nothing in the chamber), whoever fires it. */
  const W=window.CinderSim&&CinderSim.Simulation.weaponProfiles,w: any=W&&man&&W[man.weaponId];if(w&&w.plasma)return;
- const p=[O[0]+F[0]*.03+R[0]*.02,O[1]+F[1]*.03+R[1]*.02,O[2]+F[2]*.03+R[2]*.02-(S.sightH||.06)*.6];
- const sp=1.6+Math.random()*.9;
+ /* (One gun 7.375) out of the gun's own port, the way that gun throws it (pov-weapons.ts caseOut: an AR's to the right,
+    a PKM's to the left, a Beretta's up through its open slide, an M240's out of the bottom); a gun with none known, as
+    it was (from beside the rear sight, to the right and up) */
+ const co=S.caseOut,sp=1.6+Math.random()*.9;
+ const at=co?co.at:[.03,.02,-(S.sightH||.06)*.6],e=co?co.dir:[.4/sp,1,1.1/sp],k=co?sp*1.15:sp,jit=()=>co?(Math.random()-.5)*.35:0;
+ const p=[O[0]+F[0]*at[0]+R[0]*at[1]+U[0]*at[2],O[1]+F[1]*at[0]+R[1]*at[1]+U[1]*at[2],O[2]+F[2]*at[0]+R[2]*at[1]+U[2]*at[2]];
  /* A pistol's case is its own cartridge's (pistols.js caseLen), not a rifle's. */
  const cl=S.fam==='pistolX'?caseOf(S.cat||S.id):0;
- C.brass.push({x:p[0],y:p[1],z:p[2],vx:R[0]*sp+F[0]*.4+U[0]*1.1,vy:R[1]*sp+F[1]*.4+U[1]*1.1,vz:R[2]*sp+F[2]*.4+U[2]*1.1+.6,life:.9,spin:Math.random()*6,belt:S.cls==='mg',len:cl?cl/2:undefined,w:cl?.0098:undefined});
+ C.brass.push({x:p[0],y:p[1],z:p[2],vx:(F[0]*e[0]+R[0]*e[1]+U[0]*e[2])*k+jit(),vy:(F[1]*e[0]+R[1]*e[1]+U[1]*e[2])*k+jit(),vz:(F[2]*e[0]+R[2]*e[1]+U[2]*e[2])*k+(e[2]>0?.6:0)+jit(),life:.9,spin:Math.random()*6,belt:S.cls==='mg',len:cl?cl/2:undefined,w:cl?.0098:undefined});
  if(C.brass.length>10)C.brass.shift();
 }
 /* A pistol's case length, m; a revolver's from its cartridge (.38 Special 29.3 mm, .357 Magnum 33.0, .455 Webley 19.6,

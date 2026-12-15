@@ -81,6 +81,29 @@ const RACES=[
  {key:'every',label:'Watch: everything that drives, fifteen vehicles from a tug to a tank, a handicap start',handicap:true,cars:S.racingModel.every.classes.map((k: any)=>({cls:k,skill:'skilled'}))},
  {key:'every-you',label:'Drive: everything that drives, you in the patrol car, off last',handicap:true,cars:S.racingModel.every.classes.map((k: any)=>({cls:k,skill:'skilled',player:k==='patrolcar'}))},
  {key:'every-tank',label:'Drive: everything that drives, you in the Basilisk',handicap:true,cars:S.racingModel.every.classes.map((k: any)=>({cls:k,skill:'skilled',player:k==='tank'}))},
+ /* (Lights out) A SCRATCH GRID: every car away on the same five lights, gridded by its lap on paper (racing.ts: its own
+    speed plan at its driver's dare), the fastest on pole, or that reversed. A field of one class is gridded by its
+    drivers. What the first corner does with a dozen of them is the drivers' racecraft, nothing else. */
+ {key:'grid-12',label:'Lights out: twelve patrol cars, untrained to elite, a scratch grid',grid:true,laps:3,cars:['elite','elite','skilled','skilled','skilled','trained','trained','trained','trained','untrained','untrained','untrained'].map((k)=>({skill:k}))},
+ {key:'grid-fast',label:'Lights out: the fast field, patrol cars, saloons, Mules, Jackals and vans',grid:true,laps:3,cars:['patrolcar','saloon','utility','guntruck','van'].flatMap((k)=>[{cls:k,skill:'elite'},{cls:k,skill:'skilled'}])},
+ /* (Two wheels round 7.374) THE MOTORCYCLES against the clock: the sportbike and the trail bike, an elite and a skilled
+    rider on each, the battle's own riders (driver.ts, bikes.ts), sent off `interval` s apart as the TT sends its riders,
+    the fastest on paper first, and placed by each one's own time. Alone every rider lapped without a fall; in company not
+    yet: off a grid three of the four came off at the hairpin in three laps, and in the fast field all four, four of its
+    ten cars standing behind a bike down on the road until they were out (bikerace/probes/grid.cjs, 15 Dec 2026). */
+ {key:'bikes-clock',label:'Motorcycles against the clock: a sportbike and a trail bike, elite and skilled riders, thirty seconds apart',laps:3,interval:30,cars:['sportbike','trailbike'].flatMap((k)=>[{cls:k,skill:'elite'},{cls:k,skill:'skilled'}])},
+ /* (Two wheels round 7.374) A RALLY on Cinder Fell's stage (racing.ts): one car at a time a minute apart, the fastest on
+    paper first, each timed from his own start; picking it takes the stage. The trail bike not yet: on the stage's gravel
+    both its riders came off in the first hairpin (braking on the loose, the front could not also start the lean in time). */
+ {key:'rally',label:'A rally on Cinder Fell: saloons, patrol cars, Mules and Jackals, elite and skilled, a minute apart',course:'fell',laps:1,cars:['saloon','patrolcar','utility','guntruck'].flatMap((k)=>[{cls:k,skill:'elite'},{cls:k,skill:'skilled'}])},
+ {key:'grid-every',label:'Lights out: everything that drives, all fifteen away together',grid:true,laps:1,cars:S.racingModel.every.classes.map((k: any)=>({cls:k,skill:'skilled'}))},
+ {key:'grid-armour',label:'Lights out: armour, eight tracked and wheeled hulls from a standing start',grid:true,laps:1,cars:['tank','caiman','recce','carrier','otter','saker','snapper','terrapin'].map((k)=>({cls:k,skill:'skilled'}))},
+ {key:'grid-you',label:'Drive: you on the twelve-car grid, in the patrol car your lap puts you in',grid:true,laps:3,cars:['elite','elite','skilled','skilled','skilled','trained','trained','trained','trained','untrained','untrained'].map((k): any=>({skill:k})).concat([{skill:'trained',player:true}])},
+];
+/* (Lights out) how a scratch grid is ordered: the fastest lap on paper on pole, or the slowest */
+const GRIDS=[
+ {key:'qualifying',label:'Fastest on pole',title:'The grid in the order of each car’s lap on paper, its own speed plan at its driver’s dare.'},
+ {key:'reversed',label:'Reversed',title:'The slowest on pole: the fastest start at the back and come through the field.'},
 ];
 const LAPS=[1,3,5,10];
 /* the day: what the settings say of the season and the weather (none: the seed's own). (The proving ground) a day chosen
@@ -88,7 +111,11 @@ const LAPS=[1,3,5,10];
    under snow when the launch carried the atlas's placement */
 const DAYS=[
  {key:'dry',label:'Dry',title:'A summer’s day: the made road dry.',set:{season:'summer',weather:'CLEAR',atlas:false}},
- {key:'rain',label:'Rain',title:'A summer’s day in the rain: the road wet, its grip seven tenths of dry.',set:{season:'summer',weather:'RAIN',atlas:false}},
+ {key:'rain',label:'Rain',title:'A summer’s day in the rain: the made road wet, its grip seven tenths of dry; on a stage the gravel wet and the earth roads mud.',set:{season:'summer',weather:'RAIN',atlas:false}},
+ /* (Two wheels round 7.374) snow lying: the winter's ground (biomes.ts), so packed snow on every road and deep snow off it */
+ /* (Two wheels round 7.374) mud: the thaw's country, running with water (chassis-ground.ts: wet 1), in the rain */
+ {key:'mud',label:'Mud',title:'The thaw in the rain: the country running with water, the roads wet, the earth roads mud, and off the road wet clay with a third of a dry road’s grip.',set:{season:'thaw',biome:'thaw',weather:'RAIN',atlas:false}},
+ {key:'snow',label:'Snow',title:'A winter’s day with snow lying: packed on every road (a quarter of a dry road’s grip), deep off it, the ground frozen under it.',set:{season:'deepwinter',biome:'winter',weather:'CLEAR',atlas:false}},
  {key:'seed',label:'As it falls',title:'The day the battle’s seed gives: in winter packed snow on the road (a quarter of the grip), a road still wet after rain. Hard going: off the road in deep snow a car may not come back.',set:{weather:'CLEAR'}},
 ];
 /* (7.28.1) the sky: a race is run under a clear one unless asked (drones.js S.settings.drones; before, the last
@@ -98,15 +125,27 @@ const SKIES=[
  {key:'drones',label:'Drones over it',title:'The battle’s drones at a few (drones.js, level 1): they may go for the cars.',level:1},
  {key:'many',label:'Many drones',title:'Drones at many (level 2).',level:2},
 ];
-const pick: any={race:RACES[0],laps:3,day:DAYS[0],sky:SKIES[0],last:null};
+/* (Two wheels round 7.374) where: the circuit, or a rally's stage in the hills (racing.ts CIRCUITS), each said in a line */
+const COURSES=[
+ {key:'park',label:'Cinder Park',title:'The circuit.'},
+ {key:'fell',label:'Cinder Fell, a stage',title:'A rally’s stage in the hills, run one car at a time a minute apart.'},
+];
+const courseText=(k: string)=>{const T=C.layout(k);return k==='fell'
+ ?T.name+': a rally’s stage of '+(T.L/1000).toFixed(2)+' km, closed for it: gravel along the valley, a climb up the fell in four hairpins to 84 m, an earth track over the col at about 100 m, a descent in two more hairpins, and home. No fence, no gravel traps: off the road is the hillside as the day has it. One car at a time, a minute apart, each timed from his own start.'
+ :T.name+': '+(T.L/1000).toFixed(2)+' km of made road ten metres wide, a main straight, a fast first corner, two sweepers over a crest, a back straight down a hill into a hairpin, a chicane and the last corner. Two patrol cars, 298 kW and 2.2 tonnes, on their own tyres, brakes and gearboxes.';};
+const pick: any={race:RACES[0],laps:3,day:DAYS[0],sky:SKIES[0],grid:GRIDS[0],course:COURSES[0],last:null};
 const scr=el('div');scr.id='circuitPick';
 {
- const T=C.layout('park');
  const box=el('div','cp');
- box.append(el('h2',null,'THE CIRCUIT'),el('p',null,T.name+': '+(T.L/1000).toFixed(2)+' km of made road ten metres wide, a main straight, a fast first corner, two sweepers over a crest, a back straight down a hill into a hairpin, a chicane and the last corner. Two patrol cars, 298 kW and 2.2 tonnes, on their own tyres, brakes and gearboxes.'));
+ const cpText=el('p','cp-text',courseText('park'));
+ box.append(el('h2',null,'THE CIRCUIT'),cpText);
+ /* (Two wheels round 7.374) the course; the stage is run once round unless asked */
+ const courses=el('div','cp-row cp-courses');
+ for(const k of COURSES){const b=el('button',null,k.label);b.dataset.c=k.key;b.title=k.title;b.onclick=()=>{pick.course=k;if(k.key!=='park')pick.laps=1;paintPick();};courses.append(b);}
+ box.append(courses);
  box.append(el('h3',null,'WHO RACES'));
  const opts=el('div','cp-opts');
- for(const r of RACES){const b=el('button',null,r.label);b.onclick=()=>{pick.race=r;if(r.handicap)pick.laps=1;paintPick();};b.dataset.k=r.key;opts.append(b);}
+ for(const r of RACES){const b=el('button',null,r.label);b.onclick=()=>{pick.race=r;if(r.handicap)pick.laps=1;if(r.laps)pick.laps=r.laps;if(r.course)pick.course=COURSES.find((k)=>k.key===r.course)||pick.course;paintPick();};b.dataset.k=r.key;opts.append(b);}
  box.append(opts,el('h3',null,'LAPS'));
  const laps=el('div','cp-row');
  for(const n of LAPS){const b=el('button',null,String(n));b.dataset.n=String(n);b.onclick=()=>{pick.laps=n;paintPick();};laps.append(b);}
@@ -118,8 +157,12 @@ const scr=el('div');scr.id='circuitPick';
  const skies=el('div','cp-row cp-skies');
  for(const k of SKIES){const b=el('button',null,k.label);b.dataset.k=k.key;b.title=k.title;b.onclick=()=>{pick.sky=k;paintPick();};skies.append(b);}
  box.append(skies);
+ box.append(el('h3',null,'THE GRID (LIGHTS OUT)'));
+ const grids=el('div','cp-row cp-grids');
+ for(const g of GRIDS){const b=el('button',null,g.label);b.dataset.g=g.key;b.title=g.title;b.onclick=()=>{pick.grid=g;paintPick();};grids.append(b);}
+ box.append(grids);
  const go=el('div','cp-go'),bClose=el('button',null,'CLOSE'),bGo=el('button','on','TO THE GRID →');
- bClose.onclick=close;bGo.onclick=()=>launch(pick.race,pick.laps,pick.day,pick.sky);
+ bClose.onclick=close;bGo.onclick=()=>launch(pick.race,pick.laps,pick.day,pick.sky,pick.grid,pick.course);
  go.append(bClose,bGo);box.append(go);
  scr.append(box);
  scr.onclick=(e: any)=>{if(e.target===scr)close();};
@@ -127,10 +170,13 @@ const scr=el('div');scr.id='circuitPick';
 document.body.append(scr);
 addEventListener('keydown',e=>{if(e.key==='Escape'&&scr.classList.contains('on')){e.preventDefault();close();}});
 function paintPick(){
+ for(const b of scr.querySelectorAll('.cp-courses button'))b.classList.toggle('on',b.dataset.c===pick.course.key);
+ const tx=scr.querySelector('.cp-text');if(tx)tx.textContent=courseText(pick.course.key);
  for(const b of scr.querySelectorAll('.cp-opts button'))b.classList.toggle('on',b.dataset.k===pick.race.key);
  for(const b of scr.querySelectorAll('.cp-row button[data-n]'))b.classList.toggle('on',+b.dataset.n===pick.laps);
  for(const b of scr.querySelectorAll('.cp-days button'))b.classList.toggle('on',b.dataset.d===pick.day.key);
  for(const b of scr.querySelectorAll('.cp-skies button'))b.classList.toggle('on',b.dataset.k===pick.sky.key);
+ for(const b of scr.querySelectorAll('.cp-grids button'))b.classList.toggle('on',b.dataset.g===pick.grid.key);
 }
 function open(){paintPick();scr.classList.add('on');}
 function close(){scr.classList.remove('on');}
@@ -160,14 +206,16 @@ function takeWheel(no: any){
  paint();
 }
 
-function launch(race: any,laps: any,day: any,sky: any){
+function launch(race: any,laps: any,day: any,sky: any,grid?: any,course?: any){
+ grid=grid||GRIDS[0];
+ course=course||COURSES[0];
  sky=sky||SKIES[0];
  close();
  day=day||DAYS[0];
- pick.last={race,laps,day,sky};
+ pick.last={race,laps,day,sky,grid,course};
  const seed=typeof freshSeed==='function'?freshSeed():1;
  launchOperation(seed,true,{mode:'sandbox',environment:'barren',weather:'CLEAR',timeOfDay:'day',squads:2,mapSize:240,drones:sky.level,...day.set,
-  circuit:{track:'park',laps,handicap:!!race.handicap,cars:race.cars.map((c: any)=>({skill:c.skill,player:!!c.player,cls:c.cls||'patrolcar'}))}});
+  circuit:{track:course.key,laps,interval:race.interval,handicap:!!race.handicap,grid:race.grid?grid.key:undefined,cars:race.cars.map((c: any)=>({skill:c.skill,player:!!c.player,cls:c.cls||'patrolcar'}))}});
  /* the sandbox's launch pauses for its editor (sandbox-ui.js): a race runs; and the card of the battle before it
     (colours-ui.js's opposing forces) is put away, nobody being opposed here */
  try{labPlacing=false;}catch(e){}
@@ -187,7 +235,7 @@ const B=board.el,head=el('div','rb-top'),sub=el('div','rb-sub'),lights=el('div',
 for(let i=0;i<5;i++)lights.append(el('i'));
 const mk=(text: any,title: any,fn: any)=>{const b=el('button',null,text);b.title=title;b.onclick=fn;tools.append(b);return b;};
 const bWheel=mk('TAKE THE WHEEL (F)','Drive the car the camera is on: F, or this (W S A D, SPACE the handbrake, F again to let go).',()=>{if(board.watch!=null)takeWheel(board.watch);});
-const bAgain=mk('AGAIN','The same race again.',()=>{if(pick.last)launch(pick.last.race,pick.last.laps,pick.last.day,pick.last.sky);});
+const bAgain=mk('AGAIN','The same race again.',()=>{if(pick.last)launch(pick.last.race,pick.last.laps,pick.last.day,pick.last.sky,pick.last.grid,pick.last.course);});
 mk('RACES','Choose another race.',open);
 mk('FOLD','Fold the board to a tab.',()=>{board.open=false;paint();});
 const follow=el('div','rb-tools');
@@ -212,7 +260,8 @@ function paint(){
  head.append(el('span',null,R.name.toUpperCase()),el('span',null,R.state==='finished'?'FINISHED':R.state==='grid'?'ON THE GRID':'LAP '+lapNow+' / '+R.laps));
  sub.textContent=(R.L/1000).toFixed(2)+' km'+(R.road?' of '+R.road.name:'')+' · theoretical lap '+clock(R.theory)+(R.overtakes?' · overtakes '+R.overtakes:'');
  /* the lights: one more each second of the last five, all out at the start */
- const left=R.go-s.time,lit=R.state==='grid'?Math.max(0,Math.min(5,Math.floor(5-left)+1)):0;
+ /* (Lights out) one on each second from the grid, as the race lit them, all out after the hold */
+ const left=R.go-s.time,lit=R.state!=='grid'?0:R.lights?R.lights.on.filter((t: any)=>s.time>=t).length:Math.max(0,Math.min(5,Math.floor(5-left)+1));
  lights.style.display=R.state==='grid'?'flex':'none';
  [...lights.children].forEach((x,i)=>x.classList.toggle('lit',i<lit));
  /* the table */
@@ -222,7 +271,7 @@ function paint(){
  for(const c of order){
   const tr=el('tr');if(c.no===board.watch)tr.className='watched';
   /* (7.28) in a race of every vehicle, each is named by what it is; one still held by its handicap shows when it goes */
-  const what=R.handicap&&S.vehicleClasses[c.cls]?S.vehicleClasses[c.cls].name+' · ':'';
+  const what=(R.handicap||R.cars.some((q: any)=>q.cls!==c.cls))&&S.vehicleClasses[c.cls]?S.vehicleClasses[c.cls].name+' · ':'';
   const nm=el('td','n');nm.append(swatch(c),document.createTextNode('#'+c.no+' '+what+c.name+' '),el('em',null,c.player?'you':c.level));
   const wait=R.handicap&&R.state!=='grid'&&!c.finished&&s.time<R.go+(c.hcp||0)?'in '+Math.ceil(R.go+(c.hcp||0)-s.time)+' s':'';
   const st=c.retired?'out':c.finished?'flag':wait||(c.mode==='spin'||c.mode==='turn'||c.mode==='unstick'?'off':c.mode==='rejoin'?'back on':'');

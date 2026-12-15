@@ -12,6 +12,7 @@ from a person, and the reference clips measured while building it are not carrie
 | `lexicon.json` | misaki's American dictionaries (gold and silver) and the game's own words | hexgrad/misaki | Apache-2.0 |
 | `lexicon-gb.json` | misaki's British dictionaries (gold and silver), for the men whose English was taught British (`voice-tongue.js`); made by `tools/voice/lexicon-gb.py` | hexgrad/misaki | Apache-2.0 |
 | `g2pnet.onnx`, `g2pnet.json` | A letters-to-phonemes network trained here on misaki's two American dictionaries, for words no list has | made for Cinderline from misaki's data | Apache-2.0 (its data's terms) |
+| `../radio/voice-*.wav`, `../radio/manifest.json` | (Own throats 7.340) The phrase bank, the voice before the live one has loaded: the radio's clauses and the world's calls said once, offline, by Kokoro-82M's British men `bm_george`, `bm_lewis`, `bm_daniel` (`scripts/make-radio-assets.cjs`). Before, Windows' System.Speech voices, now gone | hexgrad/Kokoro-82M | Apache-2.0 |
 | `../../vendor/onnxruntime-web/*` | ONNX Runtime Web 1.31.1, the WebAssembly and WebGPU runtime the graphs run on | microsoft/onnxruntime | MIT (`vendor/onnxruntime-web/LICENSE`) |
 
 No espeak-ng (GPL) is carried: a word no dictionary has is read by the letter network, and spelt only where that cannot run.

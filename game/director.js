@@ -527,7 +527,9 @@ function lampClick(g     ){
 const NET     ={SQUAD:'SECTION',COMMAND:'COMMAND',SUPPORT:'FIRES',AIR:'AIR'};
 function onAir(s     ){
  const log=s.radioLog||[],T=s.time,on       =[];
- for(let i=log.length-1;i>=0;i--){const r=log[i];if(!r)continue;if(r.time<T-20)break;if(r.time<=T&&T<r.time+(r.seconds||1))on.push(r);}
+ for(let i=log.length-1;i>=0;i--){const r=log[i];if(!r)continue;if(r.time<T-20)break;
+  /* (Cut off 7.347) a line stopped as its man went down is on until his key is up */
+  const end=r.time+(r.stop?Math.min(r.seconds||1,r.stop.at+r.stop.hold):(r.seconds||1));if(r.time<=T&&T<end)on.push(r);}
  return on;
 }
 const netWord=(r     )=>{const n=String(r.net||'').split(':')[0];return(NET[n]||n||'net').toLowerCase()+' net'+(r.priority&&r.priority!=='routine'?' · '+String(r.priority).toUpperCase():'');};

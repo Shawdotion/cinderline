@@ -101,8 +101,9 @@ test('through a man\'s eyes in a house, a mate in his room is heard in the room,
 });
 
 test('the phrase bank gives a soldier a man\'s voice, whatever his id (by the id alone, half were Zira)',()=>{
- const m=JSON.parse(fs.readFileSync(base+'assets/radio/manifest.json','utf8'));
- assert.deepEqual(m.voices.map(v=>v.sex),['male','female']);
+ /* (Own throats 7.340) the bank's atlases are all men's now (Kokoro's British men); the pick by sex is kept, and shown
+    here on a man and a woman made up for it */
+ const m={voices:[{sex:'male',sourceRate:16000},{sex:'female',sourceRate:16000}]};
  const one=v=>({...v,data:new Float32Array(4000).fill(v.sex==='male'?.5:-.5),sampleRate:16000,ranges:[[0,3000]]});
  B.voices=m.voices.map(one);B.entries=[{key:'GO',words:['GO'],index:0}];B.byFirst=new Map([['GO',B.entries]]);B.ready=true;
  let men=0;for(let i=0;i<60;i++){const d=B.render('GO',{id:'p'+i,sampleRate:16000},()=>new Float32Array(1));if(d[100]>0)men++;}
@@ -161,7 +162,7 @@ test('the old voice is made in the sound worker, the same samples and words as t
  ctx.onmessage({data:{id:7,job:{kind:'speech',source:'old',text:line,bank:'http://localhost/assets/radio/',opt}}});
  for(let i=0;i<200&&!posted.length;i++)await new Promise(r=>setTimeout(r,10));
  const m=posted[0];assert(m&&!m.error,'the worker said nothing: '+(m&&m.error));
- assert.equal(ctx.CinderVoiceBank.voices.length,1,'the worker read both atlases (a soldier is a man)');
+ assert.equal(ctx.CinderVoiceBank.voices.length,MAN.voices.filter(v=>v.sex==='male').length,'the worker did not read the men\'s atlases');
  const page=globalThis.CinderRadioVoice.renderSpeech(line,opt);
  assert.equal(m.out[0].length,page.length);for(let i=0;i<page.length;i+=97)assert(Math.abs(m.out[0][i]-page[i])<1e-6,'the worker\'s samples differ from the page\'s');
  assert.equal(VO.wordsFrom({text:line},m.out[1]).length,line.split(/\s+/).length,'the worker\'s words were not timed');

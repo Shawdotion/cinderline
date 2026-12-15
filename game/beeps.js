@@ -1123,9 +1123,14 @@
      alarm and left flashing after its sounder has timed out (EN 50131-4 stops the sounder, not the lamp); a fire alarm
      system's beacons, all in step as their sounders are; a reversing vehicle's lamp beside its alarm. */
   BEEP.lampers = []         ;
+  /* (The mayfly 7.348) lights of the same kind that are no sounder's (a rocket's flame, a test bay's warning lamp): asked
+     whether or not the battle has a sounder in it (BEEP.lights: (sim, now, out)). */
+  BEEP.lights = []         ;
   P.alarmLamps = function (         )        {
     const out        = [];
-    if (!BEEP.on || !this.beeps) return out;
+    if (!BEEP.on) return out;
+    for (const f of BEEP.lights) f(this, this.time, out);
+    if (!this.beeps) return out;
     for (const f of BEEP.lampers) f(this, this.time, out);
     return out;
   };

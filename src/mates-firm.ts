@@ -162,7 +162,12 @@ function eligible(sim: any,u: any){
  const walking=s.posture==='move'||dist(u,s)>1.1&&u.path&&u.path.length;
  if(!walking)return false;
  /* a mover in a bound keeps moving while the other team covers, unless he is fired on himself */
- if(u.boundElement!=null&&!(u.shotAtAt!=null&&sim.time-u.shotAtAt<2))return false;
+ /* (Bound 7.347) in a section's own bound as well as the player's: the section drill marks its movers' slots (ai-section.ts
+    boundSlots). Only the player's (u.boundElement, ai-orders.ts) was read, so a section bounding under the enemy's eyes had
+    its movers go firm at the first cover they passed: in the standard battle (seeds 1 to 4, 180 s) they were firm for 16 to
+    24% of the seconds they were meant to be moving (now 0.6 to 4.6%), and in the gauntlet a runner sent to the next cover
+    stopped behind the start wall and fought from it for the rest of the round while his bound waited on him. */
+ if((u.boundElement!=null||s.bound)&&!(u.shotAtAt!=null&&sim.time-u.shotAtAt<2))return false;
  return true;
 }
 const baseExec=P.executeSlot;

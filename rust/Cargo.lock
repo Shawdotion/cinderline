@@ -15,6 +15,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "moves"
+version = "0.1.0"
+dependencies = [
+ "zrow",
+]
+
+[[package]]
+name = "rig"
+version = "0.1.0"
+dependencies = [
+ "zrow",
+]
+
+[[package]]
 name = "zcrowd"
 version = "0.1.0"
 dependencies = [

@@ -287,7 +287,10 @@ P.updateCommandNetwork=function(){
    if(u===leader)this.mergeCommandReport(node.reports,report);else this.sendCommandMessage(u,leader,'REPORT',report);
   }
   node.reports=node.reports.filter((r     )=>this.time-r.time<NET.reportLife);
-  node.readiness=this.readinessOf(members.filter(alive),node.key,mine);
+  /* (Wheels and tracks 7.344) every man the section has, a man riding in a seat with the rest (present, not alive): a
+     section carried forward in two Mules reported none, and a contract company read its seven men as losses, 33 % of 21
+     past the 28 % of its preservation clause, and broke contact in the minute it got its section moving (seed 23) */
+  node.readiness=this.readinessOf(members,node.key,mine);
   const platoon=net.platoons.find((p     )=>p.id===node.platoon),officer=this.unitById(platoon?.leader);
   const co=net.company[node.team],cdr=this.unitById(co?.commander);
   node.link=this.radioLink(leader,cdr||officer)?.kind||(leader===cdr||leader===officer?'self':'lost');

@@ -217,14 +217,18 @@ P.cellIndex=function(x     ,y     ){const gx=Math.floor(x/this.GRID_CELL)+this.G
    it was put in and the box and cells it was put in for, and the next call looks only for what has changed since:
    an object that has died, or come back (trees.js stands a tree up again after a shell), one moved or cut to
    another size into other cells (a hedge a tank has driven through), one added. A cell that changes is copied
-   before it is changed and the grid itself is a new array each time, so whoever holds the old one still holds the
-   old one, as before; and every cell ends up holding exactly what a build from nothing gives it, in the same order,
+   before it is changed and the grid itself is a new array whenever a cell changes, so whoever holds the old one still
+   holds the old one, as before ((Only what changed 7.346) where no cell changes, the grid is the one it was: a panel of
+   fence a hull shoves a few centimetres along stays in its cells, and the array that holds them is the same array
+   with the same lists); and every cell ends up holding exactly what a build from nothing gives it, in the same order,
    which is the order of this.objects. Whatever it cannot follow (a new list of objects, one taken out of the
    middle of the list, the same object in it twice, the map another size) and the grid is built from nothing, the
    way it always was. The version still goes up on every call, so what is worked out from the grid (routes, the
    ground a section knows, the light) is worked out again exactly when it was. SPATIAL.check (the tests) builds a
    grid from nothing as well after every call kept up to date, and stops on any difference. */
 const SPATIAL={check:false,incremental:true,built:0,kept:0,checked:0};S.spatialModel=SPATIAL;
+/* (Only what changed 7.346) how many versions' changes the grid keeps for the sight field (S.gridDelta, below) */
+const DELTAS=16;
 /* (Boxes that turn 7.65) A box's half-widths along world x and y: its own w/2 and d/2, or for a turned box those of the
    square round it (sim.js boxHalfX, boxHalfY); a recorded box's from its recorded w, d and yaw. */
 const BHX=CinderSim.boxHalfX,BHY=CinderSim.boxHalfY,BNEAR=CinderSim.boxNear,HREC={w:0,d:0,yaw:0};
@@ -234,17 +238,28 @@ const gridBox=(o     ,C     ,pad     ,GW     ,GH     ,r     ,k     )=>{const hx=
  y0=Math.max(0,Math.floor((o.y-hy)/C)+pad),y1=Math.min(GH-1,Math.floor((o.y+hy)/C)+pad);
  if(x0<=x1&&y0<=y1){r[k]=x0;r[k+1]=x1;r[k+2]=y0;r[k+3]=y1;}else{r[k]=0;r[k+1]=-1;r[k+2]=0;r[k+3]=-1;}};
 const gridRoom=(G     ,n     )=>{if(n<=G.reg.length)return;const m=Math.max(n,G.reg.length*2);
- const reg=new Uint8Array(m),raw=new Float64Array(4*m),rect=new Int32Array(4*m),ry=new Float64Array(m);reg.set(G.reg);raw.set(G.raw);rect.set(G.rect);ry.set(G.ry);G.reg=reg;G.raw=raw;G.rect=rect;G.ry=ry;};
+ const reg=new Uint8Array(m),raw=new Float64Array(4*m),rect=new Int32Array(4*m),ry=new Float64Array(m),zh=new Float64Array(4*m);reg.set(G.reg);raw.set(G.raw);rect.set(G.rect);ry.set(G.ry);zh.set(G.zh);G.reg=reg;G.raw=raw;G.rect=rect;G.ry=ry;G.zh=zh;};
+/* (Only what changed 7.346) What the sight field's kept boxes read of a structure besides the cells it is in (sim-fastpath.ts
+   kept): its z and h, its yaw as it stands (none is not 0 to it) and a hull's angle (S.boxYaw); none and null each a
+   number of its own, so that a change between them is seen. Four to a structure in G.zh, as it was put in. */
+const ZH_NONE=-1.5e308,ZH_NULL=-1.4e308;
+const zhKey=(v     )=>v===undefined?ZH_NONE:v===null?ZH_NULL:v;
+function zhWrite(Z     ,k     ,o     ){Z[k]=zhKey(o.z);Z[k+1]=zhKey(o.h);Z[k+2]=zhKey(o.yaw);Z[k+3]=zhKey(o.angle);}
 /* Bring G's grid up to date with the objects as they are now. False, having changed nothing, if it cannot. */
 /* moved (Living 1: a list, or null): the box each changed structure was put in and the box it is put in now. */
+/* (7.346) G.delta: where no cell changed, the structures whose box may have (those moved within their own cells, and
+   those raised, lowered or turned in place: `shaped`, not otherwise a change to the grid); null where a cell changed. */
 function gridUpdate(sim     ,G     ,moved     ){
- const objs=G.objs,n=G.n,N=objs.length,list=G.list,reg=G.reg,raw=G.raw,rect=G.rect,r=G.tmp,C=G.C,pad=G.pad,GW=G.GW,GH=G.GH;
+ const objs=G.objs,n=G.n,N=objs.length,list=G.list,reg=G.reg,raw=G.raw,rect=G.rect,zh=G.zh,r=G.tmp,C=G.C,pad=G.pad,GW=G.GW,GH=G.GH;
  if(N<n)return false;
- const ch=[];let ordered=false;
+ const ch=[],shaped=[];let ordered=false;
  for(let i=0;i<n;i++){const o=objs[i];if(o!==list[i])return false;
   if(o.hp>0){
    if(reg[i]!==1){ch.push(i);ordered=true;continue;}
-   const k=4*i;if(o.x===raw[k]&&o.y===raw[k+1]&&o.w===raw[k+2]&&o.d===raw[k+3]&&(o.yaw||0)===G.ry[i])continue;
+   const k=4*i,yaw=o.yaw;
+   if(o.x===raw[k]&&o.y===raw[k+1]&&o.w===raw[k+2]&&o.d===raw[k+3]&&(yaw||0)===G.ry[i]){
+    if(zh[k]!==zhKey(o.z)||zh[k+1]!==zhKey(o.h)||zh[k+2]!==zhKey(yaw)||zh[k+3]!==zhKey(o.angle))shaped.push(i);
+    continue;}
    gridBox(o,C,pad,GW,GH,r,0);ch.push(i);
    if(r[0]!==rect[k]||r[1]!==rect[k+1]||r[2]!==rect[k+2]||r[3]!==rect[k+3])ordered=true;
   }else if(reg[i]===1)ch.push(i);
@@ -255,8 +270,11 @@ function gridUpdate(sim     ,G     ,moved     ){
   for(let i=G.posN;i<N;i++){const o=objs[i];if(pos.has(o))return false;pos.set(o,i);}G.posN=N;}
  for(let i=n;i<N;i++)list.push(objs[i]);
  gridRoom(G,N);
- const R=G.reg,W=G.raw,B=G.rect,RY=G.ry,pos=G.pos,cells=sim.cells.slice(),fresh     =new Set();
- const cell=(c     )=>{if(!fresh.has(c)){fresh.add(c);const l=cells[c];cells[c]=l?l.slice():[];}return cells[c];};
+ const R=G.reg,W=G.raw,B=G.rect,RY=G.ry,Z=G.zh,pos=G.pos,fresh     =new Set();
+ for(let q=0;q<shaped.length;q++)zhWrite(Z,4*shaped[q],objs[shaped[q]]);
+ /* (7.346) the grid copied when its first cell changes, not before */
+ let cells     =null;
+ const cell=(c     )=>{if(cells===null)cells=sim.cells.slice();if(!fresh.has(c)){fresh.add(c);const l=cells[c];cells[c]=l?l.slice():[];}return cells[c];};
  for(let q=0;q<ch.length;q++){const i=ch[q],o=objs[i],k=4*i,alive=o.hp>0,was=i<n&&R[i]===1;
   if(moved){if(was){const hx=recHX(W[k+2],W[k+3],RY[i]),hy=recHY(W[k+2],W[k+3],RY[i]);moved.push(W[k]-hx,W[k+1]-hy,W[k]+hx,W[k+1]+hy);}if(alive){const hx=BHX(o),hy=BHY(o);moved.push(o.x-hx,o.y-hy,o.x+hx,o.y+hy);}}
   if(alive)gridBox(o,C,pad,GW,GH,r,0);else{r[0]=0;r[1]=-1;r[2]=0;r[3]=-1;}
@@ -270,11 +288,11 @@ function gridUpdate(sim     ,G     ,moved     ){
    if(i>=n)l.push(o);
    else{let lo=0,hi=l.length;while(lo<hi){const m=(lo+hi)>>1;if(pos.get(l[m])<i)lo=m+1;else hi=m;}l.splice(lo,0,o);}}
   R[i]=alive?1:0;
-  if(alive){W[k]=o.x;W[k+1]=o.y;W[k+2]=o.w;W[k+3]=o.d;RY[i]=o.yaw||0;B[k]=r[0];B[k+1]=r[1];B[k+2]=r[2];B[k+3]=r[3];}
+  if(alive){W[k]=o.x;W[k+1]=o.y;W[k+2]=o.w;W[k+3]=o.d;RY[i]=o.yaw||0;B[k]=r[0];B[k+1]=r[1];B[k+2]=r[2];B[k+3]=r[3];zhWrite(Z,k,o);}
  }
  /* A cell left with nothing in it has no list, as in a grid built from nothing. */
- for(const c of fresh)if(!cells[c].length)cells[c]=undefined;
- G.n=N;G.cells=sim.cells=cells;
+ if(cells!==null){for(const c of fresh)if(!cells[c].length)cells[c]=undefined;G.cells=sim.cells=cells;}
+ G.n=N;G.delta=cells===null?(shaped.length?ch.concat(shaped):ch):null;
  return true;
 }
 /* The grid built from nothing, compared cell by cell with the one kept up to date. */
@@ -515,23 +533,34 @@ P.rebuildSpatial=function(){const C=this.GRID_CELL,pad=this.GRID_PAD;
  /* Living 1: what this rebuild moves, recorded (above) once something keeps a mark. */
  const E=EDITS.on?this._edits:null;let moved=E?[]:null;
  const GW=Math.max(1,Math.ceil((this.map?.w||50)/C)+pad*2),GH=Math.max(1,Math.ceil((this.map?.h||40)/C)+pad*2),G=this._grid;
+ let kept=false;
  if(SPATIAL.incremental&&G&&G.cells===this.cells&&G.objs===this.objects&&G.C===C&&G.pad===pad&&G.GW===GW&&G.GH===GH&&this.gridW===GW&&this.gridH===GH&&gridUpdate(this,G,moved)){
-  SPATIAL.kept++;if(SPATIAL.check)gridCheck(this);
+  SPATIAL.kept++;kept=true;if(SPATIAL.check)gridCheck(this);
  }else{
   this._grid=null;moved=null;
   this.gridW=GW;this.gridH=GH;
   const cells=this.cells=new Array(GW*GH);
-  const objs=this.objects,N=objs.length,reg=new Uint8Array(N),raw=new Float64Array(4*N),rect=new Int32Array(4*N),ry=new Float64Array(N),list=objs.slice();
+  const objs=this.objects,N=objs.length,reg=new Uint8Array(N),raw=new Float64Array(4*N),rect=new Int32Array(4*N),ry=new Float64Array(N),zh=new Float64Array(4*N),list=objs.slice();
   for(let n=0;n<N;n++){const o=objs[n];if(o.hp>0){
    const hx=BHX(o),hy=BHY(o),x0=Math.max(0,Math.floor((o.x-hx)/C)+pad),x1=Math.min(GW-1,Math.floor((o.x+hx)/C)+pad),
          y0=Math.max(0,Math.floor((o.y-hy)/C)+pad),y1=Math.min(GH-1,Math.floor((o.y+hy)/C)+pad);
    for(let gx=x0;gx<=x1;gx++)for(let gy=y0;gy<=y1;gy++){const i=gy*GW+gx;(cells[i]||(cells[i]=[])).push(o);}
-   const k=4*n;reg[n]=1;raw[k]=o.x;raw[k+1]=o.y;raw[k+2]=o.w;raw[k+3]=o.d;ry[n]=o.yaw||0;
+   const k=4*n;reg[n]=1;raw[k]=o.x;raw[k+1]=o.y;raw[k+2]=o.w;raw[k+3]=o.d;ry[n]=o.yaw||0;zhWrite(zh,k,o);
    if(x0<=x1&&y0<=y1){rect[k]=x0;rect[k+1]=x1;rect[k+2]=y0;rect[k+3]=y1;}else{rect[k+1]=-1;rect[k+3]=-1;}}}
-  this._grid={objs,cells,C,pad,GW,GH,n:N,list,reg,raw,rect,ry,tmp:new Int32Array(4),pos:null,posN:0};SPATIAL.built++;
+  this._grid={objs,cells,C,pad,GW,GH,n:N,list,reg,raw,rect,ry,zh,delta:null,deltas:new Array(DELTAS),tmp:new Int32Array(4),pos:null,posN:0};SPATIAL.built++;
  }
  this.navCache=new Map();this.gridVersion++;
+ /* (7.346) what this version changed, kept for the sight field to bring its boxes up to date by (gridDelta) */
+ const g=this._grid;g.deltas[this.gridVersion&(DELTAS-1)]={v:this.gridVersion,objs:kept?g.delta:null};
  if(E)edAfterRebuild(this,E,moved);};
+/* (Only what changed 7.346) The sight field (sim-fastpath.ts) kept every structure's box edges until the grid's version
+   moved, and then packed every structure and every cell again: 21,000 structures and 29,000 cells, 9 ms, on every one
+   of the thousand rebuilds of five minutes of armour in a field, nearly all of them a fence panel a hull had shoved a
+   few centimetres within its own cells. The last DELTAS versions' changes are kept here: for version v, the structures
+   whose box may have changed where no cell did (gridUpdate's G.delta), or null where a cell changed or the grid was
+   built from nothing. gridDelta(sim, v) is that list, or null when the record cannot say (another version, or none:
+   a version raised elsewhere). */
+S.gridDelta=function(sim     ,v     ){const G=sim._grid,e=G&&G.deltas?G.deltas[v&(DELTAS-1)]:undefined;return e!==undefined&&e.v===v&&G.cells===sim.cells?e.objs:null;};
 /* Which objects were standing (1) or not (0) when the grid was last built, a fresh copy, in the order of
    this.objects; null if the grid keeps no record that still fits the list. The sight workers build their own
    grid from the same (sight-workers.js), and asking 58,700 objects again was 6 ms a blast at 2 km. */
@@ -647,7 +676,9 @@ P.travCoverAt=function(x     ,y     ,r     ){return travClass(this,x,y,r,this.cl
    S.groundTilesModel.check (the tests) asks the cover as well whenever a kept grid answers, and stops on any
    difference. Off: nothing kept, the grids as before. */
 const TILES=S.groundTilesModel||(S.groundTilesModel={on:true});
-Object.assign(TILES,{check:false,stats:{kept:0,asked:0,syncs:0,whole:0,boxes:0}});
+/* (Only what changed 7.346) light: the kept grids marked without the drift comparison where the record has the version
+   (keptMark, below); off, the full mark at every version, as before, for the checks to set the two side by side */
+Object.assign(TILES,{check:false,light:true,stats:{kept:0,asked:0,syncs:0,whole:0,boxes:0}});
 /* The cover test's answer, and why: 2 closed (fixedAt's true); 1 open with a structure overlapping the point that does
    not close it (down, high, crushed, climbed, or a box that is not a number); 0 open with nothing overlapping it. */
 function fixedClass(sim     ,x     ,y     ,r     ,crush     ,climb     ){
@@ -669,13 +700,23 @@ function keptGrid(sim     ,kind     ,key     ,r     ){
  else if(r>g.r)g.r=+r;
  return g;
 }
+/* (Only what changed 7.346) The mark the kept grids take at a new version. A mark compares every structure with the record's
+   copy for drift (edDiff): 21,000 structures, a millisecond and a half, at every one of the thousand versions of five
+   minutes of armour in a field. But what drift alone finds (a structure lowered or raised, crushed, made climbable, gone
+   down or stood up in its place) changes nothing outside its own box, and a kept cell has nothing overlapping it
+   (above), so the kept grids have nothing to learn from it; what can close a kept cell (a structure added, moved, grown
+   or shrunk) is in the boxes the rebuild itself recorded, or waits for a rebuild already asked for, while which the kept
+   grids answer nothing. So where the record has this version's rebuild (E.seen), the mark is where the record stands,
+   without the comparison; anything else, the full mark, as before. The drift is still found, by the next cache that
+   marks for it (the light, the ground tiles, the ways), and the kept grids forget its boxes then. */
+function keptMark(sim     ){const E=sim._edits;return TILES.light&&EDITS.on&&E&&E.seen===sim.gridVersion&&E.objs===sim.objects?E.seq:sim.gridMark();}
 /* A new version: forget what the record says may have changed since the last. */
 function keptSync(sim     ){
  if(!TILES.on){sim._kept=null;return;}
  const mw=sim.map.w,mh=sim.map.h;let K=sim._kept;
  if(!K||K.mw!==mw||K.mh!==mh){sim._kept={mw,mh,nav:new Map(),step:new Map(),mark:sim.gridMark(),seen:sim.gridVersion};TILES.stats.whole++;return;}
  if(K.seen===sim.gridVersion)return;
- const mark=sim.gridMark(),edits=K.mark==null?null:sim.gridEditsSince(K.mark);
+ const mark=keptMark(sim),edits=K.mark==null?null:sim.gridEditsSince(K.mark);
  K.mark=mark;K.seen=sim.gridVersion;TILES.stats.syncs++;
  let whole=!edits||mark==null;
  if(!whole)for(const e of edits)if(!(Math.abs(e.x0)<1e9&&Math.abs(e.y0)<1e9&&Math.abs(e.x1)<1e9&&Math.abs(e.y1)<1e9)){whole=true;break;}
@@ -1213,6 +1254,20 @@ P.pathTo=function(u     ,target     ,vehicle=false,opts     ){
    on Lift after lift's, nothing on a skirmish's, and it moved outcomes (the routes cut more open ground). Kept as a
    switch for a later look: S.routeWeightModel.on = true. A battle that sets its own weight (the trenches) keeps it. */
 const LONG_ROUTE=S.routeWeightModel||(S.routeWeightModel={on:false,from:60,weight:1.3});
+/* (Wheels and tracks 7.344) A HULL'S SEARCH IS SIZED BY ITS ROUTE. The cells a search opens before it finds the way grow
+   with the square of the way's length (the ground round the line it may have to go round: measured on three kilometre
+   fields, 0.5 to 1.3 times L squared for routes of 110 to 480 m), and 12,000 cells is a route of about 110 m. Past that a
+   vehicle's search gave up on ground it could drive: a Mule 60 m from a section found no way to a drop 155 m off that the
+   other Mule beside it found, and carriers and gun trucks stood "holding here" for want of a route to a fire position.
+   A man's long way is a plan and its legs (ways.js), each leg a short search; a vehicle's is one search, so it is given
+   L squared, up to 60,000 (a route of about 250 m; a search that finds nothing at 60,000 has cost some 50 ms). */
+const VEHICLE_SEARCH=S.vehicleSearchModel||(S.vehicleSearchModel={on:true,perArea:1,cap:60000});
+function searchBudget(sim     ,vehicle     ,start     ,gx        ,gy        ){
+ const base=sim.pathBudget||12000;
+ if(!vehicle||VEHICLE_SEARCH.on!==true)return base;
+ const L2=(gx-start.x)*(gx-start.x)+(gy-start.y)*(gy-start.y);
+ return Math.max(base,Math.min(VEHICLE_SEARCH.cap,Math.round(VEHICLE_SEARCH.perArea*L2)));
+}
 function routeWeight(sim     ,sx     ,sy     ,gx     ,gy     ){
  if(sim.pathWeight)return sim.pathWeight;
  return LONG_ROUTE.on===true&&Math.hypot(gx-sx,gy-sy)>LONG_ROUTE.from?LONG_ROUTE.weight:1;
@@ -1415,7 +1470,7 @@ function fastSearch(           u     ,target     ,vehicle     ,opts     ,tv     
  hk[0]=startKey;hg[0]=0;hf[0]=0;hn=1;
  stamp[so]=gen;best[so]=0;parent[so]=-1;
  let found=-1,loops=0,ha=0,haAt=-1;
- const budget=opts&&opts.budget||this.pathBudget||12000,hw=routeWeight(this,start.x,start.y,gx,gy);
+ const budget=opts&&opts.budget||searchBudget(this,vehicle,start,gx,gy),hw=routeWeight(this,start.x,start.y,gx,gy);
  try{
   while(hn&&loops++<budget){
    /* pop, exactly as Heap.pop */
@@ -1479,6 +1534,12 @@ function fastSearch(           u     ,target     ,vehicle     ,opts     ,tv     
    called as any wrapper is. Wrap it after sim-fastpath.js, or not at all (UPDATE-ENGINE-60.md). */
 P.losBlocked=function(source     ,target     ,ignore     ,b     ){const r=this.ray(source,target,ignore);return !!(r&&r.o!==b);};
 P.losBlocked.core=true;
+/* (The eye in a hull 7.347) A question that wants only to know whether anything is in the way, or anything but the thing
+   looked at, asks losBlocked: by the line above that is ray's answer, and sim-fastpath.js gives it without a list of
+   every structure along the line. A crew reading the ground for a fire position (ai-vehicles.js) and a gunner looking
+   for a crewman out of his armour (hatch-shot.js) had asked ray for the nearest thing struck, of two to three hundred
+   structures a line, to learn only that: about 2% of a skirmish with armour. Off: they ask ray, as before. */
+S.losAskModel={on:true};
 /* A man leaning round a corner looks from where his head is, and is seen by what shows of him: his body
    if anything of it is in view, or else his head and shoulder out past the edge — which is seen, but is
    harder to pick out (corners.js reads `_sightPart`). Nobody leaning, and this is the test it always was. */
@@ -1662,6 +1723,15 @@ S.aimModel=AIM;
    with one firing blind over it (corners.js). */
 /* His eye, his muzzle and where he is aimed at stand as high as he does (physique.js, P.bodyK: 1 for the standard man). */
 P.muzzleAt=function(u     ){const gp=this.gunPoint?this.gunPoint(u):null;if(gp)return{x:gp.x,y:gp.y,z:gp.z};return{x:u.x,y:u.y,z:(this.heightAt?.(u.x,u.y)||0)+(u.vehicle?(u.muzzleZ||2.2):(u.posture==='prone'?.5:u.posture==='crouch'?1.1:1.6)*(this.bodyK?this.bodyK(u):1))};};
+/* (Open sky 7.364) How far it is from a man to what he fires at. Over the ground, as it always was, while both stand on
+   it; with either of them up on something or in the air (u.perchZ), the straight line between them. A weapon's reach, the
+   range a man trusts and how he fires were all asked over the ground: a man 300 m overhead under a canopy was a man at
+   arm's length, to be fired at with a pair at a time. */
+P.rangeTo=function(u     ,target     ){
+ const d=dist(u,target),a=u&&u.perchZ>0?u.perchZ:0,b=target&&target.perchZ>0?target.perchZ:0;
+ if(!a&&!b)return d;
+ return Math.hypot(d,(this.heightAt?.(target.x,target.y)||0)+b-(this.heightAt?.(u.x,u.y)||0)-a);
+};
 /* Whether a round fired along a line gets to the end of it with enough left to matter: what the ballistics
    (ballistics.js, wounds.js materialResistance) will do to it, asked before the trigger rather than after
    (The Wing 4.8). It used to be enough that the first thing in the way was wood, on the reasoning that wood
@@ -1693,7 +1763,11 @@ P.shotCarries=function(a     ,b     ,ignore     ,target     ,energy     ){
  return{ok:true,left};
 };
 P.aimPointFor=function(u     ,target     ){
- const muzzle=this.muzzleAt(u),g=this.heightAt?.(target.x,target.y)||0,self=u.vehicle?u:null,kT=(this.bodyK?this.bodyK(target):1);
+ /* (Open sky 7.364) a man up on something (a gallery, a tree that kept his canopy, the air under it: u.perchZ) is laid on
+    up there, where his eye and his body's boxes already are (observatory.ts). The point had been his chest's height over
+    the ground under him whatever he stood on or hung from: of 175 rounds fired at men under canopies 60 to 100 m up, not
+    one left its muzzle rising. */
+ const muzzle=this.muzzleAt(u),g=(this.heightAt?.(target.x,target.y)||0)+(target.perchZ>0?target.perchZ:0),self=u.vehicle?u:null,kT=(this.bodyK?this.bodyK(target):1);
  /* A man leaning round a corner is aimed at where his chest and head are, which is out past the edge. */
  const leaning=!!(target.lean&&!target.vehicle&&this.leanPart);
  const partAt=(part     )=>leaning?this.leanPart(target,part):target;
@@ -1901,8 +1975,18 @@ P.noProgressCheck=function(u     ){
 /* Men standing in one another are eased apart, every sixth step, pair by pair in the order of the roll: the first
    of each pair in order, then the second, both as they stand at that moment (a push moves them for the pairs
    after). men-index.js asks only the pairs near enough to touch. */
+/* (Flesh and bone) Who this pass leaves alone. Two bodies joined by a grip are not a crowd: how far apart they are is the
+   hold's (grapple.ts), and they were shoved apart here every sixth step for the hold to put them back. Nor is a man off
+   his feet a standing disc of 0.7 m: his place is his body's (flesh-men.ts), and the men who walk go round him as he
+   lies (men-balance.ts groundBody). */
+P.crowdLeaves=function(a     ,b     ){
+ const F=S.fleshModel;if(!F||!F.on)return false;
+ if(a._solid===2||b._solid===2)return true;
+ const g=this._gr;
+ return !!(g&&g.grips&&g.grips.size&&this.gripsBetween&&this.gripsBetween(a.id,b.id));
+};
 P.crowdPass=function(){
- if(this.tick%6===0){const us=this.units.filter((u     )=>u.alive);for(let i=0;i<us.length;i++)for(let j=i+1;j<us.length;j++){const a=us[i],b=us[j],d=dist(a,b);if(d>.7||d===0)continue;const k=(.7-d)*.4,dx=(a.x-b.x)/d*k,dy=(a.y-b.y)/d*k;if(!this.blocked(a.x+dx,a.y+dy,.23)){a.x+=dx;a.y+=dy;}if(!this.blocked(b.x-dx,b.y-dy,.23)){b.x-=dx;b.y-=dy;}}}
+ if(this.tick%6===0){const us=this.units.filter((u     )=>u.alive);for(let i=0;i<us.length;i++)for(let j=i+1;j<us.length;j++){const a=us[i],b=us[j],d=dist(a,b);if(d>.7||d===0)continue;if(this.crowdLeaves(a,b))continue;const k=(.7-d)*.4,dx=(a.x-b.x)/d*k,dy=(a.y-b.y)/d*k;if(!this.blocked(a.x+dx,a.y+dy,.23)){a.x+=dx;a.y+=dy;}if(!this.blocked(b.x-dx,b.y-dy,.23)){b.x-=dx;b.y-=dy;}}}
 };
 /* A sector is an area, not a spot: it is held by being in and around it — within a stone's throw of
    the relay, the crossroads or the yard — not by standing on its centre in the open. */

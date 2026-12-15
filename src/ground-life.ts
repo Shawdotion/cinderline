@@ -257,7 +257,13 @@ function terrain(g: any,u: any){
   /* (Breaking trail) not on snow: the stalks standing out of it are a few to a tuft, and the eye meets the snow between */
   const POV=I.POV,SG=L&&!L.snow&&on('grass')&&MEADOW.on&&POV&&POV.on&&swardOn()&&typeof sim!=='undefined'&&sim&&sim.map?swardTex():null;
   if(SG){g.activeTexture(g.TEXTURE15);g.bindTexture(g.TEXTURE_2D,swTex);g.uniform1i(u.uSward,15);g.activeTexture(g.TEXTURE0);
-   g.uniform4f(u.uSwardM,1,1/SG.c,SG.w,SG.h);g.uniform4f(u.uMeadow,POV.eye.x,POV.eye.y,POV.eye.z,1);g.uniform4f(u.uMeadowR,MEADOW.start,MEADOW.full,meadowK(),0);g.uniform4f(u.uGrassC,L.green,grassDead(L),L.lodge,OWN_MAX);}
+   g.uniform4f(u.uSwardM,1,1/SG.c,SG.w,SG.h);g.uniform4f(u.uMeadow,POV.eye.x,POV.eye.y,POV.eye.z,1);g.uniform4f(u.uMeadowR,MEADOW.start,MEADOW.full,meadowK(),0);g.uniform4f(u.uGrassC,L.green,grassDead(L),L.lodge,OWN_MAX);
+   /* (One sheet) where the ground is laid in two grids, the rise the coarse grid's: its step, the height picture's texels
+      a step, on unit 22 (gl-core.js TERRAIN_VS). MEADOW.oneSheet false: each vertex its own rise, as before. */
+   if(u.uMeadowC){const t=GL.fineTerrain&&GL.fineTerrain.terrain&&GL.fineTerrain.terrain(),G=I.ground,M=t&&t.fine&&t.pool?t.pool.Mt:0;
+    const one=MEADOW.oneSheet!==false&&M>0&&G.height&&t.step>0;
+    if(one){g.activeTexture(g.TEXTURE0+22);g.bindTexture(g.TEXTURE_2D,G.height);g.uniform1i(u.uMeadowZ,22);g.activeTexture(g.TEXTURE0);}
+    g.uniform4f(u.uMeadowC,one?t.step:0,one?M:1,sim.map.w,sim.map.h);}}
   else g.uniform4f(u.uMeadow,0,0,0,0);
  }
 }
@@ -265,7 +271,7 @@ function terrain(g: any,u: any){
    risen (m from the eye: the blades nearer stand on the ground, and hide the rise); the grass's k, a metre of grass
    putting out 1 - e^-k of a look: null for the battle's own (sward.js: its hide, 1.15, times its meadow grass's leaf,
    0.5 a metre: 0.575), so that the picture hides what the battle hides */
-const MEADOW={on:true,start:5,full:25,k:null};
+const MEADOW: any={on:true,start:5,full:25,k:null,oneSheet:true};
 const meadowK=()=>{if(MEADOW.k!>0)return MEADOW.k;const N=S.swardModel&&S.swardModel.n,h=S.treeModel&&S.treeModel.hide||1.15;return h*(N&&N.leaf&&N.leaf[8]||.5);};
 /* the crowns' pass (gl-world.js livingBind with SWAY_NOW): the wind, the clock; and the gusts */
 function sway(u: any){

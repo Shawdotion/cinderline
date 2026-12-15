@@ -992,7 +992,13 @@ function ditchOut(sim: any,v: any,b: any,path: any,plan: any){
 function trackPush(sim: any,v: any,u: any,dt: any,path: any,b: any,pivot?: any,goalIs?: any){
  const C=v.ctl;
  if(!C)return;
- const trying=(C.throttle||0)>.3&&!(C.brake>.1);
+ /* Pushing: his foot on the throttle, or eased back for the spin he feels (driver.ts pedals, d.spinning: on soft ground
+    he eases it as far as the pedal's bite and a twentieth of the rest, 0.22 of its travel, and keeps it there wanting to
+    go), and off the brake. Before, only a throttle over 0.3 counted, and an eased foot never got there: the airfield's
+    tug, bogged in the damp loam beside a taxiway with two wheels half a metre down, stood with its route the rest of the
+    day, its wheels turning at 0.2-0.3 m/s and the hull at 0.01-0.03, never rocked out, never called bogged, its route
+    never given back for the field to send it again (cable 7.24's long check; tools/audit/cable-probe.cjs) */
+ const D=v._dv,trying=((C.throttle||0)>.3||!!(D&&D.spinning))&&!(C.brake>.1);
  if(trying&&Math.abs(u)<.25&&!pivot){v.pushing=(v.pushing||0)+dt;if(C.throttle>=STALL.floor)v._floorT=(v._floorT||0)+dt;}
  else if(Math.abs(u)>.6){v.pushing=0;v._floorT=0;if(v._mire&&Math.hypot(v.x-v._mire.x,v.y-v._mire.y)>6)v._mire=null;}
  /* (not before his breakaway push has had its time: driver.ts pedals gives more after half a second held, up to iHeld at
@@ -1024,7 +1030,9 @@ function trackPush(sim: any,v: any,u: any,dt: any,path: any,b: any,pivot?: any,g
       given) */
    M.n=0;
    stuckFor(sim,v,where,goal,'Bogged in the '+where);
-   sim.log&&sim.log('VEHICLE',(sim.vehicleClass?sim.vehicleClass(v).name:'A vehicle')+' is bogged in the '+where+'.');
+   /* (said once a place, M: it goes on trying, every half minute or so, and once an eased foot counted as trying the
+      base's bogged lorries, bowsers and crash tender said it 246 times in an afternoon) */
+   if(!M.said){M.said=true;sim.log&&sim.log('VEHICLE',(sim.vehicleClass?sim.vehicleClass(v).name:'A vehicle')+' is bogged in the '+where+'.');}
    return;
   }
   /* back out along its own ruts (the other way from where it stalled: forward if it stalled backing), then on again.
@@ -1074,7 +1082,8 @@ function trackPush(sim: any,v: any,u: any,dt: any,path: any,b: any,pivot?: any,g
  if(H.n>=STALL.holds){
   H.n=0;
   stuckFor(sim,v,inD?'ditch':'stuck',goal,inD?'Stuck in the ditch':'Stuck fast');
-  sim.log&&sim.log('VEHICLE',(sim.vehicleClass?sim.vehicleClass(v).name:'A vehicle')+(inD?' is stuck in a ditch.':' is stuck fast.'));
+  /* (said once a place, H, as a bogged one is) */
+  if(!H.said){H.said=true;sim.log&&sim.log('VEHICLE',(sim.vehicleClass?sim.vehicleClass(v).name:'A vehicle')+(inD?' is stuck in a ditch.':' is stuck fast.'));}
   return;
  }
  const plan=v.navRadius||1.6,cls=sim.vehicleClass?sim.vehicleClass(v):{speed:2},ux=-CinderDMath.cos(a),uy=-CinderDMath.sin(a);

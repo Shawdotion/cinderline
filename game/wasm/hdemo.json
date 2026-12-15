@@ -1,7 +1,7 @@
 {
  "core": "hdemo",
  "prefix": "hd_",
- "sourceHash": "5c9ea787f0281305efbd3df7ecff475e3c7f32a8a35c1347dbe5a184f8ae5db3",
+ "sourceHash": "bdabd6b756176c44132f1141551b01f8db1b1eaef5e878ceab7df2e7ece2e20e",
  "twinHash": "94e2e025e40983832fd96b17319b78346b98a462c6378f39d52c238cceef3884",
  "twinFiles": [
   "hdemo-schema.js",

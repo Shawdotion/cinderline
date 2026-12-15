@@ -258,6 +258,31 @@ P.atAidPost=function(u: any){
  return false;
 };
 
+/* ---- treated before he got here (The tourniquet 7.362) ---------------------------------------
+
+   A casualty who comes into the battle already treated (one flown in to a field's casualty pad, airbase.ts) has each
+   bleeding wound as a medic forward left it, by the care a medic gives in the battle and nothing else: careTier picks
+   a tourniquet for a limb and packing for anything else, applyCare puts it on. A tourniquet that slipped is put on
+   again, as it is in the battle (he was not loaded until somebody had tried again: three goes at most). What packing
+   cannot hold still bleeds: a man with an artery open in his chest or belly is flown with .78 of it stopped, and can
+   die of the rest on the way. Returns how many wounds were treated. */
+P.treatedForward=function(u: any){
+ if(!u||!u.vitals)return 0;
+ let n=0;
+ for(const w of u.wounds||[]){
+  if(!(w.bleed>0))continue;
+  let held=false;
+  for(let go=0;go<3&&!held;go++){
+   const tier=this.careTier('medic',u,w);
+   if(!tier)break;
+   held=this.applyCare(u,tier,w);
+  }
+  if(held)n++;
+ }
+ this.refreshBleeding(u);
+ return n;
+};
+
 /* ---- casualty care and evacuation ----------------------------------------------------------
 
    Returns true when the soldier is doing something medical this tick and should not also be

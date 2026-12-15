@@ -453,6 +453,41 @@ if (typeof CinderSmokeBillows === 'undefined' && typeof require === 'function' &
      (i = 16 is the tile's east edge), down[j * 16 + i] through the face north of it (j = 16 the south edge). */
   const across = new Float64Array(TILE * (TILE + 1)), down = new Float64Array((TILE + 1) * TILE);
 
+  /* (Only what changed 7.346) A slab with nothing in it. A tile is swept when it or a tile beside it holds smoke, and in a
+     battle of guns and shells about half the slabs swept hold none of their own: the ring round each puff of a muzzle's
+     blast, kept so that the smoke has somewhere to go. Every cell of such a slab is nothing, so every face inside the
+     tile has nothing on either side and passes nothing, and a sweep (never more than a cell's worth along: sweepsFor)
+     can only bring smoke into the cells on the tile's rim, through the faces it shares with the tiles beside. So only
+     those 64 faces are worked out, each exactly as the full sweep works it out (its own wind, spreading, openness and
+     roof), and given to the rim cells in the full sweep's order: in from the west and out to the east, then in from the
+     north and out to the south. A cell's new value is then what the full sweep gives it, to the bit, but for the sign of
+     a nothing (+0 or -0, which no reader of the field can tell apart). In the battle of guns, 1 km across, that was 323
+     of the 666 slabs swept each tenth of a second.
+     ZC: which slabs (slot * 3 + layer) hold nothing in the values a sweep reads, known from the tiles' `live` before the
+     step's first sweep and from what each sweep wrote before the next; ZN: the same for what this sweep writes. Null in a
+     step whose tiles sweep at their own levels (sweepLevels hands smoke across edges between sweeps), and with
+     MODEL.rim off: every slab then swept whole, as before. RW, RE, RN, RS: the fluxes through the west, east, north and
+     south edges' faces of the slab in hand. */
+  let ZC: Uint8Array | null = null, ZN: Uint8Array | null = null;
+  const RW = new Float64Array(TILE), RE = new Float64Array(TILE), RN = new Float64Array(TILE), RS = new Float64Array(TILE);
+  /* The rim cells' new values from RW..RS, every other cell nothing; whether anything came in. */
+  function rim(next: Float32Array, base: number): boolean {
+    next.fill(0, base, base + CELLS);
+    let any = false;
+    for (let k = 0; k < TILE; k++) if (RW[k] !== 0 || RE[k] !== 0 || RN[k] !== 0 || RS[k] !== 0) { any = true; break; }
+    if (!any) return false;
+    const T1 = TILE - 1;
+    for (let j = 0; j < TILE; j++) {
+      /* the west cell (0, j) and the east cell (15, j); the corners take the north or south face as well */
+      let w = 0 + RW[j], e = 0 - RE[j];
+      if (j === 0) { w += RN[0]; e += RN[T1]; } else if (j === T1) { w -= RS[0]; e -= RS[T1]; }
+      next[base + j * TILE] = w;
+      next[base + j * TILE + T1] = e;
+    }
+    for (let i = 1; i < T1; i++) { next[base + i] = 0 + RN[i]; next[base + T1 * TILE + i] = 0 - RS[i]; }
+    return true;
+  }
+
   /* A face's flux, indoors (no wind, the room's own stirring) or out. */
   function faceFlux(l: number, r: number, open: number, indoor: number, u: number, k: number, kIn: number, dt: number): number {
     return indoor ? flux(l, r, open, 0, kIn, dt) : flux(l, r, open, u, k, dt);
@@ -480,11 +515,12 @@ if (typeof CinderSmokeBillows === 'undefined' && typeof require === 'function' &
     /* (7.195) whose each edge's face is: both tiles' (0), the faster neighbour's (EDGE_TAKE), or ours to hand on */
     const em = EM, mW = em ? em[s * 4] : 0, mE = em ? em[s * 4 + 1] : 0, mN = em ? em[s * 4 + 2] : 0, mS = em ? em[s * 4 + 3] : 0;
     const wOK = W >= 0 && mW !== EDGE_TAKE, eOK = E >= 0 && mE !== EDGE_TAKE, nOK = N >= 0 && mN !== EDGE_TAKE, sOK = S >= 0 && mS !== EDGE_TAKE;
+    const zc = em ? null : ZC, zn = em ? null : ZN;
     for (let L = 0; L < LAYERS; L++) {
       const A = air[L];
       const base = s * PER_TILE + L * CELLS;
       /* a layer empty here and in the tiles beside stays empty */
-      if (!(layers & (1 << L))) { next.fill(0, base, base + CELLS); continue; }
+      if (!(layers & (1 << L))) { next.fill(0, base, base + CELLS); if (zn) zn[s * LAYERS + L] = 1; continue; }
       const eastFaces = s * FACES_PER_TILE + L * CELLS, southFaces = s * FACES_PER_TILE + (LAYERS + L) * CELLS;
       /* the wind and the spreading through this tile's faces: its own inside, the shared one on each edge */
       let ux = A.ux, kx = A.kx, uy = A.uy, ky = A.ky, uxW = ux, kxW = kx, uxE = ux, kxE = kx, uyN = uy, kyN = ky, uyS = uy, kyS = ky;
@@ -494,6 +530,23 @@ if (typeof CinderSmokeBillows === 'undefined' && typeof require === 'function' &
         uxW = A.ux * cW - A.uy * sW; kxW = kOf(uxW, dt); uxE = A.ux * cE - A.uy * sE; kxE = kOf(uxE, dt);
         uyN = A.ux * sN + A.uy * cN; kyN = kOf(uyN, dt); uyS = A.ux * sS + A.uy * cS; kyS = kOf(uyS, dt);
       }
+      /* (7.346) a slab with nothing in it: its rim alone (above) */
+      if (zc !== null && zc[s * LAYERS + L] === 1) {
+        for (let j = 0; j < TILE; j++) {
+          const row = j * TILE, wc = row + TILE - 1;
+          RW[j] = wOK ? faceFlux(cur[W * PER_TILE + L * CELLS + wc], cur[base + row], faces[W * FACES_PER_TILE + L * CELLS + wc], indoor[W * CELLS * 2 + wc], uxW, kxW, A.kIn, dt) : 0;
+          RE[j] = eOK ? faceFlux(cur[base + wc], cur[E * PER_TILE + L * CELLS + row], faces[eastFaces + wc], indoor[eastIn + wc], uxE, kxE, A.kIn, dt) : 0;
+        }
+        for (let i = 0; i < TILE; i++) {
+          const nc = (TILE - 1) * TILE + i;
+          RN[i] = nOK ? faceFlux(cur[N * PER_TILE + L * CELLS + nc], cur[base + i], faces[N * FACES_PER_TILE + (LAYERS + L) * CELLS + nc], indoor[N * CELLS * 2 + CELLS + nc], uyN, kyN, A.kIn, dt) : 0;
+          RS[i] = sOK ? faceFlux(cur[base + nc], cur[S * PER_TILE + L * CELLS + i], faces[southFaces + nc], indoor[southIn + nc], uyS, kyS, A.kIn, dt) : 0;
+        }
+        zn![s * LAYERS + L] = rim(next, base) ? 0 : 1;
+        STATS.rimSweeps++;
+        continue;
+      }
+      if (zn) zn[s * LAYERS + L] = 0;
 
       // the faces running north-south: west edge (the west tile's east faces), inside, east edge (ours, to the east tile)
       for (let j = 0; j < TILE; j++) {
@@ -663,22 +716,52 @@ if (typeof CinderSmokeBillows === 'undefined' && typeof require === 'function' &
     ACC![n * ACC_S + L * ACC_L + edge * TILE + k] += v;
     TOUCHED![n] = 1;
   }
-  /* (counts for the checks and the paper: tiles swept, stirred air worked out) */
-  const STATS = { steps: 0, tileSweeps: 0, flowTiles: 0, multi: 0 };
+  /* (counts for the checks and the paper: tiles swept, stirred air worked out; (7.346) slabs swept at their rim alone) */
+  const STATS = { steps: 0, tileSweeps: 0, flowTiles: 0, multi: 0, rimSweeps: 0 };
   /* `levels`: each tile its own sweeps (on); off, every busy tile as often as the fastest, as before 7.195 (for the checks
-     to set the two side by side) */
-  const MODEL = { levels: true };
+     to set the two side by side). (7.346) `rim`: a slab with nothing in it swept at its rim alone (on); off, swept whole,
+     as before, for the checks to set the two side by side. */
+  const MODEL = { levels: true, rim: true };
+  /* (7.346) The two buffers ZC and ZN point into for a step, kept between steps (both grids step one after the other). */
+  let ZA = new Uint8Array(0), ZB = new Uint8Array(0);
+  function zeroSlabs(g: Grid): void {
+    const n = g.count * LAYERS;
+    if (ZA.length < n) { ZA = new Uint8Array(n * 2); ZB = new Uint8Array(n * 2); }
+    for (let s = 0; s < g.count; s++) {
+      const l = g.live[s], o = s * LAYERS;
+      ZA[o] = l & 1 ? 0 : 1; ZA[o + 1] = l & 2 ? 0 : 1; ZA[o + 2] = l & 4 ? 0 : 1;
+    }
+    ZC = ZA; ZN = ZB;
+  }
   function sweepTileFlow(g: Grid, s: number, air: LayerAir[], dt: number, layers: number): void {
     const cur = g.cur, next = g.next, faces = g.faces, indoor = g.indoor, ff = FF![s]!, U = ff.U, K = ff.K;
     const W = g.nb[s * 4], E = g.nb[s * 4 + 1], N = g.nb[s * 4 + 2], S = g.nb[s * 4 + 3];
     const eastIn = s * CELLS * 2, southIn = eastIn + CELLS;
     const em = EM, mW = em ? em[s * 4] : 0, mE = em ? em[s * 4 + 1] : 0, mN = em ? em[s * 4 + 2] : 0, mS = em ? em[s * 4 + 3] : 0;
     const wOK = W >= 0 && mW !== EDGE_TAKE, eOK = E >= 0 && mE !== EDGE_TAKE, nOK = N >= 0 && mN !== EDGE_TAKE, sOK = S >= 0 && mS !== EDGE_TAKE;
+    const zc = em ? null : ZC, zn = em ? null : ZN;
     for (let L = 0; L < LAYERS; L++) {
       const A = air[L], q = L * FPL, d = q + DOWN0;
       const base = s * PER_TILE + L * CELLS;
-      if (!(layers & (1 << L))) { next.fill(0, base, base + CELLS); continue; }
+      if (!(layers & (1 << L))) { next.fill(0, base, base + CELLS); if (zn) zn[s * LAYERS + L] = 1; continue; }
       const eastFaces = s * FACES_PER_TILE + L * CELLS, southFaces = s * FACES_PER_TILE + (LAYERS + L) * CELLS;
+      /* (7.346) a slab with nothing in it: its rim alone, each edge face with its own stirred air (as sweepTile) */
+      if (zc !== null && zc[s * LAYERS + L] === 1) {
+        for (let j = 0; j < TILE; j++) {
+          const row = j * TILE, wc = row + TILE - 1, fa = q + j * (TILE + 1);
+          RW[j] = wOK ? faceFlux(cur[W * PER_TILE + L * CELLS + wc], cur[base + row], faces[W * FACES_PER_TILE + L * CELLS + wc], indoor[W * CELLS * 2 + wc], U[fa], K[fa], A.kIn, dt) : 0;
+          RE[j] = eOK ? faceFlux(cur[base + wc], cur[E * PER_TILE + L * CELLS + row], faces[eastFaces + wc], indoor[eastIn + wc], U[fa + TILE], K[fa + TILE], A.kIn, dt) : 0;
+        }
+        for (let i = 0; i < TILE; i++) {
+          const nc = (TILE - 1) * TILE + i, fd = d + TILE * TILE + i;
+          RN[i] = nOK ? faceFlux(cur[N * PER_TILE + L * CELLS + nc], cur[base + i], faces[N * FACES_PER_TILE + (LAYERS + L) * CELLS + nc], indoor[N * CELLS * 2 + CELLS + nc], U[d + i], K[d + i], A.kIn, dt) : 0;
+          RS[i] = sOK ? faceFlux(cur[base + nc], cur[S * PER_TILE + L * CELLS + i], faces[southFaces + nc], indoor[southIn + nc], U[fd], K[fd], A.kIn, dt) : 0;
+        }
+        zn![s * LAYERS + L] = rim(next, base) ? 0 : 1;
+        STATS.rimSweeps++;
+        continue;
+      }
+      if (zn) zn[s * LAYERS + L] = 0;
       for (let j = 0; j < TILE; j++) {
         const row = j * TILE, at = j * (TILE + 1), fa = q + at;
         if (wOK) {
@@ -723,15 +806,22 @@ if (typeof CinderSmokeBillows === 'undefined' && typeof require === 'function' &
   /* One sweep of the whole grid. A tile with nothing in it and nothing beside it cannot change; it is skipped, once
      its `next` holds nothing old. */
   function sweep(g: Grid, air: LayerAir[], dt: number, busy: Uint8Array): void {
+    const zn = ZN;
     for (let s = 0; s < g.count; s++) {
       if (g.tileOf[s] < 0) continue;
       if (busy[s] && FF && FF[s]) sweepTileFlow(g, s, air, dt, busy[s]);
       else if (busy[s]) sweepTile(g, s, air, dt, busy[s]);
-      else if (g.dirty[s]) { g.next.fill(0, s * PER_TILE, (s + 1) * PER_TILE); g.dirty[s] = 0; }
+      else {
+        if (g.dirty[s]) { g.next.fill(0, s * PER_TILE, (s + 1) * PER_TILE); g.dirty[s] = 0; }
+        /* (7.346) a tile not swept holds nothing in either buffer */
+        if (zn) { const o = s * LAYERS; zn[o] = 1; zn[o + 1] = 1; zn[o + 2] = 1; }
+      }
     }
     const t = g.cur;
     g.cur = g.next;
     g.next = t;
+    /* (7.346) what this sweep wrote is what the next one reads */
+    if (zn) { ZN = ZC; ZC = zn; }
   }
 
   /* (Lighter air 7.195) A step of the grid with each busy tile at its own level (above): N micro-steps; at each, every
@@ -802,9 +892,16 @@ if (typeof CinderSmokeBillows === 'undefined' && typeof require === 'function' &
      and out of the lowest onto the ground. */
   const SETTLE = 0.25;
 
-  function columnTile(g: Grid, s: number, C: ColumnAir, dt: number): void {
+  /* (Only what changed 7.346) The column step also does what tidy did after it, cell by cell as it writes each one: a value
+     too thin to see (below FLOOR once it is stored as a float) is nothing, a cell off the map's edge is emptied, and the
+     layers left with anything in them are returned. The same values as a pass of its own over every kept cell made
+     after, but for the sign of a nothing; and a tile that was not swept holds nothing (its own smoke and its neighbours'
+     were nothing at the step's start), so tidy need not read it at all. */
+  function columnTile(g: Grid, s: number, C: ColumnAir, dt: number): number {
     const v = g.cur, b0 = s * PER_TILE, b1 = b0 + CELLS, b2 = b1 + CELLS;
     const H0 = LAYER_H[0], H1 = LAYER_H[1], H2 = LAYER_H[2];
+    const off = g.edge[s] === 1 ? g.outside : null, o = s * CELLS;
+    let live = 0;
     for (let c = 0; c < CELLS; c++) {
       let c0 = v[b0 + c], c1 = v[b1 + c], c2 = v[b2 + c];
       if (c0 === 0 && c1 === 0 && c2 === 0) continue;
@@ -825,31 +922,23 @@ if (typeof CinderSmokeBillows === 'undefined' && typeof require === 'function' &
         c1 += (f2 - f1) / H1;
         c0 += f1 / H0 - f0 / H0;
       }
-      v[b0 + c] = c0;
-      v[b1 + c] = c1;
-      v[b2 + c] = c2;
+      if (off !== null && off[o + c]) { v[b0 + c] = 0; v[b1 + c] = 0; v[b2 + c] = 0; continue; }
+      if (Math.fround(c0) < FLOOR) v[b0 + c] = 0; else { v[b0 + c] = c0; live |= 1; }
+      if (Math.fround(c1) < FLOOR) v[b1 + c] = 0; else { v[b1 + c] = c1; live |= 2; }
+      if (Math.fround(c2) < FLOOR) v[b2 + c] = 0; else { v[b2 + c] = c2; live |= 4; }
     }
+    return live;
   }
 
-  /* After the step: what is too thin to see is nothing, what reached off the map is gone, and each tile learns
-     whether it has anything in it. Tiles empty long enough, with no neighbour that has anything, are handed back. */
-  function tidy(F: SmokeField, g: Grid, dt: number): void {
-    const v = g.cur;
+  /* After the step: each tile learns whether it has anything in it (the column step has said, above), and tiles empty
+     long enough, with no neighbour that has anything, are handed back. `layers`: what each swept tile has left, by
+     slot; a tile not swept has nothing. */
+  function tidy(F: SmokeField, g: Grid, dt: number, busy: Uint8Array, layers: Uint8Array): void {
     let live = 0, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (let s = 0; s < g.count; s++) {
       const tile = g.tileOf[s];
       if (tile < 0) continue;
-      const base = s * PER_TILE;
-      let any = 0;
-      const edge = g.edge[s] === 1;
-      for (let L = 0; L < LAYERS; L++) {
-        const from = base + L * CELLS;
-        for (let c = 0; c < CELLS; c++) {
-          const x = v[from + c];
-          if (x < FLOOR || (edge && g.outside[s * CELLS + c])) { if (x !== 0) v[from + c] = 0; }
-          else any |= 1 << L;
-        }
-      }
+      const any = busy[s] ? layers[s] : 0;
       g.live[s] = any;
       if (any) {
         g.emptyFor[s] = 0;
@@ -957,6 +1046,7 @@ if (typeof CinderSmokeBillows === 'undefined' && typeof require === 'function' &
           for (let s = 0; s < g.count; s++) if (FN[s] && busy[s] && g.tileOf[s] >= 0) ff[s] = faceFlowOf(g, s, air, sub);
           FF = ff;
         }
+        if (MODEL.rim) zeroSlabs(g);
         for (let k = 0; k < N; k++) sweep(g, air, sub, busy);
       } else {
         const airs: Array<LayerAir[] | undefined> = [];
@@ -966,19 +1056,20 @@ if (typeof CinderSmokeBillows === 'undefined' && typeof require === 'function' &
         FF = ff;
         sweepLevels(g, busy, level!, N, dt, airOf);
       }
-    } finally { GC = null; GS = null; FX = null; FN = null; FF = null; }
+    } finally { GC = null; GS = null; FX = null; FN = null; FF = null; ZC = null; ZN = null; }
     const C = columnAir(F.air), us = stirred ? frictionVelocity(F.air) : 0;
+    const left = new Uint8Array(g.count);
     for (let s = 0; s < g.count; s++) {
       if (!busy[s] || g.tileOf[s] < 0) continue;
       /* (a column the stirred air runs through is stirred by it, where it stirs harder than the wind) */
       if (stirred && stirred[s] && F.air.stir) {
         const tile = g.tileOf[s], tx = tile % F.tilesX, ty = (tile - tx) / F.tilesX;
         const w = F.air.stir(F.origin + (tx + 0.5) * TILE, F.origin + (ty + 0.5) * TILE);
-        if (w > us) { columnTile(g, s, columnAirAt(w), dt); continue; }
+        if (w > us) { left[s] = columnTile(g, s, columnAirAt(w), dt); continue; }
       }
-      columnTile(g, s, C, dt);
+      left[s] = columnTile(g, s, C, dt);
     }
-    tidy(F, g, dt);
+    tidy(F, g, dt, busy, left);
   }
 
   /* The field's step: dt seconds of the air given. */
@@ -1043,6 +1134,26 @@ if (typeof CinderSmokeBillows === 'undefined' && typeof require === 'function' &
         if (s !== last) { widenBox(F, g, s); last = s; }
       }
     }
+  }
+
+  /* (The mayfly 7.348) One cell's three layers at once: a0, a1 and a2 square metres of extinction into the cell that holds
+     (x, y); under a roof the top layer's goes to the one below. What injectSquare puts in a square a metre a side, a layer
+     at a time, in one visit to its tile (a jet a hand across lifts dust from some fifty cells ten times a second, and
+     three visits to each for the smoke and three for the grit were more than half of its work). */
+  function injectCell(F: SmokeField, x: number, y: number, a0: number, a1: number, a2: number, dust?: boolean): void {
+    const g = dust ? F.dust : F.smoke;
+    const s = ensureTile(F, g, tileAt(F, x, y));
+    if (s < 0) return;
+    const c = (Math.floor(y - F.origin) % TILE) * TILE + Math.floor(x - F.origin) % TILE, b = s * PER_TILE + c;
+    if (a2 > 0 && g.roofed[s * CELLS + c] === 1) { a1 += a2; a2 = 0; }
+    let live = 0;
+    if (a0 > 0) { g.cur[b] += a0 / LAYER_H[0]; live |= 1; }
+    if (a1 > 0) { g.cur[b + CELLS] += a1 / LAYER_H[1]; live |= 2; }
+    if (a2 > 0) { g.cur[b + 2 * CELLS] += a2 / LAYER_H[2]; live |= 4; }
+    if (!live) return;
+    g.live[s] |= live;
+    g.emptyFor[s] = 0;
+    widenBox(F, g, s);
   }
 
   /* (Plume 7.280) A footprint at once: a0, a1 and a2 square metres of extinction, one for each layer, over the cells round
@@ -1384,7 +1495,8 @@ if (typeof CinderSmokeBillows === 'undefined' && typeof require === 'function' &
   }
 
   /* An FNV-1a over the bits of every live tile, in tile order: what a later digest folds in, so that a faster step
-     (a worker, SIMD) is proved to the bit against this one. */
+     (a worker, SIMD) is proved to the bit against this one. (7.346) A nothing is folded in as +0 whatever its sign: no
+     reader of the field can tell -0 from +0, and the cheaper sweep of an empty slab (rim) may write either. */
   function checksum(F: SmokeField): number {
     let h = 0x811c9dc5;
     const mix = (v: number) => { h = Math.imul(h ^ v, 16777619) >>> 0; };
@@ -1396,7 +1508,7 @@ if (typeof CinderSmokeBillows === 'undefined' && typeof require === 'function' &
       for (const tile of tiles) {
         const s = g.dir[tile];
         mix(tile);
-        for (let k = 0; k < PER_TILE; k++) mix(bits[s * PER_TILE + k]);
+        for (let k = 0; k < PER_TILE; k++) { const b = bits[s * PER_TILE + k]; mix(b === 0x80000000 ? 0 : b); }
       }
     }
     return h;
@@ -1424,7 +1536,7 @@ if (typeof CinderSmokeBillows === 'undefined' && typeof require === 'function' &
 
   const CinderSmokeField = {
     TILE, LAYERS, LAYER_LO, LAYER_HI, LAYER_H, LAYER_MID, FLOOR,
-    create: createField, step, inject, injectSquare, injectWeights, depth, densityAt, LINE, sigmaAt, total, eachBlock, checksum, eachTile, relay, stats,
+    create: createField, step, inject, injectSquare, injectCell, injectWeights, depth, densityAt, LINE, sigmaAt, total, eachBlock, checksum, eachTile, relay, stats,
     layerWind, roofedAt, windShare, frictionVelocity, STATS, MODEL,
   };
   root.CinderSmokeField = CinderSmokeField;

@@ -122,7 +122,18 @@
      refused, so a message can never reach into the battle further than a click could. */
   const CALLS = new Set(['setAutoplay', 'command', 'postOrder',   // postOrder: the ops room's plot table (post.ts)
     /* the command panel's orders (command-ui.js), for a watched battle fought here */
-    'groupOrder', 'formationOrder', 'mountUp', 'debus', 'setStance', 'setReins', 'setAllReins']);
+    'groupOrder', 'formationOrder', 'mountUp', 'debus', 'setStance', 'setReins', 'setAllReins',
+    /* (The mayfly 7.348) a hover vehicle's orders, the Laboratory's test and the window run, from the page's buttons
+       (ghost-relay.ts GH.orders names the same three): the base is 559 people, fought here by its size, and its
+       Laboratory's START was refused */
+    'mayflyOrder', 'labOrder', 'mayflyRunOrder',
+    /* (Green light 7.354) a drop called from the page's control (ghost-relay.ts GH.orders names it too) */
+    'requestDrop',
+    /* (The Relief Column 7.366) you, booked in at the base's money office (relief-column.ts; GH.orders names it too) */
+    'columnOrder',
+    /* (At a word 7.373) the field tools and the line, which the page's sandbox panel and bar call between steps
+       (GH.orders names the same three) */
+    'adminSpawn', 'adminUndo', 'spawnLineCommand']);
 
   /* A man or a vehicle crosses the line as {man: id} or {vehicle: id}, and is found again here. */
   function resolve(a: any): any {

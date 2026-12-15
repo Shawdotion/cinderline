@@ -75,8 +75,28 @@
   });
   const STD_KG = 80;  // physique.js's standard man
 
-  /* A gun's own figures, made once a weapon: null where there is no rifle's recoil to work out (a pistol keeps
-     pistols.js's, a launcher and a mounted gun their tables). */
+  /* (One gun 7.375) A pistol's hold. Until now a pistol kept two tables: watched from outside every pistol climbed about
+     12 degrees a round, a .22 as a .357; in its firer's own view it climbed under one, and came back under a millimetre.
+     It is worked out as a rifle's is, from its own figures (pistols.ts: the round's impulse, the loaded gun's weight, the
+     bore's height over the hand, the grip's size), held in two hands at the end of his arms instead of in a shoulder:
+       wrist   m: the axis his wrists turn on, under the web of his hand, so the bore's lever is its height over the
+               hand and this (EST)
+       reach   m: the loaded gun's centre of mass in front of that axis (EST)
+       armsI   kg m^2: what turns with the gun, his hands and forearms about the elbows (EST: two forearms of 1.2 kg and
+               26 cm, m l^2 / 3, and what the hands add); a grip too small for the whole hand passes less of it
+       hold    kg of him behind it in the first instant: two hands and forearms (EST)
+       fast    his arms as a spring, softer than a shoulder: rad/s and damping (EST)
+       share   how much less of its push reaches his body than a butt in the shoulder passes on
+     The hands' own spring (rise, by his handling) is the same one that brings a rifle's muzzle down.
+     What it gives, each round's climb at its peak: a 9 mm Glock 17 (3.09 N s, its bore 68 mm over the wrists' axis,
+     0.090 kg m^2 turning) starts up at 2.33 rad/s and reaches 2.4 degrees in an expert's hands, 4.8 in average ones and
+     13 in a novice's; in average hands a .22 Mk IV 1.3, a .45 M1911A1 5.7, a .357 686 7.6. */
+  const pistolModel = ()      => KICK.pistol || (KICK.pistol = { wrist: .045, reach: .105, armsI: .08, hold: 2.4, fast: [24, .65], share: .35 });
+  /* The two pistols from before the catalogue are guns of it (pov-weapons.ts PALIAS). */
+  const PISTOL_ALIAS                         = { m9: 'beretta92', glock17: 'g17' };
+
+  /* A gun's own figures, made once a weapon: null where there is no recoil to work out (a launcher and a mounted gun
+     keep their tables). */
   const CACHE                   = new Map();
   function gun(weaponId               , weapon         )      {
     if (!weaponId) return null;
@@ -98,6 +118,15 @@
         w0: J * KICK.lever * dev[1] / I, I, bipod: !!(g && g.bipod),
       };
       KICK.stats.guns++;
+    } else {
+      const pid = PISTOL_ALIAS[weaponId] || weaponId, WP = S.weaponProfiles && S.weaponProfiles[pid], P = WP && WP.pistol;
+      const G0 = S.pistolCatalogue && S.pistolCatalogue[pid];
+      if (P && G0 && P.impulse > 0 && P.loaded > 0) {
+        const PK = pistolModel(), M = P.loaded, J = P.impulse, h = (G0.bore || 25) / 1000 + PK.wrist;
+        const I = M * PK.reach * PK.reach + PK.armsI * Math.min(1, (G0.grip || 3) / 3);
+        out = { id: weaponId, cls: 'pistol', pistol: true, M, J, V: J / M, E: J * J / (2 * M), device: 'none', w0: J * h / I, I, bipod: false };
+        KICK.stats.guns++;
+      }
     }
     CACHE.set(weaponId, out);
     return out;
@@ -105,7 +134,7 @@
 
   /* How he holds it now: the mass behind it, and his three springs. `sim` the battle (for his body and his hands),
      `posture` 'stand' | 'crouch' | 'prone', `bipod` the gun on its legs. */
-  function hold(sim     , u     , posture        , bipod         , out      )      {
+  function hold(sim     , u     , posture        , bipod         , out      , pistol          )      {
     const o = out || {};
     const H = KICK.hold;
     const p = posture === 'prone' ? 'prone' : posture === 'crouch' ? 'crouch' : 'stand';
@@ -115,6 +144,8 @@
     o.fw = KICK.fast[0]; o.fz = KICK.fast[1];
     const sl = KICK.slow[p];
     o.sw = sl[0]; o.sz = sl[1]; o.share = sl[2];
+    /* a pistol is held out in his two hands, not set in a shoulder */
+    if (pistol) { const PK = pistolModel(); o.m = PK.hold * mk; o.fw = PK.fast[0]; o.fz = PK.fast[1]; o.share = sl[2] * PK.share; }
     /* his hands: the time factor his reloads and his aim clock are held by (experience.js, 0.6 quick to 2.2 slow) makes
        the spring quicker or slower; his handling skill how well damped it is; tired arms are slower, fear shakier */
     const hf = sim && sim.handlingFactor ? sim.handlingFactor(u) : 1;
@@ -134,7 +165,7 @@
     const G = gun(u.weaponId, u.weapon);
     if (!G) return null;
     const bip = bipod != null ? !!bipod : posture === 'prone' && G.bipod;
-    const h = hold(sim, u, posture, bip, out);
+    const h = hold(sim, u, posture, bip, out, !!G.pistol);
     const vk = G.J / (G.M + h.m);
     h.kick = vk; h.rise = G.w0 * h.rk; h.shove = vk * h.share;
     h.gun = G;

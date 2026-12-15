@@ -282,13 +282,17 @@ function pilotPose(C     ,e          ,out     ){
 function drawCrew(A     ,h     ,P     ,C     ,t     ,skipRole     ){
  const R=RD(),dress=crewDress(A);
  /* (Face on) with the camera on their panel the two pilots are drawn close, each as himself (face-cam.js) */
- const faced=!!(GL.shot&&GL.shot.inside===h);
+ /* (the face camera's records of them, where it is loaded: GL.faceCam) */
+ const FCH=GL.faceCam&&GL.faceCam.headOpts?GL.faceCam:null,FCP=FCH?FCH.seatsOf(h):[],FCF=FCH&&FCP.length?FCH.frameOf(h):null;
  for(const [i,role] of [[0,'commander'],[1,'pilot']]){
-  if(role===skipRole||faced)continue;
+  if(role===skipRole)continue;
   /* (First seat 7.244) each at his own seat's eye, on the side his type seats him (rotors.ts crewEye): the commander had
      been drawn on the left whatever the cabin said */
   const c=h.crew[i],e=i?C.crewEye.pilot:C.crewEye.commander;drawPilotSeat(A,P,C,e);pilotPose(C,e,LP);toWorldPose(P,LP,WP);
-  A.skeleton(WP,0,!!(c&&c.out),{dress,facing:yawW(P,0),headYaw:c&&c.out?null:yawW(P,0)});
+  /* (The face 7.365) his head as the battle has it for the camera on his panel and for an eye outside alike (face-cam.ts
+     headOpts: turned on his look, his visor down or up, his own skin): the two had been different men */
+  const HO=FCH&&!(c&&c.out)&&FCP[i]?FCH.headOpts(FCP[i],FCF):null;
+  A.skeleton(WP,0,!!(c&&c.out),Object.assign({dress,facing:yawW(P,0),headYaw:c&&c.out?null:yawW(P,0)},HO));
  }
  if(!R||!R.livingPose)return;
  if(skipRole!=='engineer')drawEngineer(A,h,P,C,t,R,dress);

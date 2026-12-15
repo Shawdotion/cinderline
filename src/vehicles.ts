@@ -218,11 +218,14 @@ VSHAPE.later.push(...`
  resumeTo resumeSet _esc casevac fireReason withdrawAt
  _bad _hold _mire _run _lip _cliffAt _clearOf _shuf _shufN _faceDone mired
  derelict knockReason egress doors _seatRes
+ rigged parked
 `.trim().split(/\s+/));
 /* (the last two lines, Lie of the land 7.61: the drive's own record of being held, vehicle-drive.js trackPush, holdAt,
    stuckFor and the cliff and shuffle rules; and a hull knocked out and left (crew.js, armor.js, boarding.js, trucks.js).
    No battle the list was gathered from had come to either; on the lie's ground, in the armoured battle of
-   test-vehicles-7403, a hull stalls at a ditch and another is knocked out, and each took a layout of its own) */
+   test-vehicles-7403, a hull stalls at a ditch and another is knocked out, and each took a layout of its own; and,
+   Long way down 7.358, a vehicle dropped on its platform waiting for its crew to de-rig it, empty on purpose as a
+   vehicle on a park is: paratroopers.ts) */
 let vMade: any=null,vN=-1;
 function declareVehicle(v: any){
  if(!vMade||vN!==VSHAPE.later.length){

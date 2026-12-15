@@ -60,7 +60,7 @@
     pads: [[700, 520], [770, 520], [840, 520], [910, 520]], padSize: 26,
     /* the casualty pad: beside the compound's east gate, a stretcher's carry from the medical block */
     medPad: { x: 968, y: 950 },
-    road: { y: 645, x0: 560, x1: 1880, northX: 1010 },
+    road: { y: 645, x0: 560, x1: 1880, northX: 1010, w: 6 },
     tower: { x0: 1140, y0: 614, x1: 1156, y1: 626, cab: { x: 1153, y: 617.5, z: 13.6, s: 7, h: 3.4 } },
     fuel: { x0: 580, y0: 566, x1: 640, y1: 622, tanks: [[598, 594], [622, 594]], r: 7, h: 6, kg: 38000 },
     /* the bomb dump: four bays behind earth, each kept to `bayQ` kg net explosive, so that the nearest inhabited
@@ -78,13 +78,52 @@
       { key: 'dump', x0: 1680, y0: 630, x1: 1880, y1: 700 },
     ],
     linksOnFoot: [
-      { a: 'compound', b: 'flightline', points: [{ x: 1017, y: 916 }, { x: 1017, y: 688 }] },
+      /* (Wide ground 7.359) on the gate road north, a pace and a half in from its east edge (`walkIn`): laid from the
+         road where the field is laid (airbaseLay), these points are what it comes to. It ran 4 m east of the road's
+         edge, through snow nobody clears. */
+      { a: 'compound', b: 'flightline', gateRoad: true, points: [{ x: 1011.5, y: 912 }, { x: 1011.5, y: 688 }] },
       { a: 'flightline', b: 'dump', points: [{ x: 1326, y: 651 }, { x: 1684, y: 651 }] },
     ],
   };
   S.airbaseModel = AB;
 
   const standX = (k        ) => AB.stands.x0 + k * AB.stands.pitch;
+  /* (Wide ground 7.359) Where two men wait for the casualty helicopter: the point of made ground nearest the pad's
+     middle with room for both side by side across the way to it (`bearerSide` m either side, both on made ground),
+     not on the pad's own standing and `bearerClear` m or more off its edge (clear of a disc set down on the pad and of
+     the worst of its downwash: EST). Made ground is a road as the battle has it (drive.ts onRoad: within half its width
+     of its line). Returns the point, the way across (px, py) and the face toward the pad. */
+  function bearerWait(sim     , M     , half        ) {
+    const near = (ax        , ay        , bx        , by        , x        , y        ) => {
+      const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1, t = clamp(((x - ax) * dx + (y - ay) * dy) / l2, 0, 1);
+      return Math.hypot(ax + dx * t - x, ay + dy * t - y);
+    };
+    const runs        = [], pad        = [];
+    for (const r of sim.roads || []) {
+      if (!r || r.track || !r.points) continue;
+      for (let i = 0; i + 1 < r.points.length; i++) {
+        const s = { a: r.points[i], b: r.points[i + 1], hw: (r.width || 6) / 2 };
+        (near(s.a[0], s.a[1], s.b[0], s.b[1], M.x, M.y) <= s.hw ? pad : runs).push(s);
+      }
+    }
+    const on = (L       , x        , y        ) => L.some((s) => near(s.a[0], s.a[1], s.b[0], s.b[1], x, y) <= s.hw);
+    let best      = null;
+    for (let y = M.y - 45; y <= M.y + 45; y += .5) for (let x = M.x - 45; x <= M.x + 45; x += .5) {
+      const r = Math.hypot(x - M.x, y - M.y);
+      if (best && r >= best.r) continue;
+      const off = Math.max(Math.abs(x - M.x), Math.abs(y - M.y)) - half;
+      if (off < AB.bearerClear || on(pad, x, y)) continue;
+      const px = -(M.y - y) / r, py = (M.x - x) / r, sd = AB.bearerSide;
+      if (!on(runs, x + px * sd, y + py * sd) || !on(runs, x - px * sd, y - py * sd) || on(pad, x + px * sd, y + py * sd) || on(pad, x - px * sd, y - py * sd)) continue;
+      best = { x, y, r, px, py, face: Math.atan2(M.y - y, M.x - x) };
+    }
+    /* (no made ground near the pad: beside its edge on the side the gate road is, as it was typed) */
+    return best || { x: M.x - half - 6, y: M.y - 24, px: 0, py: 1, face: Math.atan2(24, half + 6) };
+  }
+  AB.bearerClear = 6; AB.bearerSide = 1.1;
+  /* how far in from a cleared road's edge a man keeps walking along it: clear of the foot of the plough's bank (EST) */
+  AB.walkIn = 1.5;
+
   /* The tallest thing the slope allows at a distance from the runway's centre line (m). */
   function heightAllowed(y        )         { return Math.max(0, (Math.abs(y - AB.runway.y) - AB.strip) / AB.slope); }
   /* The inhabited building distance for Q kg net explosive (m). */
@@ -187,8 +226,6 @@
       F.medPad = { id: 'MED', x: M.x, y: M.y, user: null };
       decor(PL, 'padmark', M.x, M.y, { s: AB.padSize, cross: true });
       area(PL, 'medpad', 'The casualty pad', M.x - half - 4, M.y - half - 4, M.x + half + 4, M.y + half + 4, 'pads');
-      /* where the stretcher party waits, clear of the disc, on the side nearest the gate */
-      for (const dy of [-1, 1]) station(PL, 'medpad', 'bearer', M.x - half - 6, M.y - 24 + dy * 1.1, E, 'stand');
       F.socks.push({ x: M.x + half + 8, y: M.y - half - 2, h: 5 }); decor(PL, 'sockmast', M.x + half + 8, M.y - half - 2, { h: 5 });
     }
 
@@ -196,8 +233,8 @@
        technical site, from the fuel to the bomb dump; the main supply route south from the main gate ---- */
     const O = PL.origin || { x: 0, y: 0 }, Rd = AB.road;
     const lane = { surface: 'asphalt', kerb: false, marks: false, drains: false, manholes: false };
-    road(sim, O.x + 157, O.y + 32, Rd.northX, O.y + 32, 6, lane);
-    road(sim, Rd.northX, O.y + 32, Rd.northX, A.y1 - 6, 6, lane);
+    road(sim, O.x + 157, O.y + 32, Rd.northX, O.y + 32, Rd.w, lane);
+    road(sim, Rd.northX, O.y + 32, Rd.northX, A.y1 - 6, Rd.w, lane);
     road(sim, Rd.x0, Rd.y, Rd.x1, Rd.y, 6, lane);
     /* where a vehicle goes on the field (driveTo, below): a service lane along the apron's back edge, clear of the
        lane the aircraft taxi in by, with a spur into each stand beside where the aircraft stands; a track to the
@@ -212,6 +249,14 @@
     /* the way to the casualty pad off the gate road */
     road(sim, AB.medPad.x, O.y + 32, AB.medPad.x, AB.medPad.y - half, 4, lane);
     F.gateRoad = { x: Rd.northX, y0: A.y1, y1: O.y + 32 };
+    /* where the stretcher party waits for the helicopter: two men side by side on made ground (the ground the field
+       keeps cleared, in winter as in summer), off the pad's own standing and `bearerClear` metres or more from its
+       edge, as near the pad as that allows. Found from the roads as laid, not typed in: (Wide ground 7.359) the point
+       typed in before stood 11 m off the gate road in the snow. */
+    {
+      const w = bearerWait(sim, AB.medPad, half);
+      for (const s of [-1, 1]) station(PL, 'medpad', 'bearer', w.x + s * AB.bearerSide * w.px, w.y + s * AB.bearerSide * w.py, w.face, 'stand');
+    }
 
     /* ---- the squadron's building: the crew room, the briefing room, operations ---- */
     raise(sim, PL, {
@@ -386,6 +431,11 @@
     /* ---- where its people walk, sleep and work ---- */
     PL.precincts = AB.precincts.map((p     ) => ({ ...p }));
     PL.links = AB.linksOnFoot.map((l     ) => ({ a: l.a, b: l.b, points: l.points.map((q     ) => ({ ...q })) }));
+    /* the way to the flight line on foot: up the gate road from where it turns north, on the road */
+    for (const l of AB.linksOnFoot) if (l.gateRoad) {
+      const L = PL.links[AB.linksOnFoot.indexOf(l)], x = Rd.northX + Rd.w / 2 - AB.walkIn;
+      L.points = [{ x, y: O.y + 32 }, { x, y: l.points[l.points.length - 1].y }];
+    }
     Object.assign(PL.sleep, { pilot: 'airdorm2', helopilot: 'airdorm2', crewman: 'airdorm2', groundcrew: 'airdorm1', armourer: 'airdorm1', refueller: 'airdorm1', atc: 'airdorm2', firecrew: 'airdorm1', airguard: 'airdorm1', aircook: 'airdorm1', metman: 'airdorm2', towerhand: 'airdorm2' });
     PL.power.floods.push(...F.floods);
     PL.field = F;
@@ -844,6 +894,11 @@
     const on = onRunway(AIR).filter((q     ) => q !== p);
     /* (7.24) a closed runway is nobody's; and one who will stop in the cable must have it wholly to herself */
     if (AIR.runway.closed) return false;
+    /* (and the crash crew must be free to turn out for her: while they are still with another, at a cable's reels or
+       on their way home from it, she is kept in the air until they are done and are called for her. The runway given
+       back while the tender drove home, the wingman with no brakes landed into the cable with nobody turned out for
+       him, and lay there two minutes before the bell went for him: Off the strip 7.356) */
+    if (cableBound(p) && AIR.crash && AIR.crash.p !== p) return false;
     if (cableBound(p)) return !on.length;
     if (!on.length) return true;
     if (sim.isDark && sim.isDark()) return false;
@@ -1168,7 +1223,10 @@
           B.vacateTold = true;
           const st = standFor(sim, AIR, p);
           B.homeStand = st;
-          say(sim, AIR, Tw.station, B.spoken + ', VACATE ' + LINKS[B.exit.L] + ', TAXI STAND ' + spell(st + 1) + '.', { to: p.callsign, then: () => say(sim, AIR, B.station, 'VACATE ' + LINKS[B.exit.L] + ', STAND ' + spell(st + 1) + ', ' + B.spoken + '.', { to: Tw.name }) });
+          /* (Wide ground 7.359) the link as the tower named it: the read-back is spoken when the net is free, and by
+             then she may be off the runway and her exit cleared (it read a null exit in the reaction force's drill) */
+          const vacate = LINKS[B.exit.L];
+          say(sim, AIR, Tw.station, B.spoken + ', VACATE ' + vacate + ', TAXI STAND ' + spell(st + 1) + '.', { to: p.callsign, then: () => say(sim, AIR, B.station, 'VACATE ' + vacate + ', STAND ' + spell(st + 1) + ', ' + B.spoken + '.', { to: Tw.name }) });
         }
         /* off at her link; or, stopped beyond the last one, round on the runway and back to it */
         if (toExit < 16 && v < AIRM.taxi.vBend + 2.5 || toExit < 0 && v < 1.5) {
@@ -1590,7 +1648,10 @@
     /* (Keyed 7.116) a call from the tower, and a switch on its panel with what it does (the tests) */
     say: (sim     , text        ) => say(sim, sim.airbase, sim.airbase.tower.station, text),
     panel: (sim     , what        , then            ) => panel(sim, sim.airbase, what, then),
-    keyer: (sim     ) => keyer(sim, sim.airbase) };
+    keyer: (sim     ) => keyer(sim, sim.airbase),
+    /* the crash tender's way to a reel from where it stands, and where its crew walk from (the tests) */
+    reelWay: (sim     , v     , reel     ) => { const C      = {}; const way = reelWay(sim, sim.airbase, v, reel, C); return { way, walk: C.walk }; },
+    landingClear: (sim     , p     ) => landingClear(sim, sim.airbase, p) };
   /* What the screens and the tests read. */
   P.airbaseReport = function (         ) {
     const AIR = this.airbase; if (!AIR) return null;
@@ -2382,8 +2443,8 @@
   /* ==== A CASUALTY BY AIR =========================================================================================== */
 
   /* The casualty helicopter comes back, three times in four, with a man aboard: a battle soldier with the battle's own
-     wound (addWound: his legs, and the shock and the bleeding that come with it; dressed forward, so he bleeds no
-     more) and unable to walk. Two of the medical section are waiting clear of the pad when she lands; they go in
+     wound (addWound: his legs, and the shock and the bleeding that come with it; dressed forward by a medic's care,
+     so a limb bleeds no more and a wound that can only be packed bleeds a fifth of what it did) and unable to walk. Two of the medical section are waiting clear of the pad when she lands; they go in
      under the disc, take him between them (medical.js's two-man carry: the man behind follows the man in front, the
      casualty rides between them, and they walk at a carry's pace) through the east gate to a bed on the ward, where
      he becomes one of the ward's patients. The helicopter does not leave the pad until he is off her. */
@@ -2398,7 +2459,11 @@
     const per = sim.ensurePerson ? sim.ensurePerson(u) : null, W0 = WOUNDS[hash(AIR.seed + ':wound:' + s.id) % WOUNDS.length];
     u.manual = true; u.roe = 'hold'; u.routine = { pose: 'lie', unarmed: true, dress: 'ward', face: 0 };
     sim.addWound(u, W0[0], W0[1], W0[2]);
-    if (u.vitals) u.vitals.bleed = 0;
+    /* (The tourniquet 7.362) dressed forward by the battle's own care (medical.ts treatedForward): a tourniquet on a
+       limb, the wound packed anywhere else. The line this replaces set his bleeding to nought once, and medical.ts
+       works his bleeding out afresh every step from his wounds, each of them undressed: so one casualty in ten or so,
+       his artery open, bled out about a minute after he was put aboard. */
+    if (sim.treatedForward) sim.treatedForward(u);
     if (!u.dead && !u.incapacitated) sim.incapacitate(u, false, 'a stretcher case');
     if (u.dead) return false;
     sim.putAboard(u, h); u.embarkedUnit = false;
@@ -2408,7 +2473,9 @@
   function bearWant(sim     , AIR     , q     , A     ) {
     const C = AIR.casevac; if (!C) return null;
     const i = C.bearers.indexOf(q), F = sim.place.field, M = F.medPad, half = AB.padSize / 2;
-    if (C.state === 'wait') return { key: 'bear:wait', at: { x: M.x - half - 6, y: M.y - 24 + (i ? 1.1 : -1.1) }, face: Math.atan2(24, half + 6), pose: 'stand', plain: true, run: true, doing: 'to the casualty pad: ' + C.h.callsign + ' is bringing a man in' };
+    /* (Wide ground 7.359) the stretcher party's two stations, found from the made ground when the field was laid */
+    const st = sim.place.stations.filter((s     ) => s.kind === 'bearer')[i ? 1 : 0];
+    if (C.state === 'wait') return { key: 'bear:wait', at: st ? { x: st.x, y: st.y } : { x: M.x - half - 6, y: M.y - 24 + (i ? 1.1 : -1.1) }, face: st ? st.face : Math.atan2(24, half + 6), pose: 'stand', plain: true, run: true, doing: 'to the casualty pad: ' + C.h.callsign + ' is bringing a man in' };
     if (C.state === 'door') { const d = round(C.h, 1.4, -3 - i * .9); return { key: 'bear:door', at: d, face: d.face, pose: 'stand', plain: true, run: true, doing: 'in under the disc for the casualty' }; }
     if (C.state === 'carry' && i === 0 && sim.time >= C.liftUntil) return { key: 'bear:bed', at: C.bedAt, pose: 'stand', plain: true, doing: 'carrying ' + C.name + ' to the ward' };
     if (C.state === 'carry' && i === 0) { const d = round(C.h, 1.4, -3); return { key: 'bear:door', at: d, face: d.face, pose: 'kneel', plain: true, doing: 'getting ' + C.name + ' up between them' }; }
@@ -2438,6 +2505,8 @@
       if (uL && uL.dragging != null) sim.dropCasualty(uL, null);
       C.cas.off = true; event(sim, AIR, 'casevac', text, h); AIR.casevac = null;
     };
+    /* (Wide ground 7.359) one who dies of his wound before he is off is counted, as one taken off is */
+    if (cu && cu.dead) AIR.stats.lostAboard = (AIR.stats.lostAboard || 0) + 1;
     if (!uL || !uM || !cu || cu.dead) { done(C.name + ' did not live to reach the ward.'); return; }
     switch (C.state) {
       case 'wait': { if (B.phase === 'padded' && (h.state === 'LANDED' || h.state === 'UNLOADING')) { C.state = 'door'; C.since = sim.time; for (const q of C.bearers) prod(q); } break; }
@@ -2672,6 +2741,10 @@
                                 stop against a way that cannot be walked; counted in stats.shortcuts) */
     by: 16,                  /* where the tender stands by: this far to the side of the link's centre line, on the
                                 grass at the strip's edge, so that the holding point is left to aircraft (m) */
+    aside: 25,               /* where it waits on the taxiway while its crew wind a cable in, when aircraft are held
+                                on the link by the reels: this far along from the link's centre line, past the 22 m a
+                                driver keeps off an aircraft's line (fieldPath), so that it stands clear of one at the
+                                link's mouth and drives away without passing her (m) */
     late: 45,                /* seconds the tender waits for its second man */
     clear: 40,               /* how far she must have gone from where she stopped before the reels are wound (m) */
     mend: 1.2,               /* hours of the clock her hydraulics take to put right, besides her turn-round (EST) */
@@ -2707,6 +2780,11 @@
      going to). */
   const afield = (AIR     , but      ) => AIR.jets.filter((x     ) => x !== but && ['taxiout', 'hold', 'lineup', 'taxiin', 'rollout', 'stuck', 'towed'].includes(x.base.phase));
   const offLine = (q     , a     , b     ) => { const dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy || 1, t = clamp(((q.x - a.x) * dx + (q.y - a.y) * dy) / L2, 0, 1); return Math.hypot(q.x - a.x - dx * t, q.y - a.y - dy * t); };
+  /* The radius a field's way takes its corners at (m): the tow's own (towWay), which a junction of the movement area
+     holds with room: at a right angle the arc's middle is 4.1 m inside the corner of the centre lines, and the grass
+     begins 12.7 m in where two 18 m strips meet. A driver reads it as the bend it is and takes it at the speed his
+     grip and his nerve allow (on dry concrete about 6 to 8 m/s; the tug's 6 is its own top speed). */
+  const ROUND = 10;
   /* A vehicle's way about the movement area: the aircraft's own taxi graph (the links, the taxiway, the apron's lanes),
      from the node nearest it to `via` (or to the node nearest where it is going), and then straight there. A driver
      looks before he goes: he does not take a stretch an aircraft is standing or rolling on (within 22 m of its line:
@@ -2718,8 +2796,8 @@
        cross. But not a stretch an aircraft is stopped or being drawn along, nor one her tapes lie on, from the
        pendant's line to where her hook is: he joins the runway beyond that by a link, so that he comes to her from
        ahead and not up her tapes and through her.) */
-    const lain             = [];
-    for (const g of AIR.cables) if (g.state !== 'ready') { const hx = g.hook ? g.hook.x : g.x; lain.push([Math.min(g.x, hx) - 10, Math.max(g.x, hx) + 20]); }
+    const lain             = [], tapes             = [];
+    for (const g of AIR.cables) if (g.state !== 'ready') { const hx = g.hook ? g.hook.x : g.x; lain.push([Math.min(g.x, hx) - 10, Math.max(g.x, hx) + 20]); tapes.push(lain[lain.length - 1]); }
     for (const x of AIR.jets) if (['rollout', 'stuck', 'towed'].includes(x.base.phase) && Math.abs(x.y - AB.runway.y) < 30) lain.push([x.x - 25, x.x + 25]);
     /* (And never through a stand: the graph lets an aircraft in at a stand's back and out at its front, and the
        shortest way from the tenders' line to the middle of the taxiway was through stand 6, whoever was parked on it.) */
@@ -2737,11 +2815,16 @@
       for (const e of G.adj[id]) { if (e.to[0] === 'S') continue; const d2 = offLine(from, n, G.nodes[e.to]); if (d2 < ed) { ed = d2; eu = id; ew = e.to; } }
     }
     const cands = [near, eu, ew].filter((id, i, L) => id && L.indexOf(id) === i);
+    /* (nor does he join it up her tapes: from beside a stretch of the runway they lie on, along it to its far end. The
+       crash tender beside her, sent to the reels by link DELTA, made for the runway's node there, 373 m on along the
+       runway over the tape, the nearer way to the link by the taxiway being longer.) */
+    const onRwy = (q     ) => Math.abs(q.y - AB.runway.y) < AB.runway.w / 2 + 2;
+    const upTapes = (p     , n     ) => onRwy(p) && onRwy(n) && tapes.some(([x0, x1]) => Math.min(x1, Math.max(p.x, n.x)) - Math.max(x0, Math.min(p.x, n.x)) > 10);
     let ids           = [];
     for (const rule of [shut, strip]) {
       let best = Infinity;
       for (const a of cands) {
-        if (rule === shut && taken(from, G.nodes[a])) continue;
+        if (rule === shut && taken(from, G.nodes[a]) || upTapes(from, G.nodes[a])) continue;
         const r = a === b ? [a] : routeOf(G, a, b, rule); if (!r.length) continue;
         let len = Math.hypot(G.nodes[a].x - from.x, G.nodes[a].y - from.y);
         for (let i = 1; i < r.length; i++) len += Math.hypot(G.nodes[r[i]].x - G.nodes[r[i - 1]].x, G.nodes[r[i]].y - G.nodes[r[i - 1]].y);
@@ -2751,7 +2834,18 @@
     }
     /* (no way at all, with her lying across the only one: to the node asked for, and the driving finds what it can) */
     if (!ids.length) ids = [b];
-    return ids.map((id        ) => ({ x: G.nodes[id].x, y: G.nodes[id].y })).concat([{ x: to.x, y: to.y }]);
+    const pts = ids.map((id        ) => ({ x: G.nodes[id].x, y: G.nodes[id].y })).concat([{ x: to.x, y: to.y }]);
+    /* Its corners rounded to the field's turn (ROUND), from where he starts, as the tow's way is (towWay): given as the
+       graph's bare nodes, 45 m apart at a junction, a corner is read by the battle's driving across the nodes either
+       side of it (driver.ts, the bends), and a right angle read so is a 32 m bend that wants no slowing at all. The
+       tug came to the corner where its lane meets the taxiway at 5.3 m/s, crossed the taxiway's 18 m and went on
+       into the grass, came round over it to link C facing the wrong way, and in turning there ran off the link's
+       edge into the ground it had rutted, where it bogged with two wheels half a metre down (cable 7.24's long
+       check, both days). (A point given twice, two nodes in one place where a link meets the taxiway, is one.) */
+    if (!(S.towModel && S.towModel.way)) return pts;
+    const way = S.towModel.way([{ x: from.x, y: from.y }].concat(pts), ROUND).pts;
+    way.shift();
+    return way;
   }
   const drivePath = (sim     , v     , pts       ) => { const to = pts[pts.length - 1]; v.homeLine = null; v.path = pts; v.resumeTo = null; v.reverseUntil = 0; v.driveTo = { x: to.x, y: to.y, since: sim.time }; };
   /* Home to its slot by the movement area, lined up on the slot from its open end (driveHome's two legs, homeStep). */
@@ -2762,7 +2856,8 @@
        the runway kept it closed a minute longer. Not across a link, where aircraft wait. */
     if (!first && Math.abs(v.y - AB.runway.y) < AB.hold) {
       const off = { x: v.x, y: AB.taxiway.y };
-      if (!afield(AIR).some((x     ) => offLine(x, v, off) < 22) && !AB.links.some(([, lx]       ) => Math.abs(lx - v.x) < 14)) first = off;
+      /* (and only across grass that bears it, bears: under the winter's snow it is home by the paving) */
+      if (!afield(AIR).some((x     ) => offLine(x, v, off) < 22) && !AB.links.some(([, lx]       ) => Math.abs(lx - v.x) < 14) && bears(sim, v, v, off)) first = off;
     }
     let head      = null, line        = [];
     for (const back of [24, 18, 12]) {
@@ -2866,6 +2961,58 @@
     return null;
   }
   const fromBay = (sim     , AIR     , v     , to     , via         , but      ) => { const o = bayOut(sim, v); return (o ? [o] : []).concat(fieldPath(AIR, o || v, to, via, but)); };
+  /* Whether the ground from a to b will bear this vehicle: read every 5 m as one of its own wheels would meet it (the
+     battle's ground, chassis-ground soilFor, at the wheel's load and patch). Soft where its driver would feel it so,
+     the soil's own resistance a tenth of the weight or more (driver.ts reads soft ground so), or where the wheel sinks
+     more than a fifth of its radius: the lip of its own rut then rises 37 degrees before it (cos t = 1 - z/r), ground
+     it ploughs rather than rolls on, and a wheel that slows and spins there digs itself in. On the base's winter
+     day 25 cm of snow lies on the grass: a wheel of the crash tender (r 0.62 m) sinks 0.175 m into it, and the tug and
+     the tender sent onto it at a crawl dug down to the loam, sank half a metre and stood, the tender beside the runway
+     it was keeping closed. The paving is packed snow, which a wheel does not sink into. */
+  function bears(sim     , v     , a     , b     )          {
+    const GM = S.chassisGround, W = v._ch && v._ch.wheels && v._ch.wheels[0];
+    if (!GM || !GM.soilFor || !W) return true;
+    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 5));
+    for (let i = 0; i <= n; i++) {
+      const g = GM.soilFor(sim, a.x + (b.x - a.x) * i / n, a.y + (b.y - a.y) * i / n, W.N0 || W.N || 1e4, W.bw, W.bl, { wheel: W });
+      if (g && (g.rr > .08 || g.sink > .2 * (W.r || .5))) return false;
+    }
+    return true;
+  }
+  /* The crash tender's way to a cable's reel, in its pit on the strip's grass beside the sheave (`reel`): out beyond
+     the sheave on the taxiway's side, clear of the tape that lies across the runway, and along the strip to the reel,
+     where the grass bears it. Where it does not, by the paving to the link nearest the reel and up the link to the
+     reel's own line, stopping at the link's edge; the crew walk the rest (C.walk). On the reel's line no tape lies:
+     the sheave stands between it and the runway. */
+  /* But not up a link aircraft are held on. Their holding point is the link's, and behind them the link is the
+     tender's only way off the strip: up DELTA past two jets held there for the runway, it stood 36 m off the centre
+     line with them at its back, and when the cable was wound in the runway was given back only after its crew had
+     walked back to it and it had driven 440 m along the runway to the next link, 165 to 172 s each time, while the
+     jets that shut it in waited for that runway (cable 7.24's long check, both days). With the link taken it waits
+     on the taxiway beside the link's mouth (CRASH.aside along, on the reel's side if that is clear), off the strip,
+     and its crew walk the rest: 75 m to the near reel and 140 m to the far one, across the closed runway. */
+  function reelWay(sim     , AIR     , v     , reel     , C     )        {
+    const turn = { x: v.x, y: reel.y };
+    C.walk = null;
+    if (bears(sim, v, v, turn) && bears(sim, v, turn, reel)) return [turn, reel];
+    const [L, lx] = AB.links.slice().sort((a     , c     ) => Math.abs(a[1] - reel.x) - Math.abs(c[1] - reel.x))[0];
+    const side = Math.sign(reel.x - lx) || 1, edge = { x: lx + side * (AB.taxiway.w / 2 - 3), y: reel.y };
+    const G = AIR.graph, crowd = afield(AIR), mouth = G.nodes['T' + L];
+    if (crowd.some((x     ) => offLine(x, mouth, edge) < 22)) {
+      for (const s of [side, -side]) {
+        const at = { x: lx + s * CRASH.aside, y: AB.taxiway.y };
+        if (crowd.some((x     ) => Math.hypot(x.x - at.x, x.y - at.y) < 22)) continue;
+        /* (come to it from that side: by the taxiway's next node beyond it, not by the link's mouth, which is hers) */
+        let via = '', vd = Infinity;
+        for (const id in G.nodes) { const n = G.nodes[id]; if (Math.abs(n.y - AB.taxiway.y) > 1 || s * (n.x - at.x) <= 0) continue; const dd = Math.abs(n.x - at.x); if (dd < vd) { vd = dd; via = id; } }
+        if (!via) continue;
+        C.walk = { L, x: at.x, y: at.y, aside: true };
+        return fromBay(sim, AIR, v, at, via);
+      }
+    }
+    C.walk = { L, x: edge.x, y: edge.y };
+    return fromBay(sim, AIR, v, edge, 'H' + L);
+  }
 
   /* What a man of the crash crew, or the pilot they are bringing home, is going to. */
   function crashWant(sim     , AIR     , q     , A     ) {
@@ -2901,7 +3048,10 @@
          missed both cables stops 80 m and more off the end, and the runway was "open again: closed 0 minutes") */
       const jet = AIR.jets.some((x     ) => (x.base.phase === 'stuck' || x.base.phase === 'towed' || x.base.phase === 'rollout' && cableBound(x)) && Math.abs(x.y - AB.runway.y) < AB.hold - 4);
       const veh = [AIR.tug && AIR.tug.v].concat(AIR.tenders.map((t     ) => t.v)).some(onStrip);
-      if (!jet && !veh && AIR.cables.every((g     ) => g.state === 'ready')) {
+      /* (nor any of the crash crew on foot, or the pilot they are bringing in: when the tender waits off the strip,
+         the man from the far reel walks back to it across the runway after the cable lies rigged) */
+      const C0 = AIR.crash, foot = !!C0 && C0.men.concat(C0.pilot ? [C0.pilot] : []).some((q     ) => { const u = sim.unitById(q.unit); return !!u && u.alive && !u.mounted && onStrip(u); });
+      if (!jet && !veh && !foot && AIR.cables.every((g     ) => g.state === 'ready')) {
         AIR.stats.closures = (AIR.stats.closures || 0) + 1; AIR.stats.closedFor = (AIR.stats.closedFor || 0) + sim.time - RWY.closedAt;
         event(sim, AIR, 'crash', 'The runway is open again: it was closed ' + (Math.round((sim.time - RWY.closedAt) / 6) / 10) + ' minutes.');
         RWY.closed = null;
@@ -3043,7 +3193,19 @@
       case 'board': {
         climbIn('board');
         if (!mounted(C.men[0])) break;
-        if (!(C.men.every(mounted) && (!C.pilot || mounted(C.pilot))) && sim.time - C.since < 70) break;
+        /* The others are waited for 70 s, and longer while they are still coming: the man from the far reel walks
+           back across the runway, 80 m to the tender on the link and 140 m to the taxiway. Waited for a flat 70 s, it
+           drove off with him 2 m from its door and he walked home alone. One who has come no nearer in 20 s is not
+           coming, nor is anyone after CRASH.lost. */
+        if (!C.near || C.near.since !== C.since) C.near = { since: C.since };
+        const coming = (q     ) => {
+          const u = q && unitOf(q); if (!u || !u.alive || mounted(q)) return false;
+          const d = Math.hypot(u.x - v.x, u.y - v.y), w = C.near[q.unit];
+          if (!w || d < w.d - 1) { C.near[q.unit] = { d, t: sim.time }; return true; }
+          return sim.time - w.t < 20;
+        };
+        const still = C.men.concat(C.pilot ? [C.pilot] : []).filter(coming).length > 0;
+        if (!(C.men.every(mounted) && (!C.pilot || mounted(C.pilot))) && (sim.time - C.since < 70 || still && sim.time - C.since < CRASH.lost)) break;
         for (const q of C.men.slice()) if (!mounted(q)) { q.air = null; prod(q); C.men = C.men.filter((x     ) => x !== q); }
         /* to a cable that is out, if there is one (hers, or any other left so); else home */
         const g = loose();
@@ -3052,7 +3214,8 @@
              the reel */
           C.cable = g;
           const reel = { x: g.x - d * 8, y: g.y + g.half + 6 };
-          drivePath(sim, v, [{ x: v.x, y: reel.y }, reel]); C.tries = 0;
+          C.reel = reel;
+          drivePath(sim, v, reelWay(sim, AIR, v, reel, C)); C.tries = 0;
           go('toreel');
         } else { fieldHome(sim, AIR, v); C.tries = 0; go('home'); }
         break;
@@ -3060,11 +3223,13 @@
       case 'toreel': {
         /* (sent three times and still short of the reels, something standing on its place: the crew get down where
            they are and walk to them) */
+        /* (sent again by its way from where it stands, not straight at the reel across whatever lies between) */
         const stopped = short(8);
-        if (stopped && (C.tries = (C.tries || 0) + 1) <= 3) { drivePath(sim, v, [{ x: v.driveTo.x, y: v.driveTo.y }]); C.since = sim.time; break; }
+        if (stopped && (C.tries = (C.tries || 0) + 1) <= 3) { drivePath(sim, v, C.reel ? reelWay(sim, AIR, v, C.reel, C) : [{ x: v.driveTo.x, y: v.driveTo.y }]); C.since = sim.time; break; }
         if (!stopped && !arrived(v, 8) || (v.speedNow || 0) > .3) break;
         v.path = []; getDown();
-        event(sim, AIR, 'crash', stopped ? 'The crash tender can get no nearer the reels: its crew walk to them.' : 'The crash crew are at the cable\'s reels to wind it in.', v);
+        event(sim, AIR, 'crash', stopped ? 'The crash tender can get no nearer the reels: its crew walk to them.' : C.walk && C.walk.aside ? 'The grass will not bear the crash tender and aircraft are held on ' + LINKS[C.walk.L] + ': it waits on the taxiway beside it, off the strip, and its crew walk to the reels.'
+          : C.walk ? 'The grass will not bear the crash tender: it stops on ' + LINKS[C.walk.L] + ' and its crew walk to the reels.' : 'The crash crew are at the cable\'s reels to wind it in.', v);
         go('rewind');
         break;
       }
@@ -3198,7 +3363,15 @@
       const nodes = AIR.graph.nodes, pts = routeOf(AIR.graph, from, 'S' + B.homeStand).map((id        ) => ({ x: nodes[id].x, y: nodes[id].y }));
       const a = pts[pts.length - 2] || v, b = pts[pts.length - 1], len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
       pts.push({ x: b.x + (b.x - a.x) / len * ahead, y: b.y + (b.y - a.y) / len * ahead });
-      const way = S.towModel && S.towModel.way ? S.towModel.way([{ x: v.x, y: v.y }].concat(pts), 10) : { pts, least: 0 };
+      /* (and its first corner from the way the tug faces, rounded as the rest: a point on along its heading as far as
+         that arc wants, twice the tangent, at most a right angle's. Given only where it stood, the tow's first leg ran
+         63 m down the runway with the tug backed up to her nose 70 degrees askew, and the battle's driving, steering for
+         that leg's far end, came round on a 33 m arc: it drew her 23 m across the runway and over its edge into the
+         loam, bogged there with her on the bar, and she was let go 344 m short of her stand.) */
+      const ha = v.angle || 0, hx = Math.cos(ha), hy = Math.sin(ha), q0 = pts[0] || b, qx = q0.x - v.x, qy = q0.y - v.y, ql = Math.hypot(qx, qy);
+      const turn = ql > 1 ? Math.abs(Math.atan2(hx * qy - hy * qx, hx * qx + hy * qy)) : 0, L = Math.min(2 * 10 * Math.tan(Math.min(turn, Math.PI / 2) / 2), ql / 2);
+      const lead = turn > .1 ? [{ x: v.x + hx * L, y: v.y + hy * L }] : [];
+      const way = S.towModel && S.towModel.way ? S.towModel.way([{ x: v.x, y: v.y }].concat(lead, pts), 10) : { pts, least: 0 };
       drivePath(sim, v, way.pts); G.way = v.path; G.swapAt = null; G.least = way.least;
     };
     /* Round in front of her, and backed up to her nose. She lies in the cable with her tapes in a V behind her, so

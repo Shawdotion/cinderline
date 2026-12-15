@@ -193,6 +193,8 @@ declare var CinderGunAudio: any;
 /* src/contact.ts's kit, read by blast-throw.js when a man thrown by a blast is carried
    into something (meet, the one law of contact; 7.139). */
 declare var CinderContact: any;
+declare var CinderCanopies: any;
+declare var CinderCanopyFX: any;
 
 /* The campaign's kits (7.140): CinderCampaign (campaign.js, read by every campaign script), CinderAcademy (academy.js),
    CinderCampaignUI (campaign-ui.js) and CinderDB (personnel-db.js); and two a host may lend: cinderStorage, a store
@@ -239,6 +241,18 @@ declare var CinderZStore: any;
 declare var CinderZCore: any;
 declare var CinderZPercept: any;
 declare var CinderBringIn: any;
+
+/* (The rig 7.349) the men's skeleton and skin: the bones' layout and the kernel's twin (rig-schema.ts, rig-core.ts), the
+   rig that turns a pose into bone matrices (rig.ts), the glTF reader (gltf.ts), the skin read from one (rig-skin.ts) and
+   its copy for a page opened as a file (assets/body/man.embed.js). */
+declare var CinderRigSchema: any;
+declare var CinderRigCore: any;
+declare var CinderRig: any;
+declare var CinderMoves: any;   // (In step 7.372) the recorded movement and its playback (moves.ts)
+declare var CinderMovesDb: any;
+declare var CinderGltf: any;
+declare var CinderRigSkin: any;
+declare var CinderBodyEmbed: any;
 
 /* rotors.js's kit, the helicopters' blades and lift, which mode-trades.js reads for a trade's helicopter (7.144). */
 declare var CinderRotors: any;
@@ -609,6 +623,12 @@ declare var CinderRecoveryUI: any;
 /* face-cam.js: CinderFaceCam, the panel camera in each cockpit, looking back at the pilot's face. Read by battle-air,
    sight-view. */
 declare var CinderFaceCam: any;
+/* camera-lens.js: CinderCameraLens, a camera's lens and sensor: where a ray lands (the lens's law), the pinhole picture a
+   lens's is taken from, the sensor's exposure, and the pass that takes a drawn picture through them. Read by gl-world
+   (GL.camShot's cam.lens), face-cam and sight-view. */
+declare var CinderCameraLens: any;
+/* ejection-fx.js: CinderEjectFX, the ejection as it is seen: its switch and what the last frame drew. */
+declare var CinderEjectFX: any;
 /* factions-ui.js: CinderFactionsUI, the factions screen: the armies and the drones. Read by play-hub. */
 declare var CinderFactionsUI: any;
 /* game.js: pause, pauses or resumes the battle, from the bar's button or Space; places-ui wraps it. Read by places-ui. */

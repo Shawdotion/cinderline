@@ -77,16 +77,26 @@
   }
   /* the jet (Poreh et al.; Verhoff), where its column comes down, how high it still reaches the ground (diameters), the
      least speed counted, and the ground's friction under it */
-  const JET = WASH.jet = { k: 1.32, d: 0.098, fall: 1.5, top: [2, 3], least: 1.5, kappa: 0.4, z0: 0.001, peak: 0.16 };
+  const JET = WASH.jet = { k: 1.32, d: 0.098, fall: 1.5, top: [2, 3], least: 1.5, kappa: 0.4, z0: 0.001, peak: 0.16, strike: 0.2037 };
   /* the dust: threshold (m/s), White's constant, Gillette's share (1/m), extinction a kilogramme (m^2/kg), its squares (m),
-     how often (s) */
-  const DUST = WASH.dust = { ut: 0.25, c: 2.61, alpha: 0.01, ext: 150, cell: 4, every: 0.1, beta: 90, lambda: 0.5, most: 0.5 };
+     how often (s).
+     (The mayfly 7.348) narrow: a column narrower than this (m; a thruster's jet, a hand across where a rotor's is metres)
+     is worked on the smoke field's own cells, a metre each, and each cell within `close` of its foot is asked at `sub` by
+     `sub` points: half of what it lifts comes from within a metre of the foot (the flux goes as the cube of the friction,
+     which falls as r^1.4), and a 4 m square asked once at its middle gave from 0.07 to 86 times the fine sum by where
+     the middles fell (measured over a hundred places, a 91 N jet from 1.7 m), and laid what it lifted across a wall the
+     jet stood beside. A metre cell asked once: 0.64 to 1.18; at 2 by 2 near the foot: 0.95 to 1.04. kept: the most
+     cells' ground kept. */
+  const DUST = WASH.dust = { ut: 0.25, c: 2.61, alpha: 0.01, ext: 150, cell: 4, every: 0.1, beta: 90, lambda: 0.5, most: 0.5, narrow: 1, close: 1.5, sub: 2, kept: 20000 };
   const G = 9.81;
   /* the smoke field's layers over the ground (smoke-field.ts LAYER_LO, LAYER_HI) */
   const LO = [0, 0.8, 2.2], HI = [0.8, 2.2, 8];
   WASH.stats = { built: 0, washes: 0, cells: 0, lifted: 0, lees: 0 };
   /* the aircraft whose own wash a reader of the air leaves out (rotor-pilot.ts, while it reads the air it flies in) */
   WASH.except = null;
+  /* (The mayfly 7.348) other sources of a wash than a rotor: each { when(sim): whether it has any now, add(sim, list):
+     its washes pushed onto the list } */
+  WASH.others = WASH.others || [];
 
   /* ---- the wall jet's profile ---------------------------------------------------------------------------------------- */
 
@@ -128,7 +138,8 @@
     reach: number; T: number; M: number; rho: number; share: number;
     lee?: Lee | null;                   // (In the lee 7.199) what stands in its outwash's way
   }
-  interface Lee { x: number; y: number; reach: number; t: number; nR: number; tab: Float32Array }
+  /* (The mayfly 7.348) A: its rays round; inv: its rings a metre; open: nothing stands in its way (no table is read) */
+  interface Lee { x: number; y: number; reach: number; t: number; nR: number; tab: Float32Array; A: number; inv: number; open: boolean }
 
   const ON_GROUND: Record<string, boolean> = { LANDED: true, BOARDING: true, UNLOADING: true, STARTING: true, STOPPING: true, PARKED: true };
   /* the thrust a rotor gives now (N): its forces' in flight; on its wheels, its blades' at the pitch the hand has left; an
@@ -218,10 +229,21 @@
         y0 = Math.min(y0, w.y - w.reach); y1 = Math.max(y1, w.y + w.reach);
       }
     }
+    /* (The mayfly 7.348) whatever else brings a jet down on the ground (a thruster's: mayfly.ts), by the same law: each
+       adds its own washes to the list */
+    if (WASH.on === true) for (const o of WASH.others) {
+      const n0 = W.list.length;
+      o.add(sim, W.list);
+      for (let i = n0; i < W.list.length; i++) {
+        const w = W.list[i];
+        x0 = Math.min(x0, w.x - w.reach); x1 = Math.max(x1, w.x + w.reach);
+        y0 = Math.min(y0, w.y - w.reach); y1 = Math.max(y1, w.y + w.reach);
+      }
+    }
     W.x0 = x0; W.y0 = y0; W.x1 = x1; W.y1 = y1; W.t = sim.time;
     WASH.stats.built++; WASH.stats.washes += W.list.length;
     /* (In the lee 7.199) each column's lee, kept by its place in the list while it stays put */
-    if (LEE.on === true) for (let i = 0; i < W.list.length; i++) W.list[i].lee = leeOf(sim, W.list[i], i);
+    if (LEE.on === true) for (let i = 0; i < W.list.length; i++) { const L = leeOf(sim, W.list[i], i); W.list[i].lee = L && !L.open ? L : null; }
   }
 
   /* ---- (In the lee 7.199) what stands in the outwash's way ---------------------------------------------------------------
@@ -240,7 +262,10 @@
      quadrant: in order round the circle as the angle is, worked out with a division, so every engine finds the same ray).
      The air stopped is lost, not turned round the wall: a wall jet meeting a building goes up it and round it, which wants
      the air worked out as a flow (EST). LEE.on false: no lee. */
-  const LEE = WASH.lee = { on: true, rays: 360, recover: 8, move: 1, again: 5 };
+  /* (The mayfly 7.348) a narrow column (DUST.narrow) is asked about what stands a pace from it: its rings a quarter of a
+     metre apart (fine) out to where it still lifts dust (near, m), a quarter of the rays (at 6 m they are 0.4 m apart),
+     and worked out again when it has moved a ring. A rotor's lee is every metre and every degree, as it was. */
+  const LEE = WASH.lee = { on: true, rays: 360, recover: 8, move: 1, again: 5, fine: 4, near: 12 };
   const LO_L = [0, 0.8, 2.2], HI_L = [0.8, 2.2, 8];
   /* the diamond angle of (dx, dy): 0 to 4 round the circle from +x toward +y */
   function dia(dx: number, dy: number): number {
@@ -262,7 +287,10 @@
     const L = C[slot];
     const t = sim.time || 0, moved = L ? Math.max(Math.abs(L.x - w.x), Math.abs(L.y - w.y)) : Infinity;
     /* (kept while it stays within a metre and five seconds; moving, worked out again a quarter second on, or at once past 8 m) */
-    if (L && L.reach >= w.reach - 0.5 && ((moved < LEE.move && t - L.t < LEE.again) || (moved < 8 && t - L.t < 0.25))) return L;
+    if (w.R < DUST.narrow) {
+      /* (a narrow column's: kept while it stays within a ring of where it was worked out) */
+      if (L && L.inv === LEE.fine && moved < 1 / LEE.fine && t - L.t < LEE.again) return L;
+    } else if (L && L.inv === 1 && L.reach >= w.reach - 0.5 && ((moved < LEE.move && t - L.t < LEE.again) || (moved < 8 && t - L.t < 0.25))) return L;
     const made = leeBuild(sim, w);
     C[slot] = made;
     WASH.stats.lees = (WASH.stats.lees || 0) + 1;
@@ -271,7 +299,9 @@
   function leeBuild(sim: any, w: Wash): Lee | null {
     const SM = root.CinderSmoke;
     if (!SM || !SM.solidsIn) return null;
-    const A = LEE.rays, R = Math.ceil(w.reach) + 1, nR = R + 1, step = 4 / A;
+    const narrow = w.R < DUST.narrow, inv = narrow ? LEE.fine : 1;
+    const A = narrow ? LEE.rays / 4 : LEE.rays, R = Math.ceil(narrow ? Math.min(w.reach, LEE.near) : w.reach) + 1, nR = R * inv + 1, step = 4 / A;
+    let any = false;
     const hits: number[][] = new Array(A);
     for (let a = 0; a < A; a++) hits[a] = [];
     for (const o of SM.solidsIn(sim, w.x - R, w.y - R, w.x + R, w.y + R)) {
@@ -302,8 +332,11 @@
         if (!(t1 >= t0) || t0 >= R) continue;
         /* (its breadth across the ray: the narrower of that and its height sets how soon the air round it fills its lee) */
         hits[a].push(t0, Math.min(h, Math.abs(o.w * uy) + Math.abs(o.d * ux)), k, h);
+        any = true;
       }
     }
+    /* (nothing in its way: no table to make or read) */
+    if (!any) return { x: w.x, y: w.y, reach: w.reach, t: sim.time || 0, nR: 0, tab: NO_TAB, A, inv, open: true };
     /* each ray's share of each layer every metre out: the product of every lee it is in, each coming back as exp(-d/8h),
        worked down the ray (each lee's exp(-1/8h) once, then multiplied on) */
     const tab = new Float32Array(A * nR * 3);
@@ -315,10 +348,10 @@
       const live: Array<{ r: number; e: number; q: number; c0: number; c1: number; c2: number }> = [];
       let next = 0;
       for (let r = 0; r < nR; r++) {
-        while (next < n && H[4 * order[next]] <= r) {
+        while (next < n && H[4 * order[next]] <= r / inv) {
           const i = order[next++], ll = H[4 * i + 1], kk = H[4 * i + 2], hh = H[4 * i + 3];
           const cov = (L: number) => { const c = (hh - LO_L[L]) / (HI_L[L] - LO_L[L]); return kk * (c < 0 ? 0 : c > 1 ? 1 : c); };
-          live.push({ r: H[4 * i], e: 1, q: DM.exp(-1 / (LEE.recover * Math.max(0.3, ll))), c0: cov(0), c1: cov(1), c2: cov(2) });
+          live.push({ r: H[4 * i], e: 1, q: DM.exp(-1 / (inv * LEE.recover * Math.max(0.3, ll))), c0: cov(0), c1: cov(1), c2: cov(2) });
         }
         let s0 = 1, s1 = 1, s2 = 1;
         for (let j = live.length - 1; j >= 0; j--) {
@@ -331,11 +364,12 @@
         tab[b] = s0; tab[b + 1] = s1; tab[b + 2] = s2;
       }
     }
-    return { x: w.x, y: w.y, reach: w.reach, t: sim.time || 0, nR, tab };
+    return { x: w.x, y: w.y, reach: w.reach, t: sim.time || 0, nR, tab, A, inv, open: false };
   }
+  const NO_TAB = new Float32Array(0);
   /* a column's lee at (dx, dy) from where it comes down, r out, in layer L: its share of the open sheet's speed */
   function leeAt(L: Lee, dx: number, dy: number, r: number, layer: number): number {
-    const a = Math.floor(dia(dx, dy) * LEE.rays / 4) % LEE.rays, ri = r < L.nR - 1 ? Math.floor(r) : L.nR - 1;
+    const a = Math.floor(dia(dx, dy) * L.A / 4) % L.A, q = r * L.inv, ri = q < L.nR - 1 ? Math.floor(q) : L.nR - 1;
     return L.tab[(a * L.nR + ri) * 3 + layer];
   }
 
@@ -459,7 +493,7 @@
             const rr = Math.sqrt(r2), e = rr - Rw, q = e > 0 ? e * TAB_INV : 0, t = q | 0, f = q - t, b = t * 3, c2 = (j * n + i) * 2;
             let g0 = T[b] + (T[b + 3] - T[b]) * f, g1 = T[b + 1] + (T[b + 4] - T[b + 1]) * f, g2 = T[b + 2] + (T[b + 5] - T[b + 2]) * f;
             /* (In the lee 7.199) each layer's share behind what stands in the way */
-            if (Lw) { const lb = ((Math.floor(dia(dx, dy) * LEE.rays / 4) % LEE.rays) * Lw.nR + (rr < Lw.nR - 1 ? Math.floor(rr) : Lw.nR - 1)) * 3; g0 *= Lw.tab[lb]; g1 *= Lw.tab[lb + 1]; g2 *= Lw.tab[lb + 2]; }
+            if (Lw) { const lq = rr * Lw.inv, lb = ((Math.floor(dia(dx, dy) * Lw.A / 4) % Lw.A) * Lw.nR + (lq < Lw.nR - 1 ? Math.floor(lq) : Lw.nR - 1)) * 3; g0 *= Lw.tab[lb]; g1 *= Lw.tab[lb + 1]; g2 *= Lw.tab[lb + 2]; }
             acc[c2] += g0 * dx; acc[c2 + 1] += g0 * dy;
             acc[FL + c2] += g1 * dx; acc[FL + c2 + 1] += g1 * dy;
             acc[2 * FL + c2] += g2 * dx; acc[2 * FL + c2 + 1] += g2 * dy;
@@ -489,19 +523,26 @@
 
   /* what each 4 m square of ground has to give, and the share of the wash's friction its soil feels under what grows on it,
      kept for the battle (the day's ground as it was asked) */
-  const GIVE = { g: 0, s: 1 };
-  function givesAt(sim: any, ix: number, iy: number, st: any): { g: number; s: number } {
-    const C = sim._washGives || (sim._washGives = { key: '', m: new Map() });
-    const key = st ? (st.wet || 0) + ':' + (st.snow || 0) + ':' + (st.frozen ? 1 : 0) : '';
-    if (C.key !== key) { C.key = key; C.m.clear(); }
+  const GIVE = { g: 0, s: 1, in: false };
+  /* (The mayfly 7.348) cell: the cell's size where it is not a 4 m square (a narrow column's, a metre: kept apart) */
+  function givesAt(sim: any, ix: number, iy: number, st: any, cell?: number): { g: number; s: number; in: boolean } {
+    const C = sim._washGives || (sim._washGives = { wet: -2, snow: -2, frozen: -2, m: new Map(), f: new Map() });
+    /* (the day's ground by its three numbers: a key spelt out of them at every asking was a fifth of a narrow jet's lift) */
+    const wet = st ? st.wet || 0 : -1, sn = st ? st.snow || 0 : -1, fr = st && st.frozen ? 1 : 0;
+    if (C.wet !== wet || C.snow !== sn || C.frozen !== fr) { C.wet = wet; C.snow = sn; C.frozen = fr; C.m.clear(); if (C.f) C.f.clear(); }
+    const size = cell || DUST.cell, M = size === DUST.cell ? C.m : C.f || (C.f = new Map());
     const k = ix * 65536 + iy;
-    let v = C.m.get(k);
+    let v = M.get(k);
     if (v === undefined) {
-      const GL = Sim.gunLayModel, x = (ix + 0.5) * DUST.cell, y = (iy + 0.5) * DUST.cell;
+      if (M.size >= DUST.kept) M.clear();
+      const GL = Sim.gunLayModel, x = (ix + 0.5) * size, y = (iy + 0.5) * size;
       const sw = sim.swardAt ? sim.swardAt(x, y) : null, snowOver = !!(st && st.snow > 0.02 && sw && st.snow >= sw.height);
       const lam = sw && !snowOver ? Math.min(DUST.most, DUST.lambda * sw.height) : 0;
-      v = { g: GL && GL.groundGives ? GL.groundGives(sim, x, y, st) : 0, s: 1 / Math.sqrt(1 + DUST.beta * lam) };
-      C.m.set(k, v);
+      /* (The mayfly 7.348) under a roof: a floor, with nothing growing on it and no snow lying on it (what it gives is
+         gunlay.ts's, which knows the same) */
+      const b = sim.buildingAt ? sim.buildingAt(x, y) : null, roofed = !!b && !b.roofless && !b.ruined;
+      v = { g: GL && GL.groundGives ? GL.groundGives(sim, x, y, st) : 0, s: roofed ? 1 : 1 / Math.sqrt(1 + DUST.beta * lam), in: roofed };
+      M.set(k, v);
     }
     return v || GIVE;
   }
@@ -526,29 +567,68 @@
     if (!(us > t)) return 0;
     return DUST.c * rho / G * us * us * us * (1 + t / us) * (1 - t * t / (us * us));
   }
+  /* (The mayfly 7.348) The most friction a narrow jet puts on the ground (a friction velocity, m/s): where it strikes.
+     Beltaos and Rajaratnam's impinging round jet (1974): tau_max = 0.16 rho U0^2 (d / H)^2, at 0.14 H from its foot; by
+     the momentum it brings down, M = rho U0^2 pi d^2 / 4, that is 0.204 M / H^2 (JET.strike). The wall jet's law gives
+     more than this close in, where its sheet is a few millimetres thick over a millimetre of roughness and the log law
+     it stands on has run out: 6.7 m/s of friction under a 23 m/s jet, where this says 2.3. A rotor's column is as wide
+     as it is high, comes down slowly and never reaches this. */
+  function strikeOf(w: Wash): number {
+    const H = w.H > 0.3 ? w.H : 0.3, M = w.M != null ? w.M : w.T;
+    return Math.sqrt(JET.strike * M / (w.rho * H * H));
+  }
   function lift(sim: any, dt: number): void {
     const W = sim.rotorWash, SM = root.CinderSmoke;
     if (!W || !W.list.length || !SM || !SM.putKind || !SM.isOn || !SM.isOn()) return;
-    const st = sim.groundState ? sim.groundState() : null, snow = !!(st && st.snow > 0.02), kind = snow ? 'washSnow' : 'washDust';
-    const cell = DUST.cell, area = cell * cell, mw = sim.map ? sim.map.w : Infinity, mh = sim.map ? sim.map.h : Infinity;
+    const st = sim.groundState ? sim.groundState() : null, snow = !!(st && st.snow > 0.02);
+    const mw = sim.map ? sim.map.w : Infinity, mh = sim.map ? sim.map.h : Infinity;
     for (const w of W.list) {
       /* how far out it lifts: where its friction on the ground has fallen to the threshold */
       let rOut = w.R;
-      if (!(frictionAt(w, w.R) > DUST.ut)) continue;
-      while (rOut < w.reach && frictionAt(w, rOut + 2) > DUST.ut) rOut += 2;
-      rOut += 2;
+      if (!(w.R < DUST.narrow)) {
+        if (!(frictionAt(w, w.R) > DUST.ut)) continue;
+        while (rOut < w.reach && frictionAt(w, rOut + 2) > DUST.ut) rOut += 2;
+        rOut += 2;
+      }
+      /* (The mayfly 7.348) a narrow column's, on the field's own cells (DUST.narrow) */
+      const fine = w.R < DUST.narrow, cell = fine ? 1 : DUST.cell, area = cell * cell, sub = fine ? DUST.sub : 1;
+      const most = fine ? strikeOf(w) : Infinity;
+      let noted = 0;
+      if (fine) {
+        /* (how far out, to the half metre: a jet a hand across lifts within a few metres) */
+        if (!(most > DUST.ut)) continue;
+        rOut = 0.5;
+        while (rOut < w.reach && frictionAt(w, rOut + 0.5) > DUST.ut) rOut += 0.5;
+        rOut += 0.5;
+      }
       const i0 = Math.max(0, Math.floor((w.x - rOut) / cell)), i1 = Math.min(Math.floor(mw / cell) - 1, Math.floor((w.x + rOut) / cell));
       const j0 = Math.max(0, Math.floor((w.y - rOut) / cell)), j1 = Math.min(Math.floor(mh / cell) - 1, Math.floor((w.y + rOut) / cell));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
         const cx = (i + 0.5) * cell, cy = (j + 0.5) * cell, r = Math.hypot(cx - w.x, cy - w.y);
         if (r > rOut) continue;
-        /* (In the lee 7.199) the sheet's friction on the ground behind what stands in its way, by its lowest layer's share */
-        const u0 = frictionAt(w, r) * (w.lee ? leeAt(w.lee, cx - w.x, cy - w.y, r, 0) : 1);
-        if (!(u0 > DUST.ut)) continue;
-        const gv = givesAt(sim, i, j, st), us = u0 * gv.s;
-        if (!(gv.g > 0) || !(us > DUST.ut)) continue;
-        const amount = DUST.alpha * DUST.ext * grains(us, w.rho) * gv.g * area * dt;
+        let flux = 0, gv: { g: number; s: number; in: boolean };
+        if (fine && r < DUST.close) {
+          /* (close to a narrow column's foot the friction changes within the cell: asked at sub by sub points of it) */
+          gv = givesAt(sim, i, j, st, cell);
+          if (!(gv.g > 0)) continue;
+          for (let b = 0; b < sub; b++) for (let a = 0; a < sub; a++) {
+            const dx = i + (a + 0.5) / sub - w.x, dy = j + (b + 0.5) / sub - w.y, rq = Math.hypot(dx, dy), f = frictionAt(w, rq);
+            flux += grains((f < most ? f : most) * (w.lee ? leeAt(w.lee, dx, dy, rq, 0) : 1) * gv.s, w.rho);
+          }
+          flux /= sub * sub;
+        } else {
+          /* (In the lee 7.199) the sheet's friction on the ground behind what stands in its way, by its lowest layer's share */
+          const f = frictionAt(w, r), u0 = (f < most ? f : most) * (w.lee ? leeAt(w.lee, cx - w.x, cy - w.y, r, 0) : 1);
+          if (!(u0 > DUST.ut)) continue;
+          gv = fine ? givesAt(sim, i, j, st, cell) : givesAt(sim, i, j, st);
+          const us = u0 * gv.s;
+          if (!(gv.g > 0) || !(us > DUST.ut)) continue;
+          flux = grains(us, w.rho);
+        }
+        const amount = DUST.alpha * DUST.ext * flux * gv.g * area * dt;
         if (!(amount > 0)) continue;
+        /* (The mayfly 7.348) blown snow where snow lies; under a roof it is the floor's dust */
+        const kind = snow && !gv.in ? 'washSnow' : 'washDust';
         /* along the jet as its flow is shared among the field's layers here */
         jetAt(w, r, JO);
         const de = JO[1], s0 = below(HI[0] / de) / WHOLE, s1 = (below(HI[1] / de) - below(LO[1] / de)) / WHOLE, s2 = 1 - s0 - s1;
@@ -557,10 +637,12 @@
            along the rotor's two axes, nothing filled it. 7.195: evenly over its sixteen cells, where until now it went in
            at the middle of each quarter, each spread over the nine cells round it) */
         const l2 = s2 > 0 ? s2 : 0;
-        if (SM.putKindSquare) SM.putKindSquare(sim, kind, i * cell, j * cell, cell, amount, s0, s1, l2);
+        if (fine && SM.putKindCell) { SM.putKindCell(sim, kind, cx, cy, amount, s0, s1, l2); if (kind === 'washSnow') noted |= 1; else noted |= 2; }
+        else if (SM.putKindSquare) SM.putKindSquare(sim, kind, i * cell, j * cell, cell, amount, s0, s1, l2);
         else { const q = amount / 4, o4 = cell / 4; for (const [ox, oy] of QUARTERS) SM.putKind(sim, kind, cx + ox * o4, cy + oy * o4, q, s0, s1, l2); }
         WASH.stats.cells++; WASH.stats.lifted += amount;
       }
+      if (noted && SM.noteKind) { if (noted & 1) SM.noteKind(sim, 'washSnow', w.x, w.y); if (noted & 2) SM.noteKind(sim, 'washDust', w.x, w.y); }
     }
   }
 
@@ -573,7 +655,7 @@
       reads: ['rotors', 'weather.wind'], writes: ['air.wash'],
       phase: 'end', after: ['rotors.fly'],
       /* (switched off with washes still listed, once more to clear them) */
-      when: (sim: any) => WASH.on === true && !!sim.rotors && sim.rotors.length > 0 || !!sim.rotorWash && sim.rotorWash.list.length > 0,
+      when: (sim: any) => WASH.on === true && (!!sim.rotors && sim.rotors.length > 0 || WASH.others.some((o: any) => o.when(sim))) || !!sim.rotorWash && sim.rotorWash.list.length > 0,
       run(sim: any) { washesOf(sim); },
     });
     E.system({
@@ -585,6 +667,15 @@
     });
   }
 
-  root.CinderDownwash = { WASH, JET, DUST, profile, below, washOf, washesOf, washAt, jetAt, frictionAt, airFlows, grains, lift, dustOf, dustNear };
+  /* (The mayfly 7.348) a wash from the momentum a jet brings down (M, N) through a nozzle of radius b at H over the ground
+     at (x, y), which it meets at speed u: the same wall jet, U_m = c / r^1.1 */
+  function jetWash(id: any, x: number, y: number, H: number, b: number, M: number, u: number, rho: number): Wash | null {
+    if (!(M > 1)) return null;
+    const hp = DM.exp(0.1 * DM.ln(Math.max(0.3, H)));
+    const c = JET.k * Math.sqrt(M / rho) * hp, dk = JET.d / hp;
+    const reach = Math.max(b, DM.exp(DM.ln(c / JET.least) / 1.1));
+    return { id, x, y, R: b, H, c, dk, vi: u / 2, fallV: u * 0.5, cap: u, reach, T: M, M, rho, share: 1 };
+  }
+  root.CinderDownwash = { WASH, JET, DUST, profile, below, washOf, washesOf, washAt, jetAt, frictionAt, strikeOf, airFlows, grains, lift, dustOf, dustNear, jetWash };
   if (typeof module !== 'undefined') module.exports = root.CinderDownwash;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

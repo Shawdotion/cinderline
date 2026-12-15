@@ -117,9 +117,11 @@
       k1: [[0, 0.06], [1.571, 0.1], [PI, 0.12]], k2: [[0, 0.3], [0.7, 0.28], [1.2, 0.52], [1.571, 0.62], [2.4, 0.7], [PI, 0.7]], hF: 0.034,
       lip: [[0, 0.014], [0.45, 0.008], [0.9, 0]], edge: 'roll', rT: 0.0028, paint: '#545a52', kg: 1.25, mat: 'steel' },
     /* an aircrew's flight helmet (the cabins' crews, river-cabin.ts): a smooth round shell low over the ears for the
-       earphones in it, no brim, its visor's housing over the brow, a boom microphone round to the mouth */
+       earphones in it, no brim, its visor's housing over the brow, a boom microphone round to the mouth. (The face 7.365)
+       its edge as a flight helmet's is cut: level over the brow to the temple, straight down in front of the ear to the
+       jaw's angle, then level round under the ear to the nape (it had sloped from the brow to the ear like a cap pushed back) */
     flight: { label: 'a flight helmet', pad: 0.018, t: 0.006, ext: [0.006, 0.014, 0.004], cx: -0.006, zEq: -0.006,
-      rim: [[0, 0.036], [0.55, 0.026], [1.0, -0.03], [1.571, -0.062], [2.2, -0.07], [PI, -0.074]],
+      rim: [[0, 0.034], [0.55, 0.03], [0.84, 0.02], [1.0, -0.046], [1.2, -0.072], [1.571, -0.08], [2.2, -0.084], [PI, -0.082]],
       k1: [[0, 0.04], [1.571, 0.05], [PI, 0.08]], edge: 'trim', rT: 0.006, paint: '#c3c6c0', kg: 1.45, mat: 'composite' },
   };
   /* THE THINGS ON IT (kg EST, makers' figures as remembered): a cloth cover; the goggles' shroud (a three-hole mount's plate);
@@ -190,6 +192,19 @@
   /* an aircrew's helmet, for a crewman the drawing has with no man behind him (a cabin's crew, river-cabin.ts) */
   HM.flightRec = (function () { const G = shellOf('flight', 1); return { type: 'flight', label: TYPES.flight.label, size: 'M', k: 1, girth: HEAD.girth, headScale: 1, finish: 'paint', paint: TYPES.flight.paint, worn: false, fit: '#2a2b29',
     att: { visor: true, boom: true }, device: null, chin: '4pt', kg: 1.45, nvgKg: 0, top: G.top, front: G.front + .02, back: G.back, half: G.half, key: 'flight|1|paint|visor.boom|-|4pt' }; })();
+  /* (The face 7.365) an airman's helmet by what he flies and whose he is: a helicopter's crew the boom microphone (the
+     record above), a jet's pilot a mask and its hose in place of it (1.75 kg with them, EST), in his air force's own
+     colours: the west's a pale grey shell and a grey-green mask with a grey hard shell, its hose from under the mask; the
+     east's a white shell, a darker mask, its hose from the left of it. One record a kind, kept. */
+  const FLIGHT_KITS: any = {};
+  HM.flightOf = function (craft: string, side?: string, unmasked?: boolean) {
+    if (craft !== 'jet') return HM.flightRec;
+    const east = side === 'east', k = east ? 'east' : 'west';
+    /* (down on the ground, his mask unclipped and gone from his face: the shell and its visor) */
+    if (unmasked) return FLIGHT_KITS[k + '-'] || (FLIGHT_KITS[k + '-'] = Object.assign({}, HM.flightRec, { att: { visor: true }, paint: east ? '#d9dad4' : '#b9bdb6', key: 'flight|1|paint|visor-' + k + '|-|4pt' }));
+    return FLIGHT_KITS[k] || (FLIGHT_KITS[k] = Object.assign({}, HM.flightRec, { att: { visor: true, mask: k }, kg: 1.75, paint: east ? '#d9dad4' : '#b9bdb6',
+      maskCol: east ? '#3b4039' : '#4b5048', maskHard: east ? '#5b6258' : '#8b8f89', hoseCol: east ? '#2c2f2a' : '#363a33', front: HM.flightRec.front + .035, key: 'flight|1|paint|visor.mask-' + k + '|-|4pt' }));
+  };
 
   /* a number from 0 to 1 for him and a word, the same every time (his own share of his army's issue: not the battle's dice,
      so the battle's draws are as they were). Keyed by the name his dice were dealt under (nameKey, as his heart, body and
@@ -234,6 +249,10 @@
      none on. Kept on him while his record is the same. */
   S.helmetOf = function (u: any, sim?: any) {
     if (!u || HM.on !== true) return null;
+    /* (The face 7.365) an airman out of his aircraft wears what he flew in: his flight helmet (a jet's pilot's mask on it while
+       he is in the air; unclipped once he is down), which is no fighting helmet: its shell stops a knock, not a round.
+       Not one the windblast took off him (ejection.ts), nor a prisoner's. */
+    if (u.airman && !u.pw) return u.headgear && u.headgear !== 'helmet' ? null : HM.flightOf(u.airman !== 'rotor' ? 'jet' : 'rotor', u.airman === 'jet-east' ? 'east' : 'west', u.airman !== 'rotor' && !u.inAir);
     const A = u.armour;
     if (u.headgear && u.headgear !== 'helmet') return null;
     if (A !== undefined && !(A && A.helmet)) return null;

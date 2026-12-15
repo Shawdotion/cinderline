@@ -563,6 +563,51 @@ function standIn(type     ,p     ,raw     ,s     ){
  pl0.emit(type,type,Object.assign({},pl,{volume:k.vol*pl.audible,cat:k.cat}));
 }
 
+/* ---- (Cut off 7.347) a voice lasts while the man making it can ------------------------------------------------------- */
+/* The voices a man is making, his cries (soundscape.js: scream) and his words face to face (voices-out.js), kept by whose
+   they are till each ends. When the battle says he can no longer make one (cry.ts cryHushStep: 'hush', with by and why),
+   each still sounding is stopped as that moment reaches the ear, its own delay after it (gunaudio.js play: src.hush), the
+   way his body stops it: killed or knocked out, cut where it is (20 and 40 ms, no breath behind it); fainting, falling away
+   over a quarter second and down a third of an octave as it goes; a chest that takes no air, the shout choked off in 60 ms
+   and his breath sounds left (gasp, moan, breath). The fades and the fall are EST. When he was hushed is kept six seconds
+   (hushOf), for his words rendered after it and said before it (voices-out.js: up to a second and a half late). */
+const HUSH     ={killed:{f:.02,sag:0},out:{f:.04,sag:0},faint:{f:.28,sag:320},breath:{f:.06,sag:120},
+ keeps:{breath:['gasp','moan','breath']},per:8,kept:6};
+T.hush=HUSH;
+const VOICES=new Map(),HUSHED=new Map();
+HUSH.stats={events:0,cut:0,kept:0};
+/* node: what gunaudio.js play gave back for one of his voices; kind: its voice ('male', 'gasp', ... or 'line') */
+T.voiceOf=function(by     ,node     ,kind     ){
+ if(by==null||!node||typeof node.hush!=='function')return node;
+ let L=VOICES.get(by);if(!L)VOICES.set(by,L=[]);
+ const e={node,kind:kind||'voice'};L.push(e);if(L.length>HUSH.per)L.shift();
+ try{node.addEventListener('ended',()=>{const i=L.indexOf(e);if(i>=0)L.splice(i,1);});}catch(err){}
+ return node;
+};
+/* the first time he was hushed at or after battle time `since`: {t, why, T (its audio time at him), f, sag}, or null */
+T.hushOf=function(by     ,since     ){
+ const R=by==null?null:HUSHED.get(by);if(!R)return null;
+ for(const h of R)if(h.t>=since-1e-9)return h;
+ return null;
+};
+function hushVoices(type     ,p     ,raw     ,s     ){
+ if(!p||p.by==null)return;
+ const pl=currentPlayer();if(!pl||!pl.ctx)return;
+ const H=HUSH[p.why]||HUSH.killed,keep=HUSH.keeps[p.why]||null,T0=T.now(pl.ctx),t=s?s.time:CUR.t;
+ HUSH.stats.events++;
+ let R=HUSHED.get(p.by);if(!R)HUSHED.set(p.by,R=[]);
+ R.push({t,why:p.why,T:T0,f:H.f,sag:H.sag});
+ while(R.length&&R[0].t<t-HUSH.kept)R.shift();
+ const V=VOICES.get(p.by);if(!V)return;
+ for(let i=V.length-1;i>=0;i--){
+  const v=V[i];
+  if(keep&&keep.indexOf(v.kind)>=0){HUSH.stats.kept++;continue;}
+  V.splice(i,1);
+  if(v.node.hush(T0+(v.node.delay||0),H.f,H.sag))HUSH.stats.cut++;
+ }
+}
+T.claim('hush','tap',hushVoices);
+
 /* ---- the players ---------------------------------------------------------------------------------------------------- */
 /* What the tap puts on each Player the page makes: the clock, the take seeds, the ledger, the rear shelf, the overrides. */
 function attach(pl     ){
@@ -587,7 +632,7 @@ const wallNow=()=>(typeof performance!=='undefined'?performance.now():Date.now()
 function drawnTime(s     ){const TW=root.CinderTween;return TW&&TW.valid?TW.time:s?s.time:0;}
 function newBattle(s     ){
  if(s&&basePlay&&s.onSound===basePlay)s.onSound=ear;
- K.ok=false;SHAKES.length=0;T.stats.since=s?s.time:0;
+ K.ok=false;SHAKES.length=0;T.stats.since=s?s.time:0;VOICES.clear();HUSHED.clear();
  const pl=currentPlayer();if(pl&&root.CinderSoundWorker&&CinderSoundWorker.primeBattle)CinderSoundWorker.primeBattle(pl,s);
 }
 function frame(){

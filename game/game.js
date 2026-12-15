@@ -215,6 +215,7 @@ function playSound(type     ,p     ){
  if(type==='ricochet')return void player.ricochet(p.material,Object.assign({volume:.55},place));
  if(type==='reload')return void player.reload(shotKey(type,p),Object.assign({volume:.85},place));
  if(type==='scream')return void player.scream(p.voice||'male',Object.assign({volume:p.volume==null?1:p.volume,rate:p.rate},place));
+ if(type==='hush')return;       // (Cut off 7.347) not a sound: a man's voices stopped (sound-tap.js)
  // A tank gun is loud enough that distance attenuation alone undersells it.
  player.shot(shotKey(type,p),Object.assign({volume:type==='cannon'?1.25:1},place));
  if(type!=='rocket')ballisticCrack(p,place);

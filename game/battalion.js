@@ -115,8 +115,8 @@
      sim.battalionEyes(points)         where the page is looking (see SLEEP)
      sim.battalionReport()             counts by what each man is doing, the cookhouse, the guard, the bodies
      S.placeWants         the battalion's want is hung LAST: a man held by the armoury, the range, an operation
-                          (p.arm, p.range, p.mus) or the field (p.air) is theirs; if they hold him and say nothing he
-                          stands where he is.
+                          (p.arm, p.range, p.mus), the field (p.air) or the Relief Column (p.col: an appointment) is
+                          theirs; if they hold him and say nothing he stands where he is.
    Every figure is EST unless its source is named. */
 (function (root     ) {
   'use strict';
@@ -202,7 +202,7 @@
   const prod = (q     , sim      , within         )       => { q.nextThink = sim && within ? sim.time + within * ((q.seed >>> 7) % 1000) / 1000 : 0; };
   const hands = (sim     , u     )         => (u && sim.handlingFactor ? sim.handlingFactor(u) : 1) || 1;
   const upright = (u     )          => !!u && !u.dead && !u.incapacitated;
-  const elsewhere = (q     )          => !!(q.arm || q.mus || q.range || q.air);
+  const elsewhere = (q     )          => !!(q.arm || q.mus || q.range || q.air || q.col != null);
   /* The seconds of the battle's clock over which a room gets out of bed. */
   const upIn = (sim     )         => Math.max(BN.sleep.upFloor, BN.sleep.up / Math.max(1, sim.place.speed || 1));
 

@@ -536,9 +536,12 @@ const SHAPES     ={
   K.quad([-L/2,W/2,H-.45],[L/2,W/2,H-.45],[L/2,0,H],[-L/2,0,H],[0,.45,W/2],tone(col,1.15));
  },
  bench(K     ,o     ){
-  const L=K.L,W=K.W,H=K.H,col=o.tint||'#7a5f40',z=Math.min(.46,H*.55);
-  K.box(-L/2,-W/2,z-.05,L/2,W/2*.4,z,col,PLANK(.12));
-  if(H>z+.2)K.box(-L/2,W/2*.55,z+.05,L/2,W/2,H,col);
+  /* its back on the side away from where it faces (o.face: the seat towards 'n', 's', 'e' or 'w'; with none, as before,
+     its back to +y or +x) */
+  const L=K.L,W=K.W,H=K.H,col=o.tint||'#7a5f40',z=Math.min(.46,H*.55),f=o.face;
+  const g=(K.along?f==='s':f==='e')?-1:1,bx=(t0     ,t1     ,z0     ,z1     ,c     ,p      )=>K.box(-L/2,g>0?t0:-t1,z0,L/2,g>0?t1:-t0,z1,c,p);
+  bx(-W/2,W/2*.4,z-.05,z,col,PLANK(.12));
+  if(H>z+.2)bx(W/2*.55,W/2,z+.05,H,col);
   for(const s of [-L/2+.15,L/2-.2])K.box(s,-W/2+.05,0,s+.05,W/2-.05,z-.05,'#3b3d3e');
  },
  bin(K     ,o     ){const r=Math.min(K.L,K.W)/2,H=K.H,col=o.tint||'#55624f';K.cyl(0,0,0,H-.06,r*.92,8,col,null,true,r*.95,DARK);K.cyl(0,0,H-.06,H,r,8,tone(col,.7));},

@@ -188,7 +188,9 @@ F.step=function(t     ){
     and the ships fight kilometres off it */
  const edge=sim.atSea?60000:200;
  F.x=clamp(F.x+F.vx*dt,-edge,sim.map.w+edge);F.y=clamp(F.y+F.vy*dt,-edge,sim.map.h+edge);
- const g=ground(F.x,F.y);F.z=clamp(F.z+F.vz*dt,g+.25,g+900);if(F.z<=g+.25&&F.vz<0)F.vz=0;
+ /* (Green light 7.354) no higher than 900 m over the ground, or than what the battle has in the air above that: a
+    free-fall stick leaves its aircraft at 3,700 m, and the eye may go up with it (F.top, set by canopy-fx.ts) */
+ const g=ground(F.x,F.y);F.z=clamp(F.z+F.vz*dt,g+.25,g+Math.max(900,F.top||0));if(F.z<=g+.25&&F.vz<0)F.vz=0;
  F.speed=Math.hypot(F.vx,F.vy,F.vz);
  show(false);
 };

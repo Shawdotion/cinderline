@@ -574,9 +574,13 @@
       for (let i = 0; i < NCH; i++) {
         /* (a command that is no number holds the surface where it is: one NaN followed in, and the surface, then the whole
            body, stayed NaN for good) */
-        /* (C2b) a cut run's surface floats to the wind, and a pilot out of it has let go of the stick and the bar */
+        /* (C2b) a cut run's surface floats to the wind, and a pilot out of it has let go of the stick and the bar;
+           (Brought down 7.363) unless a trim tab on it holds it: a surface free on its hinge floats where its tab's hinge
+           moment balances its own, so it goes where the tab is set (b.tab: the surface's angle its tab holds it at, NaN
+           for none), which a crew can still move on its own wire */
         let c = b.cmd[i];
-        if ((b.cut && b.cut[i]) || (b.out && (i < 3 || i === CH.trigger))) c = 0;
+        if (b.cut && b.cut[i]) c = b.tab && b.tab[i] === b.tab[i] ? b.tab[i] : 0;
+        else if (b.out && (i < 3 || i === CH.trigger)) c = 0;
         if (c !== c) continue;
         const tgt = c < G.lo[i] ? G.lo[i] : c > G.hi[i] ? G.hi[i] : c, now = b.ctl[i];
         let nx = now + (tgt - now) * s[off + 1 + i];
@@ -1630,8 +1634,12 @@
   registerEffect({
     name: 'propeller',
     about: 'a propeller built from its blades: its thrust and torque by blade elements and momentum through each ring, its rpm a state, governed or fixed in pitch',
-    figures: { D: NaN, B: 2, form: 1, gear: 1, rpm: 0, b75: 0, fine: 0, coarse: 0, rate: 10 * DEG, Ip: 0, rhoB: 0, Ie: 0, He: 0, hand: NaN, reverse: 0, cross: 1, govCh: -1, rpmLo: 0 },
-    states: 5,
+    /* (Brought down 7.363) feather: the blade angle a governed propeller is turned to when its engine is shut down for
+       good (rad; 0, it has none), edge on to the air so that it stops turning and drags least, at its governor's rate;
+       its sixth state says it has been told to (feather()). The charts end at 80 degrees: past that a feathered
+       propeller is read at their edge, and turns over a little more than it would. */
+    figures: { D: NaN, B: 2, form: 1, gear: 1, rpm: 0, b75: 0, fine: 0, coarse: 0, rate: 10 * DEG, Ip: 0, rhoB: 0, Ie: 0, He: 0, hand: NaN, reverse: 0, cross: 1, govCh: -1, rpmLo: 0, feather: 0 },
+    states: 6,
     prepare(f: Figures, part: PartDef) {
       if (!Object.keys(part.effects || {}).some((k) => { const e = EFFECTS.get(k); return !!(e && e.shaft); })) throw new Error('wings: part ' + part.id + ': a propeller with no engine on its part');
       if (!BLADES[f.form]) throw new Error('wings: part ' + part.id + ': no blade form ' + f.form);
@@ -1648,7 +1656,7 @@
          own turning parts, against it when a single spur gear reverses the drive) */
       return { gov, ws: f.rpm * PI / 30, Ip, I: f.Ie + f.gear * f.gear * Ip, Hk: Ip * f.gear + (f.reverse ? -1 : 1) * f.He };
     },
-    init(s: Float64Array, off: number, f: Figures) { s[off] = -1; s[off + 1] = f.rpm > 0 ? f.fine : f.b75; s[off + 2] = 0; s[off + 3] = 0; s[off + 4] = 0; },
+    init(s: Float64Array, off: number, f: Figures) { s[off] = -1; s[off + 1] = f.rpm > 0 ? f.fine : f.b75; s[off + 2] = 0; s[off + 3] = 0; s[off + 4] = 0; s[off + 5] = 0; },
     apply(ctx: Ctx, part: Part, f: Figures, G: any, W: Wrench, off: number) {
       const E = shaftOf(part);
       if (!E) return;
@@ -1691,7 +1699,11 @@
       (E.def.shaft as NonNullable<Effect['shaft']>)(CTX, part, E.fig, E.prep, E.off, SHAFT);
       w += h * (SHAFT.P / SHAFT.n - f.gear * propForces(f, CTX.rho, nuOf(CTX), CTX.a, V, w, beta)[1]) / G.I;
       if (w < 0) w = 0;
-      if (G.gov) {
+      if (G.gov && f.feather > 0 && b.s[off + 5] > 0) {
+        /* (feathering: the blades turned on to the stop whatever the speed, the governor no longer asked) */
+        beta += f.rate * h;
+        if (beta > f.feather) beta = f.feather;
+      } else if (G.gov) {
         /* (the speed its governor holds, its lever's) */
         const gws = govSpeed(b, f, G);
         const e = (w - gws) / (0.01 * gws);
@@ -2266,7 +2278,9 @@
       if (f.kind === VITAL.crew && !sibling(part, 'gun') && s[off] >= 4) { if (!b.cut) b.cut = new Float64Array(NCH); b.cut[0] = 1; b.cut[2] = 1; }
       if (f.kind === VITAL.pilot) b.out = b.out || 'the pilot was hit';
       else if (f.kind === VITAL.cable && f.ch >= 0) { if (!b.cut) b.cut = new Float64Array(NCH); b.cut[f.ch] = 1; }
-      else if (f.kind === VITAL.fuel && (R.nat === NAT.inc || R.nat === NAT.he || R.nat === NAT.tracer) && (!f.ss || H.stopped === 'burst' || H.stopped === 'fragment')) {
+      /* (Brought down 7.363) a tank that keeps its own wounds (the tank effect on the same part: its holes, its fuel running
+         out of them) is left to them and to what reads them; this rule is for a tank that keeps none */
+      else if (f.kind === VITAL.fuel && !sibling(part, 'tank') && (R.nat === NAT.inc || R.nat === NAT.he || R.nat === NAT.tracer) && (!f.ss || H.stopped === 'burst' || H.stopped === 'fragment')) {
         s[off + 1] = 1; if (b.burning == null) b.burning = b.t;
       }
     },
@@ -2625,7 +2639,7 @@
     /* (C1) the body's own seed for its guns' scatter (given at birth: 0 if not), and (C2b) its wounds the step reads:
        the man at its controls out (why), the channels whose runs are cut (1), when a fire took hold (s, its own clock),
        when it broke up */
-    seed?: number; out?: string | null; cut?: Float64Array; burning?: number; broken?: number;
+    seed?: number; out?: string | null; cut?: Float64Array; tab?: Float64Array; burning?: number; broken?: number;
     /* (Operation 7.151) a starter's torque on its piston engine's crankshaft (N m), its owner's to set */
     starterQ?: number;
     /* (Toe brakes) each main wheel's own brake, left and right (0 to 1), its owner's to set: a pilot's toes */
@@ -3065,6 +3079,14 @@
     const w = p ? b.s[p.off] : 0;
     o.w = w > 0 ? w : 0; o.beta = p ? b.s[p.off + 1] : 0; o.rpm = o.w * 30 / PI;
     return o;
+  }
+  /* (Brought down 7.363) The k-th propeller told to feather (a crew's drill for an engine shut down: the condition lever
+     or the fire handle). False for a propeller that cannot. */
+  function feather(b: Body, k: number): boolean {
+    const p = propsOf(b.af)[k];
+    if (!p || !(p.f.feather > 0)) return false;
+    b.s[p.off + 5] = 1;
+    return true;
   }
 
   /* Its energy per kilogram (J/kg): its speed's, and its height's against a gravity that falls with height. */
@@ -3576,6 +3598,6 @@
     /* (Touchdown 7.120) a leg's oleo, for every wheel on a leg (flight.ts's helicopters) */
     oleo,
     /* (The 172, piece 2b) a part's surface as it stands, a propeller's turning and blade: what a drawing reads */
-    deflectionOf, propellerOf };
+    deflectionOf, propellerOf, feather };
   if (typeof module !== 'undefined') module.exports = root.CinderWings;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

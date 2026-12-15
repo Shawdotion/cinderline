@@ -1,0 +1,571 @@
+/* GENERATED from src/moves.ts by scripts/build-ts.cjs: edit the .ts, then run node scripts/build-ts.cjs. */ /* In step — the recorded movement, as the page and the tests use it: the host of the moves core (rust/moves; its twin
+   moves-core.js; the layout moves-schema.js). No drawing here; this file loads without a canvas.
+
+   ONE WORLD. The rows are the recording made ready (moves-db.js); the man who walks them is the battle's man, drawn
+   through his own pose at the battle's place, speed and footfalls (IN-STEP.md 3). This file keeps no man of its own:
+   it holds the recording in the core's store and answers two questions of it, for whichever man asks.
+
+   THE BINDING
+     CinderMoves.put(db)              the recording into the core's store. db = {rows N, ft Float32Array(N*31), ok
+                                      Uint8Array(N), nx Int32Array(N), pose Float32Array(N*45), blo, bhi
+                                      Float32Array(ceil(N/16)*31), slo, shi Float32Array(ceil(N/64)*31)}. The store is
+                                      made larger when the recording needs it. A db not of that shape, or whose boxes
+                                      do not hold their rows (the search would not be exact), is refused with the reason
+     r = CinderMoves.search(q, cur)   the row nearest the query q (31 numbers, made as moves-db.js makes a row's) that
+                                      beats the row playing now, cur (-1 or null: none): r = {best (-1: none beats it),
+                                      cost (-1: none), curCost (-1: no row playing), costed (rows costed), skip16, skip64
+                                      (boxes passed over)}. One object, the same each call: read it before the next
+     CinderMoves.sample(t, out)       the pose at t (a row, and the fraction of the way on to the next in its take) into
+                                      out (45 numbers); without out, the store's own, to be read before the next call
+     CinderMoves.searchAll(q, cur)    the same answer the plain way: every row that may be jumped to costed in turn, from
+                                      the db as given. The reference the tests hold the search to; never used to draw
+     CinderMoves.stats, .kind         what the calls have done; 'wasm' (the core) or 'js' (its twin), null before a put
+     CinderMoves.reset()              forget the store: the next put makes it again, on the engine the setting names then
+   The playback (below, THE PLAYBACK) walks the battle's men by it. */
+(function(root     ){
+'use strict';
+const Z     =root.CinderMovesSchema,ci=Z.ci,ri=Z.ri;
+const NF        =Z.NF,NP        =Z.NP,B16        =Z.B16,B64        =Z.B64;
+let E     =null,DB     =null;
+const ST={puts:0,searches:0,samples:0,costed:0,skip16:0,skip64:0};
+const R={best:-1,cost:-1,curCost:-1,costed:0,skip16:0,skip64:0};
+
+/* The engine (S.cores): the core once it has loaded and passed the kernel fuzz in this browser, else the twin; the two
+   give the same answers to the bit.
+   - No copy of a phase's write set (writeSetCopy): a phase writes only its answer, never what it was given, so a core
+     that traps is answered again by the twin from the same store.
+   - No sampled shadow (sampleEvery 0): the shadow copies the store whole before a phase and digests it after (the
+     recording is not a section named `rows`, which it would take only to its count), some 5 MB, and it shadows every
+     call until the next search: hundreds of samples a frame. The kernel fuzz the core passes before 'auto' takes it is
+     the check instead. */
+function core(){
+ if(E)return E;
+ const S     =root.CinderSim&&root.CinderSim.Simulation;
+ if(!S||!S.cores)return null;
+ E=S.cores.get('moves',{writeSetCopy:false,sampleEvery:0});
+ return E;
+}
+function reset(){E=null;DB=null;PR=null;LOADING=null;MEN=new WeakMap();}
+
+/* The search's bound is a bound only if each box holds its rows: every feature of every row between the box's least
+   and most. Checked once, when the recording is put (some 400,000 comparisons for the whole of it), as the store will
+   hold the numbers (32 bits). Null when they hold, else where they do not. */
+function boxesHold(ft              ,N        ,per        ,count        ,lo              ,hi              ){
+ for(let b=0;b<count;b++){
+  const r1=Math.min(N,b*per+per);
+  for(let r=b*per;r<r1;r++)for(let d=0;d<NF;d++){
+   const f=ft[r*NF+d],l=lo[b*NF+d],h=hi[b*NF+d];
+   if(!(l<=f&&f<=h))return 'box of '+per+' number '+b+' does not hold row '+r+' in feature '+d+' ('+f+' is not in ['+l+', '+h+'])';
+  }
+ }
+ return null;
+}
+const KINDS     ={ft:Float32Array,ok:Uint8Array,nx:Int32Array,pose:Float32Array,blo:Float32Array,bhi:Float32Array,slo:Float32Array,shi:Float32Array};
+function put(db     ){
+ const e=core();
+ if(!e)return false;
+ const N=Math.max(0,Math.floor(+db.rows||0)),nb=Math.ceil(N/B16),ns=Math.ceil(N/B64);
+ const need     ={ft:N*NF,ok:N,nx:N,pose:N*NP,blo:nb*NF,bhi:nb*NF,slo:ns*NF,shi:ns*NF};
+ /* the store's own types: a search and the plain loop then cost the very same numbers */
+ for(const k in need){
+  const a=db[k];
+  if(!(a instanceof KINDS[k]))throw new Error('CinderMoves.put: db.'+k+' must be a '+KINDS[k].name);
+  if(a.length<need[k])throw new Error('CinderMoves.put: db.'+k+' holds '+a.length+' numbers, and '+N+' rows need '+need[k]);
+ }
+ const bad=boxesHold(db.ft,N,B16,nb,db.blo,db.bhi)||boxesHold(db.ft,N,B64,ns,db.slo,db.shi);
+ if(bad)throw new Error('CinderMoves.put: the '+bad+': the search would not be exact');
+ /* A step boundary (barrier: the twin's store handed to the core once the core is ready), then room: a re-layout,
+    between calls, when the recording is past three quarters of the store (the engine's own rule, so that no later
+    boundary grows it again). */
+ e.barrier();
+ e.ensure({db:N,bx:nb,bb:ns});
+ const v=e.views();
+ for(const k in need){const a=db[k],n=need[k];v[k].set(a.length===n?a:a.subarray(0,n));}
+ v.ctrl[ci.rows]=N;v.ctrl[ci.boxes16]=nb;v.ctrl[ci.boxes64]=ns;v.ctrl[ci.cur]=-1;v.ctrl[ci.t]=0;
+ DB=db;ST.puts++;
+ return true;
+}
+/* The search, on the core (or its twin). Each search is a step boundary too, so a page that began on the twin goes
+   over to the core at the first search after the core is ready. */
+function search(q                   ,cur              ,mask              ){
+ const e=E;
+ if(!e||!DB)return null;
+ e.barrier();
+ const v=e.views();
+ for(let d=0;d<NF;d++)v.q[d]=q[d];
+ v.ctrl[ci.cur]=cur==null?-1:cur;
+ v.ctrl[ci.mask]=mask==null?0:mask;
+ e.search();
+ const res=v.res;
+ R.best=res[ri.best];R.cost=res[ri.cost];R.curCost=res[ri.curCost];
+ R.costed=res[ri.costed];R.skip16=res[ri.skip16];R.skip64=res[ri.skip64];
+ ST.searches++;ST.costed+=R.costed;ST.skip16+=R.skip16;ST.skip64+=R.skip64;
+ return R;
+}
+/* The pose at t. No boundary here: a sample is many a frame, and the search is where the engine changes hands. */
+function sample(t        ,out      ){
+ const e=E;
+ if(!e||!DB)return null;
+ const v=e.views();
+ v.ctrl[ci.t]=t;
+ e.sample();
+ ST.samples++;
+ const o=v.out;
+ if(!out)return o;
+ for(let k=0;k<NP;k++)out[k]=o[k];
+ return out;
+}
+/* THE PLAIN LOOP: every row that may be jumped to, costed whole, in turn, from the db as given, with the same bar
+   (the row playing now when it may be jumped to) and the same rule (strictly under, so ties go to the first). The
+   search must give its row and its cost to the bit. */
+function searchAll(q                   ,cur              ,mask              ){
+ const db=DB;
+ if(!db)return null;
+ const N=Math.max(0,Math.floor(+db.rows||0)),ft=db.ft,ok=db.ok,mk=mask!=null&&mask>=1&&mask<=255?Math.floor(mask):255;
+ const costOf=(r        )=>{const o=r*NF;let s=0;for(let d=0;d<NF;d++){const e=q[d]-ft[o+d];s=s+e*e;}return s;};
+ let best=Infinity,at=-1,curCost=-1,costed=0;
+ const c=cur==null?-1:cur;
+ if(c>=0&&c<N){const r=Math.floor(c);curCost=costOf(r);if((ok[r]&mk)!==0)best=curCost;}
+ for(let r=0;r<N;r++){
+  if((ok[r]&mk)===0)continue;
+  costed++;
+  const k=costOf(r);
+  if(k<best){best=k;at=r;}
+ }
+ return{best:at,cost:at>=0?best:-1,curCost,costed};
+}
+/* ==== THE PLAYBACK (IN-STEP.md 3) ======================================================================================
+
+   A man of the battle walked and run as the recorded man walks and runs. The man is the battle's: where he is, which
+   way his legs go and how fast he is going are the battle's (his drawn place, the drawing's legs, his velocity,
+   acceleration and route), and so are his footfalls. The battle counts his steps (locomotion.ts: u._stride, 0 to 1 a
+   step, at u._strideHz steps a second) and the footstep sounds, the prints in the snow and his balance read that count.
+   Here the recording is asked, a few times a second, for the frame nearest how he is moving and where he is going, and
+   played at the rate that keeps its steps on the battle's: the drawn heel comes down when the battle's foot does. He
+   asks among the rows of the battle's gait (a man it has walking walks, one it has running runs; moves-db.ts tells
+   the recorded steps apart as the battle does), step by step, as a man plans his next step as he puts a foot down:
+   at each footfall of what he is playing (and
+   setting off, at the end of a take, and now and then while what he plays takes no step), and he keeps the take he is
+   on unless another fits clearly better (K.keep), as a man keeps his gait until something makes him change it.
+   Nothing is written to the battle; ragdoll.ts livingPose puts what this gives (s.rec) on his own bones.
+
+   WHAT IS HIS, AND WHAT IS THE RECORDING'S
+   - His bones. The recorded legs (hip to ankle 0.858 m, measured over every row) are drawn out to his (the figure's
+     thigh and shin, 0.91 m): the lower body scaled by their ratio about the floor, so his knees bend as the recorded
+     knees bend. His trunk keeps its own size and stance (ragdoll.ts standFigure) and moves as the recorded trunk moved
+     from the recorded man's own standing: the lean, the sway, the turn against the hips.
+   - His step. The recorded step is drawn out or taken in to the battle's (his speed over his footfalls), held for a
+     step. A foot on the ground stays where it came down in the world. A foot in the air flies the recorded flight, moved
+     to begin where it lifted and to end where the recording puts it, by the share of its own flight flown (from-life.ts's
+     law: the flight moved by what was off at its start, less as it goes, none at its end).
+   - The joins. A jump to another frame, setting off and coming to rest are not blended in time. At a join each foot
+     stays where it is (down: held; in the air: its flight re-begun from there), and the trunk is left where it was, the
+     difference let go as the step the new frame begins is taken (by its own progress, gone at the next footfall).
+     Setting off he begins from the game's own standing; coming to rest, his last step brings each foot and his trunk to
+     it (the stop the recording ends on, moved to end on his). At rest his feet stay as they came to rest. A foot comes
+     down where it was coming down: what its flight had still to make up when it landed it lands with, and the next
+     flight makes it up.
+
+   THE CALL
+     rec = CinderMoves.drive(u, A, now)   gl-world.ts poseLiving, for a man drawn on his feet (some of him standing):
+                                          A his pose's arguments (x, y, facing, legs, build, strideScale), now the
+                                          battle time drawn. rec (47 numbers): joints 0-14 in the figure's frame
+                                          (forward, his left, up; the standard man, bare of breath, shot and weight
+                                          shifting, which livingPose adds as for any pose), the pelvis, hips, knees and
+                                          feet in the frame his legs are then turned into and the trunk in his trunk's;
+                                          the knees as the recorded knees (which way each bends); [45] his arms' swing and
+                                          [46] his weapon's bob, from the recorded stride. Null: the drawing as it was
+                                          (a man who has stood since he was put there, or no recording loaded yet)
+     CinderMoves.ready(db)                the recording into the store and made ready to play (the page loads it itself
+                                          at the first man drawn so: assets/moves/walk.bin)
+     CinderMoves.K                        on (the switch); long (s between asks while what he plays takes no step;
+                                          quick while he is moving); reach (m a held foot may be past his leg before
+                                          he asks for a step; 0: never); knee (m the way each leg bends is moved
+                                          forward of the recorded knee); keep
+                                          (another frame is taken only at under this share of the cost of the one
+                                          playing); near (frames on in the same take that
+                                          are the take going on); lock (the phase lock's gain, of the play's rate a step
+                                          out of step); rate (its bounds); warp (the step's); hold (s stopped before he
+                                          is let go to the old pose if the recording has not come to rest); gap (s
+                                          missed that begins him again)
+     CinderMoves.trace                    null, or an array the playback pushes what it does into (the measures)
+     CinderMoves.manOf(u)                 the playback's own record of a man (tests and measures) */
+const K     ={on:true,long:.5,quick:1/15,reach:.1,keep:.75,knee:.03,near:3,lock:1,rate:[.8,1.25],play:[.5,2],warp:[.75,1.35],hold:2.5,gap:.25,span:[6,30]};
+const JP=0,JC=1,JH=2,JLS=3,JRS=6,JLH=9,JLK=10,JLF=11,JRH=12,JRK=13,JRF=14;
+const LOWER_J=[JP,JLH,JLK,JLF,JRH,JRK,JRF],UPPER_J=[JC,JH,JLS,JRS];
+/* the joints a join or a hand-over moves (the knees follow their hips; the feet are held in the world) */
+const TRUNK_J=[JP,JC,JH,JLS,JRS,JLH,JRH];
+const wrapA=(a        )=>{a=(a+Math.PI)%(Math.PI*2);if(a<0)a+=Math.PI*2;return a-Math.PI;};
+let PR     =null,MEN=new WeakMap         (),LOADING     =null;
+let LEGL=0;
+const S45=new Float64Array(45),S2=new Float64Array(45),RAW=new Float64Array(45),QN=new Float64Array(NF),W2=new Float64Array(2),HIP0=new Float64Array(6);
+
+/* PREPARED once from the recording: his legs against the recorded legs, the floor a recorded foot stands on, each
+   recorded man's own standing, and for every row the end of its take, how far into the take's last step it is, whether
+   a foot is on its last flight, and how many frames to the next footfall. */
+function prepare(db     ){
+ const N=db.rows,P=db.pose,F=db.own,clips=db.clips,RDm=root.CinderRagdoll;
+ let leg=0,zc=0,nc=0;
+ for(let r=0;r<N;r++){
+  const o=r*45;
+  for(let k=0;k<2;k++){
+   const h=o+(k?36:27),n=o+(k?39:30),f=o+(k?42:33);
+   leg+=Math.hypot(P[n]-P[h],P[n+1]-P[h+1],P[n+2]-P[h+2])+Math.hypot(P[f]-P[n],P[f+1]-P[n+1],P[f+2]-P[n+2]);
+   if(db.contact[r*2+k]){zc+=P[f+2];nc++;}
+  }
+ }
+ leg/=2*N;zc=nc?zc/nc:0;
+ const L=RDm&&RDm.LEG,lam=L?(L.thigh+L.shin)/leg:1;
+ LEGL=L?L.thigh+L.shin:0;
+ const end=new Int32Array(N),endW=new Float32Array(N),last=new Uint8Array(N*2),toFall=new Int32Array(N),actor=new Uint8Array(N);
+ let nA=1;
+ for(let half=0;half<2;half++)for(let t=0;t<clips.length;t++){
+  const c=clips[t],r0=half*F+c.first,r1=r0+c.n-1,a=db.actor?db.actor[r0]:0;
+  if(a+1>nA)nA=a+1;
+  let next=-1;
+  for(let r=r1;r>=r0;r--){end[r]=r1;actor[r]=a;toFall[r]=next<0?r1-r:next-r;if(db.phase[r]===0)next=r;}
+  if(!c.restEnd)continue;
+  /* the last step: from the take's second-last footfall to its end */
+  let f1=-1,f2=-1;
+  for(let r=r0;r<=r1;r++)if(db.phase[r]===0){f2=f1;f1=r;}
+  const ls=f2>=0?f2:r0;
+  for(let r=ls;r<=r1;r++)endW[r]=r1>ls?(r-ls)/(r1-ls):1;
+  /* each foot's last flight: from its last lift to its landing */
+  for(let k=0;k<2;k++){
+   let lift=-1;
+   for(let r=r1;r>r0;r--)if(db.contact[(r-1)*2+k]&&!db.contact[r*2+k]){lift=r;break;}
+   if(lift<0)continue;
+   for(let r=lift;r<=r1&&!db.contact[r*2+k];r++)last[r*2+k]=1;
+  }
+ }
+ /* each recorded man's standing, left for right as well: his joints from his pelvis, over his standing takes (else the
+    first frames of the takes he begins at rest) */
+ const rest=new Float64Array(nA*2*45);
+ for(let a=0;a<nA;a++){
+  const rows          =[];
+  const who=(c     )=>db.actor?db.actor[c.first]:0;
+  for(const c of clips)if(who(c)===a&&c.kind==='stand')for(let f=0;f<c.n;f++)rows.push(c.first+f);
+  if(!rows.length)for(const c of clips)if(who(c)===a&&c.restStart)for(let f=0;f<Math.min(10,c.n);f++)rows.push(c.first+f);
+  if(!rows.length)continue;
+  for(let half=0;half<2;half++){
+   const o=(a*2+half)*45;
+   for(const r0 of rows){const r=(r0+half*F)*45;for(let q=0;q<45;q++)rest[o+q]+=(P[r+q]-P[r+q%3])/rows.length;}
+  }
+ }
+ /* the stand to begin a man from: the middle of the first standing take */
+ const sc=clips.find((c     )=>c.kind==='stand');
+ PR={lam,zc,leg,end,endW,last,toFall,actor,rest,nA,standRow:sc?sc.first+(sc.n>>1):0,rows:N};
+ MEN=new WeakMap();
+ return PR;
+}
+function ready(db     ){if(!put(db))return false;prepare(db);return true;}
+/* In a page: the recording read (CinderMovesDb.load), into the store and made ready, once, at the first man asked for */
+function loadOnce(){
+ const MD=root.CinderMovesDb;
+ if(LOADING||!MD||!root.document)return;
+ LOADING=(MD.db?Promise.resolve(MD.db):MD.load()).then((db     )=>{if(!ready(db))LOADING=null;})
+  .catch((e     )=>{api.loadError=String(e&&e.message||e);});
+}
+
+/* His standing in the figure's frame (ragdoll.ts standFigure: the stand pose's own numbers, for a man not striding),
+   kept for his build */
+const STANDS=new WeakMap         ();let STAND0     =null;
+function standOf(B     ){
+ const RDm=root.CinderRagdoll;
+ if(!B){if(!STAND0)STAND0=RDm.standFigure(null,new Float64Array(45));return STAND0;}
+ let s=STANDS.get(B);if(!s){s=RDm.standFigure(B,new Float64Array(45));STANDS.set(B,s);}
+ return s;
+}
+/* The frame of a man's lower body: his place, the way his legs are turned, his height and breadth. His figure's
+   (forward, his left) to the world's and back, as ragdoll.ts qFigure lays a joint and livingPose turns his legs. */
+let FX=0,FY=0,CL=1,SL=0,HS=1,WS=1;
+function toW(fw        ,lf        ,o     ,i        ){o[i]=FX+(CL*fw+SL*lf*WS)*HS;o[i+1]=FY+(SL*fw-CL*lf*WS)*HS;}
+function toF(wx        ,wy        ,o     ,i        ){const dx=wx-FX,dy=wy-FY;o[i]=(dx*CL+dy*SL)/HS;o[i+1]=(dx*SL-dy*CL)/(WS*HS);}
+
+/* The recorded pose (row frame: forward, his right, up) to his figure, bare: the lower body drawn out to his legs on
+   his ground (the foot's point at the figure's own height when down), the feet's reach along his way by the step's
+   warp; the trunk his own standing on his pelvis, turned into his trunk's frame (dd: the turn his legs are given from
+   it), moved as the recorded trunk moved from the recorded man's standing. */
+function rawFig(S     ,i        ,sig        ,dd        ,stand     ,O     ){
+ const pr=PR,lam=pr.lam,zc=pr.zc,fz=stand[JLF*3+2];
+ for(let n=0;n<7;n++){
+  const j=LOWER_J[n],o=j*3,sx=j===JLF||j===JRF?sig:1;
+  O[o]=S[o]*lam*sx;O[o+1]=-S[o+1]*lam;O[o+2]=(S[o+2]-zc)*lam+fz;
+ }
+ const c=Math.cos(dd),s=Math.sin(dd),px=O[0]*c+O[1]*s,py=O[1]*c-O[0]*s,pz=O[2];
+ const R=pr.rest,ro=(pr.actor[i]*2+DB.mirrored[i])*45;
+ for(let n=0;n<4;n++){
+  const j=UPPER_J[n],o=j*3;
+  const dx=S[o]-S[0]-R[ro+o],dy=S[o+1]-S[1]-R[ro+o+1],dz=S[o+2]-S[2]-R[ro+o+2];
+  O[o]=px+stand[o]-stand[0]+dx;O[o+1]=py+stand[o+1]-stand[1]-dy;O[o+2]=pz+stand[o+2]-stand[2]+dz;
+ }
+}
+/* The step's warp at row i: the battle's step (his speed over his footfall rate) over the recorded one drawn to his
+   legs; none where either takes no step */
+function warpAt(i        ,sp        ,hz        ){
+ const db=DB,rr=db.rate[i],v=db.speed[i];
+ if(!(hz>0&&rr>0&&sp>.2&&v>.1))return 1;
+ const w=sp/hz/(PR.lam*v/rr);
+ return w<K.warp[0]?K.warp[0]:w>K.warp[1]?K.warp[1]:w;
+}
+function newMan(){
+ const foot=()=>({lk:0,fresh:0,wx:0,wy:0,dx:0,dy:0,dz:0,s0:0,ex:0,ey:0,rx:0,ry:0});
+ return{on:false,rest:false,t:-1,at:-1e9,sAt:-1e9,still:0,rho:1,sig:1,lastPh:-2,gp:0,fell:false,ask:false,feet:[foot(),foot()],
+  fig:new Float64Array(45),off:new Float64Array(45),o0:0,span:1,endAt:-1,endFig:new Float64Array(45),out:new Float64Array(47),outAt:NaN,
+  joins:0,lands:0};
+}
+/* the bare pose of the end of a take (the stop the recording ends on), kept while it is the one ahead */
+function endFigOf(st     ,e        ,dd        ,stand     ){
+ if(st.endAt===e)return st.endFig;
+ sample(e,S2);rawFig(S2,e,1,dd,stand,st.endFig);st.endAt=e;
+ return st.endFig;
+}
+/* Where his route has him s metres on (PX, PY), and its way there (PD): along his route's points from where he is, the
+   last of them if it is shorter; with no route, straight on the way he is going */
+let PX=0,PY=0,PD=0;
+function along(x0        ,y0        ,ux        ,uy        ,path     ,s        ){
+ let d=Math.atan2(uy,ux);
+ if(!path){PX=x0+ux*s;PY=y0+uy*s;PD=d;return;}
+ let px=x0,py=y0,left=s;
+ const n=Math.min(path.length,12);
+ for(let i=0;i<n;i++){
+  const q=path[i],dx=q.x-px,dy=q.y-py,l=Math.hypot(dx,dy);
+  if(l>1e-6)d=Math.atan2(dy,dx);
+  if(l>=left){PX=l>1e-6?px+dx*left/l:px;PY=l>1e-6?py+dy*left/l:py;PD=d;return;}
+  left-=l;px=q.x;py=q.y;
+ }
+ PX=px;PY=py;PD=d;
+}
+/* THE BATTLE'S GAIT (locomotion.ts): he runs where his step's rate is the run's law (2.55 a second and more for the
+   standard man, his own legs' Froude factor taken out), else he walks; not yet stepping, the gait of the speed he is
+   setting off for, and stopped with nowhere to go, either; stepping as a walk on his way into a run or out of one (his
+   pace a run's: the battle counts a run's first and last steps by the walk's law), either. The rows wanted are that
+   gait's, and those he stands in. */
+const WALK=1,RUN=2,REST=4,OFF_WALK=8,OFF_RUN=16;
+function gaitOf(u     ){
+ const S=root.CinderSim&&root.CinderSim.Simulation,L=S&&S.locomotionModel,ST=L&&L.stride;
+ if(!ST)return 255;
+ const c=u._lcap,fr=c&&c.fr>0?c.fr:1,hz=u._strideHz||0;
+ const toRun=(u._V||0)*fr>ST.runAt;
+ if(hz>0)return hz/fr>=ST.run[0]?RUN:toRun?WALK|RUN:WALK;
+ if(!(u.path&&u.path.length))return WALK|RUN;
+ return toRun?RUN:WALK;
+}
+/* His push-off setting off, the battle's (locomotion.ts moveMan): all his legs have (u._lcap.a0) when he is hurried
+   (as locomotion.ts hurried(): a run, a sprint, an entry, or under fire), else no more than an unhurried man's
+   (LOCO.easy.drive) */
+function drivePush(u     ){
+ const S=root.CinderSim&&root.CinderSim.Simulation,L=S&&S.locomotionModel,c=u._lcap,easy=L&&L.easy?L.easy.drive:0;
+ const a0=c&&c.a0>0?c.a0:easy,p=u.slotPace||u.pace,hurried=p==='run'||p==='sprint'||p==='entry'||(u.suppression||0)>.5;
+ return hurried?a0:Math.min(a0,easy);
+}
+/* THE QUERY, normalised as the rows are: his pose and the step's phase as they are drawn (the playing row's own,
+   or the standing row's setting off), and where the battle has him going: his route ahead at his speed, sped up or
+   slowed as the battle is speeding or slowing him (to a stop at its end), in his legs' frame and the recorded man's
+   metres, and the way it turns. */
+function query(st     ,u     ,A     ,legs        ,sp        ,hasPath         ,path     ){
+ const db=DB,pr=PR,ft=db.ft,mean=db.mean,scale=db.scale;
+ const src=(st.t>=0?Math.floor(st.t):pr.standRow)*NF;
+ for(let d=0;d<15;d++)QN[d]=ft[src+d];
+ QN[27]=ft[src+27];QN[28]=ft[src+28];QN[29]=ft[src+29];QN[30]=ft[src+30];
+ const x0=A.x,y0=A.y,vx=u._vx||0,vy=u._vy||0;
+ let ux,uy;
+ if(sp>.05){ux=vx/sp;uy=vy/sp;}
+ else if(hasPath&&Math.hypot(path[0].x-x0,path[0].y-y0)>1e-6){const dx=path[0].x-x0,dy=path[0].y-y0,l=Math.hypot(dx,dy);ux=dx/l;uy=dy/l;}
+ else{ux=Math.cos(legs);uy=Math.sin(legs);}
+ let a=sp>.05?(u._ax||0)*ux+(u._ay||0)*uy:0;
+ /* setting off: his push (the lean-filtered acceleration is behind it for a step) */
+ if(hasPath&&sp<=.5){const p=drivePush(u)*(1-sp/2);if(p>a)a=p;}
+ const dir0=Math.atan2(uy,ux),cl=Math.cos(legs),sl=Math.sin(legs),lam=pr.lam;
+ for(let k=0;k<3;k++){
+  const tk=root.CinderMovesDb.AHEAD[k]*db.dt;
+  let s;
+  if(a>=0)s=sp*tk+.5*a*tk*tk;
+  else{const ts=sp/-a;s=tk<ts?sp*tk+.5*a*tk*tk:sp*sp/(-2*a);}
+  along(x0,y0,ux,uy,hasPath?path:null,s);
+  const dx=PX-x0,dy=PY-y0,lx=(dx*cl+dy*sl)/lam,ly=(dy*cl-dx*sl)/lam,turn=PD-dir0;
+  const o=15+k*2,p=21+k*2,ct=Math.cos(turn),stn=Math.sin(turn);
+  QN[o]=(lx-mean[o])*scale[o];QN[o+1]=(ly-mean[o+1])*scale[o+1];
+  QN[p]=(ct-mean[p])*scale[p];QN[p+1]=(stn-mean[p+1])*scale[p+1];
+ }
+}
+/* THE PLAY: on through the take at the rate that keeps the recorded step's phase on the battle's (the battle's foot e of
+   a step ahead: played 1 + lock x e as fast, within bounds, times the battle's step rate over the recorded); with no
+   step on either side, as recorded. To the end of the take and no further. */
+function advance(st     ,dt        ,hz        ,phB        ){
+ const db=DB,t=st.t,i=Math.floor(t),rr=db.rate[i],ph=db.phase[i];
+ let rho=1;
+ if(hz>0&&rr>0&&ph>=0){
+  let p=ph+(t-i)*rr*db.dt;if(p>.9999)p=.9999;
+  let e=phB-p;e-=Math.round(e);
+  let k=1+K.lock*e;k=k<K.rate[0]?K.rate[0]:k>K.rate[1]?K.rate[1]:k;
+  rho=hz/rr*k;rho=rho<K.play[0]?K.play[0]:rho>K.play[1]?K.play[1]:rho;
+ }
+ st.rho=rho;
+ const e=PR.end[i];let t2=t+dt/db.dt*rho;if(t2>e)t2=e;
+ st.t=t2;
+ /* a foot came down in what he is playing */
+ st.fell=false;
+ for(let r=i+1,r2=Math.floor(t2);r<=r2;r++)if(db.contact[r*2]&&!db.contact[r*2-2]||db.contact[r*2+1]&&!db.contact[r*2-1])st.fell=true;
+}
+/* A JOIN: to row b. Each foot stays where it is drawn (down: held there; in the air: its flight re-begun from there),
+   and the trunk is left where it is drawn, the difference let go over the new frame's step. */
+function join(st     ,b        ,dd        ,stand     ,sp        ,hz        ,u     ,now        ){
+ const db=DB;
+ st.t=b;st.sig=warpAt(b,sp,hz);st.lastPh=db.phase[b];
+ sample(b,S45);rawFig(S45,b,st.sig,dd,stand,RAW);
+ let big=0,bj=-1;
+ for(let n=0;n<TRUNK_J.length;n++){const o=TRUNK_J[n]*3;for(let c=0;c<3;c++){const d=st.fig[o+c]-RAW[o+c];st.off[o+c]=d;if(Math.abs(d)>big){big=Math.abs(d);bj=TRUNK_J[n]*3+c;}}}
+ st.o0=b;const tf=PR.toFall[b];st.span=tf<K.span[0]?K.span[0]:tf>K.span[1]?K.span[1]:tf;
+ for(let k=0;k<2;k++){
+  const j=(k?JRF:JLF)*3,ft=st.feet[k];
+  const fz=st.fig[j+2]-RAW[j+2];
+  if(db.contact[b*2+k]){ft.lk=1;ft.fresh=0;}
+  else{ft.lk=0;ft.fresh=1;}
+  ft.ex=ft.ey=ft.rx=ft.ry=0;
+  if(Math.abs(fz)>big){big=Math.abs(fz);bj=j+2;}
+ }
+ st.endAt=-1;st.joins++;
+ const T=api.trace;if(T)T.push({k:'join',id:u.id,t:now,row:b,take:db.take[b],frame:db.frame[b],mirrored:db.mirrored[b],trunk:big,at:bj,from:st.from});
+}
+/* THE POSE at the playing frame: the recorded, drawn to his figure; the join's difference as much as is left; the end
+   of a stop moved to end on his standing; each foot held or flown; the knees with their hips. Into st.out. */
+function poseNow(st     ,A     ,dd        ,stand     ,sp        ,hz        ,u     ,now        ){
+ const db=DB,pr=PR,t=st.t,i=Math.floor(t),O=st.out;
+ /* the step's warp, held for a step: worked out again at each footfall */
+ const ph=db.phase[i];
+ if(ph===0&&st.lastPh!==0||ph>=0&&st.lastPh>=0&&ph<st.lastPh){
+  const w=warpAt(i,sp,hz);
+  if(w!==st.sig){st.sig=w;for(let k=0;k<2;k++)if(!st.feet[k].lk)st.feet[k].fresh=1;}
+ }
+ st.lastPh=ph;
+ sample(t,S45);rawFig(S45,i,st.sig,dd,stand,O);
+ HIP0[0]=O[JLH*3];HIP0[1]=O[JLH*3+1];HIP0[2]=O[JLH*3+2];HIP0[3]=O[JRH*3];HIP0[4]=O[JRH*3+1];HIP0[5]=O[JRH*3+2];
+ const w=st.span>0?Math.max(0,Math.min(1,(t-st.o0)/st.span)):1,ew=pr.endW[i];
+ const ef=ew>0||pr.last[i*2]||pr.last[i*2+1]?endFigOf(st,pr.end[i],dd,stand):null;
+ for(let n=0;n<TRUNK_J.length;n++){
+  const o=TRUNK_J[n]*3;
+  for(let c=0;c<3;c++){let v=O[o+c]+st.off[o+c]*(1-w);if(ew>0)v+=ew*(stand[o+c]-ef[o+c]);O[o+c]=v;}
+ }
+ /* the knees go with their hips, a little forward of where they were recorded (K.knee): the knee is only the way the
+    leg bends (livingPose's two-bone reach), and a knee recorded nearly straight gives no way, or a way that flips from
+    one frame to the next; a man's knee bends forward */
+ for(let k=0;k<2;k++){const h=(k?JRH:JLH)*3,n=(k?JRK:JLK)*3;for(let c=0;c<3;c++)O[n+c]+=O[h+c]-HIP0[k*3+c];O[n]+=K.knee;}
+ /* each foot: down, held where it came down; in the air, the recorded flight moved from where it lifted, and on the
+    last flight of a stop, to where he will stand */
+ for(let k=0;k<2;k++){
+  const j=(k?JRF:JLF)*3,ft=st.feet[k],c=db.contact[i*2+k],s=db.swing[i*2+k];
+  if(c){
+   if(!ft.lk){
+    /* down where it was coming down: the flight's end, and what it had still to make up */
+    toW(O[j]+ft.ex,O[j+1]+ft.ey,W2,0);ft.lk=1;ft.fresh=0;ft.wx=W2[0]+ft.rx;ft.wy=W2[1]+ft.ry;ft.ex=ft.ey=ft.rx=ft.ry=0;st.lands++;
+    const T=api.trace;if(T)T.push({k:'land',id:u.id,t:now,foot:k,stride:u._stride,hz:u._strideHz||0,row:i});
+   }
+  }else{
+   let ex=0,ey=0;
+   if(pr.last[i*2+k]){ex=stand[j]-ef[j];ey=stand[j+1]-ef[j+1];}
+   toW(O[j]+s*ex,O[j+1]+s*ey,W2,0);
+   /* lifting (or a flight re-begun): from where the foot is */
+   if(ft.lk||ft.fresh){ft.dz=ft.fresh?st.fig[j+2]-O[j+2]:0;ft.lk=0;ft.fresh=0;ft.dx=ft.wx-W2[0];ft.dy=ft.wy-W2[1];ft.s0=s<.999?s:0;}
+   ft.ex=ex;ft.ey=ey;
+   let q=ft.s0<.999?(1-s)/(1-ft.s0):0;q=q<0?0:q>1?1:q;
+   ft.rx=ft.dx*q;ft.ry=ft.dy*q;
+   ft.wx=W2[0]+ft.rx;ft.wy=W2[1]+ft.ry;O[j+2]+=ft.dz*q;
+  }
+  toF(ft.wx,ft.wy,O,j);
+  /* a foot held beyond his leg's reach (he has gone on from it): he asks for a step at once */
+  if(ft.lk&&K.reach>0){const h=(k?JRH:JLH)*3,L=LEGL;if(L>0&&Math.hypot(O[j]-O[h],O[j+1]-O[h+1],O[j+2]-O[h+2])>L+K.reach)st.ask=true;}
+ }
+ /* his arms and weapon in step: the recorded stride's phase as the gait's (0 at the left heel's fall) */
+ const sd=db.side[i];
+ if(ph>=0&&sd!==255){let p=ph+(t-i)*db.rate[i]*db.dt;if(p>.9999)p=.9999;st.gp=(p*.5+(sd===0?0:.5))%1;}
+ const ss=Math.max(0,Math.min(1,A.strideScale??1));
+ O[45]=Math.sin(st.gp*Math.PI*2)*ss;O[46]=ss*.012*Math.cos(Math.PI*4*st.gp);
+ for(let q=0;q<45;q++)st.fig[q]=O[q];
+}
+function drive(u     ,A     ,now        ){
+ if(!K.on)return null;
+ if(!PR||!DB||!E){loadOnce();return null;}
+ const db=DB,pr=PR;
+ let st=MEN.get(u);if(!st){st=newMan();MEN.set(u,st);}
+ if(st.outAt===now)return st.on?st.out:null;
+ const dt=now-st.at;st.at=now;st.outAt=now;
+ if(!(dt>=0&&dt<=K.gap))st.on=false;
+ /* his lower body's frame: livingPose turns it to his legs past 0.02 rad off his trunk */
+ const f=A.facing||0,legs=A.legs!=null?A.legs:f,dl=wrapA(legs-f),turned=Math.abs(dl)>.02,yawL=turned?legs:f,dd=turned?dl:0;
+ const B=A.build;FX=A.x;FY=A.y;CL=Math.cos(yawL);SL=Math.sin(yawL);HS=B&&B.h||1;WS=B&&B.w||1;
+ const stand=standOf(B);
+ const vx=u._vx||0,vy=u._vy||0,sp=Math.hypot(vx,vy),hz=u._strideHz>0?u._strideHz:0,phB=u._stride||0;
+ const path=u.path,hasPath=!!(path&&path.length),going=hasPath&&sp>.05||sp>.3;
+ const T=api.trace;
+ if(!st.on){
+  if(!going)return null;
+  /* setting off from the game's own standing, his feet where it puts them */
+  st.on=true;st.rest=false;st.t=-1;st.still=0;st.sAt=-1e9;st.ask=true;st.fell=false;
+  for(let q=0;q<45;q++)st.fig[q]=stand[q];
+  for(let k=0;k<2;k++){const j=(k?JRF:JLF)*3,ft=st.feet[k];toW(stand[j],stand[j+1],W2,0);ft.lk=1;ft.fresh=0;ft.wx=W2[0];ft.wy=W2[1];ft.ex=ft.ey=ft.rx=ft.ry=0;}
+  if(T)T.push({k:'start',id:u.id,t:now});
+ }
+ if(going)st.still=0;else st.still+=dt>0?dt:0;
+ if(st.rest){
+  /* at rest: as he came to rest; his feet turn with his legs as a man standing turns (the old standing's way) */
+  if(!going){for(let k=0;k<2;k++){const j=(k?JRF:JLF)*3,ft=st.feet[k];toW(st.out[j],st.out[j+1],W2,0);ft.wx=W2[0];ft.wy=W2[1];}
+   const ss=Math.max(0,Math.min(1,A.strideScale??1));st.out[45]=Math.sin(st.gp*Math.PI*2)*ss;st.out[46]=ss*.012*Math.cos(Math.PI*4*st.gp);
+   return st.out;}
+  st.rest=false;st.sAt=-1e9;st.ask=true;st.fell=false;
+  for(let k=0;k<2;k++){const ft=st.feet[k];ft.lk=1;ft.fresh=0;ft.ex=ft.ey=ft.rx=ft.ry=0;}
+  if(T)T.push({k:'start',id:u.id,t:now,fromRest:true});
+ }else if(st.still>K.hold){
+  st.on=false;if(T)T.push({k:'let go',id:u.id,t:now});
+  return null;
+ }else if(st.t>=0)advance(st,dt,hz,phB);
+ /* ask again: setting off and leaving rest, at each footfall of what he plays, at the end of a take that does not end
+    with him standing, and every K.long s while what he plays takes no step. The take's last footfall, its end and
+    setting off take the best there is; otherwise he goes on unless the best fits clearly better (K.keep). */
+ const i0=st.t>=0?Math.floor(st.t):-1;
+ const atEnd=i0>=0&&st.t>=pr.end[i0]-1&&!(db.clips[db.take[i0]].restEnd&&!going);
+ const lastFall=st.fell&&i0+pr.toFall[i0]>=pr.end[i0];
+ /* what he is to be given: going, his gait's rows (and setting off, the standing set to go off in it); stopped, rows
+    of takes that end with him at rest. A row playing that is none of these is left at its next footfall (or, where
+    it takes no step, at the next ask) */
+ let gm=REST;
+ /* (setting off: only from standing; a man slowing mid-stride below it keeps to steps) */
+ if(going){gm=gaitOf(u);if(sp<.5&&(i0<0||db.phase[i0]<0))gm|=(gm&WALK?OFF_WALK:0)|(gm&RUN?OFF_RUN:0);}
+ const wrong=i0>=0&&(db.fits[i0]&gm)===0;
+ const idle=i0>=0&&db.phase[i0]<0&&now-st.sAt>=(sp>.3?K.quick:K.long);
+ if(st.t<0||st.ask||st.fell||atEnd||idle){
+  query(st,u,A,legs,sp,hasPath,path);
+  const cur=i0;
+  let us=0;const t0=T&&root.performance?root.performance.now():0;
+  const r=search(QN,cur,gm);
+  if(T&&root.performance)us=(root.performance.now()-t0)*1000;
+  st.sAt=now;
+  const must=st.t<0||st.ask||atEnd||lastFall||wrong;
+  st.ask=false;
+  let joined=false;
+  if(r&&r.best>=0){
+   const b=r.best,same=cur>=0&&db.take[b]===db.take[cur]&&db.mirrored[b]===db.mirrored[cur]&&b>=cur&&b-cur<=K.near;
+   /* a jump he need not make puts down no foot that is in the air (a foot down may lift: its flight is begun from
+      where it is) */
+   const agree=cur<0||!(db.contact[b*2]&&!db.contact[cur*2])&&!(db.contact[b*2+1]&&!db.contact[cur*2+1]);
+   if(!same&&(must||agree&&(!(r.curCost>=0)||r.cost<K.keep*r.curCost))){st.from=cur;join(st,b,dd,stand,sp,hz,u,now);joined=true;}
+  }
+  if(T)T.push({k:'search',id:u.id,t:now,us,best:r?r.best:-1,cost:r?r.cost:-1,curCost:r?r.curCost:-1,costed:r?r.costed:0,must,joined,
+   why:st.fell?(wrong?'gait':lastFall?'last fall':'fall'):atEnd?'end':idle?'idle':'start',gait:gm,
+   agree:r&&r.best>=0&&cur>=0?!(db.contact[r.best*2]&&!db.contact[cur*2])&&!(db.contact[r.best*2+1]&&!db.contact[cur*2+1]):true});
+ }
+ if(st.t<0){st.on=false;return null;}
+ poseNow(st,A,dd,stand,sp,hz,u,now);
+ /* come to rest: the take has ended with him standing, and the battle has him going nowhere */
+ const i=Math.floor(st.t);
+ if(!going&&st.t>=pr.end[i]&&db.clips[db.take[i]].restEnd){st.rest=true;if(T)T.push({k:'rest',id:u.id,t:now});}
+ return st.out;
+}
+const api     ={put,search,sample,searchAll,reset,engine:core,boxesHold,ready,prepare,drive,K,trace:null,loadError:null,
+ manOf:(u     )=>MEN.get(u)||null,
+ get prepared(){return PR;},
+ get kind(){return E?E.kind:null;},get db(){return DB;},get views(){return E?E.views():null;},
+ get stats(){return Object.assign({kind:E?E.kind:null,why:E?E.why:null,rows:DB?DB.rows:0},ST);}};
+root.CinderMoves=api;
+if(typeof module==='object'&&module&&module.exports)module.exports=api;
+})(typeof globalThis!=='undefined'?globalThis:this);

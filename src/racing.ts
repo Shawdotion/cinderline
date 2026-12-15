@@ -79,6 +79,11 @@
     g: 9.81,
     ds: 2,                 // m between the centreline's samples
     margin: 0.4,           // m kept from the road's edge beyond half the car's breadth
+    /* (Two wheels round 7.374) m more a rider keeps from the edge: what he runs inside the line he means. His path is his
+       lean's, and the lean lags his push: through the park's hairpin the riders ran 1.1 to 1.3 m inside their line, the
+       front onto the grass at the apex (0.83 m of road beyond the line), and fell; the elite trail rider every time. With
+       this, every rider from untrained to elite on both bikes did two laps alone without a fall (bikerace/probes/fall.cjs). */
+    ride: 0.6,
     /* What a driver knows of his car, as he would learn it: measured on the chassis itself, not taken from the tyre's
        figures (the car is the judge of what it does). Measured again on the car as wave 3 left it (its brakes' line
        pressure building in 0.15 s, the anti-lock holding once a wheel turns back, the automatic kicking down straight to
@@ -129,9 +134,19 @@
     every: { on: true, classes: ['tank', 'saker', 'caiman', 'terrapin', 'snapper', 'carrier', 'recce', 'otter', 'tender', 'bowser', 'lorry', 'tug', 'guntruck', 'utility', 'patrolcar'], gap: 4 },
     derived: {} as Record<string, any>,
     mark: 10,              // m of race distance between the timing marks the gaps are read from
-    countdown: 5,          // s from the grid to the lights going out
+    countdown: 5,          // s from the grid to the lights going out (before Lights out; RACE.lights now)
+    /* (Lights out) the start as a grid is started: five red lights, the first a second after the cars are on the grid,
+       one more each second, then all out after a hold nobody on the grid can time, so a driver goes on what he sees and
+       his own reaction (EST: 0.2 to 3 s, as circuits hold them). The hold is a hash of the race's own track and drivers'
+       names, never the battle's dice: the same field on the same day is started the same. */
+    lights: { n: 5, first: 1, every: 1, hold: [0.2, 3] },
+    /* the getaway: the race distance a car has made from its slot when its start is timed (m) */
+    getaway: 10,
+    startVar: 0.2,        // of a driver's reaction to the lights, more or less by his name
     slack: 4,              // m a car's station may run ahead of its race distance before it is a cut (a tight bend's wobble)
     cutNote: 20,           // m owed before the log says a car has cut the circuit
+    across: 0.12,          // (Two wheels round 7.374) g, the most a rider gathers or sheds his way across the road at (EST: seven
+                           // degrees of lean; a line change at a racing rider's pace, two or three seconds across a track)
     near: 2,               // m, the most his aim across the road is from where the car is (racing-2/measure.cjs: 1 m and
                            // 1.5 m left the elite in a spin on one driver or the other, 3 m and none put him off the road)
     /* what a driver sees of the other cars: through the screen this far either side of his nose (rad), in the mirrors
@@ -210,6 +225,49 @@
          outside of each corner a car brakes hard for (its arc, by number), reaching this far out (m) */
       verge: 40,
       traps: [{ arc: 0, out: 70 }, { arc: 3, out: 60 }, { arc: 4, out: 80 }, { arc: 5, out: 30 }, { arc: 6, out: 40 }, { arc: 7, out: 30 }, { arc: 8, out: 60 }],
+    },
+    /* (Two wheels round 7.374) A RALLY'S STAGE in the hills, closed for it: 4.9 km of loose roads, run one car at a time a
+       minute apart (a club rally's interval) and timed from each one's own start. A valley road of gravel 7 m wide with a
+       crest on it; the climb, gravel 6 m wide, up the south face of the fell in four hairpins of 13 m widened to 9 m (a
+       mountain road's are, for what it carries: proving.ts), 84 m up at 6 to 15 per cent; the col, an earth track 5 m
+       wide over the top at about 100 m, not graded (the country as it lies, its hummocks and hollows); the descent, a
+       graded earth road 5.5 m wide down the west side in two more hairpins; and the run home. Nothing mown, no gravel
+       traps, no fence: off the road is the hillside as the day has it. The road is the battle's own (THE GROUND above,
+       chassis-ground.ts): its gravel 0.6 of a tyre's grip on a made road, 0.55 wet; the earth 0.68 dry, and in the rain a
+       wet track (0.55, the wheel sinking 3 cm through mud, twice the rolling drag); in winter packed snow on all of it
+       (0.2) and deep snow off it. The heights: the fell a broad rise of 250 m whose middle lies 1.46 km north of the col
+       (so its south face, where the road climbs, is 6 to 19 per cent), and a crag of 170 m inside the loop that no road
+       touches. Laid as the proving ground is (sections, relief by section). */
+    fell: {
+      key: 'fell', name: 'Cinder Fell', stage: true, interval: 60, margin: 220, free: ['A', 'B'], sf: 60,
+      sections: {
+        valley: { name: 'the valley road', w: 7, surf: 'gravel' },
+        climb: { name: 'the climb', w: 6, surf: 'gravel' },
+        col: { name: 'the col', w: 5, surf: 'dirt', track: true },
+        descent: { name: 'the descent', w: 5.5, surf: 'dirt' },
+        home: { name: 'the run home', w: 7, surf: 'gravel' },
+      },
+      parts: [
+        { sec: 'valley', segs: [['S', 'A'], ['A', 250, 20], ['S', 160], ['A', 180, -35], ['S', 180], ['A', 110, 30], ['S', 120], ['A', 60, -105]] },
+        { sec: 'climb', segs: [['S', 100], ['A', 40, 50], ['S', 190], ['A', 13, -100, { w: 9 }], ['S', 190], ['A', 13, 100, { w: 9 }], ['S', 190], ['A', 13, -100, { w: 9 }],
+          ['S', 190], ['A', 13, 100, { w: 9 }], ['S', 190], ['A', 40, -50], ['S', 'B']] },
+        { sec: 'col', segs: [['A', 70, -90], ['S', 400], ['A', 150, 25], ['S', 140], ['A', 150, -25], ['S', 160]] },
+        { sec: 'descent', segs: [['A', 50, -60], ['S', 220], ['A', 30, 45], ['S', 170], ['A', 14, -110, { w: 8.5 }], ['S', 200], ['A', 14, 110, { w: 8.5 }], ['S', 170], ['A', 60, -70], ['S', 400]] },
+        { sec: 'home', segs: [['A', 90, -95], ['S', 200]] },
+      ],
+      names: ['the first bend', 'the valley left', 'the kink', 'the turn for the hill', 'the foot of the climb', 'the first hairpin', 'the second hairpin',
+        'the third hairpin', 'the fourth hairpin', 'the top of the climb', 'onto the col', 'the col right', 'the col left', 'over the edge', 'the descent right',
+        'the fifth hairpin', 'the sixth hairpin', 'the long left down', 'the last bend'],
+      relief: [
+        { sec: 'col', at: 1, off: 1457, r: 2400, h: 250 },        // the fell, north of the col
+        { sec: 'valley', u: 0.55, off: -550, r: 400, h: 170 },     // the crag inside the loop
+        { sec: 'valley', u: 0.45, off: 0, r: 70, h: 3.5 },         // a crest on the valley road
+        { sec: 'home', u: 0.6, off: 0, r: 60, h: 2.5 },            // and one on the run home
+        { sec: 'descent', u: 0.85, off: 0, r: 30, h: -1.4 },       // a dip at the foot of the descent
+        /* the col's hummocks and hollows: a hand's breadth over 3 to 6 m (a 0.35 m hump 2 m across, as on the proving
+           ground's track, threw any car off the ground above 20 km/h, sqrt(g r^2 / 4h)) */
+        { rough: 'col', every: 10, off: 1.2, r: [3, 6], h: [-0.12, 0.1] },
+      ],
     },
   };
   S.circuits = CIRCUITS;
@@ -435,18 +493,19 @@
     N: number; alpha: Float64Array; x: Float64Array; y: Float64Array;
     s: Float64Array; d: Float64Array; k: Float64Array; z: Float64Array; grade: Float64Array; gR: Float64Array; L: number;
     half: number; sweeps: number;
+    kv: Float64Array;   // (Two wheels round 7.374) the road's bend over its rise and fall, 1/m: minus over a crest
   }
   /* alpha: each sample's offset to the right of the centreline, within [-lim, lim]. The objective is
      sum_i |p(i-1) - 2 p(i) + p(i+1)|^2 with p(i) = c(i) + alpha(i) n(i); alpha(i) enters three of its terms, with
      coefficients 1, -2, 1, so the best alpha(i) with the others held is alpha(i) - (e(i-1) - 2 e(i) + e(i+1)) . n(i) / 6. */
-  function leastCurvature(T: Track, lim: number): { alpha: Float64Array; sweeps: number } {
+  function leastCurvature(T: Track, lim: Float64Array): { alpha: Float64Array; sweeps: number } {
     const N = T.N, al = new Float64Array(N), nx = new Float64Array(N), ny = new Float64Array(N);
     for (let i = 0; i < N; i++) { nx[i] = -DM.sin(T.a[i]); ny[i] = DM.cos(T.a[i]); }
     const X = T.x, Y = T.y;
     let sweeps = 0;
     for (const f of [8, 4, 2, 1]) {
       const n = N / f;
-      if (f < 8) for (let j = 1; j < n; j += 2) { const i = j * f, a = (j - 1) * f, b = ((j + 1) % n) * f; al[i] = clamp(0.5 * (al[a] + al[b]), -lim, lim); }
+      if (f < 8) for (let j = 1; j < n; j += 2) { const i = j * f, a = (j - 1) * f, b = ((j + 1) % n) * f; al[i] = clamp(0.5 * (al[a] + al[b]), -lim[i], lim[i]); }
       const ix = (j: number) => (((j % n) + n) % n) * f;
       const cap = f === 8 ? 6000 : f === 4 ? 3000 : 2000, om = 1.85;
       for (let it = 0; it < cap; it++) {
@@ -458,7 +517,7 @@
           const ea = (x2 - 2 * x1 + x0) * nx[i] + (y2 - 2 * y1 + y0) * ny[i];
           const eb = (x1 - 2 * x0 + x3) * nx[i] + (y1 - 2 * y0 + y3) * ny[i];
           const ec = (x0 - 2 * x3 + x4) * nx[i] + (y0 - 2 * y3 + y4) * ny[i];
-          const nw = clamp(al[i] - om * (ea - 2 * eb + ec) / 6, -lim, lim), ch = abs(nw - al[i]);
+          const nw = clamp(al[i] - om * (ea - 2 * eb + ec) / 6, -lim[i], lim[i]), ch = abs(nw - al[i]);
           if (ch > most) most = ch;
           al[i] = nw;
         }
@@ -474,9 +533,13 @@
   /* The line for a car of breadth B on track T, its curvature (from each point and the ones two samples either way:
      Menger's, 2 sin(angle) / chord), its height on the battle's ground and its grade. */
   function racingLine(sim: any, T: Track, B: number): Line {
-    const half = T.width / 2 - B / 2 - RACE.margin, id = T.key + ':' + half.toFixed(3) + (sim && sim.heightAt ? ':ground' : ':flat');
+    const half = T.W[0] / 2 - B / 2 - RACE.margin, id = T.key + ':' + half.toFixed(3) + (sim && sim.heightAt ? ':ground' : ':flat');
     if (lines[id]) return lines[id];
-    const { alpha, sweeps } = leastCurvature(T, half);
+    /* (Two wheels round 7.374) how far from the middle the line may go at each point: half the road there, less half the
+       car and the margin (a course's sections are each their own width, and its hairpins widened; a circuit is one width) */
+    const room = new Float64Array(T.N);
+    for (let i = 0; i < T.N; i++) room[i] = Math.max(0, T.W[i] / 2 - B / 2 - RACE.margin);
+    const { alpha, sweeps } = leastCurvature(T, room);
     const N = T.N, x = new Float64Array(N), y = new Float64Array(N), s = new Float64Array(N), d = new Float64Array(N), k = new Float64Array(N);
     const z = new Float64Array(N), grade = new Float64Array(N);
     for (let i = 0; i < N; i++) { x[i] = T.x[i] - DM.sin(T.a[i]) * alpha[i]; y[i] = T.y[i] + DM.cos(T.a[i]) * alpha[i]; }
@@ -490,6 +553,17 @@
     }
     for (let i = 0; i < N; i++) z[i] = sim && sim.heightAt ? sim.heightAt(x[i], y[i]) : 0;
     for (let i = 0; i < N; i++) { const j = (i + 1) % N; grade[i] = (z[j] - z[i]) / Math.max(1e-6, d[i]); }
+    /* (Two wheels round 7.374) the road's bend over its rise and fall (1/m; minus over a crest, plus in a hollow), from
+       the heights about 4 m either way, a wheelbase (the springs take up what is shorter). Over a crest each kilogram is
+       held down by g + v^2 kv, not g, and the tyres' grip goes with it: the trail bike came over the valley's crest on
+       Cinder Fell at 120 km/h still leaned 17 degrees, its tyres from 900 N to 54 N, and fell. */
+    const kv = new Float64Array(N), mS = Math.max(1, Math.round(4 / Math.max(0.1, L / N)));
+    for (let i = 0; i < N; i++) {
+      let dA = 0, dB = 0;
+      for (let q = 1; q <= mS; q++) { dA += d[(i - q + N) % N]; dB += d[(i + q - 1) % N]; }
+      const a = (i - mS + N) % N, c = (i + mS) % N;
+      kv[i] = 2 * ((z[c] - z[i]) / Math.max(1e-6, dB) - (z[i] - z[a]) / Math.max(1e-6, dA)) / Math.max(1e-6, dA + dB);
+    }
     /* the ground's fall across the line, as the pull of gravity to the right (m/s^2): g times the height 1.5 m to the
        left less 1.5 m to the right, over 3 m. A bend whose road falls to its inside is banked and holds more; one that
        falls to its outside (the bottom bend, on the side of the hill: 7 per cent, a third of packed snow's grip) less */
@@ -499,8 +573,11 @@
       gR[i] = RACE.g * (sim.heightAt(x[i] - 1.5 * nx, y[i] - 1.5 * ny) - sim.heightAt(x[i] + 1.5 * nx, y[i] + 1.5 * ny)) / 3;
     }
     RACE.stats.lines++;
-    return (lines[id] = { N, alpha, x, y, s, d, k, z, grade, gR, L, half, sweeps });
+    return (lines[id] = { N, alpha, x, y, s, d, k, z, grade, gR, L, half, sweeps, kv });
   }
+
+  /* (Two wheels round 7.374) a vehicle's own line: a rider's keeps his room (RACE.ride) more from the edge */
+  const lineOf = (sim: any, T: Track, car: any) => racingLine(sim, T, car.B + (car.bike ? 2 * RACE.ride : 0));
 
   /* ---- the speed plan --------------------------------------------------------------------------------------------- */
 
@@ -518,7 +595,7 @@
     const r = T ? T.sprocket[2] : run ? run.r : 0.38;
     const top = eng ? (eng.max * Math.PI / 30) * r / (eng.gears[eng.gears.length - 1] * eng.final) : 40;
     return {
-      m, r, B: v.d || cls.d || 2, Lb: v.w || cls.w || 4.6, tracked: !!T,
+      m, r, B: v.d || cls.d || 2, Lb: v.w || cls.w || 4.6, tracked: !!T, bike: !!(cls.bike || (B0 && B0.bike)),
       P: (eng ? eng.P : 100e3) * K.power, lat: K.lat, latR: K.latR || null, brake: K.brake, drive: K.drive, push: K.push || null,
       latMu: K.latMu, brakeMu: K.brakeMu, driveMu: K.driveMu,
       CdA: run && run.CdA != null ? run.CdA : 2, rr: T ? T.rr || 0.04 : run && run.tyre ? run.tyre.rr : 0.015, top,
@@ -608,22 +685,29 @@
     const dare = typeof dareIn === 'number' ? [dareIn, dareIn, dareIn] : dareIn, tp = trail || 1;
     const N = Ln.N, g = RACE.g, M = (i: number) => (mu ? mu[i] : 1);
     const aY = (i: number) => dare[0] * latAt(car, M(i), Ln.k[i]) * g, aB = (i: number) => dare[1] * brakeAt(car, M(i)) * g;
+    /* (Two wheels round 7.374) the share of its weight the road holds the car down with at speed u: 1 + u^2 kv / g, less
+       over a crest; every grip below is scaled by it. A hollow's more is not counted on: a tyre's grip grows less than its
+       load, and the springs take a compression up (counted, it sent the trail bikes into the park's hairpin, at the foot of
+       the hill, faster than they could take it, and all three fell there) */
+    const KV = Ln.kv, nL = (i: number, u: number) => (KV ? clamp(1 + u * u * KV[i] / g, 0, 1) : 1);
     const v = new Float64Array(N), a = new Float64Array(N);
     let i0 = 0;
     for (let i = 0; i < N; i++) {
-      /* the tyres carry what the bend asks less what the ground's fall gives toward its inside: v^2 |k| - gR sgn k */
-      const k = abs(Ln.k[i]), hold = aY(i) + (Ln.k[i] >= 0 ? Ln.gR[i] : -Ln.gR[i]);
-      v[i] = k > 1e-7 ? Math.min(car.top, sqrt(Math.max(0.25 * aY(i), hold) / k)) : car.top;
+      /* the tyres carry what the bend asks less what the ground's fall gives toward its inside: v^2 |k| - gR sgn k, with
+         the grip the rise and fall leaves: v^2 |k| - gR sgn k <= aY (1 + v^2 kv / g), so v^2 <= hold / (|k| - aY kv / g).
+         On a crest with no bend that is the speed the wheels would leave the road at, sqrt(g / |kv|). */
+      const k = abs(Ln.k[i]), hold = aY(i) + (Ln.k[i] >= 0 ? Ln.gR[i] : -Ln.gR[i]), den = k - (KV && KV[i] < 0 ? aY(i) * KV[i] / g : 0);
+      v[i] = den > 1e-7 ? Math.min(car.top, sqrt(Math.max(0.25 * aY(i), hold) / den)) : car.top;
       if (v[i] < v[i0]) i0 = i;
     }
     const drag = (u: number) => 0.5 * car.rho * car.CdA * u * u / car.m;
-    const left = (u: number, i: number) => { const q = abs(u * u * Ln.k[i] - Ln.gR[i]) / aY(i); return q >= 1 ? 0 : sqrt(1 - q * q); };
+    const left = (u: number, i: number) => { const n = nL(i, u); if (!(n > 0)) return 0; const q = abs(u * u * Ln.k[i] - Ln.gR[i]) / (aY(i) * n); return q >= 1 ? 0 : sqrt(1 - q * q); };
     for (let pass = 0; pass < 2; pass++) {
       for (let m = 0; m < N; m++) {
         const j = (i0 + m) % N, jn = (j + 1) % N, u = v[j];
         /* the engine's push, or what the tyres can carry of the grip the bend leaves, whichever is less; of it, what he
            dares (the untrained do not floor it out of a bend) */
-        const push = dare[2] * Math.min(pushAt(car, u), tractionAt(car, M(j)) * left(u, j));
+        const push = dare[2] * Math.min(pushAt(car, u), tractionAt(car, M(j)) * nL(j, u) * left(u, j));
         const acc = push - drag(u) - car.rr * g - g * Ln.grade[j];
         const un = sqrt(Math.max(0, u * u + 2 * acc * Ln.d[j]));
         if (un < v[jn]) v[jn] = un;
@@ -632,7 +716,7 @@
     for (let pass = 0; pass < 2; pass++) {
       for (let m = 0; m < N; m++) {
         const j = ((i0 - 1 - m) % N + N) % N, jn = (j + 1) % N, u = v[jn];
-        const dec = aB(jn) * Math.pow(left(u, jn), tp) + drag(u) + car.rr * g + g * Ln.grade[j];
+        const dec = aB(jn) * nL(jn, u) * Math.pow(left(u, jn), tp) + drag(u) + car.rr * g + g * Ln.grade[j];
         const up = sqrt(Math.max(0, u * u + 2 * Math.max(0, dec) * Ln.d[j]));
         if (up < v[j]) v[j] = up;
       }
@@ -658,31 +742,56 @@
     this.grounds = T.ground.map((g: any) => ({ ...g, poly: g.poly ? g.poly.map((p: number[]) => [p[0], p[1]]) : undefined, line: g.line ? g.line.map((p: number[]) => [p[0], p[1]]) : undefined }));
     this._sward = null;
     this.vehicles = [];
-    this.mapStyle = 'THE CIRCUIT · ' + T.name.toUpperCase();
+    const CC = CIRCUITS[T.key] || {};
+    this.mapStyle = (CC.stage ? 'THE STAGE · ' : 'THE CIRCUIT · ') + T.name.toUpperCase();
     if (this.rebuildSpatial) this.rebuildSpatial();
     let list = opts.cars && opts.cars.length ? opts.cars : [{ skill: 'elite' }, { skill: 'untrained' }];
     const laps = Math.max(1, Math.round(opts.laps || 3));
     const cars: any[] = [];
     /* (The tracks 7.28) a handicap: each vehicle's race by its own plan (the handicapper's estimate), slowest on pole */
     const hcp = !!(opts.handicap && RACE.every.on);
+    /* (Two wheels round 7.374) a stage is run one car at a time, `interval` s apart (the stage's own: a club rally's
+       minute), the fastest on paper first, as a rally seeds its best crews to run first; each is timed from his own start,
+       so the order is his time on the stage, not who crosses the line first */
+    const ivl = !hcp ? Math.max(0, opts.interval != null ? +opts.interval : CC.interval || 0) : 0;
+    /* each vehicle's lap on paper: its own speed plan round the line with its driver's dare, what it would do alone on the
+       road as it is today (the handicapper's estimate; Lights out's qualifying) */
+    const paper = (c: any) => {
+      const cls = (S.vehicleClasses || {})[c.cls || 'patrolcar'] || {}, car = carOf(this, { vehicleClass: cls.key, d: cls.d, w: cls.w });
+      const skill = typeof c.skill === 'number' ? clamp(c.skill, 0, 1) : LEVELS[c.skill] != null ? LEVELS[c.skill] : 0.5;
+      const Ln = lineOf(this, T, car), pl = speedPlan(Ln, car, sk('dare', skill), sk('trail', skill), groundGrip(this, Ln, car));
+      return { c, lap: pl.t, race: pl.t * laps, L: car.Lb };
+    };
     if (hcp) {
-      const est = list.map((c: any) => {
-        const cls = (S.vehicleClasses || {})[c.cls || 'patrolcar'] || {}, car = carOf(this, { vehicleClass: cls.key, d: cls.d, w: cls.w });
-        const skill = typeof c.skill === 'number' ? clamp(c.skill, 0, 1) : LEVELS[c.skill] != null ? LEVELS[c.skill] : 0.5;
-        const Ln = racingLine(this, T, car.B), pl = speedPlan(Ln, car, sk('dare', skill), sk('trail', skill), groundGrip(this, Ln, car));
-        return { c, lap: pl.t, race: pl.t * laps, L: car.Lb };
-      });
+      const est = list.map(paper);
       const slow = Math.max(...est.map((e: any) => e.race));
       est.sort((a: any, b: any) => b.race - a.race);
       list = est.map((e: any) => ({ ...e.c, hcp: slow - e.race, planLap: e.lap, len: e.L }));
+    } else if (ivl) {
+      const est = list.map(paper).map((e: any, k: number) => ({ ...e, k }));
+      est.sort((a: any, b: any) => a.lap - b.lap || a.k - b.k);
+      list = est.map((e: any, k: number) => ({ ...e.c, hcp: k * ivl, planLap: e.lap, len: e.L }));
+    } else if (opts.grid === 'qualifying' || opts.grid === 'reversed') {
+      /* (Lights out) a scratch grid in qualifying order, every car away on the same lights: the fastest lap on paper on
+         pole, or the order reversed so the fastest start at the back and must come through the field. Ties keep the
+         order given (a stable sort), so a field of one class is gridded by its drivers' dare. */
+      const est = list.map(paper).map((e: any, k: number) => ({ ...e, k }));
+      est.sort((a: any, b: any) => (opts.grid === 'reversed' ? b.lap - a.lap : a.lap - b.lap) || a.k - b.k);
+      list = est.map((e: any) => ({ ...e.c, planLap: e.lap, len: e.L }));
     }
-    /* the grid: behind the line, pole on the right (the first corner is a right), a row every 8 m; (7.28) or, for vehicles
-       of every length, a row of two every length and a gap behind the longer of the row ahead */
-    const backs: number[] = [];
+    /* the grid: behind the line, pole on the right (the first corner is a right), a slot every 8 m on alternate sides;
+       (7.28) or, for vehicles of every length, a row of two every length and a gap behind the longer of the row ahead;
+       (Lights out) a scratch grid of every length keeps its 8 m stagger and leaves each vehicle the gap behind the one
+       on its own side ahead of it (a car's length plus a tank's was put 16 m behind it, the tank's front 2 m off its bumper) */
+    const backs: number[] = [], lens: number[] = [];
     { let row = 8, prevL = 0;
       list.forEach((c: any, i: number) => {
         const cls = (S.vehicleClasses || {})[c.cls || 'patrolcar'] || {}, L = cls.w || 5;
-        if (!hcp) { backs.push(8 + 8 * i); return; }
+        if (!hcp && !ivl) {
+          let b = i ? backs[i - 1] + 8 : 8;
+          if (i >= 2) b = Math.max(b, backs[i - 2] + (L + lens[i - 2]) / 2 + RACE.every.gap);
+          backs.push(b); lens.push(L); return;
+        }
         if (i % 2 === 0) { if (i) row += Math.max(prevL, L) / 2 + RACE.every.gap + Math.max(prevL, L) / 2; prevL = L; } else prevL = Math.max(prevL, L);
         backs.push(row);
       }); }
@@ -703,20 +812,28 @@
         laps: 0, lapTimes: [] as number[], sectorTimes: [] as number[][], cur: [] as number[], best: null as number | null, last: null as number | null,
         s: 0, i: si, prog: -back, alpha: side, speed: 0, pos: i + 1, gap: 0, gapAhead: 0, marks: [] as number[],
         hcp: c.hcp || 0, planLap: c.planLap || null,
+        /* (Lights out) where he started, and how long from the lights his car took to make RACE.getaway m */
+        grid: i + 1, prog0: -back, getaway: null as number | null,
         lapStart: null as number | null, secStart: null as number | null, sec: 0, finished: false, finishT: null as number | null,
         retired: false, mode: 'grid', topSpeed: 0, spins: 0, drv: null as any,
         short: 0, cutM: 0, cutNoted: 0, hist: new Float64Array(48 * 6), hn: 0,
       });
     });
+    /* (Lights out) the five lights, one a second, and the hold after the fifth: its share of RACE.lights.hold from a hash of
+       the track and the drivers' names */
+    const LT = RACE.lights, held = LT.hold[0] + (LT.hold[1] - LT.hold[0]) * (hash(T.key + ':lights:' + cars.map((c) => c.name).join('|')) / 4294967296);
+    const lightsOn: number[] = [];
+    for (let k = 0; k < LT.n; k++) lightsOn.push(this.time + LT.first + k * LT.every);
     this.race = {
-      track: T.key, name: T.name, L: T.L, laps, state: 'grid', go: this.time + RACE.countdown, t0: this.time, cars,
-      overtakes: 0, passes: [] as any[], order: cars.map((c) => c.no), lead: {} as any, finishedAt: null as number | null, theory: null as number | null, events: [] as any[], handicap: hcp,
+      track: T.key, name: T.name, L: T.L, laps, state: 'grid', go: lightsOn[lightsOn.length - 1] + held, t0: this.time, cars,
+      lights: { on: lightsOn, hold: held }, startNoted: false, grid: opts.grid || 'given',
+      overtakes: 0, passes: [] as any[], order: cars.map((c) => c.no), lead: {} as any, finishedAt: null as number | null, theory: null as number | null, events: [] as any[], handicap: hcp, interval: ivl,
     };
     /* each car's progress, the driver in it, his line and plans */
     for (const c of cars) { const v = this.vehicles.find((u: any) => u.id === c.vid); locate(this, this.race, c, v, true); c.drv = makeDriver(this, T, c, v); }
     /* the theoretical lap: all the car's grip, the road's as it is today */
     const car0 = this.vehicles[0] ? carOf(this, this.vehicles[0]) : null;
-    if (car0) { const L0 = racingLine(this, T, car0.B); this.race.theory = speedPlan(L0, car0, 1, 1, groundGrip(this, L0, car0)).t; }
+    if (car0) { const L0 = lineOf(this, T, car0); this.race.theory = speedPlan(L0, car0, 1, 1, groundGrip(this, L0, car0)).t; }
     this.race.road = roadOf(this, T);
     note(this, this.race, T.name + ': ' + cars.length + ' cars, ' + laps + (laps === 1 ? ' lap' : ' laps') + ' of ' + (T.L / 1000).toFixed(2) + ' km' +
       ', the road ' + this.race.road.name + (this.race.theory ? '; the theoretical lap ' + clock(this.race.theory) : ''));
@@ -770,7 +887,7 @@
     /* the most this step may credit, either way: its speed round the inside edge (no body: what the datum moved) */
     const b = v._ch, sp = b ? sqrt(b.vx * b.vx + b.vy * b.vy) : Math.hypot(v.x - (c.px ?? v.x), v.y - (c.py ?? v.y)) / Math.max(1e-6, dt || 1);
     c.px = v.x; c.py = v.y;
-    const aE = clamp(c.alpha, -T.width / 2, T.width / 2), den = Math.max(0.25, 1 - T.k[i] * aE);
+    const aE = clamp(c.alpha, -T.W[i] / 2, T.W[i] / 2), den = Math.max(0.25, 1 - T.k[i] * aE);
     const cap = sp * (dt || 0) / den * 1.03 + 0.02;
     let got = clamp(d, -cap, cap);
     const ex = d - got;
@@ -794,7 +911,7 @@
   /* ---- the driver -------------------------------------------------------------------------------------------------- */
 
   function makeDriver(sim: any, T: Track, c: any, v: any): any {
-    const car = carOf(sim, v), Ln = racingLine(sim, T, car.B), s0 = c.skill, nm = c.name;
+    const car = carOf(sim, v), Ln = lineOf(sim, T, car), s0 = c.skill, nm = c.name;
     const dare = [sk('dare', s0), sk('dareBrake', s0), sk('dareDrive', s0)];
     /* the road's grip under his line, and what he takes it to be before he has driven it */
     const mu = groundGrip(sim, Ln, car), see = sk('see', s0), muB = believed(mu, see);
@@ -805,7 +922,9 @@
       plan: speedPlan(Ln, car, dare, sk('trail', s0), muB), dare, trail: sk('trail', s0),
       wobble: sk('wobble', s0), brakeErr: sk('brakeErr', s0), brakeBias: sk('brakeBias', s0),
       lapVar: sk('lapVar', s0), look0: sk('look0', s0), look1: sk('look1', s0),
-      startT: sk('start', s0), lead: sk('lead', s0), react: 0.2, ant: 0.7,
+      /* (Lights out) his reaction to the lights is his own: his level's, more or less by a share of it from his name (EST:
+         a fifth either way; one level's drivers had all got away in the same hundredth of a second) */
+      startT: sk('start', s0) * (1 + RACE.startVar * unit(nm + ':start')), lead: sk('lead', s0), react: 0.2, ant: 0.7,
       ph: [unit(nm + ':w1') * Math.PI, unit(nm + ':w2') * Math.PI],
       aT: c.alpha, mode: 'grid', modeT: 0, stuck: 0, lastProg: c.prog, lastProgT: sim.time,
       corner: -1, err: 0, lapF: 1, unSteer: 1, kS: 0, dev: 0, pass: null as any,
@@ -874,7 +993,7 @@
       const s = m.by != null ? c.s + m.by : m.s + m.speed * age * d.ant;
       /* across the road where he has it now, and where it is going: on across at the rate he saw for his reaction and
          half a second more, no further than the road's edge (a car moving across stops at the edge of the road) */
-      const w = T.width / 2, an = clamp(m.alpha + m.dal * age * d.ant, -w - 2, w + 2);
+      const w = halfAt(T, s), an = clamp(m.alpha + m.dal * age * d.ant, -w - 2, w + 2);
       d.known.push({ no: q.no, s: (s % T.L + T.L) % T.L, alpha: an, aGo: clamp(an + m.dal * (d.react + 0.5), Math.min(an, -w), Math.max(an, w)),
         speed: m.by != null ? uP : m.speed, retired: q.retired, park: !!(q.drv && q.drv.mode === 'park') });
     }
@@ -915,8 +1034,8 @@
     const hdgErr = wrap(T.a[j] - aP);
     const lap = Math.max(0, c.laps);
     d.lapF = 1 + d.lapVar * unit(c.name + ':lap:' + lap);
-    const lim = T.width / 2 - car.B / 2 - 0.15;
-    const onRoad = sim.onRoad ? sim.onRoad(v.x, v.y) : abs(c.alpha) < T.width / 2;
+    const wH = T.W[c.i] / 2, lim = wH - car.B / 2 - 0.15;
+    const onRoad = sim.onRoad ? sim.onRoad(v.x, v.y) : abs(c.alpha) < wH;
     /* the road's grip: what he takes it to be closes on what it is as he drives on it at speed (through the seat and the
        wheel); his plan is worked again each time his guess has moved by 2 per cent of what the road has lost */
     if (d.lost > 0.01 && d.see < 1 && uP > 8 && d.mode === 'race') {
@@ -941,7 +1060,7 @@
       /* round to face the way the race goes: forward on full lock at a walk, on the grass if need be; not across a car */
       if (abs(hdgErr) < 35 * DEG) { d.mode = 'rejoin'; d.modeT = sim.time; d.aT = clamp(c.alpha, -lim - 6, lim + 6); }
       else {
-        if (abs(c.alpha) < T.width / 2 + 2 && traffic(d, T, c, 160)) go({ speed: 0, stop: true });
+        if (abs(c.alpha) < wH + 2 && traffic(d, T, c, 160)) go({ speed: 0, stop: true });
         else go({ speed: 2.5, kappa: hdgErr > 0 ? 1 : -1 });
         c.mode = d.mode; stuckCheck(sim, R, c, d); return;
       }
@@ -962,12 +1081,12 @@
       if (abs(d.aT - Ln.alpha[j]) < 0.8 && abs(hdgErr) < 10 * DEG && uP > 10) { d.mode = 'race'; d.modeT = sim.time; }
     }
     /* after the flag, a slow lap, then off the road on the side he is on, and stopped */
-    if (c.finished && (c.prog - R.laps * T.L > 450 || d.mode === 'park')) { d.mode = 'park'; aLine = (c.alpha >= 0 ? 1 : -1) * (T.width / 2 + 5); absA = true; }
+    if (c.finished && (c.prog - R.laps * T.L > 450 || d.mode === 'park')) { d.mode = 'park'; aLine = (c.alpha >= 0 ? 1 : -1) * (wH + 5); absA = true; }
     /* racecraft, with the cars he knows of: a slower car ahead, the room each side of him; a car alongside left its room */
     let vCap = Infinity, aCap = Infinity, passA: number | null = null, aHi = Infinity, aLo = -Infinity;
     const len = car.Lb + 0.5;
     for (const q of d.known) {
-      if (q.retired || (q.park && abs(q.alpha) > T.width / 2)) continue;
+      if (q.retired || (q.park && abs(q.alpha) > halfAt(T, q.s))) continue;
       /* (qa: where it is going across the road, qlo and qhi the span of it and where it is now: a car alongside is left
          its room from both, and a car ahead moving across into his path is in his lane. Not for the side he passes on:
          a car's wobble about its line moves it across at up to 2.5 m/s, and read ahead it shut both sides in turn, so
@@ -1035,7 +1154,7 @@
     if (aLo > aHi) aLine = 0.5 * (aLo + aHi); else aLine = clamp(aLine, aLo, aHi);
     /* a pass done (he is by), or given up (dropped back): the side is free again */
     if (d.pass) { const q = d.known.find((x: any) => x.no === d.pass.no), dq = q ? aheadOf(T, c, q) : -99; if (dq < -len || dq > 60) d.pass = null; }
-    const wide = d.mode === 'park' || d.mode === 'rejoin' ? 6 + T.width / 2 - lim : 0;
+    const wide = d.mode === 'park' || d.mode === 'rejoin' ? 6 + wH - lim : 0;
     aLine = clamp(aLine, -lim - wide, lim + wide);
     d.aim = aLine;   // (where across the road he means to be, for the page and the probes)
     /* where he is across the road against his line, moved at most 3 m/s (a lane change at speed takes a second or two;
@@ -1043,13 +1162,37 @@
        crabbing at 14 degrees) and on a slippery road (as the root of its grip: the sideways pull a lane change needs
        goes as the square of its rate) */
     const devWant = absA ? 0 : aLine - Ln.alpha[j], devRate = Math.min(3, 0.5 + 0.25 * uP) * sqrt(Math.min(1, muJ));
-    d.dev += clamp(devWant - d.dev, -devRate * dt, devRate * dt);
+    let devStep = clamp(devWant - d.dev, -devRate * dt, devRate * dt);
+    /* (Two wheels round 7.374) A rider's way across the road is leaned into and out of: his place across gathers its speed
+       and sheds it no faster than RACE.across (of g), and sheds it in time to stop where he means to be (across); and only
+       as far as his speed lets him lean (at a crawl his feet are near the ground and the bars steer it as a car's, his
+       lean coming in from the crawl's top down to its foot, bikes.ts BK.slow). Moved at the car's rate, all of it at once
+       and stopped dead, a trail bike working over from the grid crossed its line at 3.5 m/s, his lean came 0.6 s late to
+       stop it, and he was 3 m past the road's left edge on the grass, leaned, at 50 km/h. */
+    const SL = car.bike && S.bikeModel ? S.bikeModel.slow : null;
+    const aM0 = RACE.across * g * sqrt(Math.min(1, muJ)) * (SL ? clamp((uP - SL.lo) / (SL.hi - SL.lo), 0, 1) : 1);
+    /* ...and only with the grip the bend leaves him: a crossing is a bend of its own, and at a bend's limit there is none
+       to spare (the ellipse of what he dares across, the bend's share u^2 k of it taken; at a bend's apex on his plan,
+       none). Given the whole of it there, room made for a car alongside at the hairpin's apex put 7 degrees to and fro
+       into the lean he wanted, his lean ran 5 past it at 28 km/h and the bike fell in under him. */
+    const room = (i: number, u: number) => { const q = u * u * abs(Ln.k[i]) / Math.max(0.1, d.dare[0] * latAt(car, d.muB[i], Ln.k[i]) * g); return q >= 1 ? 0 : sqrt(1 - q * q); };
+    const aM = car.bike ? aM0 * room(j, uP) : aM0;
+    if (car.bike) { const r = across(d.dev, d.devV || 0, devWant, devRate, aM, dt); devStep = r.p - d.dev; d.devV = r.v; }
+    d.dev += devStep;
     /* and never further across than RACE.near from where the car is: a car that has run wide of its line (in too fast,
        the front tyres given up) is not hauled back across the road to it within a car's length (the bend that asks for
        is past anything the tyres hold, and the speed it then allows is a crawl: the elite into the first corner 3 m wide
        was slowed to 54 km/h on a line that takes 86); he takes the line again from where he is, at the rate he would
-       change lanes */
-    if (!absA) { const here = c.alpha - Ln.alpha[j]; d.dev = clamp(d.dev, here - RACE.near, here + RACE.near); }
+       change lanes. (Two wheels round 7.374) Not a rider's: his place across is a way he means to ride, gathered and shed
+       as he leans (above), and his lane spring pulls him to it no harder than a few degrees of lean however far off it he
+       is (driver.ts bikeLane: 5 m off, half a metre a second squared). Held near him, his place lost the way it meant to
+       go each time the hold caught it, and gathered it again at once, and he leaned for a slide across that never came;
+       held only while it ran ahead of him, it was dragged after him all the same whenever he strayed the other way, 3 m
+       inside the bottom bend and onto the kerb, his spring's pull held to what 2 m asks. */
+    if (!absA && !car.bike) {
+      const here = c.alpha - Ln.alpha[j];
+      d.dev = clamp(d.dev, here - RACE.near, here + RACE.near);
+    }
     /* the bend he wants: pure pursuit from the rear axle to a point along the line, a look-ahead that grows with his speed */
     const Ld = d.look0 + d.look1 * uP;
     const jl = (j + Math.max(1, Math.round(Ld / T.ds))) % N;
@@ -1060,7 +1203,30 @@
     const tx =T.x[jl] - DM.sin(T.a[jl]) * at, ty = T.y[jl] + DM.cos(T.a[jl]) * at;
     const rx = xP + ca * car.xr, ry = yP + sa * car.xr;
     const lx = (tx - rx) * ca + (ty - ry) * sa, ly = -(tx - rx) * sa + (ty - ry) * ca, l2 = Math.max(1, lx * lx + ly * ly);
-    const kappa = 2 * ly / l2;
+    let kappa = 2 * ly / l2;
+    /* (Two wheels round 7.374) A rider does not steer for a point: he leans, and his lean comes some half a second after
+       he asks for it (bikes.ts). He rides the way he means to go as he rides a lane on the road (driver.ts rideLine, the
+       lane law): its bends read ahead, so his lean is there as each comes, and back onto it as a damped spring no quicker
+       than his lean can follow. That way is the line, and his place across it as it will go on moving (across, run on
+       point by point at his speed): working over the road to his line, out to pass, back. So his crossing's own bends,
+       into it and out of it, are read ahead as a corner's are. Ridden as a stray from the line that he followed as it
+       moved, its every start and stop reached his lean half a second late; from the grid's far side he was still
+       crossing as the first corner came, a metre a second the wrong way, and went down leaned past 50 degrees. kRead:
+       how far ahead his bend is read (the lane law's window and its chords). Under 3 m/s he steers as before. */
+    let kRead = jl;
+    if (car.bike && sim.driverRideLine) {
+      const BL = S.driverModel && S.driverModel.bikeLane, far = BL ? uP * BL.ff[1] + BL.least + 4 * BL.chord : uP * 1.2 + 44;
+      const nL = Math.min(RL.x.length, Math.ceil(far / T.ds) + 6), hk = T.ds / Math.max(3, uP);
+      let p = d.dev, pv = d.devV || 0;
+      for (let k = 0; k < nL; k++) {
+        const i = ((j - 2 + k) % N + N) % N;
+        if (k > 2 && !absA) { const r = across(p, pv, devWant, devRate, aM0 * room(i, Math.min(uP, d.plan.v[i])), hk); p = r.p; pv = r.v; }
+        const al = clamp(absA ? aLine : Ln.alpha[i] + p, -lim - wide, lim + wide);
+        RL.x[k] = T.x[i] - DM.sin(T.a[i]) * al; RL.y[k] = T.y[i] + DM.cos(T.a[i]) * al;
+      }
+      const kr = sim.driverRideLine(v, RL.x, RL.y, nL, 0, nL, 0, dt);
+      if (kr != null) { kappa = kr; kRead = (j + Math.max(1, Math.round((BL ? uP * BL.ff[1] + BL.chord : uP * 1.2) / T.ds))) % N; }
+    }
     /* ---- the speed he wants: his plan a little ahead (further where he brakes early), what is ahead of him ---- */
     const lead = uP * d.lead + cornerErr(d, c, T, j, lap);
     const jv = (j + Math.max(0, Math.round(lead / T.ds))) % N;
@@ -1068,13 +1234,13 @@
     /* wheels on the grass: no faster than he is (or a walking pace back to the road) */
     if (!onRoad) vt = Math.min(vt, Math.max(uP, 8));
     if (d.mode === 'rejoin') vt = Math.min(vt, 14 + 1.5 * (sim.time - d.modeT));
-    if (c.finished) vt = Math.min(vt, d.mode === 'park' ? (abs(c.alpha) > T.width / 2 + 3 ? 0 : 6) : 22);
+    if (c.finished) vt = Math.min(vt, d.mode === 'park' ? (abs(c.alpha) > wH + 3 ? 0 : 6) : 22);
     vt = Math.min(vt, vCap);
     /* off his line (a car alongside, a moment wide), the bend he is asking the car for may be tighter than the plan's:
        no faster than the grip he dares gives on it (the bend he asks for over the last 0.4 s, not each twitch of it) */
     d.kS += (kappa - d.kS) * Math.min(1, dt / 0.4);
     let kLine = 0;
-    for (let i = j; i !== jl; i = (i + 1) % N) if (abs(Ln.k[i]) > kLine) kLine = abs(Ln.k[i]);
+    for (let i = j; i !== kRead; i = (i + 1) % N) if (abs(Ln.k[i]) > kLine) kLine = abs(Ln.k[i]);
     if (abs(d.kS) > 1.15 * kLine + 2e-3) vt = Math.min(vt, sqrt(Math.max(0.5, d.dare[0] * latAt(car, muJ, d.kS) * g + (d.kS > 0 ? Ln.gR[j] : -Ln.gR[j])) / abs(d.kS)));
     /* the acceleration his plan has where he reads its speed (his foot and the car answer late, and reading both a
        little ahead is what keeps him on it), less where a car ahead must be braked for */
@@ -1085,10 +1251,25 @@
        driver presses on past the grip a pedal's share would give (in a bend the inside wheels are held by the anti-lock
        and the outside ones carry more; the measured best pedal asks 1.17 of the car's braking), where the battle's
        driver stops at (his dareBrake + 0.25) of the grip. Read by driver.ts once it takes it (asked of it: see
-       design-work/chassis/reports/racing-2.md); until then the battle's own cap stands. */
-    else go({ speed: vt, kappa, acc, brakeA: 1.17 * d.dare[1] * brkJ * g });
+       design-work/chassis/reports/racing-2.md); until then the battle's own cap stands. dareBrake: the share of his
+       front's grip a rider means to brake with, his plan's own (driver.ts). */
+    else go({ speed: vt, kappa, acc, brakeA: 1.17 * d.dare[1] * brkJ * g, dareBrake: d.dare[1] });
     stuckCheck(sim, R, c, d);
   }
+  /* (Two wheels round 7.374) One step h (s) of a rider's place across the road, p m off his line and moving v m/s, toward
+     where he means to be (want): its way gathered and shed at no more than aM (m/s^2), no faster than rate, and shed in
+     time to stop there. The same step moves his place as he rides and lays out where it will be ahead of him. */
+  const AC = { p: 0, v: 0 };
+  function across(p: number, v: number, want: number, rate: number, aM: number, h: number): typeof AC {
+    const left = want - p, vW = (left >= 0 ? 1 : -1) * Math.min(rate, sqrt(2 * aM * abs(left)));
+    v += clamp(vW - v, -aM * h, aM * h);
+    if (abs(v * h) > abs(left) && v * left > 0) { AC.p = want; AC.v = 0; } else { AC.p = p + v * h; AC.v = v; }
+    return AC;
+  }
+  /* the way a rider means to go, laid out ahead of him (points) */
+  const RL = { x: new Float64Array(512), y: new Float64Array(512) };
+  /* (Two wheels round 7.374) half the road's width at a station (m along the centreline) */
+  const halfAt = (T: Track, s: number) => T.W[((Math.round(s / T.ds) % T.N) + T.N) % T.N] / 2;
   /* where he brakes for the corner he is coming to: his error for it, this lap */
   function cornerErr(d: any, c: any, T: Track, j: number, lap: number): number {
     const s = j * T.ds;
@@ -1139,7 +1320,7 @@
   function book(sim: any, R: any, dt: number): void {
     const T = tracks[R.track];
     if (!T) return;
-    if (R.state === 'grid' && sim.time >= R.go) { R.state = 'racing'; for (const c of R.cars) { c.lapStart = R.go + (c.hcp || 0); c.secStart = R.go + (c.hcp || 0); c.marks = []; } note(sim, R, R.handicap ? 'Lights out: the ' + (R.cars[0] ? nameOfCls(R.cars[0].cls) : 'first') + ' goes, the rest by the handicap' : 'Lights out'); }
+    if (R.state === 'grid' && sim.time >= R.go) { R.state = 'racing'; for (const c of R.cars) { c.lapStart = R.go + (c.hcp || 0); c.secStart = R.go + (c.hcp || 0); c.marks = []; } note(sim, R, R.interval ? 'The first car is away; the rest follow ' + R.interval + ' s apart' : R.handicap ? 'Lights out: the ' + (R.cars[0] ? nameOfCls(R.cars[0].cls) : 'first') + ' goes, the rest by the handicap' : 'Lights out' + (R.lights ? ', ' + R.lights.hold.toFixed(1) + ' s after the fifth' : '')); }
     const bounds = [((T.sectors[0] - T.sf) % T.L + T.L) % T.L, ((T.sectors[1] - T.sf) % T.L + T.L) % T.L, T.L];
     for (const c of R.cars) {
       const v = sim.vehicles.find((u: any) => u.id === c.vid);
@@ -1168,6 +1349,8 @@
       if (p1 > p0 && p1 >= 0) {
         for (let k = Math.max(0, Math.ceil(p0 / RACE.mark)); k * RACE.mark <= p1; k++) if (c.marks[k] == null) c.marks[k] = Math.max(R.go, at(k * RACE.mark));
       }
+      /* (Lights out) his getaway: from the lights (his own start, on a handicap) to RACE.getaway m from his slot */
+      if (c.getaway == null && c.prog0 != null && p1 >= c.prog0 + RACE.getaway) c.getaway = Math.max(0, at(c.prog0 + RACE.getaway) - R.go - (c.hcp || 0));
       if (c.finished || c.retired) continue;
       /* sectors and laps, each the moment the car's distance passed it */
       while (c.sec < 3 && p1 >= c.laps * T.L + bounds[c.sec]) {
@@ -1188,6 +1371,21 @@
       }
     }
     rank(sim, R);
+    /* (Lights out) the start, once the leader is through the first sector of the first lap: the best getaway, and who
+       had made the most places and who had lost the most from his slot on the grid by then (a scratch start only; when
+       every car was through it, a tank's field was told of its start two and a half minutes on) */
+    if (!R.startNoted && !R.handicap && !R.interval && R.state === 'racing' && R.cars.length > 2) {
+      const run = R.cars.filter((c: any) => !c.retired);
+      if (run.length && run.some((c: any) => c.laps > 0 || c.sec >= 1)) {
+        R.startNoted = true;
+        const quick = run.filter((c: any) => c.getaway != null).sort((a: any, b: any) => a.getaway - b.getaway)[0];
+        const moved = run.map((c: any) => ({ c, d: c.grid - c.pos })).sort((a: any, b: any) => b.d - a.d || a.c.no - b.c.no);
+        const up = moved[0], down = moved[moved.length - 1];
+        R.start = { best: quick ? { no: quick.no, t: quick.getaway } : null, up: up && up.d > 0 ? { no: up.c.no, from: up.c.grid, to: up.c.pos } : null, down: down && down.d < 0 ? { no: down.c.no, from: down.c.grid, to: down.c.pos } : null };
+        note(sim, R, 'The start: ' + (quick ? 'the best getaway ' + quick.name + "'s, " + quick.getaway.toFixed(2) + ' s to ' + RACE.getaway + ' m' : 'nobody away') +
+          (up && up.d > 0 ? '; ' + up.c.name + ' up from P' + up.c.grid + ' to P' + up.c.pos : '') + (down && down.d < 0 ? '; ' + down.c.name + ' down from P' + down.c.grid + ' to P' + down.c.pos : ''));
+      }
+    }
     /* overtakes: the order between two cars changed by a car's length, both past the line */
     const live = R.cars.filter((c: any) => !c.retired);
     for (let a = 0; a < live.length; a++) for (let b2 = a + 1; b2 < live.length; b2++) {
@@ -1205,18 +1403,21 @@
     }
     if (R.state === 'racing' && R.cars.every((c: any) => c.finished || c.retired)) { R.state = 'finished'; R.finishedAt = sim.time; note(sim, R, 'The race is over'); }
   }
-  /* positions: the finished by when they finished, then race distance; gaps from the leader's marks */
+  /* positions: the finished by when they finished, then race distance; gaps from the leader's marks. (Two wheels round
+     7.374) On a stage the finished by their own time (from each one's start), and a gap is in their own times too. */
   function rank(sim: any, R: any): void {
+    const own = (c: any) => (c.finishT as number) - (R.interval ? c.hcp || 0 : 0);
     const order = R.cars.slice().sort((a: any, b: any) =>
       (a.retired ? 1 : 0) - (b.retired ? 1 : 0) || (b.finished ? 1 : 0) - (a.finished ? 1 : 0) ||
-      (a.finished && b.finished ? (a.finishT as number) - (b.finishT as number) : b.prog - a.prog) || a.no - b.no);
+      (a.finished && b.finished ? own(a) - own(b) : b.prog - a.prog) || a.no - b.no);
     order.forEach((c: any, i: number) => {
       c.pos = i + 1;
       if (i === 0) { c.gap = 0; c.gapAhead = 0; return; }
       const L = order[0], A = order[i - 1];
       const p = c.finished ? R.laps * tracks[R.track].L : Math.max(0, c.prog);
       const tl = timeAt(L, p), ta = timeAt(A, p), now = c.finished ? R.go + (c.finishT as number) : sim.time;
-      c.gap = tl == null ? 0 : Math.max(0, now - tl); c.gapAhead = ta == null ? 0 : Math.max(0, now - ta);
+      const oL = R.interval ? (c.hcp || 0) - (L.hcp || 0) : 0, oA = R.interval ? (c.hcp || 0) - (A.hcp || 0) : 0;
+      c.gap = tl == null ? 0 : Math.max(0, now - tl - oL); c.gapAhead = ta == null ? 0 : Math.max(0, now - ta - oA);
     });
     R.order = order.map((c: any) => c.no);
   }
@@ -1283,7 +1484,7 @@
   }
 
   /* for the page and the tests */
-  S.circuit = { layout, racingLine, speedPlan, carOf, groundGrip, believed, roadOf, clock, levels: LEVELS, levelName, hash, unit, tracks, lines, cornerAt };
+  S.circuit = { layout, racingLine, speedPlan, carOf, groundGrip, believed, roadOf, clock, levels: LEVELS, levelName, hash, unit, tracks, lines, cornerAt, rank, lineOf };
   root.CinderRacing = { model: RACE, circuit: S.circuit };
   if (typeof module !== 'undefined') module.exports = root.CinderRacing;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -49,7 +49,12 @@ const SKILLS: any={
  /* (Footing 7.282) A craft: how a man keeps his feet on steep snow, ice and rock (how well he reads the ground under his
     sole, places his feet and uses his hands, crampons and axe). Drawn by his army's mountain training and where he grew
     up (steep.ts), not round his soldiering. It grows by practice: an hour on steep ground is one 'doing it once' (EST). */
- mountaincraft:{label:'Mountain craft',rate:.0003,ceiling:.95,note:'Footing on steep ground, crampons, the axe, scrambling',craft:true}
+ mountaincraft:{label:'Mountain craft',rate:.0003,ceiling:.95,note:'Footing on steep ground, crampons, the axe, scrambling',craft:true},
+ /* (Green light 7.354) A craft: what a man can do under a canopy (his landing fall, how he flies a wing, how quickly he is
+    out of his harness). Given by a jump school when he is first put out of an aircraft (paratroopers.ts), not round his
+    soldiering, and it is not in his training's headline figure. It grows by practice: a jump is one 'doing it once', and
+    five of them make most of the difference they ever will (EST). */
+ parachuting :{label:'Parachuting',rate:.06,ceiling:.95,note:'The landing fall, flying a canopy, out of the harness',craft:true}
 };
 S.skillCatalog=SKILLS;
 
@@ -398,7 +403,7 @@ P.shoot=function(u: any,target: any){
  /* A disciplined man does not spray at a target beyond what he can actually hit, and a
     patient one waits for a better presentation rather than taking a marginal shot. */
  if(w&&target){
-  const d=dist(u,target);
+  const d=this.rangeTo?this.rangeTo(u,target):dist(u,target);   // (Open sky 7.364) up to a man in the air, not over the ground under him
   const reach=this.engagementStandoff?this.engagementStandoff(u):w.range*.4;
   /* ...unless he has been told to engage it. An order to fire (a range practice's "at your target, go
      on", drills.js), to suppress, or to lay fire on a position — the base of fire's area, which is the

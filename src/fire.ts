@@ -106,10 +106,13 @@ P.setup=function(){
 
 /* `strength` is how good an ignition source this is, 1 being a direct hit by a substantial
    shell. Returns the fire, or null if nothing caught — which is the usual answer. */
-P.ignite=function(x: any,y: any,strength: any,source: any,object: any){
+/* (The mayfly 7.348) reach: how far from the point the heat reaches for something that burns (m). A shell's burst and a
+   bottle of petrol reach the 3.2 m this has always looked; a rocket's flame on the ground reaches its own width, and
+   looked for at 3.2 m it lit a cabinet indoors from outside, through a brick wall. */
+P.ignite=function(x: any,y: any,strength: any,source: any,object: any,reach?: any){
  if(!this.fires)this.fires=[];
  if(this.fires.length>=FIRE.max)return null;
- const target=object||this.fireFuelAt(x,y);
+ const target=object||this.fireFuelAt(x,y,reach);
  const m=material(target);
  if(!m.fuel)return null;
  const chance=clamp(m.ignite*strength*damp(this),0,.95);
@@ -149,16 +152,17 @@ P.startFire=function(x: any,y: any,object: any,source: any){
    earlier in the array meant a 55%-flammable building usually lost the tie to a 14% one — so
    wood ignited no more readily than masonry, which is the opposite of the point. Ranked by how
    readily each would actually catch, with distance as the tie-breaker. */
-P.fireFuelAt=function(x: any,y: any){
+P.fireFuelAt=function(x: any,y: any,reach?: any){
+ const R=reach>0?reach:3.2;
  let best=null,bestScore=0;
  for(const o of this.solids?.()||this.objects||[]){
   /* More than 3.2 m off along either axis is more than 3.2 m off (Engine 6.0): asked first, it spares the rest of
      the questions, half of them about things an object mostly does not have, for all but the few things near the
      point, which at 2 km is 66,000 objects on every shell. Same answer: the distance below is at least either. */
-  if(Math.abs(o.x-x)-o.w/2>3.2||Math.abs(o.y-y)-o.d/2>3.2)continue;
+  if(Math.abs(o.x-x)-o.w/2>R||Math.abs(o.y-y)-o.d/2>R)continue;
   if(o.hp<=0||o.wreck||o.vehicle||o.transport||o.burning)continue;
   const d=Math.hypot(Math.max(0,Math.abs(o.x-x)-o.w/2),Math.max(0,Math.abs(o.y-y)-o.d/2));
-  if(d>3.2)continue;
+  if(d>R)continue;
   const m=material(o);
   if(!m.fuel)continue;
   const score=m.ignite/(1+d*.8);

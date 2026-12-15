@@ -44,7 +44,9 @@ const air=()=>typeof sim!=='undefined'&&!!sim&&(on()||!!(sim.rotors&&sim.rotors.
    helicopter flew, so the flares a jet put out over the battle burned unseen. (A missile's flame and trail, and the
    launcher on a man's shoulder, are left as they were: this edition does not touch them.) */
 const jets=()=>typeof sim!=='undefined'&&!!sim&&!air()&&!!((sim.aircraft&&sim.aircraft.length)||(sim.airWrecks&&sim.airWrecks.length)
- ||(sim.heat&&sim.heat.decoys&&sim.heat.decoys.length)||(sim.fires&&sim.fires.some((f: any)=>f.smokeKind==='fuelFire'&&f.intensity>.05)));
+ ||(sim.heat&&sim.heat.decoys&&sim.heat.decoys.length)||(sim.fires&&sim.fires.some((f: any)=>f.smokeKind==='fuelFire'&&f.intensity>.05))
+ /* (Brought down 7.363) or a transport on fire over the drop */
+ ||(sim.airborne&&sim.airborne.aircraft&&sim.airborne.aircraft.some((a: any)=>a.look&&a.look.fires&&a.look.fires.length)));
 
 /* ---- the ground --------------------------------------------------------------------------------------------------- */
 
@@ -1221,6 +1223,22 @@ function drawColumns(A: any,now: any){
  }
 }
 
+/* ---- (Brought down 7.363) a transport on fire ---------------------------------------------------------------------- */
+
+/* A burning transport (wings-struck.ts) as an eye sees it: at each fire the battle writes on its look (where the flame
+   leaves its part: under a burning tank, out of a nacelle's tail), a flame torn back along its way, 6 to 12 m of it by
+   the fire. Its smoke is the battle's smoke aloft (aloft.ts, laid by wings-struck.ts), drawn with all the rest of it
+   (gl-world.ts glAloft). Presentation only; the flame's size and colour EST, by eye. */
+function drawTransports(A: any){
+ const AB=sim.airborne;
+ for(const ac of AB&&AB.aircraft||[]){
+  const F=ac.look&&ac.look.fires;if(!F||!F.length)continue;
+  const v=Math.hypot(ac.vx||0,ac.vy||0,ac.vz||0)||1,ux=(ac.vx||0)/v,uy=(ac.vy||0)/v,uz=(ac.vz||0)/v;
+  for(const f of F){const len=6+6*f.k;
+   for(let k=0;k<6;k++){const s=k/6;A.glowParticle(f.x-ux*len*s,f.y-uy*len*s,f.z-uz*len*s,(.9+1.6*f.k)*(1-.5*s),RGBA(255,Math.round(190-90*s),Math.round(70-40*s),.8*(1-s*.7)),3);}}
+ }
+}
+
 /* ---- the missiles, the flares and the launchers (Heat 7.4.2) --------------------------------------------------------- */
 
 /* A flare: a white-hot point in a halo, and the thin smoke it leaves behind it as it falls. A missile: its motor's flame
@@ -1289,7 +1307,7 @@ function drawHeat(A: any,now: any){
 
 function drawAll(){
  if(!air()){
-  if(jets()){const A=G();if(A){drawColumns(A,performance.now()/1000);drawFlares(A);}}
+  if(jets()){const A=G();if(A){drawColumns(A,performance.now()/1000);drawFlares(A);drawTransports(A);}}
   return;
  }
  const A=G(),now=performance.now()/1000;
@@ -1298,6 +1316,7 @@ function drawAll(){
   drawColumns(A,now);
   drawHeat(A,now);
   drawDebris(A,now);
+  drawTransports(A);
   const POV=window.CinderGL&&CinderGL.pov,cab=window.CinderGL&&CinderGL.cabin;
   for(const h of sim.rotors||[]){
    if(h.rope)drawDropped(h,A);

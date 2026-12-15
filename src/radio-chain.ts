@@ -195,15 +195,19 @@ function resample(x: Float32Array,from: number,to: number){
 
 /* ---- one transmission ------------------------------------------------------------------------------------------ */
 /* THE TRANSMITTER: the mic's signal x (keyed for its first `keyed` samples) levelled, coded, emphasised and clipped */
-function transmit(x: Float32Array,keyed: number,n: number,set: any,sr: number){
+/* (Cut off 7.347) tx: the set's mic gain (ref) and make-up (mk) as they were for the line, for a part of it made again;
+   left empty they are measured from what is keyed, and written there. A set's gain does not change when he stops talking:
+   measured from a piece that is mostly pause, the street round him was taken for his voice and turned up to it. */
+function transmit(x: Float32Array,keyed: number,n: number,set: any,sr: number,tx?: any){
  const comp=set.comp,thr=db(comp[0]),ratio=comp[1],at=1-Math.exp(-1/(sr*.003)),rel=1-Math.exp(-1/(sr*.15));
- const ref=speechLevel(x.subarray(0,keyed),sr);let env=0;
+ const ref=tx&&tx.ref>0?tx.ref:speechLevel(x.subarray(0,keyed),sr);let env=0;
  for(let i=0;i<keyed;i++){
   const v=Math.abs(x[i])/ref*.25;env+=(v>env?at:rel)*(v-env);
   const over=env>thr?Math.pow(env/thr,1/ratio-1):1;x[i]=x[i]/ref*.25*over;
  }
  for(let i=keyed;i<n;i++)x[i]=0;
- const mk=.5/(speechLevel(x.subarray(0,keyed),sr));for(let i=0;i<keyed;i++)x[i]*=mk;
+ const mk=tx&&tx.mk>0?tx.mk:.5/(speechLevel(x.subarray(0,keyed),sr));for(let i=0;i<keyed;i++)x[i]*=mk;
+ if(tx){tx.ref=ref;tx.mk=mk;}
  let y=x;
  if(set.codec==='cvsd'){
   butter(y,'lp',3400,4,sr);
@@ -257,7 +261,11 @@ function receive(y: Float32Array,keyed: number,n: number,set: any,sr: number,cn0
      set ('aviation' | 'tactical' | 'secure' | 'intercom'), mic ('boom' | 'handset' | 'open'),
      effort (dB over a normal voice), place (PLACES name) and openDb (the street's level, for 'open'),
      cn (dB, the link's carrier to noise) or quality (0..1), relay (a retransmission: the received audio keyed again
-     on a second link), fade (dB), seed, lead and after (s the key is down before and after his voice)
+     on a second link), fade (dB), seed, lead and after (s the key is down before and after his voice);
+     (Cut off 7.347) sl, tx and k2, a part of a line made again at the line's own levels (the end of one cut as its man
+     went down, voice-live.ts): its dry voice's speech level, its set's mic gain and make-up (a pair for each hop) and its
+     earphone's gain, as info gave them for the whole line.
+     Measured afresh, a piece that is mostly silence after a cut would be turned up to speech level and over-driven.
    -> {audio, info}: what comes out of the listener's earphone, at the game's radio level. */
 RC.render=function(dry: Float32Array,sr: number,spec: any){
  spec=spec||{};
@@ -267,7 +275,7 @@ RC.render=function(dry: Float32Array,sr: number,spec: any){
  const tail=Math.round(sr*set.tail)*hops,relayGap=hops>1?Math.round(sr*.08):0;
  const n=lead+relayGap+dry.length+after+tail,keyed=lead+dry.length+after;
  /* THE MIC: his speech at the capsule against the noise round him there, as pressures (1.0 = 94 dB) */
- const speechAt=62+(spec.effort||0)+20*Math.log10(1/mic.dist),sk=db(speechAt-94)/speechLevel(dry,sr);
+ const sl=spec.sl>0?spec.sl:speechLevel(dry,sr),speechAt=62+(spec.effort||0)+20*Math.log10(1/mic.dist),sk=db(speechAt-94)/sl;
  const x=new Float32Array(n);for(let i=0;i<dry.length;i++)x[lead+i]=dry[i]*sk;
  const noise=RC.placeNoise(spec.place||'quiet',n,sr,seed,spec.openDb);
  run(noise,bq('ls',600,.7,sr,-(mic.cancel[0]-mic.cancel[1])));   // what the capsule cancels of a far sound
@@ -277,19 +285,23 @@ RC.render=function(dry: Float32Array,sr: number,spec: any){
  const snrMic=20*Math.log10(speechLevel(x.subarray(lead,lead+dry.length),sr)/(rms(x,0,Math.max(1,lead-Math.round(sr*.01)))+1e-9));
  /* THE TRANSMITTER, THE LINK, THE RECEIVER: once, or twice through a relay (its own key-up a little after his) */
  const cn0=spec.cn!=null?spec.cn:6+26*clamp(spec.quality??.8,0,1),fadeDb=spec.fade??set.fade;
- let y=transmit(x,keyed,n,set,sr),out=receive(y,keyed,n,set,sr,cn0,fadeDb,r,g,tally);
+ const tx=[{...(spec.tx&&spec.tx[0]||{})},{...(spec.tx&&spec.tx[1]||{})}];
+ let y=transmit(x,keyed,n,set,sr,tx[0]),out=receive(y,keyed,n,set,sr,cn0,fadeDb,r,g,tally);
  if(hops>1){
   const z=new Float32Array(n);z.set(out.subarray(0,n-relayGap),relayGap);
-  y=transmit(z,keyed+relayGap,n,set,sr);out=receive(y,keyed+relayGap,n,set,sr,cn0,fadeDb,r,g,tally);
+  y=transmit(z,keyed+relayGap,n,set,sr,tx[1]);out=receive(y,keyed+relayGap,n,set,sr,cn0,fadeDb,r,g,tally);
  }
  /* THE EARPHONE */
  butter(out,'hp',150,2,sr);run(out,bq('peak',2500,3,sr,1));butter(out,'lp',6000,2,sr);
  /* at the game's radio level (radio-voice.js: 0.235), its peaks held */
- const s0=lead+relayGap,L=speechLevel(out.subarray(s0,s0+dry.length),sr),k2=.235/L;let pk=0;
+ const s0=lead+relayGap,part=spec.k2>0,k2=part?spec.k2:.235/speechLevel(out.subarray(s0,s0+dry.length),sr);let pk=0,kk=k2;
  for(let i=0;i<n;i++){out[i]*=k2;pk=Math.max(pk,Math.abs(out[i]));}
- if(pk>.95){const q=.95/pk;for(let i=0;i<n;i++)out[i]*=q;}
+ /* a whole line is turned down to hold its peaks; a part keeps its line's gain, and the earphone's limit holds its own
+    (a round at his microphone is far louder than his words) */
+ if(pk>.95&&!part){const q=.95/pk;kk*=q;for(let i=0;i<n;i++)out[i]*=q;}
+ else if(pk>.9&&part)for(let i=0;i<n;i++){const a=Math.abs(out[i]);if(a>.9)out[i]=Math.sign(out[i])*(.9+.05*Math.tanh((a-.9)/.05));}
  return{audio:out,info:{set:spec.set,mic:spec.mic,place:spec.place,cn:+cn0.toFixed(1),fade:fadeDb,hops,clicks:tally.clicks,
-  chopped:+(tally.chopped/sr).toFixed(3),lead:(lead+relayGap)/sr,snrMic:+snrMic.toFixed(1)}};
+  chopped:+(tally.chopped/sr).toFixed(3),lead:(lead+relayGap)/sr,snrMic:+snrMic.toFixed(1),sl,k2:kk,tx:tx.slice(0,hops)}};
 };
 /* erfc by Abramowitz and Stegun 7.1.26 */
 function erfc(z: number){const t=1/(1+.3275911*z),p=t*(.254829592+t*(-.284496736+t*(1.421413741+t*(-1.453152027+t*1.061405429))));return p*Math.exp(-z*z);}
