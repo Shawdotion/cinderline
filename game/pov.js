@@ -33,7 +33,7 @@ style.textContent=['.right-stack','footer','#uiDock','#uiStatus','#orderHint','.
 document.head.append(style);
 
 /* ---- who can be looked through -------------------------------------------------------------------- */
-function mine(e     ){return sim.autoplay||e.team===0;}
+function mine(e     ){return sim.autoplay||(typeof ours==='function'?ours(e.team):e.team===0);}
 function candidates(){
  const men=sim.units.filter((u     )=>u.alive&&!u.editorRemoved&&!u.zombie&&!u.mounted&&mine(u));
  men.sort((a     ,b     )=>a.team-b.team||String(a.squad).localeCompare(String(b.squad))||a.id-b.id);
@@ -79,7 +79,7 @@ const aboard=(t     )=>!!(t&&!t.vehicle&&t.aboardHost&&GL.cabin&&GL.cabin.wants(
 /* (Same keys 7.295) a ship: her bridge wing (gl-world.ts stands the commander's and the driver's eye both there) and
    astern of her, named as hers; the line under the view had offered a car's hatch, seat and chase camera */
 function modes(t     ){return t.vehicle?(t.ship?['commander','chase']:sim.vehicleClass(t).bike?['driver','chase']:(sim.vehicleClass(t).guns||[]).length?['commander','gunner','driver','chase']:['commander','driver','chase']):aboard(t)?['eyes','cabin']:crewMan(t)?['drone','eyes','shoulder','cinema']:['eyes','shoulder','cinema'];}
-const MODE_WORD     ={eyes:'his eyes',shoulder:'over his shoulder',commander:'the commander\'s hatch',gunner:'the gunner\'s sight',chase:'behind the vehicle',driver:"the driver's seat",drone:'the drone\'s camera',cabin:'the cabin camera'};
+const MODE_WORD     ={eyes:'his eyes',shoulder:'over his shoulder',commander:'the commander\'s hatch',gunner:'the gunner\'s sight',chase:'behind the vehicle',driver:"the driver's seat",drone:'the drone\'s camera',cabin:'the cabin camera',seat:'his seat'};
 /* (the bike) a motorcycle has a rider, not a driver, and no hatch */
 function word(t     ,m     ){if(t&&t.ship){if(m==='commander'||m==='driver')return'her bridge wing';if(m==='chase')return'astern of her';}const c=t&&t.vehicle&&sim.vehicleClass?sim.vehicleClass(t):null;if(c&&c.bike){if(m==='driver')return"the rider's eye";if(m==='chase')return'behind the bike';}return MODE_WORD[m];}
 function nextMode(){
@@ -105,7 +105,8 @@ addEventListener('keydown',(e     )=>{
  if(!POV.target)return;
  const eat=()=>{e.preventDefault();e.stopImmediatePropagation();};
  /* (The command room 7.9.6: while a man's hands are on something, a plot table, ESC is its, to step back from it.) */
- if(e.code==='Escape'){if(POV.control&&window.CinderPOVControl&&CinderPOVControl.lent&&CinderPOVControl.lent())return;eat();exit();return;}
+ /* (Word of command 7.380) and while his order wheel is up, ESC is the wheel's, to put it away */
+ if(e.code==='Escape'){if(window.CinderPOVControl&&(POV.control&&CinderPOVControl.lent&&CinderPOVControl.lent()||CinderPOVControl.wheelOpen&&CinderPOVControl.wheelOpen()))return;eat();exit();return;}
  if(e.code==='BracketRight'){eat();cycle(1);return;}
  if(e.code==='BracketLeft'){eat();cycle(-1);return;}
  /* M: the marks on the men he has seen, on or off while watching (kept between battles). Taking him (F) has its own M. */

@@ -399,6 +399,41 @@
     return { heard, why: heard ? '' : 'weak', net, snr: r1(best), readable: rd.readable, quality: rd.quality, relay };
   };
 
+  /* (Word of command 7.380) What a man on foot hears of a transmission: the best his own sets make of it, his personal role
+     radio and his VHF manpack, whichever he carries (manEnd: none, and he hears no net at all), each worked as a seat's
+     set is above, from where he stands, his antenna at his posture's height. Not his side's: its frequencies are not his.
+     Said face to face: the world's, not his earpiece's (voices-out.js plays it where it was said). His own: he is saying
+     it. With the model off, the old rule: a set, and the net his section's, or his platoon's command net if he leads.
+     {heard, why ('face', 'net', 'set': nothing to hear it on, 'self', 'weak', or '' heard), net, snr, readable, quality,
+     relay}, the shape radioNetHears answers in. Read by comms-ui.js for the player's ears in a man's body. */
+  P.radioManHears = function (this: any, r: any, u: any): any {
+    const no = (why: string, net?: string | null): any => ({ heard: false, why, net: net || null, snr: -Infinity, readable: 1, quality: 0, relay: false });
+    if (!r || !u) return null;
+    if (r.quality === null) return no('face');
+    if (r.team !== u.team) return no('net');
+    if (r.from === u.id) return no('self');
+    if (this.radioNetOn()) {
+      let best: any = null, any = false;
+      for (const n of ['prr', 'vhf']) {
+        const end = manEnd(this, u, n, true); if (!end) continue; any = true;
+        const h = this.radioNetHears(r, end); if (!h) continue;
+        if (!best || h.heard && !best.heard || h.heard === best.heard && (h.snr ?? -Infinity) > (best.snr ?? -Infinity)) best = h;
+      }
+      return best || no(any ? 'net' : 'set');
+    }
+    if (u.radio !== true) return no('set');
+    if (r.net === 'SQUAD:' + u.squad) return { heard: true, why: '', net: 'prr', snr: null, readable: null, quality: r.quality, relay: !!r.relay };
+    const CN = this.commandNet, pl = CN && CN.platoons && CN.platoons.find((q: any) => 'COMMAND:' + q.id === r.net);
+    const leads = !!pl && (pl.leader === u.id || pl.squads.some((k: any) => CN.squads[k] && CN.squads[k].leader === u.id));
+    return leads ? { heard: true, why: '', net: 'vhf', snr: null, readable: null, quality: r.quality, relay: !!r.relay } : no('net');
+  };
+  /* (Word of command 7.380) Whether a man has a set on a net ('prr', his section's personal radios; 'vhf', his platoon's),
+     before he keys it: a man with none says his orders aloud and nowhere else. With the model off, the old rule: a radio. */
+  P.radioManSet = function (this: any, u: any, net: string): boolean {
+    if (!u) return false;
+    return this.radioNetOn() ? !!manEnd(this, u, net, true) : u.radio === true;
+  };
+
   /* ---- the drones ---------------------------------------------------------------------------------------------- */
   let rows: any = null;
   function droneRows(): any {

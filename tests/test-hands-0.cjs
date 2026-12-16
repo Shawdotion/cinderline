@@ -19,7 +19,7 @@ test('The switches and the contracts: four tables on, listed, every stub loaded 
  /* (the list as it stands at Harness 6.8: M1's four, then each edition's, in load order) */
  assert.deepEqual(S.meleeSwitches,['menBalanceModel','meleeModel','meleeSoundModel','meleePoseModel','meleeHandsModel','meleeFairModel','meleeArcGroundModel',
   'raiseReleaseModel','meleeLetComeModel','meleeSteelModel','meleeRoomModel','meleeBreathModel','harnessModel','harnessPiecesModel','harnessDamageModel',
-  'harnessFitModel','meleeCompFixModel','visorModel','harnessRiseModel','wrestleModel','plateTouchModel','fleshModel','duelFairModel','holdModel','holdWayOutModel','householdModel']);
+  'harnessFitModel','meleeCompFixModel','visorModel','harnessRiseModel','wrestleModel','plateTouchModel','fleshModel','zFight','duelFairModel','holdModel','holdWayOutModel','householdModel']);
  for(const k of S.meleeSwitches){assert(S.livingSwitches.includes(k),k+' in livingSwitches');assert.equal(S[k].on,true,k+' on');}
  for(const k of ['bodyIntent','bodyImpulse','manBalance','manImpulse','meleeDerive','meleePairs','meleeEngage','meleeSceneOf',
   'woundWith','grip','gripsOn','stripGrip','releaseGrips','weaponGrab','heldWeaponOf','meleeSound','goQuiet','meleeEvent',

@@ -59,7 +59,7 @@ function bodyRow(o     ){
 function inspectFocus(o     ){
  if(!o)return false;
  inspected=o;impactIndex=-1;inspector.classList.remove('hidden','ui-dismissed');inspectArmed=false;inspectButton.textContent='INSPECT';
- if(o.team===0&&(o.alive||o.vehicle&&o.hp>0)&&!o.transport&&!o.zombie)select([o.id]);
+ if(ours(o.team)&&(o.alive||o.vehicle&&o.hp>0)&&!o.transport&&!o.zombie)select([o.id]);
  if(typeof project==='function'){const p=project(o.x,o.y);pan.x+=W/2-p.x;pan.y+=H*.49-p.y;}
  updateInspector();
  return true;
@@ -128,7 +128,7 @@ css.textContent+=' .view-tools{max-width:calc(100vw - 24px);width:auto}.view-too
 const deliveryStatus=document.createElement('div');deliveryStatus.id='deliveryStatus';document.querySelector('#economyPanel') .append(deliveryStatus);
 document.querySelector('#purchaseMessage') .textContent='Troops and supplies arrive by truck. Facilities need an available engineer to finish construction.';
 setInterval(()=>{deliveryStatus.textContent=[...(sim.transports||[]).filter((t     )=>!t.team&&Simulation.modeCatalog[t.key]).map((t     )=>Simulation.modeCatalog[t.key].name+': '+t.state.toLowerCase().replaceAll('_',' ')+(t.roles.length?' / '+t.roles.length+' aboard':'')),...(sim.facilityProjects||[]).filter((s     )=>!s.team).map((s     )=>Simulation.modeCatalog[s.key].name+': '+s.state.toLowerCase()+' '+Math.floor(s.progress*100)+'%')].join(' · ');},500);
-function available(u     ){return !u.editorRemoved&&(sim.autoplay||debug||u.team===0||(u.vitals&&!u.vehicle?visible(u):sim.units.some((v     )=>v.alive&&!v.team&&dist(v,u)<45*sim.visibility&&sim.sight(v,u))));}
+function available(u     ){return !u.editorRemoved&&(seesAll()||debug||ours(u.team)||(u.vitals&&!u.vehicle?visible(u):sim.units.some((v     )=>v.alive&&ours(v.team)&&dist(v,u)<45*sim.visibility&&sim.sight(v,u))));}
 const previousVisible=visible;visible=function(u     ){return previousVisible(u)||(!u.alive&&!u.editorRemoved&&u.corpseKnownTeams?.includes(0));};
 const previousSoldier=soldier;soldier=function(u     ){
  if(u.alive){previousSoldier(u);if(visible(u)&&u.rank&&['LT','SGT'].includes(u.rank)&&(selected.includes(u.id)||!panel.classList.contains('hidden')&&!panel.classList.contains('ui-dismissed'))){const D=drawnAt(u);label(D.x,D.y, u.rank,u.team?'#c98b68':'#72abc1',8);}return;}
@@ -189,7 +189,7 @@ function updateInspector(){
  const h=hits[impactIndex];document.querySelector('#impactDetails') .innerHTML=h?`<p>${esc(h.region||h.label||h.face||'surface')} · ${Math.round(h.energy||0)} J at impact<br>${esc(h.outcome||'Wound resolved by region and energy')}${h.effects?.length?'<br>'+esc(h.effects.join(' · ')):''}</p>`:'<p>No projectile contact recorded.</p>';
  if(human)document.querySelector('#impactDetails') .innerHTML+='<p>'+esc((o.wounds||[]).map((w     )=>w.region+' / '+(w.cause||w.type||'injury')).join(' · ')||'No recorded wounds')+'</p>';
  if(o.vehicle){const c=sim.vehicleClass(o);document.querySelector('#inspectionSummary') .innerHTML=`<b>${esc(c.name)} · ${esc(c.role)}</b><p>${(window.sideLabel?sideLabel(o.team):(o.team?'RED':'BLUE'))} · ${esc(sim.vehicleStatus(o))}</p><p>${esc(sim.weaponSpec(o).name)} · ${o.rounds} loaded</p><dl>`+Object.entries     (o.systems||{}).map(([key,v])=>`<dt>${esc(key)}</dt><dd>${Math.round(v*100)}%</dd>`).join('')+'</dl><p>'+esc((o.crew||[]).map((c     )=>c.station+': '+(c.dead?'Killed':c.hp<=0?'Unconscious':c.name)).join(' · '))+'</p>';}
- (document.querySelector('#switchCarriedWeapon')       ) .hidden=!human||!o.alive||o.team!==0||!!o.zombie;
+ (document.querySelector('#switchCarriedWeapon')       ) .hidden=!human||!o.alive||!ours(o.team)||!!o.zombie;
 }
 canvas.addEventListener('pointerup',(e     )=>{
  if(e.button!==0||!pointer||Math.hypot(e.clientX-pointer.x,e.clientY-pointer.y)>7)return;
@@ -197,13 +197,13 @@ canvas.addEventListener('pointerup',(e     )=>{
  const found=all.filter(available).map(o=>{const p=project(o.x,o.y,o.vitals?(o.alive?.7:.12):(o.h||2)*.6);return{o,d:Math.hypot(e.clientX-p.x,e.clientY-p.y),r:o.vehicle||o.transport||!o.vitals?Math.max(13,scale()*Math.max(o.w||1,o.d||1)*.55):Math.max(8,scale()*.7)};}).filter(x=>x.d<x.r).sort((a,b)=>a.d-b.d)[0]?.o;
  if(!found)return;
  inspected=found;impactIndex=-1;inspector.classList.remove('hidden','ui-dismissed');inspectArmed=false;inspectButton.textContent='INSPECT';
- if(found.team===0&&found.alive&&!found.transport)select(e.shiftKey?[...new Set([...selected,found.id])]:[found.id]);
+ if(ours(found.team)&&found.alive&&!found.transport)select(e.shiftKey?[...new Set([...selected,found.id])]:[found.id]);
  pointer=null;drag=null;e.stopImmediatePropagation();updateInspector();
 },true);
 function updateCommandView(){
  if(!panel.classList.contains('hidden')&&panel._syncFire)panel._syncFire();
  if(panel.classList.contains('hidden')||!sim.commandNet)return;
- const selector     =document.querySelector('#commandSquad'),old=selector.value,nodes=Object.values     (sim.commandNet.squads).filter(n=>sim.autoplay||debug||n.team===0);
+ const selector     =document.querySelector('#commandSquad'),old=selector.value,nodes=Object.values     (sim.commandNet.squads).filter(n=>seesAll()||debug||ours(n.team));
  selector.innerHTML=nodes.map((n     )=>`<option value="${esc(n.key)}">${esc(n.key)} · ${(window.sideLabel?sideLabel(n.team):(n.team?'RED':'BLUE'))}</option>`).join('');if(nodes.some((n     )=>n.key===old))selector.value=old;
  const n     =nodes.find((n     )=>n.key===selector.value),dest     =document.querySelector('#commandDetails');if(!n){dest.textContent='No active command network.';return;}
  const leader=sim.units[n.leader],p=sim.plans[n.key],r=n.readiness;
@@ -231,8 +231,8 @@ setInterval(()=>{updateCommandView();updateInspector();},400);
 
 /* Dynamic objects join the same depth sort and light occlusion pass as the battlefield. */
 function appendTacticalEntries(entries     ){
- for(const t of sim.transports||[])if(onScreen(t)&&(sim.autoplay||debug||!t.team||sim.units.some((u     )=>u.alive&&!u.team&&dist(u,t)<45*sim.visibility&&sim.sight(u,t))))entries.push({depth:project(t.x,t.y).y,draw:()=>drawTransport(t)});
- for(const s of sim.facilityProjects||[])if(!s.team||sim.autoplay||debug)entries.push({depth:project(s.x,s.y).y,draw:()=>{plane(s.x,s.y,4,4,'#c4a35d55',.04);box({x:s.x,y:s.y,w:4,d:4,h:.2+s.progress*2.2},'#8d9a8d');label(s.x,s.y,Simulation.modeCatalog[s.key].name+' '+Math.floor(s.progress*100)+'%','#826e45',8);}});
+ for(const t of sim.transports||[])if(onScreen(t)&&(seesAll()||debug||ours(t.team)||sim.units.some((u     )=>u.alive&&ours(u.team)&&dist(u,t)<45*sim.visibility&&sim.sight(u,t))))entries.push({depth:project(t.x,t.y).y,draw:()=>drawTransport(t)});
+ for(const s of sim.facilityProjects||[])if(ours(s.team||0)||seesAll()||debug)entries.push({depth:project(s.x,s.y).y,draw:()=>{plane(s.x,s.y,4,4,'#c4a35d55',.04);box({x:s.x,y:s.y,w:4,d:4,h:.2+s.progress*2.2},'#8d9a8d');label(s.x,s.y,Simulation.modeCatalog[s.key].name+' '+Math.floor(s.progress*100)+'%','#826e45',8);}});
 }
 function drawTransport(t     ){
  const c=t.hp>0?(t.team?'#82775d':'#59736e'):'#454b49',front=Math.cos(t.angle)>=0?1:-1;

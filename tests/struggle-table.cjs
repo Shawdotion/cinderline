@@ -8,16 +8,24 @@
    battle's own chain (fall-of-shot.js CinderSim.fire: the hold, his zero, the round that goes high when he is
    frightened; sim.js laySolution: the spread, from experience.js's calm and the weapon's dispersion) and flown by the
    battle's own projectiles against the walker's parts (ballistics.js, wounds.js bodyVolumes). A shotgun's charge is
-   opened into its pellets as arsenal.js does. What each round met is read where the battle reads it
-   (zombies.js hitRegion), without letting it do its damage, so the walker stands for the next. A head hit stops it when
-   the round has the energy to go through bone (zombies.js HEAD.skull); a trunk hit is the chest or the abdomen. The
-   trunk hits that stop each kind come from zombies.js's own damage per hit.
+   opened into its pellets as arsenal.js does (each pellet the profile's own, S.kitFixModel.pellets; a ball, with
+   zbody.js). What each round met is read where the battle reads it (zombies.js hitRegion), without letting it do its
+   damage, so the walker stands for the next. A head hit stops it when the head says so: with the head as structures
+   (zbody.ts S.skullModel, skull.ts), the round's own track through a sound head (zbody.ts zHeadRound, skull.ts take, the
+   pellets of one charge in the same step adding up), ending it or cutting the cord; else when the round has the energy
+   to go through bone (zombies.js HEAD.skull). A trunk hit is the chest or the abdomen. The trunk hits that stop each kind
+   come from zombies.js's own damage per hit.
 
-   Writes the block in struggle-table.js with the hash of everything the chain is made of (S.struggleTable.signature);
-   test-living-1-town.cjs fails when that hash is stale, and checks a few cells against fresh rounds. Deterministic. */
+   Writes the block in src/struggle-table.ts and game/struggle-table.js alike (the built file is the source stripped:
+   the block is a line of data in both) with the hash of everything the chain is made of
+   (S.struggleTable.signature); test-living-1-town.cjs fails when that hash is stale, and checks a few cells against
+   fresh rounds. Deterministic. With the head as structures in the battle there are two tables, the old rule's (T.data,
+   the switch off) and the head's (T.skullData, on), and the far tier reads the one the battle has. TREE=<a game
+   folder> reads another copy; the block is written beside it (its own struggle-table.js, and ../src/struggle-table.ts
+   when there is one). */
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
-const tree=path.join(__dirname,'..','game');
+const tree=process.env.TREE?path.resolve(process.env.TREE):path.join(__dirname,'..','game');
 for(const [,f] of fs.readFileSync(path.join(tree,'index.html'),'utf8').matchAll(/<script src="([^"]+)"/g)){
  if(f==='portraits.js')break;
  require(path.join(tree,f));
@@ -39,8 +47,10 @@ const range=S.struggleRange=function(){
  const target=sim.newInfantry(1,'RIFLE','STRUGGLE',{x:X+4,y:Y});
  target.zombie='walker';target.zhp=S.zombieTypes.walker.hp;target.zhpMax=target.zhp;
  const hits=[];
- /* What each round met, read where the battle reads it; no damage done (the walker stands for the next). */
- sim.applyProjectileHit=function(u,p){if(u===target){hits.push({region:this.hitRegion?this.hitRegion(u,p):'chest',energy:Math.max(0,p.energy)});return;}};
+ /* What each round met, read where the battle reads it (the round as it met it: its point and line, for the head's
+    track); no damage done (the walker stands for the next). */
+ sim.applyProjectileHit=function(u,p){if(u===target){hits.push({region:this.hitRegion?this.hitRegion(u,p):'chest',energy:Math.max(0,p.energy),
+  p:{x:p.x,y:p.y,z:p.z,vx:p.vx,vy:p.vy,vz:p.vz,mass:p.mass,kind:p.kind,sphere:p.sphere,owner:p.owner,counted:p.counted,energy:p.energy}});return;}};
  return{sim,X,Y,target,hits};
 };
 S.struggleFire=function(R,u,p,W,sk,d,st,aimHead,k){
@@ -58,21 +68,59 @@ S.struggleFire=function(R,u,p,W,sk,d,st,aimHead,k){
  try{CinderSim.fire.call(sim,u,target);}finally{u._aimZ=null;}
  const shot=sim.projectiles[sim.projectiles.length-1];
  if(shot&&W.pellets>1){
-  /* arsenal.js: the charge leaves as one trigger pull and arrives as a pattern. */
-  const speed=Math.hypot(shot.vx,shot.vy,shot.vz)||1,share=1/W.pellets;
+  /* arsenal.js: the charge leaves as one trigger pull and arrives as a pattern (each pellet the profile's own with
+     S.kitFixModel.pellets; a ball, which zbody.js reads). */
+  const D=CinderDMath,speed=Math.hypot(shot.vx,shot.vy,shot.vz)||1,K=S.kitFixModel,share=K&&K.on&&K.pellets?1:1/W.pellets;
   shot.energy*=share;shot.mass*=share;
+  if(S.zbodyModel&&S.zbodyModel.on)shot.sphere=true;
   for(let i=1;i<W.pellets;i++){
    const spread=W.pattern*.017*(1+sim.random());
-   const a=Math.atan2(shot.vy,shot.vx)+(sim.random()-.5)*spread*2,up=(sim.random()-.5)*spread*speed;
-   sim.projectiles.push({...shot,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,vz:shot.vz+up,ignored:new Set(),bodyIgnored:new Set(),bounces:0});
+   const a=D.atan2(shot.vy,shot.vx)+(sim.random()-.5)*spread*2,up=(sim.random()-.5)*spread*speed;
+   sim.projectiles.push({...shot,vx:D.cos(a)*speed,vy:D.sin(a)*speed,vz:shot.vz+up,ignored:new Set(),bodyIgnored:new Set(),bounces:0});
   }
  }
  for(let i=0;i<4&&sim.projectiles.length;i++)sim.updateProjectiles(1/30);
  let head=false,trunk=false;
- for(const h of hits){if(h.region==='brain'&&h.energy>=S.headModel.skull)head=true;else if(h.region==='chest'||h.region==='abdomen')trunk=true;}
+ const structures=skullOn(sim);
+ if(structures&&target.zb)target.zb.skull=null;   // a sound head for every shot
+ for(const h of hits){
+  if(h.region==='brain'){
+   if(!structures){if(h.energy>=S.headModel.skull)head=true;continue;}
+   /* the battle's own track through the head (zbody.ts zHeadRound), written into it as the battle writes it */
+   const HT=sim.zHeadRound(target,h.p,h.energy);
+   if(HT){const H=sim.zHead(target);CinderSkull.take(H,HT.res,sim.time);if(H.end||H.cord<=CinderSkull.K.cordCut)head=true;}
+  }else if(h.region==='chest'||h.region==='abdomen')trunk=true;
+ }
  return head?'head':trunk?'trunk':'other';
 };
+/* the head as structures, as the battle has it now (zbody.ts S.skullModel, with skull.js loaded) */
+function skullOn(sim){return!!(sim.zSkullOn&&sim.zSkullOn()&&sim.zHeadRound&&globalThis.CinderSkull);}
 if(require.main===module){
+ /* With the head as structures in the battle (zbody.ts S.skullModel, skull.js loaded), a table for each head, each from a
+    range of its own: the old rule's with the switch off (T.data) and the head's with it on (T.skullData). The far tier
+    reads the one for the head the battle has (struggle-table.ts), so the switch puts it back as it was. */
+ const SK=S.skullModel,both=!!(SK&&globalThis.CinderSkull),was=SK?SK.on:undefined;
+ if(both)SK.on=false;
+ const out=make();
+ let headOut=null;
+ if(both){SK.on=true;headOut=make();SK.on=was;}
+ const block='T.data='+JSON.stringify(out)+';\n'+(headOut?'T.skullData='+JSON.stringify(headOut)+';\n':'');
+ /* the same lines in the source and in the built file, so the two stay in step (tests/test-ts-stale.cjs) */
+ const ts=path.join(tree,'..','src','struggle-table.ts');
+ for(const file of [path.join(tree,'struggle-table.js'),...(fs.existsSync(ts)?[ts]:[])]){
+  let src=fs.readFileSync(file,'utf8');
+  const a=src.indexOf('---- BEGIN */\n'),b=src.indexOf('/* ---- END */');
+  if(a<0||b<0)throw new Error(path.basename(file)+': no BEGIN/END block');
+  src=src.slice(0,a+'---- BEGIN */\n'.length)+block+src.slice(b);
+  fs.writeFileSync(file,src);
+ }
+ const ix=(s,r,l,st,h)=>(((s*5+r)*3+l)*3+st)*2+h;
+ for(const o of [out,headOut])if(o)console.log(JSON.stringify({skull:o.skull,hash:o.hash,shots:N,ms:Date.now()-t0,
+  handgun12mTrunkCalm:o.weapons.handgun.trunk[ix(1,3,2,0,0)],handgun4mHeadCalm:o.weapons.handgun.head[ix(1,1,2,0,1)],handgun7mHeadTerrified:o.weapons.handgun.head[ix(1,2,2,2,1)],
+  stop:Object.fromEntries(Object.entries(o.weapons).map(([k,w])=>[k,w.stop.walker])),headStops:Object.fromEntries(Object.entries(o.weapons).map(([k,w])=>[k,w.headStops]))}));
+}
+/* One table: every cell from a fresh range, under the head the battle has now. */
+function make(){
  const R=range();
  const out={hash:T.signature(),built:new Date().toISOString().slice(0,10),shots:N,bands,weapons:{}};
  for(const [cls,g] of Object.entries(T.guns)){
@@ -91,18 +139,14 @@ if(require.main===module){
   /* Trunk hits to stop each kind: zombies.js's damage for a hit (chest 1, abdomen .75; two in three on the chest). */
   const stop={};
   for(const [kind,Z] of Object.entries(S.zombieTypes))stop[kind]=Math.max(1,Math.ceil(Z.hp/Math.max(1e-6,energy/1000*26*(2/3+1/3*.75))));
-  out.weapons[cls]={gun:g.gun,role:g.role,name:W.name,pellets,energy:Math.round(energy),pelletEnergy:Math.round(energy/pellets),headStops:energy/pellets>=S.headModel.skull,stop,head,trunk};
+  /* a head hit stops one: with the head as structures, when any of these rounds did; else by the energy of the round as
+     it flies (a pellet the profile's own with S.kitFixModel.pellets, as struggleFire and arsenal.ts open the charge: the
+     same energy the head cells were counted with) */
+  const KF=S.kitFixModel,flies=pellets>1&&W.pelletEnergy==null&&KF&&KF.on&&KF.pellets?energy:energy/pellets;
+  const headStops=skullOn(R.sim)?head.some(x=>x>0):flies>=S.headModel.skull;
+  out.weapons[cls]={gun:g.gun,role:g.role,name:W.name,pellets,energy:Math.round(energy),pelletEnergy:Math.round(flies),headStops,stop,head,trunk};
   u.alive=false;u.editorRemoved=true;
  }
- const block='T.data='+JSON.stringify(out)+';\n';
- const file=path.join(tree,'struggle-table.js');
- let src=fs.readFileSync(file,'utf8');
- const a=src.indexOf('---- BEGIN */\n'),b=src.indexOf('/* ---- END */');
- if(a<0||b<0)throw new Error('struggle-table.js: no BEGIN/END block');
- src=src.slice(0,a+'---- BEGIN */\n'.length)+block+src.slice(b);
- fs.writeFileSync(file,src);
- const ix=(s,r,l,st,h)=>(((s*5+r)*3+l)*3+st)*2+h;
- console.log(JSON.stringify({hash:out.hash,shots:N,ms:Date.now()-t0,
-  handgun12mTrunkCalm:out.weapons.handgun.trunk[ix(1,3,2,0,0)],handgun4mHeadCalm:out.weapons.handgun.head[ix(1,1,2,0,1)],handgun7mHeadTerrified:out.weapons.handgun.head[ix(1,2,2,2,1)],
-  stop:Object.fromEntries(Object.entries(out.weapons).map(([k,w])=>[k,w.stop.walker])),headStops:Object.fromEntries(Object.entries(out.weapons).map(([k,w])=>[k,w.headStops]))}));
+ out.skull=skullOn(R.sim);
+ return out;
 }

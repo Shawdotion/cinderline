@@ -961,7 +961,7 @@
     leaves lifeLit lifeLitSerial blackout life duelCut waterBodies waysOn _runOn _hasMechs campaign atSea sectorScore
     withdrawn stats horizon doctrines dressing casualtyStats capture events battleLedger evacuated supplies
     operationLimit _caArmed dispatch adminUsed modeState siege trench plans vehicleStatus proving hold river
-    starCasualty reinsDefault pristanPlace setFireMap
+    starCasualty reinsDefault held wordLast pristanPlace setFireMap
     _gr _mc`.trim().split(/\s+/);
   GH.fixed = GH.fixed || ['map'];
   /* a row's handle: what the page reads of a man (gl-world.js draws a near row with a man's parts), and its body, its

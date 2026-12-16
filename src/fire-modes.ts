@@ -325,18 +325,22 @@ P.zFirePlan=function(u: any,target: any){
     pull, with the fear and the hands he has now (the spread his round will be drawn from, worked out in advance). */
  let s0=.01;
  if(this.expectedSpread){const p0=u.path,b0=u.burstShot;u.path=[];u.burstShot=0;try{s0=this.expectedSpread(u,target);}finally{u.path=p0;u.burstShot=b0;}}
- const energy=w.energy||0,canHead=!HEAD.skull||energy>=HEAD.skull;
+ /* (zbody.ts S.skullModel) with the head as structures, whether his round ends one by the head at all is whether
+    anywhere on the front of one its track ends it (headStopZone), not a number of joules */
+ const skull=!!(this.zSkullOn&&this.zSkullOn()&&this.headStopZone);
+ const energy=w.energy||0,canHead=skull?!!this.headStopZone('stand',energy,w):!HEAD.skull||energy>=HEAD.skull;
  /* The better of the head and the body, per round, as he believes it, at d metres; `post` is how the one he fires at
     is: 'stand', 'crouch' or 'prone' (down). */
  const sx=SX.on;
  const zones: any={},lyingAim=!!(S.lyingBodyModel&&S.lyingBodyModel.on);
- const zoneOf=(post: any)=>post in zones?zones[post]:(zones[post]=this.headStopZone?this.headStopZone(post,energy):null);
+ const zoneOf=(post: any)=>post in zones?zones[post]:(zones[post]=this.headStopZone?this.headStopZone(post,energy,w):null);
  /* At the head, with the shot's own spread (S.shotExpectModel): the band that stops it, about where he lays the round:
     above the brows on one upright (ZF.brain), the middle of a lying head where it lies; laid over the middle of a lying
-    body (the lying model off), no round of his reaches its head. */
+    body (the lying model off), no round of his reaches its head. With the head as structures, upright, the middle of
+    the band his round ends one in (z.aim). */
  const headAt=(d: any,post: any)=>{
   const z=zoneOf(post);if(!z)return 0;
-  const aim=post==='prone'?(lyingAim?(z.lo+z.hi)/2:null):ZF.brain[post]??ZF.brain.stand;
+  const aim=post==='prone'?(lyingAim?(z.lo+z.hi)/2:null):z.aim??ZF.brain[post]??ZF.brain.stand;
   return aim==null?0:shareBand(aim,s0*d,z.lo,z.hi,z.w)*z.share;
  };
  const per=sx&&this.headStopZone?(d: any,post: any)=>{const f=post==='prone'?.5:1,ph=canHead?headAt(d,post):0,pb=shareBox(HEAD.bodyW,HEAD.bodyH*f,s0,d)*stopBody;return{ph,pb,p:Math.max(ph,pb)};}
@@ -509,6 +513,11 @@ if(baseAimPoint)P.aimPointFor=function(u: any,target: any){
  const H=S.aimModel&&S.aimModel.head;
  if(!ZF.on||!H||!target||!target.zombie||target.dead||!u||u.zombie||u.vehicle||!this.headShotBetter(u,target))return baseAimPoint.call(this,u,target);
  const was={stand:H.stand,crouch:H.crouch,prone:H.prone};Object.assign(H,ZF.brain);
+ /* (zbody.ts S.skullModel) upright, the middle of the band his round ends one in (headStopZone), not above the brows */
+ if(this.zSkullOn&&this.zSkullOn()&&this.headStopZone){
+  const w=(this.weaponSpec?this.weaponSpec(u):baseSpec.call(this,u))||{};
+  for(const k of ['stand','crouch']){const z=this.headStopZone(k,w.energy||0,w);if(z&&z.aim!=null)H[k]=z.aim;}
+ }
  try{return baseAimPoint.call(this,u,target);}finally{Object.assign(H,was);}
 };
 /* ---- The 6.2 review: NO FIRE AT A PLACE AGAINST WHAT TAKES NO COVER (S.zAreaFireModel) ---------------------------------

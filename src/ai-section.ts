@@ -387,7 +387,11 @@ P.travelSlots=function(sec: any,men: any,to: any,opts: any){
   this.holdDrill(sec,men,sec.threat||{x:to.x,y:to.y,time:-99},'No way across to '+(sec.task&&sec.task.label||'the ordered position')+': holding');
   sec.noWayHeld=this.time;return false;
  }
- const file=opts.file||sec.routeCovered&&this.groundActive?.(sec.team);
+ /* (Word of command 7.380) the shape and the spacing the section was told aloud and still keeps (word-of-command.ts
+    sec.word): single file, staggered, arrowhead or extended line; close, normal, open or wide. A shape told is kept over
+    the file a covered route would have chosen: the commander has seen the ground too. */
+ const said=sec.word||null,shape=said&&said.shape||null;
+ const file=shape?shape==='file':opts.file||sec.routeCovered&&this.groundActive?.(sec.team);
  /* A section is led from its head, file or wedge: its middle is behind the leading man, and a point a
     lookahead beyond the middle is one the head has already reached — a section in file stood still. So
     did a wedge on a route that doubles back round an obstacle: the point went a few metres along it from
@@ -397,7 +401,7 @@ P.travelSlots=function(sec: any,men: any,to: any,opts: any){
  const T=dist(c,to)<DRILL.lookahead?to:(along(route,head,DRILL.lookahead)||to);
  const h=CinderDMath.atan2(T.y-c.y,T.x-c.x)||0;
  const fx=CinderDMath.cos(h),fy=CinderDMath.sin(h),rx=-fy,ry=fx;
- const s=DRILL.spacing*(opts.spacing||1);
+ const s=DRILL.spacing*(opts.spacing||1)*(said&&said.spread||1);
  const node=this.commandNet?.squads?.[sec.key];
  const order=[...men].sort((a,b)=>(a.id===node?.leader?-1:b.id===node?.leader?1:0)||a.id-b.id);
  /* On the route itself, one behind another, when the task asks it (opts.along: a raid's way out through a
@@ -427,11 +431,15 @@ P.travelSlots=function(sec: any,men: any,to: any,opts: any){
   const back=trail&&u.fireteam==='B'?trail:0;
   if(trail)i=rankOf.get(u);
   if(file){f=-i*s*.8;r=(i%2?.6:-.6);}
+  /* staggered: two files either side of the axis, as the formation table lays one (ai-orders.ts formationSlots);
+     extended line: abreast either side of the commander */
+  else if(shape==='stagger'){f=-Math.floor(i/2)*s*.9;r=(i%2?1:-1)*s*.55;}
+  else if(shape==='line'){const rank=Math.ceil(i/2),side=i%2?-1:1;f=0;r=i?side*rank*s:0;}
   else{const rank=Math.ceil(i/2),side=i%2?-1:1;f=-rank*s*.7;r=i?side*rank*s*.8:0;}
   f-=back;
   const p=this.standable({x:T.x+fx*f+rx*r,y:T.y+fy*f+ry*r});
   setSlot(u,{x:p.x,y:p.y,posture:'move',pace:opts.pace||'walk',fire:{mode:'free'},face:{x:T.x+fx*30,y:T.y+fy*30},
-   stealth:!!opts.stealth,why:opts.why||'Moving in a wedge'});
+   stealth:!!opts.stealth,why:opts.why||(file?'Moving in single file':shape==='stagger'?'Moving in staggered file':shape==='line'?'Moving in extended line':'Moving in a wedge')});
  });
  return dist(c,to)<6;
 };
@@ -902,7 +910,8 @@ P.harbourDrill=function(sec: any,men: any,why: any){
  const broken=L&&men.some((u: any)=>{const s=L.slots[u.id];return !s||s.id!=null&&!(this.objects[s.id]?.hp>0);});
  if(!L||L.ids!==ids||turned||broken){
   const stance=this.stanceOf?this.stanceOf(sec.team):null;
-  const per=HARBOUR.spacing*clamp(stance?stance.spacing||1:1,.8,1.8);
+  /* (Word of command 7.380) and the spacing the section was told aloud (word-of-command.ts sec.word) */
+  const per=HARBOUR.spacing*clamp(stance?stance.spacing||1:1,.8,1.8)*(sec.word&&sec.word.spread||1);
   const fx=CinderDMath.cos(b),fy=CinderDMath.sin(b),rx=-fy,ry=fx;
   const node=this.commandNet?.squads?.[sec.key];
   /* The gun in the middle, the leader next to it, the rest out to either side; the last man back. */
@@ -1501,7 +1510,8 @@ P.stepSections=function(){
    moving or fighting through something. */
 P.sectionAllowsWork=function(u: any){const s=this.sectionAI?.[u.squad];return !s||!s.task||['DEFEND','HOLD','RESERVE','CONSOLIDATE'].includes(s.drill);};
 P.sectionHasTask=function(key: any){const n=this.commandNet?.squads?.[key];return !!(n&&n.order&&n.order.task);};
-P.sectionUnderAI=function(key: any,team: any){return team===1||!this.reinsOf||this.reinsOf(key,team)==='auto';};
+/* (7.380) reinsOf answers 'auto' for any side the player does not hold, red's included */
+P.sectionUnderAI=function(key: any,team: any){return !this.reinsOf||this.reinsOf(key,team)==='auto';};
 
 P.setup=function(){setup.call(this);this.sectionAI={};};
 P.step=function(dt: any){

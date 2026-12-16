@@ -104,6 +104,9 @@
      must not put a method on the battle (One way 7.247): being another battle's ghost is this battle's own state, so the
      wraps are the battle's, outermost of its own (the last of its scripts), and the page names only its link. */
   GH.orders = GH.orders || ['setAutoplay', 'command', 'postOrder', 'groupOrder', 'formationOrder', 'mountUp', 'debus', 'setStance', 'setReins', 'setAllReins',
+    /* (Word of command 7.380) whose side the player holds (src/ai-orders.ts setControl), and an order said aloud
+       (word-of-command.ts sayOrder) */
+    'setControl', 'sayOrder',
     /* (The mayfly 7.348) a hover vehicle told what to do by the page's buttons (mayfly.ts), and the Laboratory's test
        (laboratory.ts) */
     'mayflyOrder', 'labOrder', 'mayflyRunOrder',

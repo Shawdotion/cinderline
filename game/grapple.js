@@ -119,9 +119,28 @@ const GR=MM.grapple=Object.assign(MM.grapple||{},{
     arm when the arm is out of its reach. While his arm gives, the pull reaching his body is what his arm holds. */
  arm:{elbow:65,row:450,k:.004,v:1.5,fwd:.12,bite:.1,pMin:.2,hMin:.2,e0:.5,fear:.2,
   share:{pull:1,none:.6,strike:.5,strip:.4,retain:.5,slip:.3,shove:0,frame:0}},
+ /* (decided 2026-12-15, with the bodies) A HAND DRAGGED OPEN. Its pin (flesh-men.ts) holds what its grip can and no
+    more: pulled harder, it is at its limit (g.pinOver, the share of the step) and is dragged along what it held, off its
+    hold by g.pinGap. A fist closed on cloth holds a fold of it, a few centimetres; dragged further than that the cloth
+    comes out of the fingers, and a hand that has not caught it again within a reaction has lost it. slide: m off its hold
+    before it is out of the fingers, by what it holds (EST: a fistful of cloth .04, a wrist's skin .025, leather .03,
+    polished plate .015); T: s it stays off before the hold is gone (EST: a reaction, .1 s); over: the share of the step
+    at its limit that counts as being dragged (a hand off its hold that the pull is not dragging is only moving). */
+ open:{slide:{cloth:.04,skin:.025,leather:.03,steel:.015,weapon:.05},T:.1,over:.5},
+ /* (decided 2026-12-15) holders of one man stand where their bodies fit: no nearer each other than two bodies side by side
+    (EST .5 m between centres: a man's shoulders are .4 to .46 m across), each moved round him on its own legs; and each
+    turns to face the man it holds, as fast as a body turns (z-fight.ts ZF.root.turn, 4 rad/s) */
+ crowd:{apart:.5,turn:4},
+ /* (decided 2026-12-15) A MAN OFF HIS FEET (groundChoose). EST unless cited. near: m from his hips one counts as on him;
+    reach: m a kick reaches from his hips, an arm from his chest; times (s) each act is held before he looks again;
+    kick and buck: his estimate that it throws one off him (base + skill·k); guard: his feet on its hips hold it off
+    (base + skill·k of its lunges); scramble: what crawling off is worth while held (held) and free (free); rise: s with
+    nothing on him before he goes for his feet. */
+ ground:{near:1.3,reach:{leg:1.0,arm:.75},T:{cover:.6,frame:.6,guard:.6,kick:.45,strike:.45,buck:.6,seize:.5,scramble:.7},
+  kick:[.25,.45],buck:[.2,.4],guard:[.45,.35],scramble:{held:.15,free:.6},fist:.5},
  stats:{reaches:0,grips:0,missed:0,blocked:0,stepped:0,aside:0,covered:0,lunges:0,bites:0,framed:0,strips:0,stripFails:0,shoves:0,
   shovesHeld:0,slips:0,released:0,torn:0,slipped:0,hauls:0,weapons:0,turned:0,taken:0,dropped:0,snatches:0,snatchFails:0,shotsHeld:0,
-  armOut:0,choices:{}}
+  armOut:0,choices:{},jawsDue:0,jawsIdle:0,jawsEmpty:0,jawsLate:0,opened:0,spread:0,ground:{},groundLanded:0}
 });
 const IN=()=>S.infectionModel||{pull:{each:300}};
 
@@ -409,11 +428,57 @@ function armStep(sim     ,u     ,act     ,t     ,dt     ){
 }
 
 /* ---- the lunge and the bite (its act's cadence, while it holds him) -------------------------------------------------- */
+/* (decided 2026-12-15) With its fighting body (z-fight.ts) and the bodies on, a bite is its jaws closing on what its mouth
+   is on when its mouth gets there: its act at its cadence sends its head in (the plan's lunge, timed to the act), and the
+   jaws close in the step the plan says its mouth is on the part (ph 'on', reached); what they close on is the part of him
+   nearest its mouth then, within the jaw's reach, or nothing (z-fight.ts zFightJaws). No table and no dice: his frame,
+   his forearm across his face, his hand on its throat count because his body is where its mouth is. The old rule below
+   stays for one with no fighting body (far from any fight, the bodies off). */
+const JAWS=(sim     ,h     )=>{if(!BODIED()||!S.zFight||!S.zFight.on||!sim.zFightJaws||!sim.fleshOf)return false;const b=sim.fleshOf(h);return!!(b&&b.mode===1);};
+function bite(sim     ,h     ,man     ,part     ,gap     ){
+ const t=sim.time;
+ const region=S.bitePartRegion&&S.bitePartRegion[part]||'arms';
+ man.bitePart=part;
+ /* no bone breaks under teeth (6.4.1): a jaw closes at 325-382 N, a tenth of what breaks a forearm. Without the contact's
+    word the injury model read a bite as a round's energy (severity × 900 J) and broke an arm one bite in four. */
+ try{if(sim.woundWith)sim.woundWith(man,{bone:false,mech:'bite',part,energy:GR.bite.J},region,GR.bite[part]||.25,'bite',GR.bite.J,h.id);
+  else sim.addWound(man,region,GR.bite[part]||.25,'bite',GR.bite.J,h.id);}
+ finally{man.bitePart=null;}
+ GR.stats.bites++;
+ const lb=man.lastBite;
+ if(sim.meleeEvent){const ev     ={kind:'bite',t,a:h.id,b:man.id,tech:'bite',part,mech:'bite',
+  out:lb&&lb.t===t?(lb.broke?'bit':'skin held'):'bit',x:man.x,y:man.y,why:lb&&lb.cover||null};
+  if(gap!=null)ev.gap=+gap.toFixed(3);                 // m from its mouth to his surface as the jaws closed
+  sim.meleeEvent(ev);}
+ return{outcome:'bit',part};
+}
+/* the act falls due: the jaws close now if its mouth is on him, later in its lunge if its head is on its way (gripStep
+   looks each step), or it only pulls */
+P.zBiteDue=function(h     ,man     ,g     ){
+ const s=GS(this),t=this.time,dt=this.stepSeconds||1/60,rec=this.zFightBite?this.zFightBite(h):null;
+ const fresh=!!rec&&rec.man===man&&rec.t!=null&&rec.t>=t-1.5*dt;
+ if(fresh&&rec.ph==='on'&&rec.reached)return this.zJaws(h,man);
+ if(fresh&&(rec.ph==='lunge'||rec.ph==='on')){(s.bites||(s.bites=new Map())).set(h.id,{man:man.id,t,n:rec.n});GR.stats.jawsDue++;return{outcome:'lunging'};}
+ GR.stats.jawsIdle++;
+ return{outcome:'pulling'};
+};
+P.zJaws=function(h     ,man     ){
+ const t=this.time;
+ if(this.zCanBite&&!this.zCanBite(h))return{outcome:'no jaw'};
+ const q=this.zFightJaws(h);
+ if(q&&q.part)return bite(this,h,man,q.part,q.gap);
+ GR.stats.jawsEmpty++;
+ /* its jaws closed on nothing: held off by his frame, the battle has always said so */
+ const fr=man._grAct&&man._grAct.kind==='frame'&&man._grAct.on===h.id&&man._grAct.at<=t;
+ if(fr){GR.stats.framed++;if(this.meleeEvent)this.meleeEvent({kind:'grip',t,a:man.id,b:h.id,tech:'frame',mech:'grip',out:'held',x:man.x,y:man.y,why:'head held off'});return{outcome:'framed'};}
+ return{outcome:'missed'};
+};
 const BITES_DOWN     =[['neck',.3],['face',.15],['upper',.2],['forearm',.15],['hand',.1],['trunk',.1]];
 P.zLunge=function(h     ,man     ,g     ){
  if(!alive(h)||!alive(man))return null;
  GR.stats.lunges++;
  if(this.zCanBite&&!this.zCanBite(h))return{outcome:'no jaw'};
+ if(JAWS(this,h))return this.zBiteDue(h,man,g);
  const t=this.time,fr=man._grAct&&man._grAct.kind==='frame'&&man._grAct.on===h.id&&man._grAct.at<=t?man._grAct:null;
  const d=g?g.d:Math.sqrt((h.x-man.x)*(h.x-man.x)+(h.y-man.y)*(h.y-man.y));
  let part=null,arm=null;
@@ -439,18 +504,7 @@ P.zLunge=function(h     ,man     ,g     ){
   part=g&&g.behind?(this.grRand(h)<.7?'neck':'upper'):this.grRand(h)<.55?'neck':'face';
  }
  if(!part){if(arm)GR.stats.armOut++;return{outcome:'pulling'};}
- const region=S.bitePartRegion&&S.bitePartRegion[part]||'arms';
- man.bitePart=part;
- /* no bone breaks under teeth (6.4.1): a jaw closes at 325-382 N, a tenth of what breaks a forearm. Without the contact's
-    word the injury model read a bite as a round's energy (severity × 900 J) and broke an arm one bite in four. */
- try{if(this.woundWith)this.woundWith(man,{bone:false,mech:'bite',part,energy:GR.bite.J},region,GR.bite[part]||.25,'bite',GR.bite.J,h.id);
-  else this.addWound(man,region,GR.bite[part]||.25,'bite',GR.bite.J,h.id);}
- finally{man.bitePart=null;}
- GR.stats.bites++;
- const lb=man.lastBite;
- if(this.meleeEvent)this.meleeEvent({kind:'bite',t,a:h.id,b:man.id,tech:'bite',part,mech:'bite',
-  out:lb&&lb.t===t?(lb.broke?'bit':'skin held'):'bit',x:man.x,y:man.y,why:lb&&lb.cover||null});
- return{outcome:'bit',part};
+ return bite(this,h,man,part,null);
 };
 
 /* ---- the step: forces, distances, his choice, his friends ------------------------------------------------------------ */
@@ -471,6 +525,15 @@ P.gripStep=function(dt     ){
   if(!standBlocked(this,h,nx,ny)){h.x=nx;h.y=ny;f.left-=step;if(!h.isRow&&this.menMoved)this.menMoved(h);}
  }
  if(s.rows.size)this.gripRowsStep(dt);
+ /* (decided 2026-12-15) a bite on its way: its act fell due while its head was going in; the jaws close in the step its
+    plan has its mouth on him, and if its lunge ends short of him they close on nothing */
+ if(s.bites&&s.bites.size)for(const [id,p] of [...s.bites]){
+  const h=ent(this,id),man=ent(this,p.man),rec=alive(h)&&alive(man)&&this.zFightBite?this.zFightBite(h):null;
+  if(!rec||rec.man!==man||!(rec.t>=t-1.5*dt)||t-p.t>.8){s.bites.delete(id);GR.stats.jawsLate++;continue;}
+  if(rec.ph==='on'&&rec.reached){s.bites.delete(id);this.zJaws(h,man);continue;}
+  if(rec.ph!=='lunge'&&rec.ph!=='on'){s.bites.delete(id);GR.stats.jawsLate++;}
+ }
+ const faced=this._grFaced||(this._grFaced=new Set());faced.clear();
  for(const id of [...s.men]){
   const u=ent(this,id);
   let gs=onHim(s,id);
@@ -489,6 +552,19 @@ P.gripStep=function(dt     ){
    if(d>GR.tear){release(this,g,'torn');GR.stats.torn++;continue;}
    if(d>1e-6)g.line={x:dx/d,y:dy/d};
    g.Fmax=holdOf(this,A,u,g);
+   /* (decided 2026-12-15) A hand dragged open (GR.open): with the bodies, its hand is pinned on his body and holds what its
+      grip can (flesh-men.ts); pulled harder it is dragged along what it held (g.pinGap). Dragged further than what its
+      fingers hold, or not on him at all (its plan's hand off the part, no pin), for longer than a reaction, it has lost
+      its hold. g.pinFor: s it has been so. */
+   if(BODIED()&&A.zombie&&g.weapon==null&&this.fleshOf){
+    const fz=this.fleshOf(A),fm=this.fleshOf(u);
+    if(fz&&fz.mode===1&&fm&&fm.mode&&g.pinAt>=g.since){
+     const pinned=g.pinAt===t,sl=GR.open.slide[surface(this,u,g)]||GR.open.slide.cloth;
+     const off=!pinned||g.pinGap>sl&&g.pinOver>=GR.open.over;
+     g.pinFor=off?(g.pinFor||0)+dt:0;
+     if(g.pinFor>=GR.open.T){release(this,g,pinned?'dragged open':'lost hold');GR.stats.opened++;continue;}
+    }
+   }
    let F=Math.min(pullOf(this,A,u,g),g.Fmax),hang=0;
    if(A.zombie&&zDown(this,A)){
     /* off its feet it still grips, and hangs its weight on him; a hand that cannot hold that much slips off */
@@ -522,6 +598,33 @@ P.gripStep=function(dt     ){
     const nx=A.x+g.line.x*go,ny=A.y+g.line.y*go;
     if(!standBlocked(this,A,nx,ny)){A.x=nx;A.y=ny;if(!A.isRow&&this.menMoved)this.menMoved(A);}
     else if(d>GR.tear*.9){release(this,g,'torn');GR.stats.torn++;}
+   }
+   /* (decided 2026-12-15) it faces the man it holds, turned no faster than a body turns (GR.crowd.turn). Its fighting body
+      faced him already (14 degrees off at the median); its place's angle went the way it was dragged (37, 69 at the p90),
+      and whatever reads that (its eyes, its figure with no body) had it looking past him. */
+   if(A.zombie&&BODIED()&&!faced.has(A.id)&&!zDown(this,A)){
+    faced.add(A.id);
+    const D=DM(),want=D.atan2(u.y-A.y,u.x-A.x),a0=A.angle||0;let e=want-a0;
+    while(e>Math.PI)e-=2*Math.PI;while(e<-Math.PI)e+=2*Math.PI;
+    const mt=GR.crowd.turn*dt;if(Math.abs(e)>1e-4)A.angle=a0+clamp(e,-mt,mt);
+   }
+  }
+  /* (decided 2026-12-15) holders of one man stand where their bodies fit: two nearer than two bodies side by side
+     (GR.crowd.apart) each step round him away from the other, on its own legs (no faster than it stumbles in) */
+  if(BODIED()&&host.length>1){
+   const hs       =[];for(const g of host){const A=ent(this,g.holder);if(A&&A.zombie&&!hs.includes(A)&&!zDown(this,A))hs.push(A);}
+   for(let a=0;a<hs.length;a++)for(let c=a+1;c<hs.length;c++){
+    const P1=hs[a],P2=hs[c],dx=P2.x-P1.x,dy=P2.y-P1.y,dd=Math.sqrt(dx*dx+dy*dy);
+    if(dd>=GR.crowd.apart)continue;
+    GR.stats.spread++;
+    for(const [Q,sg] of [[P1,-1],[P2,1]]       ){
+     /* round him: square to its line to him, on the side away from the other */
+     const lx=Q.x-u.x,ly=Q.y-u.y,ll=Math.sqrt(lx*lx+ly*ly)||1e-6;let tx=-ly/ll,ty=lx/ll;
+     const ox=dd>1e-6?dx/dd*sg:tx*sg,oy=dd>1e-6?dy/dd*sg:ty*sg;if(tx*ox+ty*oy<0){tx=-tx;ty=-ty;}
+     const most=GR.lurch*(this.bodyK?this.bodyK(Q):1)/(GR.reachT[Q.zombie]||GR.reachT.def)*dt,go=Math.min(most,(GR.crowd.apart-dd)*.5);
+     const nx=Q.x+tx*go,ny=Q.y+ty*go;
+     if(!standBlocked(this,Q,nx,ny)){Q.x=nx;Q.y=ny;if(!Q.isRow&&this.menMoved)this.menMoved(Q);}
+    }
    }
   }
   armStep(this,u,act,t,dt);

@@ -123,6 +123,9 @@
   const CALLS = new Set(['setAutoplay', 'command', 'postOrder',   // postOrder: the ops room's plot table (post.ts)
     /* the command panel's orders (command-ui.js), for a watched battle fought here */
     'groupOrder', 'formationOrder', 'mountUp', 'debus', 'setStance', 'setReins', 'setAllReins',
+    /* (Word of command 7.380) whose side the player holds, and an order said aloud by the man in his hands
+       (word-of-command.ts; ghost-relay.ts GH.orders names both too) */
+    'setControl', 'sayOrder',
     /* (The mayfly 7.348) a hover vehicle's orders, the Laboratory's test and the window run, from the page's buttons
        (ghost-relay.ts GH.orders names the same three): the base is 559 people, fought here by its size, and its
        Laboratory's START was refused */

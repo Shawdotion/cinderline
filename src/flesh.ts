@@ -72,6 +72,12 @@ const JN=['pelvis','chest','neck','head','lSh','lEl','lWr','rSh','rEl','rWr','lH
 const K: any={
  h:1/480,          // s, the body's own step: a sixtieth-of-a-second step of the battle is eight of them
  iters:1,          // times round everything it must obey, in each of them
+ /* The ground under a point is the battle's (heightAt: the land, its road beds and banks), asked for again only when the
+    point has moved this far along the ground since it was last asked, and for every point every groundEvery steps of
+    the battle all the same (the ground can be dug). Asked at each of a body's own steps, it was a quarter of what a
+    falling body cost (2026-12-15: sixty of the infected falling at once). On a 1 in 5 slope 5 mm is 1 mm of height. */
+ groundTol:.005,   // m
+ groundEvery:15,   // steps of the battle
  g:9.81,           // m/s2
  omega:22,         // rad/s, how fast full tone returns a displaced joint (the figure's own figure, melee-figure.ts M.omega)
  zeta:.8,neckZeta:.4,  // its damping; a head on its neck rings more (Simoneau, Denninger and Hain 2008)
@@ -146,8 +152,8 @@ function make(id: any){
   L:new Float64Array(NB),lo:new Float64Array(NB),hi:new Float64Array(NB),mlo:new Float64Array(NB),mhi:new Float64Array(NB),
   rj:new Float64Array(NP),cr:new Float64Array(NC*2),
   shape:new Float64Array(P3),sk:new Float64Array(NP),q:new Float64Array([1,0,0,0]),
-  goal:new Float64Array(N3),gk:new Float64Array(NJ),ga:0,
-  gz:new Float64Array(NP+2),touch:new Uint8Array(NP),sup:new Uint8Array(NP),lands:[] as any[],near:null as any,
+  goal:new Float64Array(N3),gk:new Float64Array(NJ),ga:0,bear:new Float64Array(NJ),bears:false,
+  gz:new Float64Array(NP+2),gq:new Float64Array((NP+2)*2).fill(NaN),gn:0,ps:new Float64Array(NC*4),pst:-1,touch:new Uint8Array(NP),sup:new Uint8Array(NP),lands:[] as any[],near:null as any,
   own:new Float64Array(SELF.length),under:new Float64Array(NP),eased:false,
   cx:0,cy:0,cz:0,rad:0,push:new Float64Array(3),moved:0,low:0};
  b.tone.fill(1);
@@ -349,7 +355,8 @@ function predictHeld(b: any,h: any,tau: any){
  }
 }
 function predictFree(b: any,h: any){
- const p=b.p,v=b.v,x0=b.x0,gk=b.gk,goal=b.goal,air=1-K.air*h,gh=K.g*h,ga=b.ga;
+ const p=b.p,v=b.v,x0=b.x0,gk=b.gk,goal=b.goal,air=1-K.air*h,gh=K.g*h,ga=b.ga,bears=b.bears&&ga>0,m=b.m;
+ let fx=0,fy=0,fz=0;
  for(let i=0;i<NP;i++){
   const o=i*3;
   v[o]*=air;v[o+1]*=air;v[o+2]=v[o+2]*air-gh;
@@ -359,9 +366,28 @@ function predictFree(b: any,h: any){
    let ax=k*k*(goal[o]-p[o])-2*k*v[o],ay=k*k*(goal[o+1]-p[o+1])-2*k*v[o+1],az=k*k*(goal[o+2]-p[o+2])-2*k*v[o+2]+K.g;
    const a=sqrt(ax*ax+ay*ay+az*az);if(a>ga){const f=ga/a;ax*=f;ay*=f;az*=f;}
    v[o]+=ax*h;v[o+1]+=ay*h;v[o+2]+=az*h;
+   if(bears){fx+=m[i]*ax;fy+=m[i]*ay;fz+=m[i]*az;}
   }
   x0[o]=p[o];x0[o+1]=p[o+1];x0[o+2]=p[o+2];
   p[o]+=v[o]*h;p[o+1]+=v[o+1]*h;p[o+2]+=v[o+2]*h;
+ }
+ if(bears)react(b,h,fx,fy,fz);
+}
+/* (Getting up, decided 2026-12-15) What lifts him is pushed off what bears him. The effort above is his legs and arms
+   pushing, so the same force goes the other way into the hands, knees and feet he pushes with (b.bear: each one's share,
+   set afresh every step by whoever makes the effort, and cleared at the end of the step): pressed into the ground, a
+   foot he stands on holds by its friction and stays where it is planted, and a knee he pushes off is not lifted away by
+   the hips it lifts. Without it the effort was a force from nowhere: what bore him carried none of it, a planted foot
+   had no friction to speak of and slid back from under him, and a kneeling knee came up off the ground with his hips.
+   Nothing else is moved by it: a body that has no shares set steps as it did. */
+function react(b: any,h: any,fx: any,fy: any,fz: any){
+ const bear=b.bear,m=b.m,v=b.v,p=b.p;let s=0;
+ for(let j=0;j<NJ;j++)if(bear[j]>0)s+=bear[j];
+ if(!(s>0))return;
+ for(let j=0;j<NJ;j++){
+  const w=bear[j];if(!(w>0))continue;
+  const k=w/s/m[j]*h,o=j*3,dx=-fx*k,dy=-fy*k,dz=-fz*k;
+  v[o]+=dx;v[o+1]+=dy;v[o+2]+=dz;p[o]+=dx*h;p[o+1]+=dy*h;p[o+2]+=dz*h;
  }
 }
 
@@ -565,35 +591,54 @@ function ball(b: any){
  b.cx=cx;b.cy=cy;b.cz=cz;b.rad=sqrt(r)+.35;
  let low=1e9;for(let i=0;i<NJ;i++)if(p[i*3+2]<low)low=p[i*3+2];b.low=low;
 }
-const PA: any[]=[],PB: any[]=[],PE: any[]=[];
+const PA: any[]=[],PB: any[]=[],PE: any[]=[];let PASS=0;
 /* two bodies first found near each other already in each other: by how much they are let be (m), less each step */
 const EASE=new Map();let STAMP=0;
+/* Each part's own ball (its middle, and half its length and its thickness), made once in a pass of the solver for every
+   body that has a neighbour: the test below asked for every part of the other body again for each part of this one,
+   fourteen times over, with a square root each time. A part moves well under the margin within one pass, so the balls
+   made at its start pass every pair of parts the old test passed. */
+function parts(b: any){
+ const p=b.p,ps=b.ps,cr=b.cr;
+ for(let c=0;c<NC;c++){
+  const P0=CAP[c][0]*3,P1=CAP[c][1]*3,ex=p[P1]-p[P0],ey=p[P1+1]-p[P0+1],ez=p[P1+2]-p[P0+2],o=c*4;
+  ps[o]=(p[P0]+p[P1])*.5;ps[o+1]=(p[P0+1]+p[P1+1])*.5;ps[o+2]=(p[P0+2]+p[P1+2])*.5;
+  ps[o+3]=sqrt(ex*ex+ey*ey+ez*ez)*(c===C_LFO||c===C_RFO?.5+b.he:.5)+Math.max(cr[c*2],cr[c*2+1]);
+ }
+}
 function between(a: any,b: any,al: any){
  /* each part's own ball first: most pairs of parts are nowhere near */
+ const qa=a.ps,qb=b.ps;
  for(let ca=0;ca<NC;ca++){
-  const A0=CAP[ca][0]*3,A1=CAP[ca][1]*3,pa=a.p;
-  const ax=(pa[A0]+pa[A1])*.5,ay=(pa[A0+1]+pa[A1+1])*.5,az=(pa[A0+2]+pa[A1+2])*.5;
-  const ex=pa[A1]-pa[A0],ey=pa[A1+1]-pa[A0+1],ez=pa[A1+2]-pa[A0+2],ar=sqrt(ex*ex+ey*ey+ez*ez)*(ca===C_LFO||ca===C_RFO?.5+a.he:.5)+Math.max(a.cr[ca*2],a.cr[ca*2+1]);
+  const o=ca*4,ax=qa[o],ay=qa[o+1],az=qa[o+2],ar=qa[o+3];
   const dx0=ax-b.cx,dy0=ay-b.cy,dz0=az-b.cz,rr=ar+b.rad;
   if(dx0*dx0+dy0*dy0+dz0*dz0>rr*rr)continue;
   for(let cb=0;cb<NC;cb++){
-   const B0=CAP[cb][0]*3,B1=CAP[cb][1]*3,pb=b.p;
-   const bx=(pb[B0]+pb[B1])*.5,by=(pb[B0+1]+pb[B1+1])*.5,bz=(pb[B0+2]+pb[B1+2])*.5;
-   const fx=pb[B1]-pb[B0],fy=pb[B1+1]-pb[B0+1],fz=pb[B1+2]-pb[B0+2],br=sqrt(fx*fx+fy*fy+fz*fz)*(cb===C_LFO||cb===C_RFO?.5+b.he:.5)+Math.max(b.cr[cb*2],b.cr[cb*2+1]);
-   const dx=ax-bx,dy=ay-by,dz=az-bz,r2=ar+br+.02;
+   const q=cb*4,dx=ax-qb[q],dy=ay-qb[q+1],dz=az-qb[q+2],r2=ar+qb[q+3]+.03;
    if(dx*dx+dy*dy+dz*dz>r2*r2)continue;
    touch(a,ca,b,cb,K.muBody,al);
   }
  }
 }
-function self(b: any){const own=b.own;for(let k=0;k<SELF.length;k++)touch(b,SELF[k][0],b,SELF[k][1],K.muBody,own[k]);}
+/* His own parts against each other. Two parts whose balls (parts(), made just before) are further apart than the gap
+   cannot be touching, and touch() would find so and change nothing: it is not asked, which was two parts in five of what
+   a falling body cost (closest points of two rods, thirty-nine pairs, at every one of its own steps). The margin is for
+   what the pass itself moves them, well under a centimetre. */
+function self(b: any){
+ const own=b.own,q=b.ps,g=K.gap+.02;
+ for(let k=0;k<SELF.length;k++){
+  const ca=SELF[k][0],cb=SELF[k][1],i=ca*4,j=cb*4,dx=q[i]-q[j],dy=q[i+1]-q[j+1],dz=q[i+2]-q[j+2],r=q[i+3]+q[j+3]+g;
+  if(dx*dx+dy*dy+dz*dz>r*r)continue;
+  touch(b,ca,b,cb,K.muBody,own[k]);
+ }
+}
 
 /* the ground under each joint (and under each hand, which runs on past its wrist), and friction on it */
-function floor(b: any,world: any,first: any,h: any){
- const p=b.p,x0=b.x0,gz=b.gz,rj=b.rj,held=b.mode===1,Tt=b.Tt,mu=b.mu,n=held?NJ:NP;
+function floor(b: any,world: any,first: any,h: any,all: any){
+ const p=b.p,x0=b.x0,gz=b.gz,gq=b.gq,rj=b.rj,held=b.mode===1,Tt=b.Tt,mu=b.mu,n=held?NJ:NP,tol=K.groundTol*K.groundTol;
  for(let i=0;i<n;i++){
   const o=i*3;
-  if(first)gz[i]=world.ground(p[o],p[o+1]);
+  if(first){const ex=p[o]-gq[i*2],ey=p[o+1]-gq[i*2+1];if(all||!(ex*ex+ey*ey<=tol)){gz[i]=world.ground(p[o],p[o+1]);gq[i*2]=p[o];gq[i*2+1]=p[o+1];}}
   let lim=gz[i]+rj[i];
   /* held, his plan knows his own height above the ground: he is never lifted above where it has him */
   if(held){if(Tt[o+2]<lim)lim=Tt[o+2];}else lim-=b.under[i];
@@ -608,7 +653,7 @@ function floor(b: any,world: any,first: any,h: any){
  for(let k=0;k<2;k++){
   const el=(k?REL:LEL)*3,wr=(k?RWR:LWR)*3,e=b.he,w=b.w,we=w[k?REL:LEL],ww=w[k?RWR:LWR];
   const tx=p[wr]+(p[wr]-p[el])*e,ty=p[wr+1]+(p[wr+1]-p[el+1])*e,tz=p[wr+2]+(p[wr+2]-p[el+2])*e;
-  if(first)gz[NP+k]=world.ground(tx,ty);
+  if(first){const q=(NP+k)*2,ex=tx-gq[q],ey=ty-gq[q+1];if(all||!(ex*ex+ey*ey<=tol)){gz[NP+k]=world.ground(tx,ty);gq[q]=tx;gq[q+1]=ty;}}
   const dn=gz[NP+k]+.03-tz;if(dn<=0)continue;
   const ws=ww*(1+e)*(1+e)+we*e*e;if(ws<=0)continue;
   const l=dn/ws;p[wr+2]+=l*ww*(1+e);p[el+2]-=l*we*e;
@@ -725,7 +770,7 @@ function step(list: any[],pins: any[]|null,world: any,dt: number){
  const live: any[]=[],less=K.part*dt;
  for(const b of list){
   if(!b.mode)continue;
-  b.dt=dt;b.lands.length=0;b.push[0]=b.push[1]=b.push[2]=0;b.touch.fill(0);b.fast=0;
+  b.dt=dt;b.lands.length=0;b.push[0]=b.push[1]=b.push[2]=0;b.touch.fill(0);b.fast=0;b.gn=(b.gn+1)%K.groundEvery;
   ball(b);
   if(b.mode===2&&W.boxes&&!b.asleep)b.near=W.boxes(b.cx,b.cy,b.rad);else if(b.mode!==2)b.near=null;
   if(b.mode===2){
@@ -754,15 +799,18 @@ function step(list: any[],pins: any[]|null,world: any,dt: number){
   for(const b of live){if(b.asleep)continue;if(b.mode===1)predictHeld(b,h,tau);else{predictFree(b,h);muscles(b,h);}}
   for(let it=0;it<K.iters;it++){
    for(const b of live){if(b.asleep)continue;if(b.mode===1)bonesHeld(b);else bonesFree(b,h);}
+   if(PA.length){PASS++;for(let k=0;k<PA.length;k++){const a=PA[k],c=PB[k];if(a.pst!==PASS){parts(a);a.pst=PASS;}if(c.pst!==PASS){parts(c);c.pst=PASS;}}}
    for(let k=0;k<PA.length;k++)between(PA[k],PB[k],PE[k]);
-   for(const b of live)if(!b.asleep&&b.mode===2){self(b);boxes(b);}
+   for(const b of live)if(!b.asleep&&b.mode===2){parts(b);b.pst=-1;self(b);boxes(b);}
    /* a hand that holds is put on its hold after everything that might move it, and the ground has the last word */
    if(pins)for(const P of pins)if(!P.off&&P.a.mode&&(!P.b||P.b.mode))pin(P,h);
-   for(const b of live)if(!b.asleep)floor(b,W,it===0,h);
+   for(const b of live)if(!b.asleep)floor(b,W,it===0,h,s===1&&b.gn===0);
   }
   for(const b of live){if(b.asleep)continue;if(b.mode===1)finishHeld(b,h);else finishFree(b,h);}
  }
  if(pins)for(const P of pins){P.f=(P.acc||0)/n;P.over=(P.over||0)/n;if(!P.off&&P.a.mode&&(!P.b||P.b.mode))P.gap=pinGap(P);}
+ /* what bore an effort is said again each step, or not at all (react, above) */
+ for(const b of live)if(b.bears){b.bears=false;b.bear.fill(0);}
  for(const b of live){
   if(b.mode!==2||b.asleep)continue;
   let bad=false;for(let j=0;j<P3;j++)if(!(b.p[j]===b.p[j])||!(b.v[j]===b.v[j])){bad=true;break;}

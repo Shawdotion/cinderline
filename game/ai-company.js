@@ -215,7 +215,7 @@ P.aiAuthoredScene=function(){return this.mode==='lab';};
 P.stepCommanderStance=function(){
  if(this.aiAuthoredScene())return;
  for(const team of [0,1]){
-  if(team===0&&!(this.autoplay||this.reinsDefault==='auto'))continue;
+  if(this.playerHolds&&this.playerHolds(team)&&this.reinsDefault!=='auto')continue;   /* (7.380) a side the player holds: his stance */
   if(this.time<(this._stanceAt?.[team]||0))continue;
   (this._stanceAt??={})[team]=this.time+18;
   const want=this.commanderStance(team);
@@ -799,7 +799,7 @@ P.issueTasks=function(team     ,tasks     ,why     ){
  if(changed&&summary&&summary!==co.lastWhy){
   co.lastWhy=summary;
   this.commandEvent?.(team,'DECISION','Company: '+summary);
-  if(team===0||this.autoplay)this.log('COMPANY / PLAN',summary+'.');
+  if((this.playerHolds?this.playerHolds(team):team===0)||this.autoplay)this.log('COMPANY / PLAN',summary+'.');
  }
 };
 
@@ -807,7 +807,7 @@ P.issueTasks=function(team     ,tasks     ,why     ){
    fire-support model decides whether there is anything to fire and whether it is safe. */
 P.requestFire=function(team     ,o     ,est     ){
  if(!this.callForFire||!this.support||!this.support[team])return;
- if(team===0&&!this.autoplay)return;              // the player calls his own
+ if(this.playerHolds?this.playerHolds(team):team===0&&!this.autoplay)return;   // the player calls his own (7.380: either side)
  const co=this.companyNode(team);
  /* How freely supporting fire is called is a stance lever: a defensive commander spends it on
     smaller targets and sooner; an aggressive one saves it for something worth it. */

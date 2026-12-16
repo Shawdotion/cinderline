@@ -288,6 +288,10 @@ function pick(table: any,r: any){
  let x=r()*total;for(const k in table){x-=table[k];if(x<=0)return k;}
  return Object.keys(table)[0];
 }
+/* (Hats on 7.381) of each army's snipers, the share in a bush hat rather than a helmet (EST): the drilled armies' snipers
+   wear their helmets on the move and their bush hats in a hide, about half and half; the Whistle's own what they like;
+   the contractors are bound by their contracts to wear their helmets, and most do */
+const SNIPER_HAT: any={coalition:.5,federation:.5,legion:.5,militia:.8,meridian:.3,baseline:.5};
 P.issueKit=function(u: any){
  if(!u||u.vehicle||u.zombie||u.kitIssued)return;
  const F=this.kitFactionOf(u),r=rngOf(hash((this.operationSeed||this.seed||1)+':kit:'+u.id));
@@ -311,6 +315,14 @@ P.issueKit=function(u: any){
  /* What is on his head, as it is drawn: a helmet if he was issued one, and otherwise what men wear. */
  if(helmet)u.headgear='helmet';
  else{const t={...K.headgear};delete t.helmet;u.headgear=Object.keys(t).length?pick(t,r):'bare';}
+ /* (Hats on 7.381) a sniper's bush hat: of each army's snipers, the share who wear one in place of a helmet (kit.sniperHat,
+    or SNIPER_HAT; EST, decided 2026-12-15), each by his own draw so no other man's kit moves. It had been drawn on every
+    sniper while the battle gave him a helmet under it: one hat now, the battle's. No bush hats in 1944. */
+ {const D=this.landingDoctrine?this.landingDoctrine():null,cq=u.person?.cqb,era=cq&&cq.era&&cq.era!=='modern'?cq.era:D&&D.era;
+  const sh=u.weapon==='SNIPER'&&!u.pw&&era!=='1944'?(K.sniperHat??SNIPER_HAT[F.key]??0):0;
+  if(sh>0&&rngOf(hash((this.operationSeed||this.seed||1)+':sniperhat:'+u.id))()<sh){
+   if(armour.helmet){delete armour.helmet;u.armour=armour.plate||armour.soft||armour.carrier?armour:null;}
+   u.headgear='boonie';}}
  /* Goggles. The detachments and the patrols that were already given them keep them. */
  if(r()<K.nvg)u.nightSight=true;
  u.kitRoll=r();

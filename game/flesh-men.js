@@ -52,7 +52,8 @@ const FM     =S.fleshModel={on:true,version:1,
  tripKeep:.25,     // what is left of his feet's speed when they are caught (a trip). EST
  crouch:.55,       // the body height a man is handed back to his plan at (locomotion.ts: crouching)
  living:true,      // a man with no plan for his body starts from the living figure's pose (livingInto, below)
- stats:{bodies:0,held:0,free:0,falls:0,lands:0,rises:0,pins:0,dropped:0,steps:0}};
+ infected:true,    // the infected's falls are their bodies' too (zbody.ts zFall -> fleshZFall)
+ stats:{bodies:0,held:0,free:0,falls:0,lands:0,rises:0,crawls:0,pins:0,dropped:0,steps:0,rest:0}};
 for(const L of [S.meleeSwitches||(S.meleeSwitches=[]),S.livingSwitches||(S.livingSwitches=[])])if(!L.includes('fleshModel'))L.push('fleshModel');
 const ON=()=>!!FM.on;
 
@@ -69,7 +70,19 @@ function specOf(sim     ,u     ){
  if(lw){caps.neck=lw.neck*.5;caps.hips=lw.hips*.5;
   caps.upper=[lw.upper[0]*.5,lw.upper[1]*.5];caps.fore=[lw.fore[0]*.5,lw.fore[1]*.5];
   caps.thigh=[lw.thigh[0]*.5,lw.thigh[1]*.5];caps.shin=[lw.shin[0]*.5,lw.shin[1]*.5];}
- return{mass:b.mass,hand:b.seg&&b.seg.hand>0?b.seg.hand:.19,caps,stature:b.stature||1.75};
+ let mass=b.mass,stature=b.stature||1.75;
+ if(inf){
+  /* one of the infected: its mass is its kind's on its person (zbody.ts zBody: a brute 110 kg where a walker is 75) and
+     its height its fighting plan's (z-fight.ts: a brute 1.2 times its person's). A body of the same stuff that is
+     heavier for its height is thicker: the area across it goes as mass over length, so its parts' radii as the square
+     root of that, against the person it was */
+  const zb=u.zb||(sim.zBody?sim.zBody(u):null),B=sim.zFightBuild?sim.zFightBuild(u):null;
+  if(zb&&zb.mass>0)mass=zb.mass;
+  if(B&&B.stature>0)stature=B.stature;
+  const k=sqrt((mass/(b.mass||mass))/(stature/(b.stature||stature)));
+  if(k>0&&Math.abs(k-1)>1e-3)for(const n in caps){const c=caps[n];if(Array.isArray(c)){c[0]*=k;c[1]*=k;}else caps[n]=c*k;}
+ }
+ return{mass,hand:b.seg&&b.seg.hand>0?b.seg.hand:.19,caps,stature};
 }
 function need(sim     ,u     ){
  let r=REC.get(u);if(r)return r;
@@ -81,7 +94,7 @@ function need(sim     ,u     ){
  r={u,b,inf:!!(u.zombie||u.isRow),stature:sp.stature,own:sp.mass,load:extra,st:{}       ,mode:'held',
   T:new Float64Array(N3),Ts:new Float64Array(N3),Jp:new Float32Array(N3),W:new Float32Array(N3),W0:new Float32Array(N3),
   J:new Float32Array(N3),J0:new Float32Array(N3),cq:null       ,g:0,hitAt:-1,slow:0,idle:0,fall:null       ,downAt:0,
-  planned:false,fresh:true,cannot:null       ,skip:null       ,o:null       ,act:null       };
+  planned:false,fresh:true,cannot:null       ,skip:null       ,o:null       ,act:null       ,unw:0,restPub:0};
  REC.set(u,r);F.list.push(r);FM.stats.bodies++;
  return r;
 }
@@ -135,6 +148,11 @@ const inBox=(B     ,x     ,y     ,z     )=>{const dx=x-B.x,dy=y-B.y;return Math.
    falls to is the battle's ground (sim.heightAt), and it would fall through the deck he stands on. He goes down by the
    balance's own clock, as before. */
 const aloft=(u     )=>u.perchZ>0||!!u.inAir;
+/* What keeps a man or one of the infected out of a body of his own: in or on a vehicle, thrown, carried (dragged is on
+   the ground), lifted, on a mount, in the air. Asked before a body is made and every step after, by the same test: a
+   man on a mount with a fighting pose was given a body at the top of every step and dropped by the loop below in the
+   same step (217 times in a 150 s survival battle, seed 9). */
+const kept=(u     )=>!!(u.editorRemoved||u.vehicle||u.thrown||u.carried&&u.carried!=='drag'||u.lifted||u.mounted!=null&&u.mounted!==false||aloft(u));
 
 /* ---- where a free body is, for what asks ---------------------------------------------------------------------------- */
 /* What a round, a blade or a blast can meet: the same regions as a standing or a lying man's boxes (wounds.ts
@@ -197,10 +215,12 @@ const LV     ={chest:.6,neck:.25,grip:.4,fist:.5};
 const LARG     ={x:0,y:0,g:0,facing:0,posture:'stand',moving:false,pace:null,phase:0,aiming:false,weapon:null,weaponId:null,build:null};
 const LBUILD=new WeakMap();
 let LP     =null,LW     =null;
+/* the ragdoll's pose and its sixteen joints in the world, made the first time either is wanted (a caller hands LW on,
+   so it must exist before the call that fills it: the first body of a battle may be one of the infected's) */
+function lpReady(){const R=root.CinderRagdoll;if(!R||!R.J)return false;if(!LP){LP=new Float32Array((R.JOINTS||17)*3);LW=new Float64Array(N3);}return true;}
 function livingInto(sim     ,r     ,to      ){
- const R=root.CinderRagdoll;if(!R||!R.livingPose||!R.J)return false;
+ const R=root.CinderRagdoll;if(!R||!R.livingPose||!lpReady())return false;
  const u=r.u,Q=R.J;
- if(!LP){LP=new Float32Array((R.JOINTS||17)*3);LW=new Float64Array(N3);}
  let build=LBUILD.get(u);
  if(build===undefined){build=sim.poseBuild?sim.poseBuild(u):null;LBUILD.set(u,build);}
  /* to: a body height he is getting up to (then still, his weapon down); else as he is this step */
@@ -212,7 +232,15 @@ function livingInto(sim     ,r     ,to      ){
  LARG.aiming=to==null&&!u.noFirearm&&(u.aimTarget!=null||!!u.weaponUp||sim.time-(u.shotAt!=null?u.shotAt:-99)<1.4);
  LARG.weapon=u.noFirearm?null:u.weapon;LARG.weaponId=u.weaponId;LARG.build=build;
  R.livingPose(LP,LARG);
- const W=LW,put=(i     ,x     ,y     ,z     )=>{W[i*3]=x;W[i*3+1]=y;W[i*3+2]=z;};
+ if(!laidOut(sim,u,r.g,r.b.rj,LW,true))return false;
+ toFrame(u,LW,r.Jp,r.g);
+ return true;
+}
+/* The ragdoll's seventeen joints at LP, as the page draws him (a man's livingPose, one of the infected's zombiePose),
+   laid out as the body's sixteen (LV, above) in the world at W, none under the ground at g. False if the pose has no
+   numbers. man: his own forearm and hand from his body record; the infected's are the record's usual. */
+function laidOut(sim     ,u     ,g     ,rj     ,W     ,man     ){
+ const Q=root.CinderRagdoll.J,put=(i     ,x     ,y     ,z     )=>{W[i*3]=x;W[i*3+1]=y;W[i*3+2]=z;};
  const cp=(i     ,q     )=>put(i,LP[q*3],LP[q*3+1],LP[q*3+2]);
  const hx=(LP[Q.lHi*3]+LP[Q.rHi*3])*.5,hy=(LP[Q.lHi*3+1]+LP[Q.rHi*3+1])*.5,hz=(LP[Q.lHi*3+2]+LP[Q.rHi*3+2])*.5;
  const cx=LP[Q.chest*3],cy=LP[Q.chest*3+1],cz=LP[Q.chest*3+2],ex=LP[Q.head*3],ey=LP[Q.head*3+1],ez=LP[Q.head*3+2];
@@ -224,15 +252,54 @@ function livingInto(sim     ,r     ,to      ){
  cp(JJ.LSH,Q.lSh);cp(JJ.LEL,Q.lEl);cp(JJ.RSH,Q.rSh);cp(JJ.REL,Q.rEl);
  cp(JJ.LHI,Q.lHi);cp(JJ.LKN,Q.lKn);cp(JJ.LAN,Q.lFo);cp(JJ.RHI,Q.rHi);cp(JJ.RKN,Q.rKn);cp(JJ.RAN,Q.rFo);
  /* elbow to the middle of his fist: the pose's elbow to its grip, a tenth of a hand longer */
- const bd=sim.bodyOf?sim.bodyOf(u):null,sg=bd&&bd.seg,fo=sg&&sg.forearm>0?sg.forearm:.257,ha=sg&&sg.hand>0?sg.hand:.19;
+ const bd=man&&sim.bodyOf?sim.bodyOf(u):null,sg=bd&&bd.seg,fo=sg&&sg.forearm>0?sg.forearm:.257,ha=sg&&sg.hand>0?sg.hand:.19;
  const k=(fo+LV.fist*ha)/(fo+LV.grip*ha);
  for(const [e,h,wj] of [[Q.lEl,Q.lHa,JJ.LWR],[Q.rEl,Q.rHa,JJ.RWR]]       )
   put(wj,LP[e*3]+(LP[h*3]-LP[e*3])*k,LP[e*3+1]+(LP[h*3+1]-LP[e*3+1])*k,LP[e*3+2]+(LP[h*3+2]-LP[e*3+2])*k);
  /* no joint under the ground it stands on (a foot's joint is its ankle, the shin's own thickness up) */
- for(let i=0;i<NJ;i++){const lo=r.g+r.b.rj[i]*.5;if(W[i*3+2]<lo)W[i*3+2]=lo;}
- toFrame(u,W,r.Jp,r.g);
+ for(let i=0;i<NJ;i++){const lo=g+(rj?rj[i]*.5:.04);if(W[i*3+2]<lo)W[i*3+2]=lo;}
  return true;
 }
+/* One of the infected as the page draws it while it has no body (gl-world.ts glZombie: ragdoll.ts zombiePose), from what
+   the battle has for it: its kind and build, its gait's phase at its kind's cadence (RD.ZRATE), whether it is going
+   anywhere, at a man, staggering or screaming, and the limbs it limps on (zbody.ts u.zb, read as the page reads it).
+   The page eases its stride, its reach and a stagger toward these; here each is where that easing is going, which is
+   where the page has it once it has been at it a moment. Not here: the page's own short reaction to a hit. At W, the
+   world; false if the ragdoll cannot be had. Its body and its plan's hands begin from this, so the moment it comes into
+   a fight or goes over is not a jump: its plan's first answer had its hands on the man already, 24 to 78 cm from where
+   they were drawn the picture before. */
+const ZARG     ={x:0,y:0,g:0,facing:0,type:'walker',phase:0,moving:false,strideScale:0,attack:0,stagger:0,scream:0,seed:1,
+ time:0,headYaw:null,build:null,limp:null,staggerSign:1};
+const ZAT=new Set(['Attacking survivor','Tearing at the headquarters','Tearing at cover','Tearing at a barricade']);
+function zLimpOf(u     ){
+ const zb=u.zb,L=zb&&zb.legs,A=zb&&zb.arms;if(!L||!A||!L.l||!L.r||!A.l||!A.r)return null;
+ const m={lLeg:!!(L.l.broken||L.l.cap<.35),rLeg:!!(L.r.broken||L.r.cap<.35),lArm:!!A.l.broken,rArm:!!A.r.broken};
+ return m.lLeg||m.rLeg||m.lArm||m.rArm?m:null;
+}
+function zombieAt(sim     ,u     ,g     ,rj     ,W     ){
+ const R=root.CinderRagdoll;if(!R||!R.zombiePose||!lpReady())return false;
+ let build=LBUILD.get(u);
+ if(build===undefined){build=sim.poseBuild?sim.poseBuild(u):null;LBUILD.set(u,build);}
+ const kind=u.zombie||'walker',sp=u._speed,pa=u.path,b=u.bal&&u.zb?u.bal:null,t=sim.time,f=u.angle||0,D=DM();
+ const id=typeof u.id==='number'?u.id:0,moving=sp!==undefined?sp>.12&&!!(pa&&pa.length):!!(pa&&pa.length),A=ZARG;
+ A.x=u.x;A.y=u.y;A.g=g;A.facing=f;A.type=u.zcrawl||kind==='crawler'?'crawler':kind;A.moving=moving;A.strideScale=moving?1:0;
+ A.build=build;A.phase=t*(R.ZRATE&&R.ZRATE[kind]||4.4)+id*1.3;
+ A.attack=ZAT.has(u.intent)||!!(sim.gripsOn&&sim.gripsOn(u).length)?1:0;
+ A.stagger=(b?b.mode==='stagger':t<(u.staggerUntil||0))?1:0;
+ A.scream=t-((u.screamAt??-99)-6)<1.6?1:0;
+ A.seed=Math.imul((id|0)+7,2246822519)>>>0;A.time=t;A.headYaw=null;A.limp=b?zLimpOf(u):null;
+ A.staggerSign=b&&b.mode==='stagger'&&b.dir?(-(b.dir.x*D.cos(f)+b.dir.y*D.sin(f))>=0?1:-1):1;
+ R.zombiePose(LP,A);
+ return laidOut(sim,u,g,rj,W,false);
+}
+/* Where one of the infected was drawn a moment ago, sixteen joints in the world at W: its body's if it has one, else the
+   pose the page draws it in (zombieAt). z-fight.ts begins a plan's hands and head from here. */
+P.zDrawnPose=function(z     ,W     ){
+ if(!z)return false;
+ const r=REC.get(z);
+ if(r&&r.b.mode){const p=r.b.p;for(let j=0;j<N3;j++)W[j]=p[j];return true;}
+ return zombieAt(this,z,ground(this,z.x,z.y),null,W);
+};
 function planInto(sim     ,r     ,ph      ){
  const u=r.u;
  if(r.inf){
@@ -264,7 +331,12 @@ function free(sim     ,r     ,dir     ,why     ){
  let made=false;
  if(b.mode===0){
   r.g=ground(sim,u.x,u.y);
-  if(!planInto(sim,r))return false;
+  /* one of the infected as it was drawn (zombieAt), not as its plan would have it: the plan lays down one whose legs bear
+     nothing, and what put it down has been written before this (a leg spent, its cord cut), so a body made from the plan
+     began lying (sixty walkers whose legs both gave were a third of their height in the step they began to fall) */
+  let laid=false;
+  if(r.inf&&lpReady()&&zombieAt(sim,u,r.g,b.rj,LW)){toFrame(u,LW,r.Jp,r.g);laid=true;}
+  if(!laid&&!planInto(sim,r))return false;
   toWorld(u,r.Jp,r.T,r.g);FL.hold(b,r.T);made=true;
   for(let j=0;j<N3;j++)r.W[j]=r.W0[j]=r.T[j];r.fresh=false;
  }
@@ -285,9 +357,9 @@ function free(sim     ,r     ,dir     ,why     ){
 /* The balance law says he is going over (men-balance.ts fall): dir the way, why the cause, f his frame there (l, w0, M).
    True if his body takes the fall from here; false and the balance keeps its own clock, as it did. */
 P.fleshFall=function(u     ,dir     ,why     ,f     ){
- if(!ON()||!u||u.vehicle||u.thrown||aloft(u))return false;
+ if(!ON()||!u||kept(u))return false;
  const r=need(this,u),was=r.b.mode;
- if(was===2){r.fall={t0:this.time,dir:{x:dir.x,y:dir.y},why};return true;}
+ if(was===2){refall(this,r,dir,why);return true;}
  if(!free(this,r,dir,why)){drop(this,r);return false;}
  const b=r.b,mb=u.mbal,w0=f&&f.w0>0?f.w0:3.1;
  /* what sent him: the shove's own momentum where there was one (the balance keeps how far it moved his balance point:
@@ -305,6 +377,36 @@ P.fleshFall=function(u     ,dir     ,why     ,f     ){
  }else topple(r,dir.x,dir.y,vc);
  return true;
 };
+/* Asked to fall while his body is already free (he was getting up, or lying): the fall starts again from where he is,
+   so that it lands and says so (landed), which is what the balance waits for. */
+function refall(sim     ,r     ,dir     ,why     ){
+ r.fall={t0:sim.time,dir:dir&&(dir.x||dir.y)?{x:dir.x,y:dir.y}:null,why:why||'out'};
+ if(r.mode!=='falling'){r.mode='falling';r.slow=0;r.st={};r.act=null;FL.wake(r.b);}
+}
+/* One of the infected goes over (zbody.ts zFall: a push, a leg that gives, its trunk spent, a TASER): its body takes the
+   fall, as a man's does (fleshFall), wherever its plan can be had (z-fight.ts). True if its body falls from here; false
+   and zbody.ts keeps its own clock. */
+P.fleshZFall=function(u     ,dir     ,why     ){
+ if(!ON()||FM.infected===false||!u||kept(u)||!this.zFightPlan)return false;
+ const r=need(this,u),was=r.b.mode;
+ if(was===2){refall(this,r,dir,why);return true;}
+ if(!free(this,r,dir,why)){drop(this,r);return false;}
+ const b=r.b,D=DM(),zb=u.zb,mb=u.bal,w0=zb&&zb.omega>0?zb.omega:3.1;
+ /* made at this moment, it has the speed it was going at (a row has no _vx: its speed along its heading) */
+ if(was===0&&u._vx==null){
+  const s=u.groundSpeed||0;
+  if(s>.05){const a=u.angle||0,vx=D.cos(a)*s,vy=D.sin(a)*s;for(let i=0;i<NP;i++){b.v[i*3]+=vx;b.v[i*3+1]+=vy;}}
+ }
+ /* The push itself has reached its chest already (zbody.ts zResolveImpulse gives it to the body before the balance is
+    judged). What it is given here is only what more it needs to be past its feet, as a man's balance point is when the
+    law says he goes (FM.lean): its centre at w0 x lean, less what the push gave it. */
+ const vJ=mb&&mb.exAt===this.time?sqrt(mb.ex*mb.ex+mb.ey*mb.ey)*w0:0;
+ const vc=clamp(w0*FM.lean-vJ,0,FM.topMax);
+ if(dir&&vc>0)topple(r,dir.x,dir.y,vc);
+ return true;
+};
+/* Whether his body is free now (falling, lying or getting up): zbody.ts waits on it. */
+P.fleshFree=function(u     ){const r=u?REC.get(u):null;return !!(r&&r.b.mode===2);};
 /* What pushed him this step (men-balance.ts resolve): J an impulse (N s), F a force (N), both along the ground. A
    blow's own impulse reaches his body at the joint it met (hits(), below), so it is not given a second time here. */
 P.fleshPushed=function(u     ,J     ,F     ){
@@ -325,7 +427,7 @@ P.fleshCanRise=function(u     ){
 };
 /* ---- what a man off his feet does on purpose ------------------------------------------------------------------------
    Lying, a man cannot plan a blow as a standing man does (body.ts gives him none: its plans are made on his feet). What
-   he can do, his body does (flesh-moves.ts act): he covers, he keeps something off with his arms or his feet, he takes
+   he can do, his body does (flesh-acts.ts act): he covers, he keeps something off with his arms or his feet, he takes
    hold of a wrist, he heaves his hips, he kicks, he strikes short from where he lies, he rolls, he drags himself off.
    Whoever decides for him (grapple.ts for a man down among the infected, wrestle.ts for the man under a mount) says so
    here, each time it decides; the act holds until `until` and then lapses, and while one holds he is not getting up.
@@ -397,7 +499,7 @@ function drop(sim     ,r     ){
 const CAP={lArm:1,rArm:1,lLeg:1,rLeg:1};
 function optsOf(sim     ,r     ,limp     ){
  const u=r.u,o=r.o2||(r.o2={t:0,dt:0,dir:[1,0],why:'out',conscious:true,kind:'man',cap:{lArm:1,rArm:1,lLeg:1,rLeg:1},facing:[1,0],
-  stand:r.Ts,mass:r.own,load:r.load,strength:1,world:null       });
+  stand:r.Ts,mass:r.own,load:r.load,strength:1,pace:1,world:null       });
  const D=DM(),a=u.angle||0,fa=r.fall;
  o.t=sim.time;o.dt=sim.stepSeconds||1/60;o.conscious=!limp;o.kind=r.inf?'infected':'man';
  o.facing[0]=D.cos(a);o.facing[1]=D.sin(a);
@@ -407,11 +509,21 @@ function optsOf(sim     ,r     ,limp     ){
  if(r.inf){
   const zb=u.zb;
   if(zb){if(zb.legs){c.lLeg=zb.legs.l?clamp(zb.legs.l.cap,0,1):1;c.rLeg=zb.legs.r?clamp(zb.legs.r.cap,0,1):1;}
-   if(zb.arms){c.lArm=zb.arms.l?clamp(zb.arms.l.cap!=null?zb.arms.l.cap:1,0,1):1;c.rArm=zb.arms.r?clamp(zb.arms.r.cap!=null?zb.arms.r.cap:1,0,1):1;}}
+   if(zb.arms){c.lArm=zb.arms.l?clamp(zb.arms.l.cap!=null?zb.arms.l.cap:1,0,1):1;c.rArm=zb.arms.r?clamp(zb.arms.r.cap!=null?zb.arms.r.cap:1,0,1):1;}
+   /* what zbody.ts says of its legs and arms (zLegsBearing, the crawl): with its cord cut, its pelvis broken or its
+      trunk spent no leg bears it, whatever is left in them, and a spent trunk halves what its arms can do. Its body is
+      told the same, so a collapse goes down at the legs instead of standing on legs that bear nothing. */
+   if(zb.cord||zb.pelvis||zb.collapsed){c.lLeg=0;c.rLeg=0;}
+   if(zb.collapsed){const f=S.zbodyModel&&S.zbodyModel.crawl&&S.zbodyModel.crawl.feeble||.5;c.lArm*=f;c.rArm*=f;}}
  }else{
   const I=sim.injuryOf?sim.injuryOf(u):null,L=I&&I.limbs;
   if(L){c.lArm=clamp(1-(L.lArm||0),0,1);c.rArm=clamp(1-(L.rArm||0),0,1);c.lLeg=clamp(1-(L.lLeg||0),0,1);c.rLeg=clamp(1-(L.rLeg||0),0,1);}
   o.strength=clamp(1-.5*(u.fatigue||0),.3,1.2);
+  /* (From life 7.336) with nothing pressing him a man takes his own time over getting up: how many times the quickest
+     (locomotion.ts S.paceOver: 1 when hurried, up to the recorded man's 2.63 s from lying to the knee over a rifleman's
+     quickest 1.0 s). flesh-moves.ts rise() takes it as o.pace. */
+  const E=S.locomotionModel&&S.locomotionModel.post&&S.locomotionModel.post.ease;
+  o.pace=E&&E.on!==false&&S.paceOver?Math.max(1,S.paceOver(sim,u,1,E.up[1])):1;
  }
  o.world=WORLD;
  return o;
@@ -456,17 +568,28 @@ function freeStep(sim     ,r     ,dt     ,limp     ){
   if(limp){if(!r.st.limp){b.sk.fill(0);b.ga=0;b.gk.fill(0);r.st={limp:true};}return;}
   if(r.st.limp){r.st={};FL.wake(b);}                      // he has come round
   if(mode==='rising'){r.mode='rising';r.st.riseAt=t;r.act=null;FL.wake(b);}
+  else if(r.inf&&mode==='crawl'){
+   /* it crawls (zbody.ts zOnGround: its legs are gone, its arms are not): it moves by its own mover from here, so its
+      body goes back to its plan, which crawls, facing the way it lies (hips to head) */
+   const p=b.p,hx=p[JJ.HEA*3]-p[JJ.PEL*3],hy=p[JJ.HEA*3+1]-p[JJ.PEL*3+1];
+   if(hx*hx+hy*hy>.01)u.angle=DM().atan2(hy,hx);
+   r.g=ground(sim,u.x,u.y);
+   if(planInto(sim,r)){toWorld(u,r.Jp,r.Ts,r.g);taken(sim,r);FM.stats.crawls++;FM.stats.rises--;}
+   return;
+  }
   else{
    const a=r.act;
    if(a&&(t>=a.until||a.on&&(a.on.dead||a.on.alive===false||a.on.editorRemoved)))r.act=null;
    const o=optsOf(sim,r,false);
-   if(r.act&&M&&M.act){actInto(sim,r,o);FL.wake(b);r.act.res=M.act(b,r.act.st,o)||null;}
+   const MA=root.CinderFleshActs;
+   if(r.act&&MA&&MA.act){actInto(sim,r,o);FL.wake(b);r.act.res=MA.act(b,r.act.st,o)||null;}
    else{o.act=null;if(M&&M.lie)M.lie(b,r.st,o);}
    return;
   }
  }
  if(r.mode==='rising'){
-  if(limp||mode==='down'||mode==='falling'){r.mode='down';return;}
+  if(limp||mode==='down'){r.mode='down';return;}
+  if(mode==='falling'){refall(sim,r,r.fall&&r.fall.dir,r.fall?r.fall.why:'out');return;}
   /* the pose he is getting up to: his plan's, crouching where he is (body.ts), which his legs then straighten */
   r.g=ground(sim,u.x,u.y);
   if(!planInto(sim,r,FM.crouch)){taken(sim,r);return;}
@@ -574,25 +697,34 @@ function publish(sim     ,r     ,t     ){
 }
 
 /* ---- the step ------------------------------------------------------------------------------------------------------ */
+/* one of the infected going over, down or getting up (zbody.ts): with S.fleshModel.infected false it has no body then */
+const offFeet=(z     )=>{const b=z.bal;return !!b&&(b.mode==='falling'||b.mode==='down'||b.mode==='rising');};
 function stepAll(sim     ,dt     ){
  const F=sim._flesh;
  if(!ON()){if(F&&F.list.length)for(const r of F.list.slice())drop(sim,r);return;}
  const A=sim._bodyActive,t=sim.time;
- if(A&&A.size)for(const u of A)if(u&&u.cqc&&!u.cqc.rest&&!u.zombie&&!u.isRow&&!aloft(u)&&!REC.get(u))need(sim,u);
- if(sim.zFightWants&&sim._zFighters)for(const z of sim._zFighters)if(z&&!REC.get(z)&&sim.zFightWants(z))need(sim,z);
+ if(A&&A.size)for(const u of A)if(u&&u.cqc&&!u.cqc.rest&&!u.zombie&&!u.isRow&&!REC.get(u)&&!kept(u))need(sim,u);
+ if(sim.zFightWants&&sim._zFighters)for(const z of sim._zFighters)if(z&&!REC.get(z)&&!kept(z)&&sim.zFightWants(z)&&!(FM.infected===false&&offFeet(z)))need(sim,z);
  const G=sim._flesh;if(!G||!G.list.length)return;
  WORLD.ground=(x     ,y     )=>ground(sim,x,y);WORLD.sim=sim;
  const live=G.live;live.length=0;
  const list=G.list;
  for(let n=0;n<list.length;n++){
   const r=list[n],u=r.u,b=r.b;
-  if(u.editorRemoved||u.vehicle||u.thrown||u.carried&&u.carried!=='drag'||u.lifted||u.mounted!=null&&u.mounted!==false||aloft(u)){drop(sim,r);n--;continue;}
+  if(kept(u)){drop(sim,r);n--;continue;}
   const limp=limpOf(sim,u),mb=r.inf?u.bal:u.mbal,mode=mb&&mb.mode;
   if(b.mode!==2){
    r.g=ground(sim,u.x,u.y);
    const c=u.cqc,mine=c&&c===r.cq;
    let has=false;
-   if(r.inf)has=planInto(sim,r);
+   if(r.inf){
+    has=planInto(sim,r);
+    /* nothing wants it fighting any more (z-fight.ts) and it is on its feet: its body is let go of after a moment */
+    if(has&&!limp&&(mode==='up'||mode==='stagger'||mode==='crawl')&&sim.zFightWants&&!sim.zFightWants(u)){
+     r.unw=(r.unw||0)+dt;
+     if(r.unw>=FM.idleFor&&b.mode===1){drop(sim,r);n--;continue;}
+    }else r.unw=0;
+   }
    else if(c&&c.J&&!mine){r.Jp.set(c.J);has=true;}
    if(has){
     toWorld(u,r.Jp,r.T,r.g);
@@ -608,9 +740,12 @@ function stepAll(sim     ,dt     ){
    b.dt=dt;
    hits(sim,r);
    if(limp||!r.inf&&(mode==='down'||mode==='falling')||r.inf&&(mode==='falling'||mode==='down'&&!u.zcrawl)){
+    /* the infected's falls by the old clock (S.fleshModel.infected false): no body takes them */
+    if(r.inf&&FM.infected===false){drop(sim,r);n--;continue;}
     /* put out or killed on his feet, or a fall the balance made before his body was there to take it */
     const d=mb&&(r.inf?mb.fallDir:mb.dir)||null;
     if(!free(sim,r,d,limp?'out':mb&&mb.why||'out')){drop(sim,r);n--;continue;}
+    if(r.inf&&mb)mb.solid=true;                             // zbody.ts waits on its body from here
    }
   }
   if(b.mode===2){
@@ -639,13 +774,20 @@ function stepAll(sim     ,dt     ){
    fr++;
    /* he is where his hips are, and as high as his head is */
    const px=b.p[JJ.PEL*3],py=b.p[JJ.PEL*3+1];
-   if(px!==u.x||py!==u.y){u.x=px;u.y=py;if(sim.menMoved)sim.menMoved(u);}
+   if(px!==u.x||py!==u.y){u.x=px;u.y=py;if(sim.menMoved&&!u.isRow)sim.menMoved(u);}
    r.g=ground(sim,u.x,u.y);
    const top=Math.max(b.p[JJ.HEA*3+2]+b.cr[CC.C_HEAD*2]-r.g,b.p[JJ.CHE*3+2]+b.cr[CC.C_THO*2]-r.g);
    u._ph=clamp(top/r.stature,.12,1);
+   /* one of the infected has no posture of its own but a word (a row: _post and its LOW flag; a unit: written at once):
+      the word is the body's, step by step (locomotion.ts's classes: standing from 0.78, crouching from 0.34); one that
+      crawls is prone, as the horde's think says each time it thinks (zombies.ts), however its body is held up on its
+      arms, or the two would write over each other */
+   if(r.inf){const w=u.zcrawl?'prone':u._ph>=.78?'stand':u._ph>=.34?'crouch':'prone';if(u.posture!==w)u.posture=w;}
    if(u.path&&u.path.length)u.path=[];
   }else held++;
+  if(b.mode===2&&b.asleep&&r.restPub>=2&&u.cqc===r.cq){r.cq.t=t;FM.stats.rest++;continue;}
   publish(sim,r,t);
+  r.restPub=b.mode===2&&b.asleep?(r.restPub||0)+1:0;
  }
  FM.stats.held=held;FM.stats.free=fr;
 }

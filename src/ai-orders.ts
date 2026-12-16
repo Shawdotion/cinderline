@@ -166,21 +166,24 @@ P.playerTaskFor=function(spec: any,kind: any,key: any,at: any,c: any,team: any,t
 };
 /* Hand a task to a section. A player's order goes out over the net like anybody else's, from
    his company commander if he still has one; if the net cannot carry it, he is told so. */
-P.giveSectionTask=function(key: any,t: any){
+P.giveSectionTask=function(key: any,t: any,said?: any){
  const squad=(this.squads||[]).find((s: any)=>s.key===key);if(!squad)return false;
  const team=squad.team;
  if(this.reinsOf(key,team)==='auto')t.holdUntil=this.time+REINS.sectionHold;
  t.issued=this.time;
  const node=this.commandNet?.squads?.[key];
  const co=this.companyNode?.(team);
- const sent=this.transmitOrder?this.transmitOrder(team,key,t):false;
- if(!sent&&node){node.order={squad:key,intent:t.type,task:t,goal:t.at,issued:this.time,received:this.time};}
+ /* (Word of command 7.380) said aloud among them (word-of-command.ts): the men who heard it have it now, from his
+    mouth, and it does not go round by the company commander's net */
+ const sent=said?{link:'voice',at:this.time}:this.transmitOrder?this.transmitOrder(team,key,t):false;
+ if((!sent||said)&&node){node.order={squad:key,intent:t.type,task:t,goal:t.at,issued:this.time,received:this.time};}
  /* How it went: over the radio, by voice, by runner (ai-net.js) — and when it will get there. (Not
     `via`, which on an attack task is the flanking point.) */
  t.sentBy=sent&&sent.link||'direct';t.arrivesAt=sent&&sent.at!=null?sent.at:this.time;
  if(co){(co.issued??={})[key]=t;}
- /* The men stop taking per-man orders: the section is working as a section again. */
- for(const u of this.units)if(u.squad===key&&u.team===team){u.manual=false;u.manualUntil=0;u.formation=null;u.rakeUntil=0;u.boundElement=null;}
+ /* The men stop taking per-man orders: the section is working as a section again. (Word of command 7.380) Not the man
+    in the player's hands: he is the player's, whoever tells the section what. */
+ for(const u of this.units)if(u.squad===key&&u.team===team&&!u.possessed){u.manual=false;u.manualUntil=0;u.formation=null;u.rakeUntil=0;u.boundElement=null;}
  return true;
 };
 
@@ -202,7 +205,7 @@ P.groupOrder=function(ids: any,kind: any,at: any,opts: any){
  let sections=0;const runners=[];
  for(const key of whole){
   const t=this.playerTask(key,kind,at,{force:opts.force});
-  if(t&&this.giveSectionTask(key,t)){sections++;
+  if(t&&this.giveSectionTask(key,t,opts.said)){sections++;
    if(t.sentBy==='runner')runners.push(key+' (about '+Math.max(1,Math.round(t.arrivesAt-this.time))+' s)');}
  }
  const loose=partial;
@@ -305,9 +308,67 @@ P.readClick=function(ids: any,at: any){
 
 const REINS={hold:26,perMetre:.9,maxHold:75,sticky:['hold','cover','escort','suppress'],sectionHold:90};
 S.reinsModel=REINS;
+/* ---- (Word of command 7.380) whose side the player holds ---------------------------------------------------------
+
+   Which sides took the player's orders was never said anywhere. The battle had two states: AUTOPLAY, both companies
+   under their own commanders, and command, in which blue was the player's and red was always the machine's (reinsOf
+   answered 'auto' for team 1 whatever had been set, and every interface filter asked team===0). Now the player holds a
+   side, both or neither, and the header says which:
+
+     watch   neither: both companies fight under their own commanders (this.autoplay, as it always was). He may look
+             through anyone's eyes and step into any man; that man's section takes his spoken word for a while and is
+             then its company's again (REINS.sectionHold), as a section on AUTO reins does.
+     blue    blue's sections take his orders, by their reins (his alone, MINE; or their company's whenever he gives
+             none, AUTO); red is its own commanders'
+     red     the same with the sides changed
+     both    both sides his: a fight tried from either end, or two at one screen
+
+   A side he does not hold answers to its own commanders whatever reins were set for its sections. `held` remembers the
+   last sides held while he watches, so P goes back to them. */
+const CONTROL: any={watch:null,blue:[true,false],red:[false,true],both:[true,true]};
+S.controlModel={names:['watch','blue','red','both']};
+if(Array.isArray(S.battleShape))S.battleShape.push('held');
+P.playerHolds=function(team: any){
+ if(this.autoplay||team==null)return false;
+ const h=this.held;
+ return h?!!h[team]:team===0;
+};
+P.controlName=function(){
+ if(this.autoplay)return'watch';
+ const a=this.playerHolds(0),b=this.playerHolds(1);
+ return a&&b?'both':a?'blue':b?'red':'watch';
+};
+/* What changes for a side taken up or let go: its men drop the per-man orders of whoever had them; a side taken stops
+   where it is and waits to be told, unless its reins are AUTO, as TAKE COMMAND always did for blue; a side let go goes
+   back to its commanders, who think again at once. */
+P.controlChanged=function(before: any){
+ for(const t of [0,1]){
+  const now=this.playerHolds(t);if(now===!!before[t])continue;
+  for(const u of this.units){
+   if(u.team!==t||u.possessed)continue;
+   u.manual=false;u.manualUntil=0;u.commitUntil=0;
+   if(now&&this.reinsOf(u.squad,t)!=='auto'){u.path=[];u.slot=null;}
+  }
+  if(now)for(const key in this.commandNet?.squads||{}){const n=this.commandNet.squads[key];if(n.team===t&&n.order&&n.order.task&&n.order.task.by!=='player'&&this.reinsOf(key,t)!=='auto')n.order=null;}
+  const co=this.companyNode?.(t);if(co)co.nextAt=0;
+ }
+ this.armorManual=false;
+};
+P.setControl=function(name: any){
+ const want=CONTROL[name];
+ if(want===undefined)return this.controlName();
+ const before=[this.playerHolds(0),this.playerHolds(1)];
+ if(want===null)this.autoplay=true;
+ else{this.autoplay=false;this.held=[want[0],want[1]];}
+ this.planAt=0;
+ this.controlChanged(before);
+ const side=(t: any)=>t?'red':'blue';
+ this.log('CONTROL / '+this.controlName().toUpperCase(),want===null?'Both companies are fighting under their own commanders.':
+  'Yours: '+[0,1].filter(t=>this.playerHolds(t)).map(side).join(' and ')+'.'+(want[0]&&want[1]?'':' The '+side(want[0]?1:0)+' company fights under its own commanders.'));
+ return this.controlName();
+};
 P.reinsOf=function(key: any,team: any){
- if(team===1)return'auto';
- if(this.autoplay)return'auto';
+ if(!this.playerHolds(team))return'auto';
  return(this.reins&&this.reins[key])||this.reinsDefault||'player';
 };
 P.sectionReins=function(u: any){return u?this.reinsOf(u.squad,u.team):'player';};
@@ -316,37 +377,43 @@ P.setReins=function(keys: any,value: any){
  const list=Array.isArray(keys)?keys:[keys],changed=[];
  for(const key of list){
   if(!key)continue;
-  if(this.reins[key]===value&&this.reinsOf(key,0)===value)continue;
+  /* (7.380) the section's own side, which may be red's now */
+  const team=((this.squads||[]).find((s: any)=>s.key===key)||{team:0}).team;
+  if(this.reins[key]===value&&this.reinsOf(key,team)===value)continue;
   this.reins[key]=value;changed.push(key);
   const node=this.commandNet?.squads?.[key];
   if(value==='auto'){
-   for(const u of this.units)if(u.squad===key&&!u.team){u.manual=false;u.manualUntil=0;u.commitUntil=0;}
-   const co=this.companyNode?.(0);if(co)co.nextAt=0;
+   for(const u of this.units)if(u.squad===key&&u.team===team&&!u.possessed){u.manual=false;u.manualUntil=0;u.commitUntil=0;}
+   const co=this.companyNode?.(team);if(co)co.nextAt=0;
   }
   if(value==='player'){
    /* Taken: it stops where it is and waits to be told. A task the company gave it is withdrawn;
       a task the player gave it stands. */
    if(node&&node.order&&node.order.task&&node.order.task.by!=='player')node.order=null;
    const sec=this.sectionAI?.[key];if(sec&&!(node&&node.order)){sec.task=null;}
-   for(const u of this.units)if(u.squad===key&&!u.team&&u.alive&&!(node&&node.order)){u.path=[];u.slot=null;u.commitUntil=0;u.intent='Awaiting orders';}
+   for(const u of this.units)if(u.squad===key&&u.team===team&&u.alive&&!u.possessed&&!(node&&node.order)){u.path=[];u.slot=null;u.commitUntil=0;u.intent='Awaiting orders';}
   }
  }
  if(changed.length)this.log(value==='auto'?'REINS / RELEASED':'REINS / TAKEN',changed.join(', ')+(value==='auto'?' fighting under the company commander.':' under your direct command.'));
  return changed;
 };
-P.setAllReins=function(value: any,team=0){
+/* (7.380) team: a side, or 'held' for every side the player holds */
+P.setAllReins=function(value: any,team: any=0){
+ const teams=team==='held'?[0,1].filter(t=>this.playerHolds(t)):[team];
  this.reinsDefault=value;this.reins={};
- this.setReins(this.squads.filter((s: any)=>s.team===team).map((s: any)=>s.key),value);
+ this.setReins(this.squads.filter((s: any)=>teams.includes(s.team)).map((s: any)=>s.key),value);
  this.log(value==='auto'?'REINS / RELEASED':'REINS / TAKEN',value==='auto'?'The whole company is fighting under its own commanders.':'The whole company is under your direct command.');
  return value;
 };
-P.reinsReport=function(team=0){
- return this.squads.filter((s: any)=>s.team===team&&!s.destroyed).map((s: any)=>{
+/* (7.380) team: a side, or 'held' for every side the player holds */
+P.reinsReport=function(team: any=0){
+ const teams=team==='held'?[0,1].filter(t=>this.playerHolds(t)):[team];
+ return this.squads.filter((s: any)=>teams.includes(s.team)&&!s.destroyed).map((s: any)=>{
   const men=this.units.filter((u: any)=>u.alive&&u.squad===s.key);
   const held=men.filter((u: any)=>this.time<(u.manualUntil||0)).length;
   const sec=this.sectionAI?.[s.key];
   const t=sec?.task;
-  return{key:s.key,reins:this.reinsOf(s.key,team),men:men.length,
+  return{key:s.key,team:s.team,reins:this.reinsOf(s.key,s.team),men:men.length,
    obeying:held>0?Math.ceil(Math.max(...men.map((u: any)=>u.manualUntil||0))-this.time):
     t&&t.by==='player'&&t.holdUntil?Math.max(0,Math.ceil(t.holdUntil-this.time)):0,
    plan:this.plans?.[s.key]?.state||null,task:t?t.type:null,taskBy:t?t.by:null,status:sec?.status||null,drill:sec?.drill||null};
@@ -360,7 +427,7 @@ P.aiControls=function(u: any){
  if(u.zombie)return true;
  if(this.time<(u.manualUntil||0))return false;
  if(u.manual)return false;
- if(u.team===1||this.autoplay)return true;
+ if(!this.playerHolds(u.team))return true;
  if(this.sectionReins(u)==='auto')return true;
  return !!this.sectionHasTask?.(u.squad);
 };
@@ -374,15 +441,21 @@ P.holdReins=function(u: any,kind: any,at: any){
 };
 P.stepReins=function(){
  for(const u of this.units){
-  if(!u.alive||u.team!==0||!u.manualUntil||this.time<u.manualUntil)continue;
+  /* (7.380) any side's: a man of a side watched or held, given a while under orders from the man the player has, comes
+     back under his section when it runs out */
+  if(!u.alive||!u.manualUntil||this.time<u.manualUntil)continue;
   u.manualUntil=0;
   if(this.sectionReins(u)==='auto'){u.commitUntil=0;u.slotMoved=true;u.intent='Back under section command';}
  }
 };
+/* On: watching (control 'watch'). Off: the sides he held last, blue if none (7.380: setControl says which). */
 P.setAutoplay=function(on: any){
- this.autoplay=on;this.planAt=0;
- for(const u of this.units)if(!u.team){u.manual=false;u.manualUntil=0;u.commitUntil=0;if(!on){u.path=[];u.slot=null;}}
- if(!on)for(const key in this.commandNet?.squads||{}){const n=this.commandNet.squads[key];if(n.team===0&&n.order&&n.order.task&&n.order.task.by!=='player'&&this.reinsOf(key,0)!=='auto')n.order=null;}
+ const before=[this.playerHolds(0),this.playerHolds(1)];
+ this.autoplay=!!on;this.planAt=0;
+ if(!on&&!(this.held&&(this.held[0]||this.held[1])))this.held=[true,false];
+ /* (as before 7.380, blue's men lose any per-man order whichever way it goes) */
+ for(const u of this.units)if(!u.team&&!u.possessed){u.manual=false;u.manualUntil=0;u.commitUntil=0;}
+ this.controlChanged(before);
  this.armorManual=false;
  const co=this.companyNode?.(0);if(co)co.nextAt=0;
  this.log(on?'OBSERVER MODE':'PLAYER COMMAND',on?'Both companies are fighting under their own commanders.':'Your sections await orders.');
@@ -512,6 +585,7 @@ P.formationStatus=function(team: any){
 P.setup=function(){
  setup.call(this);
  this.reins={};this.reinsDefault=S.settings?.reins==='auto'?'auto':'player';
+ this.held=[true,false];
  this.boundGroups=[];this.formationGroups=[];this.formationCount=0;
 };
 P.step=function(dt: any){

@@ -141,15 +141,16 @@ P.zBody=function(u: any){
  zb=u.zb={n:0,kind,mass,tk,omega:om,
   trunk:reserve,reserve,
   legs:{l:{cap:1,broken:false},r:{cap:1,broken:false}},
-  arms:{l:{cap:1,broken:false,hand:true},r:{cap:1,broken:false,hand:true}},
+  arms:{l:{cap:1,broken:false,hand:true,palsy:false},r:{cap:1,broken:false,hand:true,palsy:false}},
   jaw:false,eyes:{l:true,r:true},cord:null,pelvis:false,collapsed:false,burn:0,
-  dprime:kind==='runner'?ZB.runner.dprime:null,lockUntil:0,pending:null,lastPart:null};
- if(!u.bal)u.bal={mode:'up',until:0,steps:0,fallDir:null,t0:0};
+  dprime:kind==='runner'?ZB.runner.dprime:null,lockUntil:0,pending:null,lastPart:null,
+  skull:null};                                     // the head as structures (S.skullModel, below): made at its first hit
+ if(!u.bal)u.bal={mode:'up',until:0,steps:0,fallDir:null,t0:0,solid:false,exAt:-1};
  if(kind==='runner')(this._zRunners||(this._zRunners=[])).push(u);
  return zb;
 };
 const bearing=(leg: any)=>!leg.broken&&leg.cap>=ZB.buckle;
-const armWorks=(arm: any)=>!arm.broken&&arm.cap>.15;
+const armWorks=(arm: any)=>!arm.broken&&arm.cap>.15&&!arm.palsy;   // palsy: its strip of the motor cortex lost (S.skullModel)
 P.zLegsBearing=function(u: any){const zb=this.zBody(u);if(zb.cord||zb.pelvis||zb.collapsed||this.time<zb.lockUntil)return 0;return(bearing(zb.legs.l)?1:0)+(bearing(zb.legs.r)?1:0);};
 P.zArmsWorking=function(u: any){const zb=this.zBody(u);if(zb.cord==='cervical'||this.time<zb.lockUntil)return 0;return(armWorks(zb.arms.l)?1:0)+(armWorks(zb.arms.r)?1:0);};
 /* What its legs give it: 1 sound, the lesser leg's capacity when both bear, a drag on one, nothing on none. */
@@ -163,8 +164,17 @@ P.legCap=function(u: any){
 P.zCanBite=function(u: any){return!(ZB.on&&u&&u.zb&&(u.zb.jaw||u.zb.cord==='cervical'));};
 P.zCanGrip=function(u: any){if(!ZB.on||!u||!u.zb)return true;const a=u.zb.arms;return u.zb.cord!=='cervical'&&(a.l.hand&&armWorks(a.l)||a.r.hand&&armWorks(a.r));};
 /* How much it sees with: 1 both eyes, .5 one, 0 blind (it hunts by ear). infected-mind.js reads it; the sight wrapper
-   below makes a blind one see nothing until it does. */
-P.zSees=function(u: any){if(!ZB.on||!u||!u.zb)return 1;const e=u.zb.eyes;return((e.l?1:0)+(e.r?1:0))/2;};
+   below makes a blind one see nothing until it does. (The head as structures, S.skullModel) what the eyes take in is
+   seen at the back of the brain, each half of the field on the far side (Holmes 1918, from missile wounds of the
+   visual cortex): with one visual pole lost it sees half, with both nothing, whatever its eyes. */
+P.zSees=function(u: any){
+ if(!ZB.on||!u||!u.zb)return 1;const e=u.zb.eyes,H=u.zb.skull;let s=((e.l?1:0)+(e.r?1:0))/2;
+ if(H&&CS()){const c=((H.occ.l>.5?1:0)+(H.occ.r>.5?1:0))/2;if(c<s)s=c;}
+ return s;
+};
+/* How much it hears with (S.skullModel): 1 both inner ears, .5 one, 0 none. Nothing reads it yet: the infected's
+   hearing (infected-mind.ts) has no place for an ear of its own. */
+P.zHears=function(u: any){const H=u&&u.zb&&u.zb.skull;if(!H||!CS())return 1;return((H.ears.l?1:0)+(H.ears.r?1:0))/2;};
 P.zDown=function(u: any){const b=u&&u.bal;return!!(ZB.on&&b&&b.mode!=='up'&&b.mode!=='crawl');};
 
 /* The renderer's and the mover's projections: zhp for whatever reads zombies.js's hit points, hp kept at or above the
@@ -238,8 +248,17 @@ P.hitPart=function(u: any,p: any){
    rounds in it that stop it, as this body has it now. Upright, with the flown part: from the orbits (which a round with
    the energy goes on through) to the crown, across the box; the strips of the midface and the mouth are luck he does
    not reckon on. Lying down, or with the part from the shares: the whole box, at the brain's share. Without this
-   file's body (the 5.3 rule): the whole box, every round in it. Null when nothing in the head stops it. */
-P.headStopZone=function(posture: any,E: any){
+   file's body (the 5.3 rule): the whole box, every round in it. Null when nothing in the head stops it.
+   (The head as structures, S.skullModel) the band is where this round, from in front of a sound head, ends one (skull.ts
+   zone, by the round: w the weapon, its mass, calibre and pellets), over the ground under a head of the battle's size,
+   and aim the band's middle; a lying head as the battle lies it (wounds.ts's box, the head the right way up). */
+P.headStopZone=function(posture: any,E: any,w?: any){
+ const K=CS();
+ if(K){
+  const Z=skullZone(K,E,w);if(!Z)return null;
+  const o=posture==='prone'?.315:(ZB.stature-K.G.href/2)*(posture==='crouch'?.7:1);
+  return{lo:o+Z.lo,hi:o+Z.hi,w:Z.w,share:Z.share,aim:o+(Z.lo+Z.hi)/2,across:Z.mid};
+ }
  const H=S.headModel||{w:.23,h:.29,skull:150},skull=ZB.on?ZB.skull:H.skull;
  if(!(E>=skull))return null;
  const share=ZB.on?(ZB.shares.brain.find((s: any)=>s[0]==='brain')||[0,0])[1]:1;
@@ -268,10 +287,22 @@ P.zInjure=function(u: any,hp: any,E: any,kind: any,from: any){
  const broke=(k: any)=>{ZB.stats.broken[k]=(ZB.stats.broken[k]||0)+1;};
  const legOf=(s: any)=>zb.legs[s],armOf=(s: any)=>zb.arms[s];
  let fallNow=false,legFailed=false;
- switch(part){
+ const HK=hp.head?CS():null;
+ if(HK){
+  /* (S.skullModel) the head as structures: what the track, the blow or the blade took of it (above), and what that does.
+     A death by the head is declared here and nowhere else (a round: 'head destroyed'; a blow or a blade: its own word). */
+  const H=this.zHead(u),hd=hp.head;
+  if(hd.kind==='track')HK.take(H,hd.res,this.time);
+  const r=headTakes(zb,H,HK);
+  if(r.ends){
+   this.stats.zombieHeadKills=(this.stats.zombieHeadKills||0)+1;SK.stats.ends[r.why]=(SK.stats.ends[r.why]||0)+1;
+   this.zKill(u,hd.why||'head destroyed','dropped',credit);return;
+  }
+  if(r.cord){zb.cord='cervical';broke('cspine');fallNow=true;SK.stats.cords++;}
+ }else switch(part){
   case'brain':
    if(E>=ZB.skull){this.stats.zombieHeadKills=(this.stats.zombieHeadKills||0)+1;this.zKill(u,'head destroyed','dropped',credit);return;}
-   u.stunUntil=Math.max(u.stunUntil||0,this.time+ZB.concussion[0]+(ZB.concussion[1]-ZB.concussion[0])*clamp(E/ZB.skull,0,1));
+   if(!CS())u.stunUntil=Math.max(u.stunUntil||0,this.time+ZB.concussion[0]+(ZB.concussion[1]-ZB.concussion[0])*clamp(E/ZB.skull,0,1));   // (S.skullModel: no stun)
    break;
   case'eye':zb.eyes[side]=false;break;
   case'jaw':if(breaks){zb.jaw=true;broke('jaw');}break;
@@ -325,6 +356,182 @@ P.zKill=function(u: any,reason: any,mode: any,from: any){
  this.incapacitate(u,true,reason);
 };
 
+/* ---- THE HEAD, AS STRUCTURES (S.skullModel; skull.ts, decided 2026-12-15) ----------------------------------------------
+   Until this a round of 150 J or more in the upper 55 % of the head box ended any of them at once, the rest of the head
+   did nothing, a blow to the head of one on its feet stunned it and never ended it, and a blade ended it by a severity.
+   What keeps one of them going is its hindbrain and the cord below it; the rest of what is in its skull it can lose. So
+   each carries its head as skull.ts's solids (zb.skull: what is left of each structure, the plates' cracks, the pits
+   blows have driven in, the openings), placed where the battle has its head: a body with a solid body by that body's
+   own head, neck and shoulders (flesh-men.ts), otherwise over its feet by its posture at the middle of the battle's own
+   head box (wounds.ts bodyVolumes), its crown at its stature, facing the way it faces, the size of that box
+   (physique.ts box.head).
+     a round    a track along its own line from where it met the head box (the point the flight gives and its
+                velocity): what the cavity round the track takes, and whether the box bursts. A round that met a lying
+                head comes along its line too. A fragment counted rather than flown (explosions.ts) comes along its line
+                from the burst, across the head at a place drawn on the body's own dice (the flight did not say where on
+                the patch). A line that passes the head by inside its box does nothing.
+     a blow     energy at a site against the plate there, adding up (skull.ts blow), from melee-contact.ts zStrike.
+     a blade    a depth along a path (skull.ts stab), the neck's cord with it, from melee-contact.ts zStrike.
+   What each loss does: the hindbrain destroyed or the box burst, it is ended (zInjure below: zKill, 'head destroyed' for
+   a round; melee-contact.ts's own words for a blow or a blade); the cord cut, down for good and alive, as before; an eye
+   or a visual pole, blind on that side (zSees); the jaw broken or both its closing muscles lost, no bite (zCanBite); an
+   arm's strip of the motor cortex, the arm on the far side (armWorks); the cerebellum, the margin it keeps over its
+   feet and the step it catches itself with, both as what is left of it (the balance law, unchanged, below), and its
+   running; the inner ears (zHears). Nothing here stuns: they are not knocked senseless. A blow that turns the head
+   still moves the body by its momentum (melee-contact.ts, the balance). The men's sums read the same solids
+   (headStopZone). Off (S.skullModel.on=false), or with skull.js not loaded, the old head to the bit. */
+const SK: any={on:true,
+ cblRun:.5,                   // with less of its cerebellum than this it cannot run (EST: running asks the timing walking spares)
+ counted:{r:.12,tries:8},     // m (times its head's size): the disc across a counted fragment's line it is drawn on
+ stats:{tracks:0,passed:0,contact:0,ends:{},cords:0,eyes:0,jaws:0,palsies:0,blows:0,stabs:0,zones:0}};
+S.skullModel=SK;
+{const L=S.livingSwitches||(S.livingSwitches=[]);if(!L.includes('skullModel'))L.push('skullModel');}
+function CS(){return SK.on&&ZB.on?((globalThis as any).CinderSkull||null):null;}
+P.zSkullOn=function(){return!!CS();};                // for the men's sums (fire-modes.ts, zombies.ts, beliefs.ts)
+/* Its head: made at its first hit, the size of its head box against skull.ts's reference head. */
+P.zHead=function(u: any){
+ const K=CS();if(!K||!u)return null;
+ const zb=this.zBody(u);if(zb.skull)return zb.skull;
+ const B=this.bodyBox?this.bodyBox(u):null;
+ return zb.skull=K.state(B&&B.head>0?B.head:1);
+};
+/* Where its head is: {o the middle of it, f the way the face looks, l its left, u its crown}, in the world; where the
+   battle meets it, which is not one place for a round and a blow (via 'blow': melee-contact.ts's boxes).
+     a round   off its feet (u._solid 2) its solid body is where the flight meets it (wounds.ts bodyVolumes, flesh-men.ts
+               fleshVolumes), so its head is that body's head; lying, wounds.ts's lying head box (.62 m on along its
+               facing, .18-.45 m up); else the head box over its feet, the crown at its stature, whatever stoop its drawn
+               body has.
+     a blow    lying (prone, or its balance down or falling: melee-contact.ts lyingOf), the blows' lying head box (.62 m on,
+               up to .24 m); else the head box over its feet, moved where its drawn body has its head (body.ts bodyShift,
+               as melee-contact.ts boxesOf moves it), turned as that body's head is turned.
+   A lying head lies the way its solid body's does when that body is down on the ground; else with its crown along its
+   facing (as both boxes lie it), face down when it fell forward and up when it fell back (zbody.ts's own fall line). */
+const FR: any={o:[0,0,0],f:[1,0,0],l:[0,1,0],u:[0,0,1]};
+P.zHeadFrame=function(u: any,out?: any,via?: any){
+ const F=out||{o:[0,0,0],f:[1,0,0],l:[0,1,0],u:[0,0,1]},K=CS();
+ const a=u.angle||0,c=CinderDMath.cos(a),s=CinderDMath.sin(a),g=this.heightAt?this.heightAt(u.x,u.y)||0:0;
+ const b=K&&this.fleshOf?this.fleshOf(u):null,p=b&&b.p&&b.p.length>=24?b.p:null;
+ /* its solid body's head, neck and shoulders (flesh.ts: head 3, neck 2, left shoulder 4, right 7), wherever it is */
+ const J=p?K.frameFromJoints([p[9],p[10],p[11]],[p[6],p[7],p[8]],[p[12],p[13],p[14]],[p[21],p[22],p[23]]):null;
+ const blow=via==='blow';
+ if(!blow&&J&&u._solid===2){F.o=J.o;F.f=J.f;F.l=J.l;F.u=J.u;return F;}
+ const B=this.bodyBox?this.bodyBox(u):null,bz=B&&B.z>0?B.z:1,bh=B&&B.head>0?B.head:1,href=K?K.G.href:.2275;
+ const bal=u.bal,lying=u.posture==='prone'||blow&&!!bal&&(bal.mode==='down'||bal.mode==='falling');
+ if(lying){
+  const fw=.62*bz;F.o=[u.x+c*fw,u.y+s*fw,g+(blow?.12:.315)*bh];
+  if(J&&J.o[2]-g<.5){F.f=J.f;F.l=J.l;F.u=J.u;}
+  else{const d=bal&&bal.fallDir,down=!d||d.x*c+d.y*s>=0;F.u=[c,s,0];F.f=down?[0,0,-1]:[0,0,1];F.l=down?[s,-c,0]:[-s,c,0];}
+  return F;
+ }
+ F.o=[u.x,u.y,g+(ZB.stature-href/2)*(u.posture==='crouch'?.7:1)*bz];        // crouching, wounds.ts's .7
+ F.f=[c,s,0];F.l=[s,-c,0];F.u=[0,0,1];                                        // its left (sin a, -cos a): hitPart's
+ if(blow){
+  const sh=this.bodyShift?this.bodyShift(u,SHB):null,h=sh&&sh.head;           // crouching, in plan only (as boxesOf)
+  if(h){F.o=[F.o[0]+c*h[0]+s*h[1],F.o[1]+s*h[0]-c*h[1],F.o[2]+(u.posture==='crouch'?0:h[2])];}
+  if(J){F.f=J.f;F.l=J.l;F.u=J.u;}
+ }
+ return F;
+};
+const SHB: any={head:[0,0,0],chest:[0,0,0],abdomen:[0,0,0]};
+/* The round as skull.ts takes it: its energy, its mass, a bullet, a ball (a pellet: arsenal.ts marks it) or a fragment,
+   and a bullet's calibre from the weapon that fired it when that weapon's round is this one (weapons.ts names it:
+   '5.56×45 mm'), else skull.ts's from its mass. */
+const calOf=(w: any)=>{const m=w&&typeof w.caliber==='string'?/^(\d+(?:\.\d+)?)\s*[×x]/.exec(w.caliber):null;return m?+m[1]/1000:0;};
+function roundOf(sim: any,p: any,E: any){
+ const kind=p.kind==='fragment'?'fragment':p.sphere?'ball':'bullet';let cal=0;
+ if(kind==='bullet'&&p.owner!=null&&sim.weaponSpec){
+  const o=sim.entity?sim.entity(p.owner):null,w=o&&!o.zombie?sim.weaponSpec(o):null;
+  if(w&&w.mass>0&&Math.abs(w.mass-(p.mass||0))<1e-5)cal=calOf(w);
+ }
+ return{E,m:p.mass>0?p.mass:.004,cal,kind};
+}
+/* The track a round makes through its head: {res (skull.ts track's), contact, dir (its line in the world)}, or null when
+   its line passes the head by inside the box. Reads the head; skull.ts take writes it (zInjure). */
+P.zHeadRound=function(u: any,p: any,E?: any){
+ const K=CS();if(!K||!u||!p||p.x==null||p.z==null)return null;
+ const H=this.zHead(u),F=this.zHeadFrame(u,FR),s=H.s,e=E!=null?E:Math.max(0,p.energy||0);
+ let wx=p.vx||0,wy=p.vy||0,wz=p.vz||0,contact=false;
+ /* AT ARM'S LENGTH. The round leaves the muzzle of the weapon in his hands (muzzles.ts), and with one of them inside the
+    weapon's length the muzzle is inside its head box: the flight meets the box where the round starts, the same spot
+    every shot, and lays it at a point five centimetres off, at twice its speed and steeply up (stops.md: 30 rounds
+    of 1549 J at 0.9 m did nothing). A muzzle is not inside a head: the bore he laid it on is pressed to it or past it,
+    and the round goes in where the bore points. So a round that met the head box where it left his muzzle is taken
+    along his bore (muzzles.ts manMuzzle's), entering from his side. */
+ const sh=p.kind!=='fragment'&&p.owner!=null&&this.entity?this.entity(p.owner):null,mz=sh&&sh._muzzle;
+ if(mz&&mz.ax!=null){const dx=p.x-mz.x,dy=p.y-mz.y,dz=p.z-mz.z;if(dx*dx+dy*dy+dz*dz<1e-4&&(mz.ax||mz.ay||mz.az)){wx=mz.ax;wy=mz.ay;wz=mz.az;contact=true;}}
+ const d=K.dirToHead(F,wx,wy,wz),R=roundOf(this,p,e),opt={now:this.time};
+ let res: any=null;
+ if(!p.counted)res=K.track(H,K.toHead(F,p.x,p.y,p.z),d,R,opt);
+ else{
+  /* along its line from the burst, through a place on the disc the head shows that way, until one meets it */
+  const l=Math.hypot(d[0],d[1],d[2])||1,n=[d[0]/l,d[1]/l,d[2]/l];
+  let ax=-n[1],ay=n[0],az=0;const al=Math.hypot(ax,ay);if(al<1e-6){ax=1;ay=0;}else{ax/=al;ay/=al;}
+  const bx=n[1]*az-n[2]*ay,by=n[2]*ax-n[0]*az,bz=n[0]*ay-n[1]*ax;
+  for(let i=0;i<SK.counted.tries&&!(res&&res.touched);i++){
+   const r=Math.sqrt(this.zRand(u))*SK.counted.r*s,t=this.zRand(u)*2*Math.PI,ca=r*CinderDMath.cos(t),cb=r*CinderDMath.sin(t);
+   res=K.track(H,[ax*ca+bx*cb,ay*ca+by*cb,az*ca+bz*cb],d,R,opt);
+  }
+ }
+ if(!res||!res.touched)return null;
+ return{res,contact,dir:[wx,wy,wz]};
+};
+/* The part of its head a thing coming along a line meets (melee-contact.ts names the part a blow lands on by it):
+   {part ('brain' the brain case, 'eye', 'face', 'jaw', 'neck', 'cspine'), side, key (the plate)}; null when off. */
+P.zHeadPart=function(u: any,at: any,dir: any){
+ const K=CS();if(!K||!u||!at||!dir)return null;
+ const H=this.zHead(u),F=this.zHeadFrame(u,FR,'blow');
+ return K.partAt(H,K.toHead(F,at[0],at[1],at[2]),K.dirToHead(F,dir[0],dir[1],dir[2]));
+};
+/* A blow or a blade at its head (melee-contact.ts zStrike hands it meleeWound's result: its mechanism; En, the energy
+   along the surface's normal; area, the face of the thing in cm2; depth, how far a blade went in by its bones; where it
+   met, res.at, and its line, res.dir; what struck, res.obj). True when the head took it; false when off (the old rule). */
+const REGION_OF: any={brain:'brain',eye:'brain',face:'brain',jaw:'brain',neck:'chest',cspine:'chest'};
+P.zHeadStrike=function(u: any,part: any,res: any,by: any){
+ const K=CS();if(!K||!u||u.dead||!res||!res.at||!res.dir)return false;
+ if(res.mech==='blunt'&&(part==='neck'||part==='cspine'))return false;    // the neck's column breaks by force (zInjure), as before
+ const H=this.zHead(u),F=this.zHeadFrame(u,FR,'blow');
+ const p=K.toHead(F,res.at[0],res.at[1],res.at[2]),d=K.dirToHead(F,res.dir[0],res.dir[1],res.dir[2]);
+ let out: any,kind;
+ if(res.mech==='blunt'){
+  out=K.blow(H,p,d,Math.max(0,res.En||0),(res.area>0?res.area:20)*1e-4);kind='blow';SK.stats.blows++;
+ }else{
+  const O=S.meleeObjects,o=res.obj!=null&&O&&O[res.obj]?O[res.obj].phys:null,point=res.mech==='stab',depth=Math.max(0,res.depth||0);
+  /* what goes in: a point its own half-width (8 mm when not known, EST); an edge the half-chord it cuts at that depth in
+     a head of about 9 cm radius, no longer than half its own edge (EST) */
+  const half=point?(o&&o.point&&o.point.width>0?o.point.width/2:.008):Math.min(o&&o.edge&&o.edge.len>0?o.edge.len/2:.05,Math.sqrt(2*.09*depth)+.004);
+  /* an edge lies along the blade, out from the shoulder that swings it (1.43 m up: a man of 1.75 m's, EST); skull.ts
+     lays it square to the path */
+  const sw=!point&&by!=null?(typeof by==='object'?by:this.entity?this.entity(by):null):null;
+  const edge=sw&&sw.x!=null?K.dirToHead(F,F.o[0]-sw.x,F.o[1]-sw.y,F.o[2]-((this.heightAt?this.heightAt(sw.x,sw.y)||0:0)+1.43)):null;
+  out=K.stab(H,p,d,depth,half,{point,edge});kind='stab';SK.stats.stabs++;
+ }
+ const why=res.mech==='blunt'?'skull crushed':res.mech==='cut'?'cleaved into the brain':'blade into the brain';
+ this.zInjure(u,{region:REGION_OF[part]||'brain',part:out.part||part,side:out.side==='r'?'r':'l',head:{kind,res:out,why}},0,res.mech==='blunt'?'blunt':'blade',by);
+ return true;
+};
+/* What the head's losses do to the body (zInjure calls it): {ends, why, cord}. */
+function headTakes(zb: any,H: any,K: any){
+ if(H.end)return{ends:true,why:H.end,cord:false};
+ const cord=H.cord<=K.K.cordCut&&zb.cord!=='cervical';
+ if(!H.eyes.l&&zb.eyes.l){zb.eyes.l=false;SK.stats.eyes++;}
+ if(!H.eyes.r&&zb.eyes.r){zb.eyes.r=false;SK.stats.eyes++;}
+ if((H.jaw.bone||!H.jaw.l&&!H.jaw.r)&&!zb.jaw){zb.jaw=true;SK.stats.jaws++;}
+ /* each arm from the strip on the far side (Penfield and Boldrey 1937) */
+ if(H.motor.l<=.5&&!zb.arms.r.palsy){zb.arms.r.palsy=true;SK.stats.palsies++;}
+ if(H.motor.r<=.5&&!zb.arms.l.palsy){zb.arms.l.palsy=true;SK.stats.palsies++;}
+ return{ends:false,why:null,cord};
+}
+/* What the men reckon a round in the head does (fire-modes.ts zFirePlan, zombies.ts headShotBetter, through
+   headStopZone): skull.ts zone, the round over the front of a sound head, kept by the round. */
+const ZONES=new Map();
+function skullZone(K: any,E: any,w: any){
+ const kind=w&&w.pellets>1?'ball':'bullet',m=w&&w.mass>0?w.mass:.004,cal=kind==='bullet'?calOf(w):0;
+ const key=kind+'|'+Math.round(m*1e5)+'|'+Math.round(cal*1e5)+'|'+Math.round(E||0);
+ let Z=ZONES.get(key);
+ if(Z===undefined){const z=K.zone({E:E||0,m,cal,kind});Z=z.stops?z:null;ZONES.set(key,Z);SK.stats.zones++;}
+ return Z;
+}
+
 /* ---- balance ----------------------------------------------------------------------------------------------------------
    Impulses in one step add (the nine pellets of one charge arrive in one step); the balance is judged once, at the end
    of the step, against the margin it had then. J {x, y} in N·s. */
@@ -371,13 +578,16 @@ function marginToward(sim: any,u: any,dx: any,dy: any){
 P.zResolveImpulse=function(u: any){
  const zb=u.zb,pend=zb.pending;zb.pending=null;
  if(!pend||u.dead||!u.alive)return;
+ /* (Flesh and bone) what pushed it reaches its solid body, where it has one: held, the push shows and its muscles take
+    it back; falling or lying, it moves the body (flesh-men.ts fleshPushed) */
+ if(this.fleshPushed)this.fleshPushed(u,{x:pend.x,y:pend.y,why:'push'},null);
  const b=u.bal;
  if(b.mode==='down'||b.mode==='falling'||u.posture==='prone'&&b.mode!=='rising')return;   // nothing to knock over
  const dvx=pend.x/zb.mass,dvy=pend.y/zb.mass;
  const sx=dvx/zb.omega,sy=dvy/zb.omega,shift=Math.hypot(sx,sy);
  if(shift<1e-6)return;
  const {excess}=marginToward(this,u,sx,sy);
- b.ex=sx;b.ey=sy;                                  // where the push put the XcoM (the drawing's sway)
+ b.ex=sx;b.ey=sy;b.exAt=this.time;               // where the push put the XcoM (the drawing's sway), and when
  if(excess<=0){b.sway={x:sx,y:sy,at:this.time};return;}
  if(b.mode==='rising'){this.zFall(u,{x:sx/shift,y:sy/shift},'pushed');return;}
  const legs=this.zLegsBearing(u);
@@ -404,9 +614,17 @@ P.zFall=function(u: any,dir: any,why: any){
   else if(b.legFailSide){const s=b.legFailSide==='l'?1:-1;d={x:-CinderDMath.sin(a)*s,y:CinderDMath.cos(a)*s};}
   else d={x:CinderDMath.cos(a),y:CinderDMath.sin(a)};
  }
+ /* (Flesh and bone) where its body can take the fall (flesh-men.ts fleshZFall) it goes over as a body goes: its place is
+    its hips and its height its head's, so nothing slides it, and it is lying when its body has landed (which writes
+    'down'), not in the step it began to go. Without a body it lies at once and slides by the old clock. It is asked
+    before its balance says 'falling': one that had no body until now has it made from its plan as it stood, where the
+    plan lays down any whose balance says falling (z-fight.ts), and sixty walkers whose legs gave were lying in the
+    first step. */
+ const solid=!!(this.fleshZFall&&this.fleshZFall(u,d,why));
  b.mode='falling';b.why=why;b.t0=this.time;b.until=this.time+ZB.fallFor;b.fallDir=d;
  b.travel=speed*(speed>2.2?.75:.45)*ZB.fallFor;b.moved=0;b.legFailAt=null;
- u.posture='prone';
+ b.solid=solid;
+ if(b.solid)b.travel=0;else u.posture='prone';
  gate(this,u,b.until+ZB.lieFor);
  this.zDropGrapple(u);
  ZB.stats.falls++;
@@ -455,6 +673,11 @@ P.zStepBodies=function(dt: any){
    const want=b.dist*t,mv=want-b.moved;b.moved=want;
    if(mv>0){const nx=u.x+b.dir.x*mv,ny=u.y+b.dir.y*mv;if(!(this.zStandBlocked?this.zStandBlocked(u,nx,ny):this.blocked(nx,ny,.23))){u.x=nx;u.y=ny;}else b.dist=b.moved;}
    if(this.time>=b.until){b.mode='up';b.until=0;u.staggerUntil=0;}
+  }else if(b.mode==='falling'&&b.solid){
+   /* its body is falling (flesh-men.ts writes 'down' when it has landed); if the body was let go of meanwhile (it was
+      thrown, or taken off the field), it lies at once as it did */
+   if(this.fleshFree&&this.fleshFree(u))gate(this,u,this.time+ZB.lieFor);
+   else{b.solid=false;b.mode='down';b.until=this.time+ZB.lieFor;b.landed=this.time;u.posture='prone';}
   }else if(b.mode==='falling'){
    const t=clamp((this.time-b.t0)/ZB.fallFor,0,1),eased=1-(1-t)*(1-t);
    const want=b.travel*eased,mv=want-b.moved;b.moved=want;
@@ -464,8 +687,11 @@ P.zStepBodies=function(dt: any){
    if(u.thrown)b.until=Math.max(b.until,this.time+ZB.lieFor);   // still in the air
    else if(this.time>=b.until&&b.until!==Infinity)this.zOnGround(u);
   }else if(b.mode==='rising'){
-   if(this.time>=b.until){
-    if(this.zLegsBearing(u)>=1){b.mode='up';b.until=0;u.zcrawl=false;u.posture='stand';u.staggerUntil=0;ZB.stats.rises++;}
+   /* (Flesh and bone) its body gets up by its own strength (flesh-moves.ts): it is up when its body is held on its feet
+      again, not at the end of a clock; one whose body cannot get up is put down again by flesh-men.ts */
+   if(b.solid&&this.fleshFree&&this.fleshFree(u))gate(this,u,this.time+.2);
+   else if(b.solid||this.time>=b.until){
+    if(this.zLegsBearing(u)>=1){b.mode='up';b.until=0;b.solid=false;u.zcrawl=false;u.posture='stand';u.staggerUntil=0;ZB.stats.rises++;}
     else this.zOnGround(u);
    }
   }
@@ -511,11 +737,32 @@ P.applyProjectileHit=function(u: any,p: any){
  u.staggerUntil=stag;u.zcrawl=was.zcrawl;u.zlegs=was.zlegs;u.posture=was.posture;
  this.zBody(u);
  const hp=this.hitPart(u,p);
+ /* (S.skullModel) a round in the head box: its track through the head's solids (above); a line that passes the head by
+    inside its box does nothing */
+ const inHead=hp.region==='brain'&&!!CS(),HT=inHead?this.zHeadRound(u,p,E):null;
+ if(inHead){
+  if(!HT){
+   SK.stats.passed++;u.lastHit={region:hp.region,part:'none',energy:Math.round(E),severity:0,time:this.time};
+   /* nobody saw it go in: the record of a round in its head that beliefs.ts K1 made of it, inside this call, is no
+      evidence of anything */
+   const K1=u._khit,k1=K1&&K1.length?K1[K1.length-1]:null;
+   if(k1&&k1.t===this.time&&k1.kind==='face')K1.pop();
+   return;
+  }
+  SK.stats.tracks++;if(HT.contact)SK.stats.contact++;
+  hp.part=HT.res.part||'brain';hp.side=HT.res.side==='r'?'r':'l';hp.head={kind:'track',res:HT.res};
+ }
  u.lastHit={region:hp.region,part:hp.part,energy:Math.round(E),severity:+(E/1200).toFixed(2),time:this.time};
- if(u.lastImpulse&&u.lastImpulse.time===this.time)u.lastImpulse.energy=E*(ZB.deposit[hp.region]??.5);
+ if(u.lastImpulse&&u.lastImpulse.time===this.time)u.lastImpulse.energy=HT?HT.res.dep:E*(ZB.deposit[hp.region]??.5);
  /* The push: the round's momentum, the share it gave up in the body (bodies.js), or most of it for a ball or a slug. */
  const speed=Math.hypot(p.vx||0,p.vy||0,p.vz||0);
- if(speed>0&&p.mass>0){
+ if(HT&&p.mass>0){
+  /* (S.skullModel) what the head kept of it: all of it when the round stopped there, else the momentum of the energy it
+     gave up (1 - sqrt(1 - f)), along the round's own line (at arm's length, his bore), at the speed its energy gives */
+  const f=clamp(HT.res.dep/Math.max(E,1e-9),0,.99),kept=HT.res.stopped?1:1-Math.sqrt(1-f),J=p.mass*Math.sqrt(2*E/p.mass)*kept;
+  const D=HT.dir,dl=Math.hypot(D[0],D[1],D[2])||1;
+  this.bodyImpulse(u,'com',{x:D[0]/dl*J,y:D[1]/dl*J},hp.part);
+ }else if(speed>0&&p.mass>0){
   const f=ZB.deposit[hp.region]??.5,kept=p.sphere?ZB.sphereKept:1-Math.sqrt(1-clamp(f,0,.99)),J=p.mass*speed*kept;
   this.bodyImpulse(u,'com',{x:(p.vx||0)/speed*J,y:(p.vy||0)/speed*J},hp.part);
  }
@@ -540,6 +787,23 @@ P.addWound=function(u: any,region: any,severity: any,cause: any,energy: any,owne
   return;
  }
  const hp: any={region:region||'chest',part:null,side:this.zRand(u)<.5?'l':'r'};
+ /* (S.skullModel) a blow or a blade to the head from what knows neither the line nor the depth (the old exchange,
+    melee.ts, when melee-contact.ts is off; a body put into the ground head first, blast-throw.ts): the head takes it
+    as structures, along the line from whoever did it to the middle of its head, or onto the crown when nobody did
+    (blast-throw.ts names a head-first landing). The figures it lacks, EST: a blow of severity 1 the 40 J that breaks the
+    frontal bone (melee.ts: severity 1 'a serious wound'); a landing's energy at the head's own 4.5 kg of the 36 kg it was
+    reckoned on (blast-throw.ts: 18 v2); a blade of severity 1 six centimetres in, at a point's 8 mm. */
+ if(hp.region==='brain'&&(cause==='blade'||cause==='blunt')&&CS()){
+  const F=this.zHeadFrame(u,FR,'blow');let d;
+  if(o){const dx=F.o[0]-o.x,dy=F.o[1]-o.y,l=Math.hypot(dx,dy)||1;d=[dx/l,dy/l,0];}else d=[-F.u[0],-F.u[1],-F.u[2]];
+  const at=[F.o[0]-d[0]*.3,F.o[1]-d[1]*.3,F.o[2]-d[2]*.3];
+  const res: any=cause==='blade'?{mech:'stab',depth:sev*.06,at,dir:d}:{mech:'blunt',En:energy>0&&!o?energy*4.5/36:sev*40,area:20,at,dir:d};
+  const part=this.zHeadPart(u,at,d),pt=part?part.part:'brain';
+  if(this.zHeadStrike(u,pt,res,owner)){
+   if(cause==='blunt'&&!u.dead&&o){const dl=Math.hypot(u.x-o.x,u.y-o.y)||1,J=sev*30;this.bodyImpulse(u,'com',{x:(u.x-o.x)/dl*J,y:(u.y-o.y)/dl*J},pt);}
+   return;
+  }
+ }
  hp.part=pickShare(this,u,ZB.shares[hp.region]||ZB.shares.chest);
  if(cause==='blade'){
   /* A blade into the head with force is through the orbit or the temple; otherwise it cuts what it reaches. */
@@ -574,10 +838,11 @@ P.addBurn=function(u: any,region: any,severity: any,owner: any){
 };
 /* The blast wind (blast-throw.js hands it here): a push at the centre of mass, its velocity times the body's mass,
    away from the burst. Above the tumbling speed it is off its feet and through the air (blast-throw.js throwBody),
-   and down where it lands. The wave through the head stops it for a moment; nothing else of a man's reaction applies. */
+   and down where it lands. The wave through the head stops it for a moment (not with the head as structures,
+   S.skullModel: nothing knocks them senseless); nothing else of a man's reaction applies. */
 P.zBlastBody=function(u: any,p: any,e: any){
  const zb=this.zBody(u),T=S.blastThrowModel||{ear:35,tumble:2.4};
- if(e.overpressure>T.ear*2.2)u.stunUntil=Math.max(u.stunUntil||0,this.time+ZB.concussion[0]+(ZB.concussion[1]-ZB.concussion[0])*clamp(e.overpressure/((T.lung||210)*2),0,1));
+ if(e.overpressure>T.ear*2.2&&!CS())u.stunUntil=Math.max(u.stunUntil||0,this.time+ZB.concussion[0]+(ZB.concussion[1]-ZB.concussion[0])*clamp(e.overpressure/((T.lung||210)*2),0,1));
  const v=e.velocity;if(!(v>.02))return;
  const bx=u.x-p.x,by=u.y-p.y,l=Math.hypot(bx,by)||1;
  if(v>=T.tumble){
@@ -615,8 +880,21 @@ P.movementFactor=function(u: any){
  if(zb){
   k*=this.legCap(u);
   if(zb.spent)k=Math.min(k,ZB.runner.cs/1.7);
+  if(zb.skull&&zb.skull.cbl<SK.cblRun&&CS())k=Math.min(k,ZB.speed.walker);   // (S.skullModel) its cerebellum gone: no running
  }
  return g*k;
+};
+/* (S.skullModel) The cerebellum: the balance law (zResolveImpulse, above) reads the margins it keeps over its feet and the
+   reach of the step it catches itself with at the moment it judges a push; for one with less of its cerebellum both are
+   what is left of it (EST: in proportion; with none, any push it cannot stand square to takes it down). The law is not
+   changed: it is asked with this body's own figures. */
+const baseResolveSK=P.zResolveImpulse;
+P.zResolveImpulse=function(u: any){
+ const H=u&&u.zb&&u.zb.skull,k=H&&H.cbl<1&&CS()?Math.max(0,H.cbl):1;
+ if(k>=1)return baseResolveSK.call(this,u);
+ const m=ZB.margin,w=ZB.walkTol,r=ZB.stepReach;
+ ZB.margin={fwd:m.fwd*k,back:m.back*k,side:m.side*k};ZB.walkTol=[w[0]*k,w[1]*k];ZB.stepReach=r*k;
+ try{return baseResolveSK.call(this,u);}finally{ZB.margin=m;ZB.walkTol=w;ZB.stepReach=r;}
 };
 
 /* Lying, staggering, getting up: it does nothing else (both the siege's think and the town's read staggerUntil, which
@@ -626,9 +904,9 @@ P.thinkUnit=function(u: any){
  return base.think.call(this,u);
 };
 
-/* Blind: it sees nothing, and hunts by what it hears. */
+/* Blind: it sees nothing, and hunts by what it hears (with both visual poles lost, whatever its eyes: S.skullModel). */
 P.sight=function(a: any){
- if(ZB.on&&a&&a.zombie&&a.zb&&!a.zb.eyes.l&&!a.zb.eyes.r)return false;
+ if(ZB.on&&a&&a.zombie&&a.zb&&(!a.zb.eyes.l&&!a.zb.eyes.r||a.zb.skull&&CS()&&this.zSees(a)<=0))return false;
  return base.sight.apply(this,arguments);
 };
 

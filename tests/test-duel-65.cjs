@@ -65,9 +65,9 @@ test('Scenery is drawn, never a solid; raised ground is that duel\'s alone',()=>
 
 test('The head: Toy Nose draws a closed, finite solid for every kind of headgear; no style, the billboards',()=>{
  require(base+'head-mesh.js');require(base+'head-style-toynose.js');
- /* (The face 7.365) the style drawn is a man's head ('human'); Toy Nose is still there by its name, and is what 'human'
+ /* every man's head is the Toy Nose, a pilot's too (decided 2026-12-15; The face 7.365's man's head is there as 'human'); and the Toy Nose is what 'human'
     draws where head-human.js is not loaded (as here) */
- const HM=globalThis.CinderHeadMesh;assert.equal(HM.style,'human');assert(HM.styles.toynose&&HM.styles.human);
+ const HM=globalThis.CinderHeadMesh;assert.equal(HM.style,'toynose');assert.equal(HM.pilotStyle,'toynose');assert(HM.styles.toynose&&HM.styles.human);
  let tris=[];const K={tri(a,b,c){tris.push([a,b,c]);},quad(){},disc(){},seg(){},shade:(c,f)=>c,MAT_CLOTH:8,SEG_ROUND:1,SEG_SHADED:4};
  for(const gear of ['helmet','cap','beanie','boonie','bare']){
   tris=[];const n=HM.draw(K,{c:[10,20,1.6],up:[0,0,1],fwd:[.6,.8,0],r:.11,skin:1,hair:2,gear,gearCol:3,gearCol2:4,beard:gear==='bare',

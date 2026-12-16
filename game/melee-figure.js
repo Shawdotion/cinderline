@@ -756,10 +756,14 @@ function seventeen(fig     ,O     ,Jm     ){
 }
 /* HIS LONG GUN IN HIS HANDS, as the map draws it (drawSkeleton's weapon, between the gun's two joints): the fight's own
    line of it where it is what he fights with (the butt, the bayonet: body.ts obj, grip to tip, the butt behind the grip as
-   drawObject lays it); else, for a living man whose hands the battle says are on it (hands.ts), from his right hand
-   toward his left while both are within reach of it, and along his right forearm when they are not: the battle does not
-   yet say where a falling man's rifle goes. Writes the two joints into p and gives the weapon to name, or null. */
-function gunLine(fig     ,u     ,O     ,st     ,p     ,Jm     ,sim     ){
+   drawObject lays it); else, for a man not dead whose hands the battle says are on it (hands.ts), on his feet from his
+   right hand toward his left while both are within reach of it, and along his right forearm when they are not. Off his
+   feet (falling, lying, getting up) the battle does not yet say where it goes, so it stays as it lay against his right
+   forearm when he left them, turned with that forearm by the least turn, as what he holds in the fight is (poseSolid):
+   the map's casualty body had it fall in his hands too (glBody, st.weapon), and a man only knocked down keeps his on its
+   sling (kit.ts). A dead man's is the battle's to put down beside him (kit.ts dropLong), where the map's kit draws it.
+   Writes the two joints into p and gives the weapon to name, or null. */
+function gunLine(fig     ,u     ,O     ,st     ,p     ,Jm     ,sim     ,hAt      ){
  const RDm=root.CinderRagdoll;
  if(!RDm||!RDm.gunOf||!u||u.noFirearm||u.civilian)return null;
  /* a weapon another has hold of is drawn between the two of them, on the battle's own line of it (retain, drawHeld) */
@@ -776,18 +780,54 @@ function gunLine(fig     ,u     ,O     ,st     ,p     ,Jm     ,sim     ){
   const behind=Math.max(.02,Math.min(.7,(ph.L>0?ph.L:fwd+.1)-fwd));
   bx=Wo[0]-dx*behind;by=Wo[1]-dy*behind;bz=Wo[2]-dz*behind;
  }else{
-  if(sec||!u.alive||u.dead)return null;
-  const HS=SIM&&SIM.handsHeld?SIM.handsHeld(u):null;
-  if(HS&&HS.long!=='hand')return null;
+  const HS=sec||u.dead?null:SIM&&SIM.handsHeld?SIM.handsHeld(u):null;
+  if(sec||u.dead||HS&&HS.long!=='hand'){st.gunF=null;return null;}
   const r=Jm.rHa*3,l=Jm.lHa*3,e=J.rEl*3,wr=J.rWr*3;
-  dx=p[l]-p[r];dy=p[l+1]-p[r+1];dz=p[l+2]-p[r+2];let dl=Math.hypot(dx,dy,dz);
-  if(!(dl>=SOLID.reach[0]&&dl<=SOLID.reach[1])){dx=O[wr]-O[e];dy=O[wr+1]-O[e+1];dz=O[wr+2]-O[e+2];dl=Math.hypot(dx,dy,dz)||1e-9;}
-  dx/=dl;dy/=dl;dz/=dl;
+  let ax=O[wr]-O[e],ay=O[wr+1]-O[e+1],az=O[wr+2]-O[e+2];const al=Math.hypot(ax,ay,az)||1e-9;ax/=al;ay/=al;az/=al;
+  const F=st.gunF;
+  if(st.mode!=='up'&&F)[dx,dy,dz]=leastTurn(F[3],F[4],F[5],ax,ay,az,F[0],F[1],F[2]);
+  else{
+   dx=p[l]-p[r];dy=p[l+1]-p[r+1];dz=p[l+2]-p[r+2];let dl=Math.hypot(dx,dy,dz);
+   if(!(dl>=SOLID.reach[0]&&dl<=SOLID.reach[1])){dx=ax;dy=ay;dz=az;dl=1;}
+   dx/=dl;dy/=dl;dz/=dl;
+   /* the gun's line against his right forearm, kept for when he is off his feet */
+   const G=F||(st.gunF=new Float32Array(6));G[0]=dx;G[1]=dy;G[2]=dz;G[3]=ax;G[4]=ay;G[5]=az;
+  }
   const gr=g.grip||.22;
+  /* off his feet nothing in the battle holds it up, and a gun kept square to a forearm that lies on the ground went 60 cm
+     into it (a man pulled down, measured 2026-12-15): where either end would go below the ground it lies on it instead,
+     turned about his hand by its pitch alone, the least that keeps both ends a gun's half depth (3 cm) out of it. With
+     his hand at height zg, and the ground (and that depth) at gm under the muzzle (L - gr ahead) and gb under the butt (gr
+     behind), both stay out while the line's rise per metre dz lies in  (gm - zg) / (L - gr) <= dz <= (zg - gb) / gr;
+     where no rise does (his hand in a hollow) the muzzle's end is kept out. Its heading over the ground is its own with
+     some of his forearm's added, nothing at the ground and half once the line points a quarter (of a unit rise) into it:
+     a line pointed nearly straight down has almost no heading of its own, and swung through half a turn between two
+     pictures on that alone. The ends are found again once, as a steeper line reaches less far. */
+  if(st.mode!=='up'&&typeof hAt==='function'){
+   const ah=Math.max(.05,(g.len||.9)-gr),bh=Math.max(.05,gr),zg=p[r+2],a=u.angle||0;
+   const ends=(hx        ,hy        ,k0        )=>[(hAt(p[r]+hx*k0*ah,p[r+1]+hy*k0*ah)+.03-zg)/ah,(zg-hAt(p[r]-hx*k0*bh,p[r+1]-hy*k0*bh)-.03)/bh];
+   const tz=Math.hypot(dx,dy);
+   let [lo,hi]=ends(tz>1e-6?dx/tz:Math.cos(a),tz>1e-6?dy/tz:Math.sin(a),tz);
+   if(lo>hi||dz<lo||dz>hi){
+    const w=Math.min(.5,Math.max(lo-dz,dz-hi,0)*2),qx=dx+ax*w,qy=dy+ay*w,qh=Math.hypot(qx,qy);
+    const hx=qh>1e-6?qx/qh:Math.cos(a),hy=qh>1e-6?qy/qh:Math.sin(a);
+    let nz=dz;
+    for(let it=0;it<2;it++){[lo,hi]=ends(hx,hy,Math.sqrt(Math.max(0,1-nz*nz)));nz=Math.max(-1,Math.min(1,lo>hi||dz<lo?lo:dz>hi?hi:dz));}
+    const k=Math.sqrt(Math.max(0,1-nz*nz));dx=hx*k;dy=hy*k;dz=nz;
+   }
+  }
   bx=p[r]-dx*gr;by=p[r+1]-dy*gr;bz=p[r+2]-dz*gr;
  }
  const b=Jm.butt*3,m=Jm.muzzle*3,L=g.len||.9;
  p[b]=bx;p[b+1]=by;p[b+2]=bz;p[m]=bx+dx*L;p[m+1]=by+dy*L;p[m+2]=bz+dz*L;
+ /* and where an end of that line still lies in the ground (his hand in a hollow, or on a slope the ends were not found
+    again for), that end rests on it: its gun's half depth over it, no lower. Only off his feet, and only for the line
+    drawing chose (the fight's own line of it is the battle's). */
+ if(st.mode!=='up'&&typeof hAt==='function'&&!(st.objKey&&st.objW)){
+  const gb=hAt(p[b],p[b+1])+.03,gm=hAt(p[m],p[m+1])+.03;
+  if(p[b+2]<gb)p[b+2]=gb;
+  if(p[m+2]<gm)p[m+2]=gm;
+ }
  return w;
 }
 /* THE TRUNK'S BEND. The map's skin has one line from his pelvis to the foot of his neck (rig-core.ts trunk): the pelvis's
@@ -878,7 +918,7 @@ function drawSolid(fig     ,O     ,frame     ){
   /* his boots: the way his hips face while he is on his feet (up x his hips' line); off them, his trunk's own front */
   const lx=X(J.lHip)-X(J.rHip),ly=Y(J.lHip)-Y(J.rHip);
   const legYaw=st.mode==='up'&&Math.hypot(lx,ly)>.02?Math.atan2(lx,-ly):undefined;
-  const w=gunLine(fig,u,O,st,p,Jm,frame.sim||null);
+  const w=gunLine(fig,u,O,st,p,Jm,frame.sim||null,K.hAt);
   const R=root.CinderRig,n0=R?R.count:0,q0=RIGSEQ;
   K.skeleton(p,u.team,dead,{unit:u,weapon:w?w.weapon:null,weaponId:w?w.weaponId:u.weaponId,facing,headYaw:Math.hypot(gx,gy)>.05?Math.atan2(gy,gx):facing,
    headEl:Math.asin(Math.max(-1,Math.min(1,gz))),headFwd:HFW,headUp:HUP,legYaw,dress:D,pack:SIM&&SIM.packAway&&SIM.packAway(u)?'off':undefined,
@@ -897,7 +937,16 @@ function drawSolid(fig     ,O     ,frame     ){
   if(typeof K.kit==='function')K.kit(u,p,st.mode==='up');
   else{const KD=root.CinderKitDraw&&root.CinderKitDraw.on()?root.CinderKitDraw:null;if(KD)kitItems(K,O,u,KD);}
   st.gun=!!w;
+  /* and what the field draws round a man besides (GL.api): his long shadow along the sun while he is alive, as high as he
+     stands (on his feet by his posture, as glLiving has it; off them his head's height over the ground, no lower than a
+     man lying's), and none for a man out or dead, as the field's body has none */
+  if(u.alive&&typeof K.sunShadow==='function'){
+   const sx=X(J.pelvis),sy=Y(J.pelvis),g0=K.hAt?K.hAt(sx,sy):Zz(J.lAn)-.04;
+   K.sunShadow(u,sx,sy,st.mode==='up'?(u.posture==='prone'?.4:u.posture==='crouch'?1.1:1.7):Math.max(.4,Math.min(1.7,Zz(J.head)-g0)));
+  }
  }
+ /* the marks an arc or a burn left on his suit, where the field draws them: on a man, and on one of the infected dead */
+ if((!inf||dead)&&typeof K.suitMarks==='function')K.suitMarks(u,p);
  /* the joints he was drawn from, kept for whoever draws him when the battle no longer keeps his body (melee-pose.ts
     handOver) */
  (fig.p17||(fig.p17=new Float32Array(51))).set(p);

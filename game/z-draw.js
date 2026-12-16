@@ -367,6 +367,80 @@ function fallen(K     ,x     ,y     ,g     ,fx     ,fy     ,ki     ,id     ,tier
  emit(K,mix(RO,mix(RM,RA,RG,1-up),RL,kd));
 }
 
+/* ---- a row whose body is solid in the battle, at every tier (Flesh and bone; the far tiers decided 2026-12-15) ------
+   One of the infected in a fight has its body in the battle (flesh-men.ts: its handle's cqc, solid, with W and W0, its
+   sixteen joints in the world at this step's end and at the step's before). Near, it is drawn from those joints and
+   nothing else (melee-pose.ts, through GL.zkit.glZombie). Farther, the six parts and the one stroke had been drawn from
+   the row's own columns (standing, onGround, goingDown, fallen): a body held up and bent over a man, thrown, or fallen
+   was drawn upright at its place or falling by a clock of its own, half a metre to two metres from where the battle had
+   it, and the picture changed what it was doing at 14 px a metre. Now they are drawn from the same joints, between the
+   two steps by alpha as the near figure has them, and through the same points the near figure is drawn from
+   (melee-figure.ts seventeen: the trunk to the foot of its neck, a hand on its forearm's line beyond the wrist, a foot on
+   its shin's beyond the ankle): its trunk; each leg through its knee and each arm through its elbow, so that a body on its
+   hands and knees or curled on the ground reads as one (four parts more than a row on its feet, for the few that fight);
+   its head where its head is; its shadow under its trunk as the near figure lays it; and the one stroke from between its
+   feet to its head. Dead the same: one killed in a fight lies where its body lies, at every tier, near too (melee-pose.ts
+   rowSolid), where the map had made a body of its own for it that fell again from a pose of its own.
+   CinderMeleeFigure.M.solid.on false, or no solid record: the row's own figure, as before. */
+const SJ=new Float32Array(48),SM=new Float32Array(45),NOFIG={};
+/* the map's points drawn here, in this order, and the battle's own joint (S.cqcJoints) for each where there is no near
+   figure to ask (a page without melee-figure.ts: the joints themselves, the hands at the wrists and the feet at the ankles) */
+const MJ=['pelvis','chest','head','lSh','lEl','lHa','rSh','rEl','rHa','lHi','lKn','lFo','rHi','rKn','rFo'];
+const BJ=[0,2,3,4,5,6,7,8,9,10,11,12,13,14,15];
+let SOLID_LAST=false;
+function solidRec(h     ){
+ const c=h&&h.cqc;
+ if(!c||c.solid!==true||!c.W||c.W.length<48)return null;
+ const FG=root.CinderMeleeFigure;
+ return FG&&FG.M&&FG.M.solid&&FG.M.solid.on===false?null:c;
+}
+/* row i's handle, if it has one (never made here): the store's own list, read in place of a copy of the row */
+function handleAt(Z     ,i     ){const H=Z.H;return H?H[i]||null:handleIf(Z,i);}
+function solidPoints(h     ,c     ){
+ const W=c.W,W0=c.W0&&c.W0.length>=48?c.W0:W,a=Math.max(0,Math.min(1,alphaNow()));
+ for(let k=0;k<48;k++)SJ[k]=W0[k]+(W[k]-W0[k])*a;
+ const FG=root.CinderMeleeFigure,GA=root.CinderGL&&root.CinderGL.api,Jm=GA&&GA.J;
+ if(FG&&typeof FG.seventeen==='function'&&Jm&&Jm.lHa!=null&&Jm.lFo!=null){
+  const MP=root.CinderMeleePose,fig=MP&&typeof MP.figureOf==='function'&&MP.figureOf(h)||NOFIG;
+  const p=FG.seventeen(fig,SJ,Jm);
+  for(let k=0;k<15;k++){const o=Jm[MJ[k]]*3;SM[k*3]=p[o];SM[k*3+1]=p[o+1];SM[k*3+2]=p[o+2];}
+ }else for(let k=0;k<15;k++){const o=BJ[k]*3;SM[k*3]=SJ[o];SM[k*3+1]=SJ[o+1];SM[k*3+2]=SJ[o+2];}
+ return SM;
+}
+function solidSix(K     ,P     ,ki     ,tone     ,fx     ,fy     ){
+ const F=FIG[ki]||FIG[0],bk=F.bulk,RS=K.SEG_ROUND|K.SEG_SHADED|(K.SEG_CLOTH|0),cloth=tone.cloth,skin=tone.skin,lw=LW.leg*bk,aw=LW.arm*bk;
+ const S3=(a        ,b        ,w        ,min        ,col     )=>K.seg(P[a*3],P[a*3+1],P[a*3+2],P[b*3],P[b*3+1],P[b*3+2],w,min,col,RS);
+ S3(0,1,F.torso,2,cloth);
+ S3(9,10,lw,1,cloth);S3(10,11,lw,1,cloth);S3(12,13,lw,1,cloth);S3(13,14,lw,1,cloth);
+ /* the forearms bare, as the near figure has the infected's */
+ S3(3,4,aw,1,cloth);S3(4,5,aw,1,skin);S3(6,7,aw,1,cloth);S3(7,8,aw,1,skin);
+ K.disc(P[6],P[7],P[8],.115*bk,2,skin,.95,K.DISC_SHADED|(K.DISC_CLOTH|0));
+ /* under the middle of its trunk: round under one standing, drawn out along one lying (melee-figure.ts drawSolid's) */
+ const ux=P[3]-P[0],uy=P[4]-P[1],uz=P[5]-P[2],hl=Math.sqrt(ux*ux+uy*uy),flat=Math.min(1,hl/(Math.sqrt(hl*hl+uz*uz)||1e-9));
+ const mx=(P[0]+P[3])/2,my=(P[1]+P[4])/2,along=flat>.3&&hl>1e-6;
+ K.decalCS(mx,my,.34+.21*flat,.3,along?ux/hl:fx,along?uy/hl:fy,K.SHADOW,1,0,1-.1*flat,0,0,K.hAt(mx,my));
+}
+/* the one stroke: from between its feet to its head */
+function solidStroke(K     ,P     ,ki     ,tone     ){
+ const F=FIG[ki]||FIG[0];
+ K.seg((P[33]+P[42])/2,(P[34]+P[43])/2,(P[35]+P[44])/2,P[6],P[7],P[8],.45*F.bulk,1.2,tone.cloth,K.SEG_ROUND);
+}
+/* At tier C or D (tier 1 D), from its record c, alive or dead; H_ its heading. The dead are drawn in the dead's shaded
+   clothes at once, as the near figure draws them, and counted as the dead (by the caller). */
+function solidFar(K     ,h     ,c     ,ki     ,id     ,tier     ,dead     ){
+ const P=solidPoints(h,c),tone=toneOf(K,id,ki,!!dead);
+ if(tier===1)solidStroke(K,P,ki,tone);else solidSix(K,P,ki,tone,H_.fx,H_.fy);
+ if(!dead){if(tier===1)stats.D++;else stats.C++;stats.drawn++;}
+ SOLID_LAST=true;
+ LAST=(dead?(c.free&&!c.rest?'f':'l'):'s')+(tier===1?'D':'C');
+}
+/* Near, one dead: by the near figure (melee-pose.ts rowSolid), which the seam for the living does not take. */
+function nearSolid(h     ,x     ,y     ,f     ){
+ const MP=root.CinderMeleePose;
+ if(!(MP&&typeof MP.rowSolid==='function'&&MP.rowSolid(h,x,y,f)))return false;
+ SOLID_LAST=true;LAST='B';return true;
+}
+
 /* ---- the GPU pass (gl-world.js glRender; K is gl-world.js's GL.zkit) ---------------------------------------------- */
 /* Where a point on the ground falls on the screen in the map's view: gl-core.js cameraMatrix's arithmetic, so that a
    row is drawn only if some of it is on the screen (inView is the view's bounding box, which at street zoom holds
@@ -391,7 +465,9 @@ const P_={x:0,y:0},H_={fx:1,fy:0};
 let CAND=new Int32Array(1024),KEY=new Float64Array(1024);
 const GHOST=new Map(),DEADV=new Map();
 /* For the tests (test-zfix.cjs): how each row was drawn in a picture, by zid, when a recorder is given (API.trace):
-   A whole, C six parts, D one stroke, gC/gD going over or getting up, B a body (glBody), fC/fD falling dead, lC/lD lying. */
+   A whole, C six parts, D one stroke, gC/gD going over or getting up, B a body (glBody), fC/fD falling dead, lC/lD lying.
+   A row whose body is solid in the battle: sC/sD alive at six parts and one stroke; dead, B near and fC/fD while its body
+   falls, lC/lD once it lies still; and the recorder's third argument true (drawn from that body, A included). */
 let TRACE     =null,LAST='';
 const stats={frame:0,rows:0,drawn:0,A:0,C:0,D:0,dead:0,ms:0,ms2d:0,ghosts:0};
 function handleIf(Z     ,i     ){if(typeof Z.drawRow!=='function')return null;DR.h=null;Z.drawRow(i,DR);return DR.h||null;}
@@ -460,7 +536,7 @@ function world(sim     ,K     ){
       body at their next look, and a corpse is known only when one of ours stood near enough as it fell). */
    if(!M.seen [i]&&!K.sees(id)&&!knownDead(handleIf(Z,i)))continue;
    M.seen [i]=1;
-   drawDeadRow(K,sim,Z,c,i,x,y,g,zid,id,tier,T);if(TRACE)TRACE.set(zid,LAST);continue;
+   drawDeadRow(K,sim,Z,c,i,x,y,g,zid,id,tier,T);if(TRACE)TRACE.set(zid,LAST,SOLID_LAST);continue;
   }
   if(!K.sees(id)){M.seen [i]=0;continue;}
   M.seen [i]=1;
@@ -473,7 +549,7 @@ function world(sim     ,K     ){
    continue;
   }
   drawC(K,Z,c,i,x,y,g,ki,f,id,T,tier);
-  if(TRACE)TRACE.set(zid,LAST);
+  if(TRACE)TRACE.set(zid,LAST,SOLID_LAST);
  }
  /* The near: the A_MAX nearest the focus drawn whole, the rest as C. */
  let cut=Infinity;
@@ -482,8 +558,8 @@ function world(sim     ,K     ){
   const i=CAND[q];
   between(c,i,a,P_);
   const f=c.flag[i],ki=c.kind[i],id=base+c.zid[i];
-  if(KEY[q]>cut){drawC(K,Z,c,i,P_.x,P_.y,K.hAt(P_.x,P_.y),ki,f,id,T,2);if(TRACE)TRACE.set(c.zid[i],LAST);continue;}
-  drawA(K,Z,c,i,P_.x,P_.y,ki,f,id);if(TRACE)TRACE.set(c.zid[i],'A');
+  if(KEY[q]>cut){drawC(K,Z,c,i,P_.x,P_.y,K.hAt(P_.x,P_.y),ki,f,id,T,2);if(TRACE)TRACE.set(c.zid[i],LAST,SOLID_LAST);continue;}
+  drawA(K,Z,c,i,P_.x,P_.y,ki,f,id);if(TRACE)TRACE.set(c.zid[i],'A',SOLID_LAST);
  }
  drawDeadList(K,sim,Z,pov,ex,ey,base);
  /* Stand-ins for near rows no longer near go. */
@@ -493,6 +569,9 @@ function world(sim     ,K     ){
 }
 function drawC(K     ,Z     ,c     ,i     ,x     ,y     ,g     ,ki     ,f     ,id     ,T     ,tier     ){
  headingOf(c,i,H_);
+ SOLID_LAST=false;
+ /* its body solid in the battle: drawn from it, going over and getting up included (the body is the fall) */
+ {const h=handleAt(Z,i),sc=solidRec(h);if(sc){solidFar(K,h,sc,ki,id,tier,false);return;}}
  const tone=toneOf(K,id,ki,false);
  /* Going over or getting up (zbody.js's balance, on the handle the blow gave it; its posture prone, LOW, from the
     moment it starts to go): between its feet and the ground by the body's own clock, not dropped flat in a picture. */
@@ -510,6 +589,7 @@ function drawC(K     ,Z     ,c     ,i     ,x     ,y     ,g     ,ki     ,f     ,i
 function drawA(K     ,Z     ,c     ,i     ,x     ,y     ,ki     ,f     ,id     ){
  headingOf(c,i,H_);
  const h=handleIf(Z,i);
+ SOLID_LAST=!!solidRec(h);         // drawn from its body by the seam's own (melee-pose.ts installRows)
  let u     =h;
  if(!u){u=ghostOf(c.zid[i],id,ki);u.seen=stats.frame;}
  AT.x=x;AT.y=y;AT.f=Math.atan2(H_.fy,H_.fx);AT.moving=M.ss [i]>.02;AT.phase=M.ph [i];AT.ss=M.ss [i];
@@ -536,6 +616,13 @@ function drawDeadRow(K     ,sim     ,Z     ,c     ,i     ,x     ,y     ,g     ,z
  const ki=c.kind[i];headingOf(c,i,H_);
  stats.dead++;stats.drawn++;
  const h=handleIf(Z,i);
+ SOLID_LAST=false;
+ /* its body solid in the battle: lying (or still falling) where that body is, at every tier */
+ const sc=solidRec(h);
+ if(sc){
+  if(tier!==3){solidFar(K,h,sc,ki,id,tier,true);return;}
+  if(nearSolid(h,x,y,Math.atan2(H_.fy,H_.fx)))return;
+ }
  if(tier===3){
   /* Near: the fall, from the handle bodies.js gave its collapse record to, else a body of its own. */
   LAST='B';
@@ -572,6 +659,14 @@ function drawDeadList(K     ,sim     ,Z     ,pov     ,ex     ,ey     ,base     )
   if(!(was||K.sees(id)||knownDead(e)||knownDead(e.h)))continue;
   const ki=typeof e.kind==='number'?e.kind:Math.max(0,KIND.indexOf(e.kind)),angle=e.angle||0;
   stats.dead++;stats.drawn++;
+  /* its body still solid in the battle (its retired handle's record): where that body lies, at every tier */
+  SOLID_LAST=false;
+  const sc=e.h?solidRec(e.h):null;
+  if(sc){
+   H_.fx=Math.cos(angle);H_.fy=Math.sin(angle);
+   if(tier!==3){solidFar(K,e.h,sc,ki,id,tier,true);if(TRACE&&zid!=null)TRACE.set(zid,LAST,true);continue;}
+   if(nearSolid(e.h,x,y,angle)){if(TRACE&&zid!=null)TRACE.set(zid,LAST,true);continue;}
+  }
   if(tier===3&&zid!=null){
    /* The same body as before compaction: the one kept against its handle, carried over to a frozen stand-in. */
    const h=e.h||DEADH.get(zid),d=deadView(zid,id,ki,x,y,angle,h);

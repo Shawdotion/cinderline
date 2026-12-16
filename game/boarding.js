@@ -307,12 +307,15 @@ if(baseBail)P.bailOutCrew=function(v     ,reason     ){
 
    Every seat is one man through one door. A seat the vehicle arrived with — men who were never on
    this field on foot — is made a soldier first, still in his seat, and comes out like everybody else. */
-P.dismountOccupants=function(v     ,reason     ){
+/* (Word of command 7.380) `only`, a soldier's id: that one man out by the same queue and door, the rest left in their seats
+   (the man in the player's hands getting out by himself, embark.ts getOutByHand). */
+P.dismountOccupants=function(v     ,reason     ,only      ){
  this.ensureOccupants?.(v);
  const out=[],entries=[];
  const queued=new Set(((v.egress&&v.egress.queue)||[]).map((x     )=>x.unitId));
  for(const o of (v.occupants||[])){
   if(o.dismounted||o.condition==='Dead')continue;
+  if(only!=null&&o.unitId!==only)continue;
   let u=o.unitId!=null?this.unitById(o.unitId):null;
   if(!u||u.mounted!==v.id){
    if(o.unitId!=null&&u&&u.mounted!==v.id)continue;
@@ -334,16 +337,16 @@ P.dismountOccupants=function(v     ,reason     ){
  /* (7.322.1) A man of theirs halfway in through a door when the order comes finishes the step he is on and comes back
     out behind them (doorway.ts finishIn reads outAgain). Before, he sat down in the seat his section had just been
     ordered out of and stayed there: test-conduct-19's bench, a man in seat 1 two seconds after the last got out. */
- const theirs=new Set(out.map((u     )=>u.squad));
- if(v.riding&&v.riding.squad)theirs.add(v.riding.squad);
- if(v.lift&&v.lift.squad)theirs.add(v.lift.squad);
+ const theirs=new Set(only!=null?[]:out.map((u     )=>u.squad));
+ if(only==null&&v.riding&&v.riding.squad)theirs.add(v.riding.squad);
+ if(only==null&&v.lift&&v.lift.squad)theirs.add(v.lift.squad);
  for(const w of this.units)
   if(w.alive&&w.board&&w.board.vid===v.id&&w.board.dir==='in'&&theirs.has(w.squad))w.board.outAgain=reason||'Debussing';
  if(!entries.length)return out;
  this.queueEgress(v,entries,{reason:reason||'Debussing'});
  this.log('DISMOUNT',entries.length+' men getting out of the '+((this.vehicleClass?.(v)||{}).name||'vehicle')+
   ' by '+BOARD.kinds[this.boardingKind(v)].label+(reason?': '+reason:'.'));
- if(v.lift&&v.lift.phase!=='pickup'&&v.lift.phase!=='loading')v.lift=null;
+ if(only==null&&v.lift&&v.lift.phase!=='pickup'&&v.lift.phase!=='loading')v.lift=null;
  return out;
 };
 /* A seat the vehicle came with, made the soldier who is sitting in it: the same person the seat

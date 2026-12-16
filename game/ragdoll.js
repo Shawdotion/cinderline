@@ -1568,6 +1568,9 @@ function holdWeaponFast(g     ){
    Reaching for a man, the arms come up and forward and claw; hit hard enough to check it, it rocks back.
    `s`: {x,y,g,facing,type,phase,moving,strideScale,attack,stagger,scream,seed,time,headYaw}. Every
    number in [0,1] is eased by the renderer; the variety is from `seed`, the same every frame. */
+/* Its gait's cadence by kind (radians of phase a second): the page's drawing (gl-world.ts glZombie) and the battle's own
+   picture of it (flesh-men.ts zombieAt, where a body or a fight begins from what was drawn) read this one table. */
+const ZRATE     ={walker:4.4,runner:9.5,brute:3.8,crawler:3.2,screamer:4.8,bloater:3.6};
 function zombiePose(out     ,s     ){
  const f=s.facing||0,Fx=Math.cos(f),Fy=Math.sin(f),Lx=Fy,Ly=-Fx;   // (Right-handed) his left, as livingPoseTrunk
  const x=s.x,y=s.y,g=s.g||0;
@@ -3557,7 +3560,7 @@ function handDown(out     ,w        ,trunk        ,g        ,at      ){
  armTo(out,J.lSh,J.lEl,J.lHa,HD_T,HD_P,a,b);
 }
 
-root.CinderRagdoll={LIE,Ragdoll,Reaction,REACT,livingPose,zombiePose,J,JOINTS,BONES,RADIUS,rng,WEAPON_LEN,GUNS,gunOf,SUB,GAIT,strideLength,stoopPose,scramblePose,NECK};
+root.CinderRagdoll={LIE,Ragdoll,Reaction,REACT,livingPose,zombiePose,ZRATE,J,JOINTS,BONES,RADIUS,rng,WEAPON_LEN,GUNS,gunOf,SUB,GAIT,strideLength,stoopPose,scramblePose,NECK};
 root.CinderRagdoll.traversePose=traversePose;   // traverse.js: over, through and under
 root.CinderRagdoll.neckModel=NECK;   // (Raise 7.124) the head on its neck
 root.CinderRagdoll.reflexPose=reflexPose;root.CinderRagdoll.reflexEnv=reflexEnv;   // Weight and flinch 7.126: the startle

@@ -115,10 +115,12 @@ function describe(force?: any){
    screen, by picking observe or command. */
 function selectedSections(){
  const ids=typeof selected!=='undefined'?selected:[];
- return [...new Set(ids.map((id: any)=>sim.entity?.(id)).filter((u: any)=>u&&u.squad&&!u.team).map((u: any)=>u.squad))];
+ return [...new Set(ids.map((id: any)=>sim.entity?.(id)).filter((u: any)=>u&&u.squad&&ours(u.team)).map((u: any)=>u.squad))];
 }
+/* (7.380) a section's side: red's sections are the player's to take too, when he holds red */
+function teamOfSection(k: any){const s=(sim.squads||[]).find((q: any)=>q.key===k);return s?s.team:0;}
 function reinsSays(){
- const report=sim.reinsReport?sim.reinsReport(0):[];
+ const report=sim.reinsReport?sim.reinsReport('held'):[];
  const auto=report.filter((r: any)=>r.reins==='auto');
  const obeying=report.filter((r: any)=>r.obeying>0);
  if(!report.length)return '';
@@ -153,8 +155,8 @@ for(const [label,value,hint] of [
  b.onmouseenter=()=>{hoverText='<b>REINS &middot; COMPANY</b> — '+b.title;describe(true);};
  b.onmouseleave=()=>{hoverText=null;describe(true);};
  b.onclick=()=>{
-  const all=(sim.reinsReport?sim.reinsReport(0):[]).every((r: any)=>r.reins==='auto');
-  sim.setAllReins(all?'player':'auto');
+  const all=(sim.reinsReport?sim.reinsReport('held'):[]).every((r: any)=>r.reins==='auto');
+  sim.setAllReins(all?'player':'auto','held');
   tell('<b>'+(all?'COMPANY TAKEN':'COMPANY RELEASED')+'</b> — '+
    (all?'every section is yours; nothing moves unless you say so.'
       :'every section is fighting under its own commander. Order any of them at any time.'),5500);
@@ -249,7 +251,7 @@ function pick(key: any,e?: any){
   }
   /* Nothing selected that is in or is a vehicle: the nearest friendly one with people in it. */
   if(!wanted.size)for(const v of sim.vehicles||[])
-   if(!v.team&&(v.occupants||[]).some((o: any)=>!o.dismounted&&o.passenger))wanted.add(v.id);
+   if(ours(v.team)&&(v.occupants||[]).some((o: any)=>!o.dismounted&&o.passenger))wanted.add(v.id);
   let out=0,said=null;
   for(const id of wanted){const r=sim.debus(id,'Debussing');if(r.men)out+=r.men;else said=r.error;}
   tell(out?'<b>OUT, BOTH SIDES</b> <span class="cmd-meta">'+out+' men</span>'
@@ -272,7 +274,7 @@ function pick(key: any,e?: any){
 
 function refresh(keepSays?: any){
  const sections=selectedSections();
- const held=sections.map(k=>sim.reinsOf?sim.reinsOf(k,0):'player');
+ const held=sections.map(k=>sim.reinsOf?sim.reinsOf(k,teamOfSection(k)):'player');
  for(const b of panel.querySelectorAll('[data-reins]'))
   b.classList.toggle('on',held.length>0&&held.every(v=>v===b.dataset.reins));
  for(const b of panel.querySelectorAll('[data-stance]'))
@@ -390,13 +392,13 @@ addEventListener('keydown',(e: any)=>{
  if(e.code==='KeyK'){
   /* K hands the selected sections over or takes them back; shift-K does the whole company. */
   if(e.shiftKey){
-   const all=(sim.reinsReport?sim.reinsReport(0):[]).every((r: any)=>r.reins==='auto');
-   sim.setAllReins(all?'player':'auto');
+   const all=(sim.reinsReport?sim.reinsReport('held'):[]).every((r: any)=>r.reins==='auto');
+   sim.setAllReins(all?'player':'auto','held');
    tell('<b>'+(all?'COMPANY TAKEN':'COMPANY RELEASED')+'</b> — '+reinsSays(),5000);
   }else{
    const keys=selectedSections();
    if(keys.length){
-    const auto=keys.every(k=>sim.reinsOf(k,0)==='auto');
+    const auto=keys.every(k=>sim.reinsOf(k,teamOfSection(k))==='auto');
     sim.setReins(keys,auto?'player':'auto');
     tell('<b>'+(auto?'TAKEN':'RELEASED')+'</b> — '+keys.join(', '),4000);
    }

@@ -412,6 +412,64 @@ P.killAboard=function(u     ,v     ,o     ){
  if(u.vitals){u.vitals.blood=0;u.vitals.bleed=0;}
 };
 
+/* (Word of command 7.380) GETTING IN AND OUT BY HIMSELF. The man in the player's hands thinks for nobody's orders
+   (possess.ts), so the order to embus never moves him: he walks to the vehicle himself and asks at its door. He is
+   given what a man told to embus is given at it, by the same code: his seat and door (doorway.ts), his way in through it
+   beat by beat with his own body, or where a vehicle has no ways, the door and its seconds (boarding.ts claimDoor, then
+   stepMounting's takeSeat). Out, he goes by the vehicle's own queue and door, alone (dismountOccupants' `only`). */
+const HAND={near:2.2,face:1.25};
+/* The vehicle of his side, or one with nobody aboard, beside him and before him, with a seat he would fit: what E gets
+   him into. */
+P.boardableNear=function(u     ){
+ if(!u||!u.alive||u.incapacitated||u.mounted)return null;
+ let best=null,bd=Infinity;
+ for(const v of this.vehicles||[]){
+  if(v.hp<=0||v.editorRemoved||v.destroyed)continue;
+  const cls=this.vehicleClass(v);if(!(cls.seats>0))continue;
+  const g=hullGap(u,v);if(g>HAND.near||g>=bd)continue;
+  const crewed=(v.crew||[]).some((c     )=>!c.dismounted&&c.condition!=='Dead');
+  if(v.team!==u.team&&crewed)continue;
+  const f=u.ctrl&&u.ctrl.yaw!=null?u.ctrl.yaw:(u.facing||0),a=Math.atan2(v.y-u.y,v.x-u.x);
+  if(g>.6&&Math.abs(Math.atan2(Math.sin(a-f),Math.cos(a-f)))>HAND.face)continue;
+  best=v;bd=g;
+ }
+ return best;
+};
+P.boardByHand=function(u     ,v     ){
+ if(!u||!u.alive||u.incapacitated||u.mounted)return{error:'He cannot get in now.'};
+ if(!v||v.hp<=0||v.editorRemoved)return{error:'There is nothing to get into.'};
+ const cls=this.vehicleClass(v);
+ if(!(cls.seats>0))return{error:'The '+cls.name+' has no seats.'};
+ this.ensureOccupants?.(v);
+ if(freeSeats(this,v)<=0)return{error:'The '+cls.name+' is full.'};
+ if(this.seatsFor&&this.seatsFor(v,[u],1)<=0)return{error:'No room for him in the '+cls.name+'.'};
+ if(hullGap(u,v)>HAND.near+1)return{error:'Go up to the '+cls.name+' first.'};
+ u.mountTarget=v.id;u.embusUntil=null;u.embarkTried=true;
+ const r=this.wayInByHand?this.wayInByHand(u,v):null;
+ if(r&&r.way)return{said:'Getting into the '+cls.name+'.',seat:r.seat,way:true};
+ if(r&&(r.far||r.busy)){
+  u.mountTarget=null;
+  if(r.busy)return{error:'Somebody is in that door: wait for him.',at:r.at};
+  const side=((r.at.x-v.x)*Math.cos(v.angle||0)+(r.at.y-v.y)*Math.sin(v.angle||0))<0?'back':'front';
+  return{error:'His door is at the '+side+' '+(((r.at.x-v.x)*-Math.sin(v.angle||0)+(r.at.y-v.y)*Math.cos(v.angle||0))>0?'left':'right')+': '+Math.round(r.far)+' m.',at:r.at};
+ }
+ /* no ways in this one: the door and the seconds it takes, as embarkThink at a door */
+ const door=this.boardingDoorFor?this.boardingDoorFor(v,u):null;
+ const gap=door?dist(u,door):hullGap(u,v);
+ if(gap>EMBARK.door+1.4){u.mountTarget=null;return{error:'Go round to its door: '+Math.round(gap)+' m.',at:door};}
+ let until=null;
+ if(door&&this.claimDoor){until=this.claimDoor(v,u,door);if(until==null){u.mountTarget=null;return{error:'Somebody is in that door: wait for him.',at:door};}}
+ else{const [a,b]=EMBARK.embus;until=this.time+a+this.random()*(b-a);}
+ u.embusUntil=until;u.embarkDoor=door?door.i:null;u.path=[];u.posture='crouch';u.intent='Embussing';
+ return{said:'Getting into the '+cls.name+'.',until};
+};
+P.getOutByHand=function(u     ){
+ const v=u&&u.mounted?(this.vehicles||[]).find((x     )=>x.id===u.mounted):null;
+ if(!v)return{error:'He is not in anything.'};
+ if((v.egress&&v.egress.queue||[]).some((x     )=>x.unitId===u.id))return{said:'Getting out.'};
+ const out=this.dismountOccupants(v,'Getting out',u.id);
+ return out&&out.length?{said:'Getting out of the '+this.vehicleClass(v).name+'.'}:{error:'He cannot get out here.'};
+};
 P.debus=function(vehicleId     ,reason     ){
  const v=(this.vehicles||[]).find((x     )=>x.id===vehicleId);
  if(!v)return{error:'No such vehicle.'};

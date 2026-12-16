@@ -313,21 +313,27 @@ function build(k     ){
     helmet, a coif, a bascinet or a closed sallet covers them, a headset's cups are on them, and a helmet's shell over them
     hides them (its own test) */
  /* (Muffs 7.267) what is in or over his ears, on them: the band over his crown where nothing he wears is over it */
- if(k.pro&&S.real)earpro(T,S,k.pro,!(g==='helmet'||g==='crewhelm'||g==='padded'||g==='tanker44'||g==='coif'||g==='bascinet'||g==='sallet'||g==='kettle'||g==='boonie'));
- if(k.ears&&S.real){const E=S.H.ear,overEars=g==='crewhelm'||g==='padded'||g==='tanker44'||g==='coif'||g==='bascinet'||g==='headset'||(g==='sallet'&&!k.open);
+ /* (On his head 7.379) o.gearOnly: what he wears alone, without his head (a helmet turned on him, drawn in its own frame
+    over his head drawn bare; one lying on the ground), so nothing of the head itself below */
+ if(k.pro&&S.real&&!k.gearOnly)earpro(T,S,k.pro,!(g==='helmet'||g==='crewhelm'||g==='padded'||g==='tanker44'||g==='coif'||g==='bascinet'||g==='sallet'||g==='kettle'||g==='boonie'));
+ if(k.ears&&S.real&&!k.gearOnly){const E=S.H.ear,overEars=g==='crewhelm'||g==='padded'||g==='tanker44'||g==='coif'||g==='bascinet'||g==='headset'||(g==='sallet'&&!k.open);
   if(!overEars)ears(T,S,under?(sd     )=>under([E.x,sd*.08,E.z+.012]):null);}
  /* the ball and its snout, turned about his gaze so the snout's end is a true circle: the end, its rounded edge, the
     wall, the flare, then the ball round to the back of his head; under a shell or the beard the ball's hidden quads
     are left out (the snout's own rows always drawn) */
+ /* (The face 7.365, the Toy Nose kept 2026-12-15) but not under a jet pilot's oxygen mask: it closes over the snout as a
+    real one closes over a man's nose and mouth (flight-kit.ts), and its test is worked in the snout's own frame, so the
+    snout's rows inside it are left out too and nothing of the snout is drawn through it */
+ const maskOn=!!(k.hel&&k.hel.type==='flight'&&k.hel.att&&k.hel.att.mask&&HM.flightKit);
  const hid=(covered||bearded||under)&&((p     )=>{if(under&&under(p))return true;const [th,ph]=S.polar(p);return covered&&th<covered(ph)-.08||bearded&&bearded(th,ph);});
- if(S.human)humanHead(T,S,k,hid);
+ if(k.gearOnly){}else if(S.human)humanHead(T,S,k,hid);
  else{
  const NC=14,ring=(f     )=>Array.from({length:NC},(_,i)=>f(TAU*i/NC)),q=1-Math.SQRT1_2;
  const rows=[ring(()=>S.axial(S.Lend+.005,0,0)),ring((p     )=>S.axial(S.Lend,S.ws-S.rc,p)),ring((p     )=>S.axial(S.Lend-S.rc*q,S.ws-S.rc*q,p)),
   ring((p     )=>S.axial(S.Lend-S.rc,S.ws,p)),ring((p     )=>S.axial(S.t1,S.ws,p)),ring((p     )=>S.fillet(.5,p))];
  for(const k of [0,.27,.52,.77])rows.push(ring((p     )=>S.ball(S.faceDir(S.rj+(Math.PI-S.rj)*k,p),0)));
  rows.push(ring(()=>S.ball(mul(S.faceDir(0,0),-1),0)));
- sheet(T,rows,(j     )=>j<2?FACE:SKIN,true,B0,hid&&((j     ,i     )=>{if(j<6)return false;const i1=(i+1)%NC;return hid(rows[j][i])&&hid(rows[j][i1])&&hid(rows[j+1][i])&&hid(rows[j+1][i1]);}));
+ sheet(T,rows,(j     )=>j<2?FACE:SKIN,true,B0,hid&&((j     ,i     )=>{if(j<6&&!maskOn)return false;const i1=(i+1)%NC;return hid(rows[j][i])&&hid(rows[j][i1])&&hid(rows[j+1][i])&&hid(rows[j+1][i1]);}));
  }
  /* each triangle's own metres, flat along whichever way it faces most: where a pattern is printed on it */
  for(const t of T){const w=cross(sub(t[1],t[0]),sub(t[2],t[0])),ax=Math.abs(w[0]),ay=Math.abs(w[1]),az=Math.abs(w[2]);
@@ -371,7 +377,64 @@ function pack(T     ){
  T.forEach((t     ,i     )=>{for(let k=0;k<3;k++){pos.set(t[k],i*9+k*3);nrm.set(t[3+k],i*9+k*3);}uv.set(t[7],i*6);col[i]=t[6];
   if(t.vp){if(!vp)vp=new Uint16Array(n*3);for(let k=0;k<3;k++){const q=t.vp[k];vp[i*3+k]=(q[0]&7)|(Math.round(Math.max(0,Math.min(1,q[1]))*63)<<3)|(Math.round(Math.max(0,Math.min(1,q[2]))*127)<<9);}}
   if(t.eye){if(!eye)eye=new Uint8Array(n);eye[i]=t.eye;}});
- return{n,pos,nrm,uv,col,vp,eye};
+ return{n,pos,nrm,uv,col,vp,eye,d:null};
+}
+/* (Close heads for less 7.378) A KEPT SHAPE'S DISTINCT CORNERS. Every corner of every triangle was turned into his head's
+   frame and written whole into the frame's triangles, every frame: 9,413 of them for a man in a helmet a few metres off,
+   though most stand at the same point, with the same normal, colour and print, as the corners of the five or six triangles
+   round it (2,406 of those 9,413 are distinct). Each distinct corner is found once, by its own numbers to the bit (where it
+   is, its normal, its print's metres, its colour's slot and blend, which eye it is of): ix holds each triangle's corners as
+   indices into them. A frame then writes the distinct corners and an index a corner (gl-world.ts API.mesh), and the GPU
+   draws the same triangles, in the same order, from the same numbers. The distinct corners' own numbers are laid out once
+   in the order they are written, so a frame reads them in a line: g, eight each (where it is, its normal, its print's
+   metres, the same 32-bit numbers as the shape's), and k, one word each (its colour's slot, which eye, its blend). */
+function distinct(T     ){
+ const n3=T.n*3,P=new Uint32Array(T.pos.buffer),N=new Uint32Array(T.nrm.buffer),W=new Uint32Array(T.uv.buffer),col=T.col,vp=T.vp,E=T.eye;
+ let cap=1;while(cap<n3*2)cap<<=1;
+ const tab=new Int32Array(cap).fill(-1),ix=new Uint32Array(n3),first=new Uint32Array(n3);let U=0;
+ /* two corners the same: every number of theirs the same to the bit */
+ const same=(c        ,e        )=>{const i=(c/3)|0,j=(e/3)|0,q=c*3,r=e*3,w=i*6+(c-i*3)*2,x=j*6+(e-j*3)*2;
+  return P[q]===P[r]&&P[q+1]===P[r+1]&&P[q+2]===P[r+2]&&N[q]===N[r]&&N[q+1]===N[r+1]&&N[q+2]===N[r+2]&&W[w]===W[x]&&W[w+1]===W[x+1]&&
+   col[i]===col[j]&&(!vp||vp[c]===vp[e])&&(!E||E[i]===E[j]);};
+ for(let c=0;c<n3;c++){
+  const i=(c/3)|0,q=c*3,w=i*6+(c-i*3)*2;
+  let h=Math.imul(P[q],0x9E3779B1)^Math.imul(P[q+1],0x85EBCA77)^Math.imul(P[q+2],0xC2B2AE3D)^Math.imul(N[q],0x27D4EB2F)^Math.imul(N[q+1],0x165667B1)^
+   Math.imul(N[q+2],0xD3A2646C)^Math.imul(W[w],0x2545F491)^Math.imul(W[w+1],0x61C88647)^(col[i]<<8)^(vp?vp[c]<<12:0)^(E?E[i]:0);
+  h=Math.imul(h^(h>>>15),0x2C1B3C6D);h=(h^(h>>>12))&(cap-1);
+  for(;;){const t=tab[h];if(t<0){tab[h]=U;first[U]=c;ix[c]=U++;break;}if(same(first[t],c)){ix[c]=t;break;}h=(h+1)&(cap-1);}
+ }
+ const g=new Float32Array(U*8),k=new Uint32Array(U),pos=T.pos,nrm=T.nrm,uv=T.uv;
+ for(let j=0;j<U;j++){const c=first[j],i=(c/3)|0,q=c*3,w=i*6+(c-i*3)*2,o=j*8;
+  g[o]=pos[q];g[o+1]=pos[q+1];g[o+2]=pos[q+2];g[o+3]=nrm[q];g[o+4]=nrm[q+1];g[o+5]=nrm[q+2];g[o+6]=uv[w];g[o+7]=uv[w+1];
+  k[j]=(col[i]|(E?E[i]<<8:0)|(vp?vp[c]<<16:0))>>>0;}
+ /* top: one past the highest colour slot it uses, so a frame fills that much of the palette and no more */
+ let top=0;for(let i=0;i<T.n;i++)if(col[i]>=top)top=col[i]+1;
+ return{U,ix,g,k,top};
+}
+/* (Close heads for less 7.378) the distinct corners turned into his head's frame and written in, ten numbers each as the
+   frame's triangles keep them: the same sums, in the same order, as the corner-by-corner loop in draw, so every number is
+   that loop's to the bit. A function of its own over arrays of numbers, so the optimiser keeps it however varied the heads
+   that come through draw (draw itself it gave up and remade every few hundred heads). g and k: the distinct corners'
+   numbers in a line (distinct, above). FR: his head's frame (its middle, its three axes, its scale), whether his eyes are
+   turned and by how much, and where his eyes are; PAL and MATW: the colour and the material word of each slot; PCI: the
+   colours a corner's skin blends toward */
+const FR=new Float64Array(21),PAL=new Uint32Array(256),MATW=new Uint32Array(256),PCI=new Int32Array(24);
+function placeDistinct(U        ,g     ,k     ,f     ,u32     ,o        ,camo        ){
+ const c0=FR[0],c1=FR[1],c2=FR[2],F0=FR[3],F1=FR[4],F2=FR[5],L0=FR[6],L1=FR[7],L2=FR[8],U0=FR[9],U1=FR[10],U2=FR[11],s=FR[12];
+ const turn=FR[13]!==0,ecy=FR[14],esy=FR[15],ecp=FR[16],esp=FR[17],E0=FR[18],E1=FR[19],E2=FR[20];
+ for(let j=0,e=0;j<U;j++,e+=8){
+  const wd=k[j],ci=wd&255,p=wd>>>16,cv=camo!==0&&(ci===G1||ci===G2),colour=PAL[ci];
+  let cw=colour;
+  if(p){const br=colour&255,bg=(colour>>>8)&255,bb=(colour>>>16)&255,al=colour&0xff000000,w=((p>>>3)&63)/63,sh=(p>>>9)/127,m=(p&7)*3;
+   cw=(al|(((bb+(PCI[m+2]-bb)*w)*sh)&255)<<16|(((bg+(PCI[m+1]-bg)*w)*sh)&255)<<8|(((br+(PCI[m]-br)*w)*sh)&255))>>>0;}
+  let x=g[e],y=g[e+1],z=g[e+2],a=g[e+3],b=g[e+4],d=g[e+5];
+  const ey=turn?(wd>>>8)&255:0;
+  if(ey){const eyY=ey===1?E1:ey===2?-E1:0,px=x-E0,py=y-eyY,pz=z-E2,x1=px*ecp-pz*esp,z1=px*esp+pz*ecp,a1=a*ecp-d*esp,d1=a*esp+d*ecp;
+   x=E0+x1*ecy-py*esy;y=eyY+x1*esy+py*ecy;z=E2+z1;const a2=a1*ecy-b*esy;b=a1*esy+b*ecy;a=a2;d=d1;}
+  f[o]=c0+(F0*x+L0*y+U0*z)*s;f[o+1]=c1+(F1*x+L1*y+U1*z)*s;f[o+2]=c2+(F2*x+L2*y+U2*z)*s;f[o+3]=F0*a+L0*b+U0*d;f[o+4]=F1*a+L1*b+U1*d;f[o+5]=F2*a+L2*b+U2*d;
+  if(cv){const uu=g[e+6]*s,vv=g[e+7]*s;f[o+6]=uu||0;f[o+7]=vv||0;}else{f[o+6]=0;f[o+7]=0;}
+  u32[o+8]=cw;u32[o+9]=cv?camo:MATW[ci];o+=10;
+ }
 }
 const CACHE=new Map();
 function draw(K     ,o     ,asMan      ){
@@ -405,7 +468,8 @@ function draw(K     ,o     ,asMan      ){
  k.lens=k.hel&&k.hel.att&&k.hel.att.visor?(o.lens==='down'?'down':'up'):'';
  /* (Muffs 7.267) what is in or over his ears (gl-world.ts o.earpro: {look, colour}); a man a few pixels across, nothing */
  k.pro=o.earpro&&o.earpro.look&&o.lod!=='far'?{look:o.earpro.look,at:o.earpro.at||''}:null;   // (Ear kit 7.284) at: 'neck' for cups he has off
- const key=[e,ratio,g,k.hair,k.beard,k.band,k.mount,k.visor,k.visorUp,k.open,k.bevor,k.hel?k.hel.key:'',k.lod,k.dev,k.tb,k.ears,k.pro?k.pro.look+k.pro.at:'',SHAPE().real,k.human,k.hl,k.lens].join();
+ k.gearOnly=!!o.gearOnly;
+ const key=[e,ratio,g,k.hair,k.beard,k.band,k.mount,k.visor,k.visorUp,k.open,k.bevor,k.hel?k.hel.key:'',k.lod,k.dev,k.tb,k.ears,k.pro?k.pro.look+k.pro.at:'',SHAPE().real,k.human,k.hl,k.lens].join()+(k.gearOnly?'|gear':'');
  let T=CACHE.get(key);if(!T){if(CACHE.size>96)CACHE.clear();T=build(k);CACHE.set(key,T);}
  const lift=(c     )=>K.shade?K.shade(c,LIFT):c,sk=lift(o.skin),gc=o.gearCol!=null?lift(o.gearCol):sk;
  const C_=(h     ,fb     )=>K.col?lift(K.col(h)):fb;
@@ -452,6 +516,17 @@ function draw(K     ,o     ,asMan      ){
  /* his eyes turned where he looks, about their own middles (o.eyes: to his left and up, radians from his head's own gaze) */
  const EY=human?HM.human.MARK.eye:null,eyeTurn=eyeOf&&o.eyes&&(o.eyes[0]||o.eyes[1])?[Math.max(-.6,Math.min(.6,o.eyes[0]||0)),Math.max(-.45,Math.min(.45,o.eyes[1]||0))]:null;
  const ecy=eyeTurn?Math.cos(eyeTurn[0]):1,esy=eyeTurn?Math.sin(eyeTurn[0]):0,ecp=eyeTurn?Math.cos(eyeTurn[1]):1,esp=eyeTurn?Math.sin(eyeTurn[1]):0;
+ /* (Close heads for less 7.378) where the frame's triangles take a mesh's distinct corners and an index a corner (gl-world.ts
+    API.mesh), each distinct corner is turned and written once (distinct, placeDistinct, above); a caller without that call
+    (a preview, a drawing of its own) has every corner as before */
+ if(V&&K.mesh){
+  const D=T.d||(T.d=distinct(T)),R=K.mesh(D.U,D.ix,T.n*3);
+  FR[0]=c0;FR[1]=c1;FR[2]=c2;FR[3]=F0;FR[4]=F1;FR[5]=F2;FR[6]=L0;FR[7]=L1;FR[8]=L2;FR[9]=U0;FR[10]=U1;FR[11]=U2;FR[12]=s;
+  FR[13]=eyeTurn?1:0;FR[14]=ecy;FR[15]=esy;FR[16]=ecp;FR[17]=esp;FR[18]=EY?EY[0]:0;FR[19]=EY?EY[1]:0;FR[20]=EY?EY[2]:0;
+  for(let q=0;q<D.top;q++){PAL[q]=pal[q];MATW[q]=q<32?MATS[q]??mat:mat;}
+  if(PC)for(let q=0;q<PC.length;q++){PCI[q*3]=PC[q][0];PCI[q*3+1]=PC[q][1];PCI[q*3+2]=PC[q][2];}
+  placeDistinct(D.U,D.g,D.k,R.f,R.u,R.i*10,camo);
+ }else
  for(let i=0;i<T.n;i++){
   const ci=col[i],cv=camo&&(ci===G1||ci===G2),colour=pal[ci],m=cv?camo:MATS[ci]??mat;
   cols[0]=cols[1]=cols[2]=colour;

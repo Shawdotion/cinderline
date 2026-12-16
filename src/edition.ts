@@ -3202,7 +3202,7 @@
    from each gun's own port (casings.ts WAY, caseOut), a finish that gives back the sky and edges broken to a round
    (gl-core.ts gunSheen, BOX_FS), and a mounted gun's sights seated and its belt stepped by its own rounds
    (gunlay.ts gunKick.n). See UPDATE-ONEGUN-7375.md and test-onegun-7375.cjs. */
-const EDITION='7.375';
+const EDITION='7.382';
 window.CINDERLINE_EDITION=EDITION;
 function show(folder: any){
  /* The interface shell (ui-shell.js) draws its own brand in the header; the page's original one is

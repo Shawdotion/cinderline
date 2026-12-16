@@ -54,7 +54,8 @@ function read(key: any,s?: any){
  s=s||(typeof sim!=='undefined'?sim:null);
  if(!s||!s.squads)return null;
  const squad=s.squads.find((q: any)=>q.key===key);
- if(!squad||squad.team)return null;
+ /* (Word of command 7.380) red's too, when red is the player's or he is watching */
+ if(!squad||squad.team&&!(s.playerHolds?s.playerHolds(squad.team)||!!s.autoplay:false))return null;
  const sec=s.sectionAI&&s.sectionAI[key];
  const all=s.units.filter((u: any)=>u.squad===key&&!u.zombie);
  const men=all.filter((u: any)=>u.alive&&!u.editorRemoved||s.embarked&&s.embarked(u));
@@ -64,7 +65,7 @@ function read(key: any,s?: any){
  const low=men.filter((u: any)=>u.ammoState==='RED'||u.ammoState==='BLACK').length;
  const node=s.commandNet&&s.commandNet.squads[key];
  const leader=node&&s.units[node.leader];
- const reins=s.reinsOf?s.reinsOf(key,0):'player';
+ const reins=s.reinsOf?s.reinsOf(key,squad.team):'player';
  /* A drone crew (Drone Crews 4.7) says what it is doing and what it has left, and is called by its callsign. */
  const crew=s.crewCard?s.crewCard(key):null;
  const lost=!!(node&&node.link==='lost'&&leader&&leader.alive);

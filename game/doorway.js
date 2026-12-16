@@ -1037,6 +1037,27 @@
     u._wayPick = null;
     return true;
   };
+  /* (Word of command 7.380) A man nobody thinks for (the one in the player's hands) at a vehicle, asking to get in: the
+     seat and door the battle would give him (planFor), and his way in through it begun from where he stands when he is
+     at it. The player walks him there, so a hand's reach (WAY_HAND) from the mark wayApproach walks a man to is near
+     enough: his first beat takes him the rest of the way. Returns {way, seat, di}, or {far, at} with where to stand, or
+     {busy}; null where this vehicle has no way in (the door and its seconds then, embark.ts boardByHand). */
+  const WAY_HAND = { reach: 1.4 };
+  P.wayInByHand = function (           u     , v     )      {
+    if (!WAY.on || !u || !v) return null;
+    if (u.board) return { way: u.board, seat: u.board.seat, di: u.board.di };
+    const pk = planFor(this, u, v);
+    if (!pk) return null;
+    const L = this.doorsOf ? this.doorsOf(v) : null, d = pk.di >= 0 && L ? L[pk.di] : null;
+    const site = seatSite(this, v, pk.seat, null), at = approach(this, u, v, d, pk.kind, site);
+    const gap = Math.hypot(at.x - u.x, at.y - u.y);
+    if (gap > WAY_HAND.reach) return { far: gap, at };
+    if (doorBusy(this, v, pk.di, pk.kind, u)) return { busy: true, at };
+    const W = this.wayStart(u, v, 'in', pk.di, pk.seat, null);
+    if (!W) return null;
+    u._wayPick = null;
+    return { way: W, seat: pk.seat, di: pk.di };
+  };
   /* A man out of his seat by his way (boarding.ts asks, for each in its queue): the door for his seat or station, if it is
      free for him; returns the door index (or -1 for a deck's edge), or null for the old way, or false if he must wait. */
   P.wayOutDoor = function (           v     , seat        , st               )      {

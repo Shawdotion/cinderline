@@ -438,7 +438,9 @@ if(S.livingOn)S.livingOn('talkHit',function(           ev     ){
   const teach=(id     ,watched     )=>{
    const m=this.unitById?this.unitById(id):this.units[id];if(!m||!m.alive||m.zombie)return;
    const c=clarityOf(this,m,f,watched);
-   this.evidence(m,'people',pw*c,{why:h.kind==='face'?'it took a round in the face and came on':'it took a round in the body and came on',from:f.id});
+   /* (zbody.ts S.skullModel) a round can go through the head, not only the face, and leave one of them coming on */
+   const inHead=h.kind==='face'&&this.zSkullOn&&this.zSkullOn()?'it took a round in the head and came on':null;
+   this.evidence(m,'people',pw*c,{why:inHead||(h.kind==='face'?'it took a round in the face and came on':'it took a round in the body and came on'),from:f.id});
    /* The head, for a person of the town (an officer's body pieces are police-know.js's in a police battle). */
    if(h.kind==='body'&&!(m.police&&police)&&this.personOf&&this.personOf(m)!=null){
     L2.stats.civHead++;

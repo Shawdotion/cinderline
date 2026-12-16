@@ -476,10 +476,12 @@ P.eyeWeight=function(u: any,v: any,distance: any){
  const c=(dx*u._hx+dy*u._hy)/d;
  const night=this.isDark?this.isDark():false;
  let rate,range;
- if(c>=COS_FOVEA){rate=night?SENSE.nightCentre:1;range=1;return this.adapted(u,v,rate,range,night);}
+ /* (On his head 7.379) his helmet's brim down over his eyes (headgear.ts u._brim: the share of his sight it cuts) */
+ const brim=u._brim>0?1-u._brim:1;
+ if(c>=COS_FOVEA){rate=(night?SENSE.nightCentre:1)*brim;range=1;return this.adapted(u,v,rate,range,night);}
  const e=CinderDMath.acos(clamp(c,-1,1));
  if(!offAxis(this,v,e,night,OFF)){EYE.rate=0;EYE.range=0;return EYE;}
- rate=OFF.rate;range=OFF.range;
+ rate=OFF.rate*brim;range=OFF.range;
  /* Tunnel vision: fear, and an eye down a sight, take the edges away. */
  rate*=1-SENSE.tunnel*clamp(u.suppression||0,0,1);
  if(u.aimTarget!=null)rate*=SENSE.aiming;

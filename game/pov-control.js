@@ -19,7 +19,15 @@
      X           semi / automatic         B   the bipod (lying down, or resting the weapon)
      R reload    C kneel / stand    Z lie down / kneel    Q E lean    G grenade    1 pistol / rifle
      H crosshair (off unless you want it)   M marks on men you have seen   O compass   - = sensitivity
-     T Y U J K N his section: follow me · hold · suppress there · assault there · take cover · break contact
+     MIDDLE or `  held: the order wheel (Word of command 7.380). The mouse moves its pointer, not his head; let go
+                 on an order and he says it (word-of-command.ts): his section acts on it if they heard it. Its top half
+                 is what he is looking at (a house, a wagon, a known enemy, a thing to get behind, the ground); its
+                 bottom half is always ON ME, HOLD, BACK, FORMATION (spacing and shape) and SAY AGAIN. A tap of it
+                 leaves it open: a left click chooses, a right click or ESC puts it away.
+     T Y U J K N his section, said aloud: on me · hold · rapid fire there · take it · take cover · back
+     E at a vehicle  he gets in by its door, with his own body (embark.ts boardByHand); sat, the eye is his in his seat,
+                 the mouse turns his head, E gets him out by his door again, the wheel's orders go to its driver and the
+                 men in it (Word of command 7.380)
      F let him go (back to his drill)        ESC  back to the map        /  these keys
 
    The view is the man's head: it follows the mouse as fast as a head turns. The weapon is in his hands:
@@ -115,7 +123,7 @@ const BASE_FOV=1.02;
 
 const keys=new Set();
 const mouse={l:false,r:false,lEdge:false,dx:0,dy:0};
-let C     =null,man     =null,lastNow=performance.now(),helpUntil=0,why     =null,whyUntil=0,follow     =null;
+let C     =null,man     =null,lastNow=performance.now(),helpUntil=0,why     =null,whyUntil=0;
 /* (Edge to edge 7.299) the build menu: open ({type: what E builds, acc: the wheel's turn}) or null, and the work chosen last */
 let build     =null,lastBuild     =null;
 const canvas=()=>document.querySelector('#battlefield');
@@ -129,6 +137,14 @@ const USES       =[];let lent     =null;
    nothing), the line over the view they say first (f(u, C) -> words or nothing), and the weapon's frame each frame
    (f(u, C, {O, F, R, U}, eye, dt) -> a frame or nothing: a gun coming up off a bench, held up to be looked over) */
 const KEYH       =[],HINTH       =[],FRAMEH       =[];
+/* (Word of command 7.380) what E does at a vehicle, and his getting in while he is at it */
+function boardHint(u     ){
+ if(u.board&&u.board.dir==='in'||u.mountTarget!=null&&u.embusUntil!=null)return'Getting in';
+ if(u.board&&u.board.dir==='out')return'Getting out';
+ if(u.carry||u.bagFill||!sim.boardableNear)return null;
+ const v=sim.boardableNear(u);
+ return v?'{E} get in the '+(sim.vehicleClass?sim.vehicleClass(v).name:'vehicle'):null;
+}
 function hintOf(u     ){for(const f of HINTH){let r=null;try{r=f(u,C);}catch(e){}if(r)return r;}return null;}
 const bare=(u     )=>!!(u&&u.routine&&u.routine.unarmed);
 function lend(dev     ){
@@ -225,9 +241,9 @@ function drawWorks(ctx     ,u     ){
  if(G&&G.act==='wall'&&G.ok&&G.box)plan(G.box.x,G.box.y,G.box.w,G.box.d,'rgba(242,196,107,.9)',2,[7,6]);
 }
 function hintHere(u     ){for(const f of USES){let r=null;try{r=f.hint&&f.hint(u,C);}catch(e){}if(r)return r;}return null;}
-function mine(u     ){return u&&!u.vehicle&&!u.zombie&&u.alive&&!u.incapacitated&&(sim.autoplay||u.team===0);}
+function mine(u     ){return u&&!u.vehicle&&!u.zombie&&u.alive&&!u.incapacitated&&(sim.autoplay||ours(u.team));}
 /* ...the same of a man aboard, who is off the field until he is out (alive false: extraction.js putAboard) */
-function mine1(u     ){return u&&!u.vehicle&&!u.zombie&&!u.dead&&!u.incapacitated&&(sim.autoplay||u.team===0);}
+function mine1(u     ){return u&&!u.vehicle&&!u.zombie&&!u.dead&&!u.incapacitated&&(sim.autoplay||ours(u.team));}
 /* the man F was pressed on while he sat in a cabin (river-cabin.js): taken on the frame he is let off */
 let ARMED     =null;
 function nameOf(u     ){const p=sim.ensurePerson?sim.ensurePerson(u):null;return p&&p.name?p.name:(u.weapon||'Soldier')+' '+u.id;}
@@ -385,7 +401,7 @@ function letGo(quiet      ){
  if(lent)lend(null);
  document.body.classList.remove('pov-control');
  if(man&&sim.release)sim.release(man);
- POV.control=false;POV.ctrl=null;man=null;C=null;follow=null;build=null;
+ POV.control=false;POV.ctrl=null;man=null;C=null;build=null;wheel=null;
  keys.clear();mouse.l=mouse.r=false;mouse.dx=mouse.dy=0;
  if(document.pointerLockElement)try{document.exitPointerLock();}catch(e){}
  if(!quiet)note('Back with his section.');
@@ -398,6 +414,15 @@ addEventListener('keydown',(e     )=>{
  if(e.target&&e.target.matches&&e.target.matches('input,select,textarea'))return;
  /* (Same keys 7.295) the air viewer full screen over the battle: the keys are its own (keys.ts) */
  if((window       ).CinderKeys&&(window       ).CinderKeys.covered())return;
+ /* (Word of command 7.380) sat in a seat: E out, the wheel, the orders said from it; the rest is the vehicle view's own */
+ if(RIDE&&POV.target===RIDE.v&&POV.mode==='seat'){
+  const eat=()=>{e.preventDefault();e.stopImmediatePropagation();};
+  if(wheel&&e.code==='Escape'){eat();wheel=null;return;}
+  if(e.code==='KeyE'){eat();if(!e.repeat)getOut();return;}
+  if(e.code==='Backquote'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){eat();if(!e.repeat)wheelDown('key');return;}
+  const q     =({KeyT:'follow',KeyY:'hold',KeyN:'withdraw'}       )[e.code];
+  if(q){eat();if(!e.repeat)speak({kind:q});return;}
+ }
  if(!POV.control){
   if(e.code==='KeyF'&&!e.repeat&&POV.target&&!POV.target.vehicle&&window.CinderPOV.active()){e.preventDefault();e.stopImmediatePropagation();
    /* Aboard 7.4.3: a man sat in a cabin cannot be moved, but he can be had the moment he is out of it (and F again lets him be) */
@@ -413,6 +438,9 @@ addEventListener('keydown',(e     )=>{
   if(e.code!=='Space')eat();
   return;
  }
+ /* (Word of command 7.380) ` holds the order wheel as the middle button does; ESC puts the wheel away first */
+ if(wheel&&e.code==='Escape'){e.preventDefault();e.stopImmediatePropagation();wheel=null;return;}
+ if(e.code==='Backquote'&&man&&C&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)wheelDown('key');return;}
  if(e.code==='Escape'){letGo(true);return;}         // pov.js takes the eye back to the map
  if(e.code==='BracketLeft'||e.code==='BracketRight'){letGo(true);return;}
  /* (Edge to edge 7.299) the build menu: TAB opens it and puts it away (in his eyes TAB did nothing but move the page's
@@ -451,6 +479,9 @@ addEventListener('keydown',(e     )=>{
   case'KeyF':letGo();break;
   case'KeyE':{
    if(e.repeat)break;
+   /* (Word of command 7.380) beside a vehicle with a seat for him, facing it, his hands free: E gets him in by its door
+      (embark.ts boardByHand: his own way through it, or the door and its seconds) */
+   if(!u.carry&&!u.bagFill&&sim.boardableNear&&sim.boardByHand){const v=sim.boardableNear(u);if(v){eUsed=true;const r=sim.boardByHand(u,v);note(r.error||r.said,2600);break;}}
    /* (Take hold 7.43.2) with a thing in his hands E puts it down where he looks; looking at one within his reach, E takes
       it up; at a place with nothing in his hands E uses what is there; otherwise E is still the lean, held */
    /* (Fill and lay 7.43.6) filling a bag, E stops it; a sandbag in his hands with a place for it in reach, E lays it there;
@@ -507,23 +538,222 @@ addEventListener('keydown',(e     )=>{
   case'KeyB':{const ok=u.posture==='prone'||restAhead(u);if(!C.bipod&&!ok){note('Nothing to rest it on.');break;}C.bipod=!C.bipod;note(C.bipod?(spec(u).bipod?'Bipod down.':'Weapon rested.'):'Weapon up.');break;}
   case'PageUp':case'PageDown':{const z=C.spec.zeros||[C.spec.zero];C.zeroIdx=clamp(C.zeroIdx+(e.code==='PageUp'?1:-1),0,z.length-1);note('Zeroed for '+z[C.zeroIdx]+' m.');break;}
   case'Minus':case'Equal':sens=clamp(sens*(e.code==='Equal'?1.12:1/1.12),.25,4);try{localStorage.setItem(PREF.sens,sens.toFixed(3));}catch(_){}note('Sensitivity ×'+sens.toFixed(2));break;
-  case'KeyT':follow={next:0};note('“On me!” — the section follows you.');order('move',null);break;
-  case'KeyY':follow=null;order('hold',null,'“Hold here!”');break;
-  case'KeyU':{const at=aimPoint(400);follow=null;if(at)order('suppress',at,'“Rapid fire, there!”');break;}
-  case'KeyJ':{const at=aimPoint(250);follow=null;if(at)order('assault',at,'“Take that position!”');break;}
-  case'KeyK':{const at=aimPoint(80)||{x:u.x+Math.cos(C.look.yaw)*30,y:u.y+Math.sin(C.look.yaw)*30};follow=null;order('cover',at,'“Take cover!”');break;}
-  case'KeyN':follow=null;order('withdraw',null,'“Break contact, back!”');break;
+  /* (Word of command 7.380) said aloud, as the wheel's are (speak below) */
+  case'KeyT':speak({kind:'follow'});break;
+  case'KeyY':speak({kind:'hold'});break;
+  case'KeyU':speak({kind:'suppress',at:aimPoint(400)});break;
+  case'KeyJ':speak({kind:'assault',at:aimPoint(250)});break;
+  case'KeyK':speak({kind:'cover',at:aimPoint(80)||{x:u.x+Math.cos(C.look.yaw)*30,y:u.y+Math.sin(C.look.yaw)*30}});break;
+  case'KeyN':speak({kind:'withdraw'});break;
  }
 },true);
 /* Traverse's L (over, through or under a window, a wall, a fence, a car, a hedge, a gap) is in the switch above, shared
    with the telescope's both eyes by whether the sights are up (6.3.4). */
-addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='KeyE')eUsed=false;},true);
+addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='KeyE')eUsed=false;if(e.code==='Backquote')wheelUp('key');},true);
 addEventListener('blur',()=>{keys.clear();dropButtons();});
 function order(kind     ,at     ,text      ){
  const u     =man;if(!u)return;
  const p     =at||{x:u.x-Math.cos(C.look.yaw)*3,y:u.y-Math.sin(C.look.yaw)*3};
  const r=sim.playerSectionOrder?sim.playerSectionOrder(u,kind,p):null;
  if(text)note(r==null?'Nobody left to hear it.':text);
+}
+
+/* ---- (Word of command 7.380) the order wheel ---------------------------------------------------------------------
+   Orders are words he says (word-of-command.ts sayOrder): the battle decides who heard them. The page only chooses
+   which, from what he is looking at (sim.wordContext), and shows what was said and who heard it. */
+let wheel     =null,lastOrder     =null,btns=0,swallow=0;
+const WHEEL_R=132,WHEEL_IN=34;
+const TOP     ={
+ ground:[['move','MOVE\nTHERE'],['rush','RUSH\nTHERE'],['watch','WATCH\nTHERE'],['cover','TAKE COVER,\nFACE THERE'],['suppress','RAPID FIRE\nTHERE']],
+ enemy:[['suppress','RAPID FIRE'],['assault','TAKE IT'],['flank','FLANK IT'],['cover','TAKE COVER'],['watch','WATCH IT']],
+ building:[['clear','CLEAR IT'],['stack','STACK ON\nTHAT DOOR'],['flankin','ROUND THE\nBACK, IN'],['guard','WATCH\nTHE DOOR'],['defend','IN THERE,\nHOLD IT']],
+ cover:[['takecover','GET\nBEHIND IT'],['move','MOVE\nTHERE'],['rush','RUSH\nTHERE'],['suppress','RAPID FIRE\nTHERE'],['watch','WATCH\nTHERE']],
+ ours:[['mount','MOUNT UP'],['dismount','DEBUS'],['takecover','GET\nBEHIND IT'],['watch','WATCH\nTHERE'],['move','MOVE\nTHERE']],
+ theirs:[['suppress','RAPID FIRE'],['assault','TAKE IT'],['flank','FLANK IT'],['watch','WATCH IT'],['takecover','GET\nBEHIND IT']]
+};
+/* Ten sectors, clockwise from the top: the thing he looks at across the top (its first order straight up), the same
+   five across the bottom (ON ME straight down). */
+function mainItems(c     ){
+ const T=c.kind==='vehicle'?(c.own?TOP.ours:TOP.theirs):TOP[c.kind]||TOP.ground;
+ const top=T.map(([kind,label]     )=>({kind,label,off:(kind==='mount'&&!c.seats)||(kind==='dismount'&&!c.ours)}));
+ return[top[0],top[1],top[2],{kind:'withdraw',label:'BACK'},{kind:'hold',label:'HOLD'},{kind:'follow',label:'ON ME'},
+  {sub:'form',label:'FORMATION'},{again:true,label:'SAY AGAIN',off:!lastOrder},top[4],top[3]];
+}
+function formItems(){
+ const sec=man&&sim.sectionAI?sim.sectionAI[man.squad]:null,w=sec&&sec.word||{},M=CinderSim.Simulation.wordModel||{spread:{}};
+ const sp=w.spread||1,sh=w.shape||'wedge',near=(k     )=>Math.abs((M.spread[k]||1)-sp)<.01;
+ return[{kind:'spread',spread:'close',label:'CLOSE UP',on:near('close')},{kind:'spread',spread:'normal',label:'NORMAL\nSPACING',on:near('normal')},
+  {kind:'spread',spread:'open',label:'SPREAD OUT',on:near('open')},{kind:'spread',spread:'wide',label:'OPEN RIGHT\nOUT',on:near('wide')},
+  {kind:'shape',shape:'file',label:'SINGLE\nFILE',on:sh==='file'},{kind:'shape',shape:'stagger',label:'STAGGERED',on:sh==='stagger'},
+  {kind:'shape',shape:'wedge',label:'ARROWHEAD',on:sh==='wedge'},{kind:'shape',shape:'line',label:'EXTENDED\nLINE',on:sh==='line'}];
+}
+/* the man whose words they are: the one in his hands, on his feet or sat in a seat */
+const speaker=()=>man||(RIDE&&RIDE.u)||null;
+/* sat in a vehicle he speaks to its driver and the men in it (word-of-command.ts sayAboard), and gets out himself */
+function rideItems(){
+ const v=RIDE&&RIDE.v,ours=v&&(v.occupants||[]).some((o     )=>!o.dismounted&&o.unitId!==RIDE.u.id);
+ return[{kind:'move',label:'DRIVER,\nTAKE US THERE'},{kind:'rush',label:'FOOT DOWN,\nTHERE'},{kind:'hold',label:'DRIVER,\nSTOP HERE'},
+  {kind:'dismount',label:'EVERYBODY\nOUT',off:!ours},{getout:true,label:'HE GETS\nOUT'},{again:true,label:'SAY AGAIN',off:!lastOrder}];
+}
+function wheelDown(by     ){
+ const u=speaker();if(!u||(!C&&!RIDE)||lent)return;
+ if(wheel){if(!wheel.held)wheelPick();return;}
+ if(!sim.sayOrder){note('Orders aloud are not in this battle.');return;}
+ const at=aimPoint(400);
+ if(RIDE){const v=RIDE.v;wheel={by,held:true,items:rideItems(),ctx:{kind:'ride',thing:(sim.vehicleClass?sim.vehicleClass(v).name:'vehicle'),d:at?Math.hypot(at.x-v.x,at.y-v.y):0},at,mx:0,my:0,sel:-1,t0:performance.now(),sub:null};return;}
+ const c=at&&sim.wordContext?sim.wordContext(u,at):{kind:'ground',thing:'there',at:null,d:0};
+ wheel={by,held:true,items:mainItems(c),ctx:c,at,mx:0,my:0,sel:-1,t0:performance.now(),sub:null};
+}
+function wheelUp(by     ){
+ const w=wheel;if(!w||!w.held||w.by!==by)return;
+ if(w.sel<0){if(performance.now()-w.t0<280)w.held=false;else wheel=null;return;}
+ wheelPick();
+}
+function wheelPick(){
+ const w=wheel;if(!w)return;
+ const it=w.sel>=0?w.items[w.sel]:null;
+ if(!it||it.off){wheel=null;return;}
+ if(it.sub==='form'){wheel={...w,items:formItems(),sub:'form',held:false,mx:0,my:0,sel:-1};return;}
+ wheel=null;
+ if(it.again){if(lastOrder)speak(lastOrder);return;}
+ if(it.getout){getOut();return;}
+ speak({kind:it.kind,at:w.at,spread:it.spread,shape:it.shape});
+}
+function wheelSteer(dx     ,dy     ){
+ const w=wheel;if(!w)return;
+ w.mx+=dx;w.my+=dy;const l=Math.hypot(w.mx,w.my);
+ if(l>WHEEL_R){w.mx*=WHEEL_R/l;w.my*=WHEEL_R/l;}
+ const N=w.items.length;
+ w.sel=Math.hypot(w.mx,w.my)<WHEEL_IN*.8?-1:((Math.round((Math.atan2(w.mx,-w.my)/(Math.PI*2))*N)%N)+N)%N;
+}
+/* He says it; the battle answers what was said, or why nothing was. */
+function speak(o     ){
+ const u=speaker();if(!u)return;
+ if(!sim.sayOrder){const map     ={follow:'move',hold:'hold',suppress:'suppress',assault:'assault',cover:'cover',withdraw:'withdraw'};if(map[o.kind])order(map[o.kind],o.at,'Said.');return;}
+ const r=sim.sayOrder(u,o);
+ if(!r)return;
+ if(r.error){note(r.error,2800);return;}
+ lastOrder={kind:o.kind,at:o.at,spread:o.spread,shape:o.shape};
+}
+/* ---- (Word of command 7.380) riding ---------------------------------------------------------------------------------
+   The man in his hands sat in a vehicle, by his own E at its door (embark.ts boardByHand) or with his section: the eye goes
+   to his seat (gl-world.js, POV.mode 'seat'), the mouse turns his head as far as a neck turns, E gets him out by his door
+   (getOutByHand), and the wheel's orders go to its driver and the men in it. He stays the player's (possessed) through it:
+   out of the door, he is in the player's hands again; only a look elsewhere (the map, another view) lets him go. */
+let RIDE     =null;
+const SEAT_NECK={yaw:1.75,up:.85,down:.95};
+function rideOn(u     ){
+ const v=(sim.vehicles||[]).find((x     )=>x.id===u.mounted);
+ if(!v)return false;
+ RIDE={u,v};
+ document.body.classList.remove('pov-control');
+ POV.control=false;POV.ctrl=null;C=null;man=null;build=null;wheel=null;
+ keys.clear();mouse.l=mouse.r=mouse.lEdge=false;mouse.dx=mouse.dy=0;btns=0;swallow=0;
+ GL.setPOV(v,'seat');POV.seatOf=u.id;
+ note('Sat in the '+(sim.vehicleClass?sim.vehicleClass(v).name:'vehicle')+'. E: out again · MIDDLE or `: orders',3200);
+ return true;
+}
+function rideOff(release     ){
+ const u=RIDE&&RIDE.u;RIDE=null;POV.seatOf=null;wheel=null;
+ if(release&&u&&sim.release)sim.release(u);
+}
+function getOut(){
+ if(!RIDE)return;
+ const r=sim.getOutByHand?sim.getOutByHand(RIDE.u):null;
+ if(r)note(r.error||r.said,2400);
+}
+function rideTick(){
+ const R=RIDE,u=R.u;
+ if(u.dead){rideOff(false);return;}
+ /* out of his door: in his hands again, his eye going with his body down off the sill */
+ if(u.alive&&!u.mounted){rideOff(false);GL.setPOV(u,'eyes');if(!take(u))note('He is not yours to take.');return;}
+ /* looked away from his seat (the map, another of the vehicle's views): he is his section's again. Not POV.on: the
+    camera sets that only when it draws a frame, and a tick can come before one (a hidden pane, a stepped battle) */
+ if(POV.target!==R.v||POV.mode!=='seat'){rideOff(true);return;}
+ if(wheel){wheelSteer(mouse.dx,mouse.dy);}
+ else{const k=.0021*sens;POV.yawOff=clamp(POV.yawOff+mouse.dx*k,-SEAT_NECK.yaw,SEAT_NECK.yaw);POV.pitchOff=clamp(POV.pitchOff-mouse.dy*k,-SEAT_NECK.down,SEAT_NECK.up);}
+ mouse.dx=0;mouse.dy=0;
+}
+/* sat: his name and his seat, and what he can do there */
+function rideHud(ctx     ,W     ,H     ){
+ const R=RIDE;if(!R)return;
+ const u=R.u,v=R.v,name=sim.vehicleClass?sim.vehicleClass(v).name:'vehicle';
+ const out=(v.egress&&v.egress.queue||[]).some((x     )=>x.unitId===u.id);
+ ctx.save();ctx.font='bold 12px '+UIF;ctx.textAlign='left';ctx.fillStyle='#e9eef0';
+ ctx.fillText(nameOf(u)+' · in the '+name+(u.seat!=null?', seat '+(u.seat+1):'')+(out?' · getting out':''),16,H-16);
+ const CK=(window       ).CinderKeys,row='{E} get out · {MIDDLE} or {`} orders · {T} on me · {Y} hold · {N} back · {F} the wheel · {ESC} the map';
+ if(CK&&CK.strip)CK.strip(ctx,W,H,[row],{bottom:H-14,left:300,right:W-16,above:H-60});
+ else{ctx.font='10px '+UIF;ctx.textAlign='center';ctx.fillText(row.replace(/[{}]/g,''),W/2,H-30);}
+ ctx.restore();
+ drawWord(ctx,W,H,u);
+ drawWheel(ctx,W,H);
+}
+function drawWheel(ctx     ,W     ,H     ){
+ const w=wheel;if(!w)return;
+ const cx=W/2,cy=H/2,R=WHEEL_R,r0=WHEEL_IN,N=w.items.length,step=Math.PI*2/N;
+ ctx.save();
+ /* the door the house orders are about (the nearest to where he looks: the thing itself is under the hub) */
+ const door=w.ctx&&w.ctx.door;
+ if(door&&POV.project&&!w.sub){const q=POV.project(door.x,door.y,(sim.heightAt?sim.heightAt(door.x,door.y):0)+1.1);
+  if(q&&isFinite(q.x)&&Math.hypot(q.x-cx,q.y-cy)>R+8){ctx.strokeStyle='#f2c46b';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(q.x,q.y-8);ctx.lineTo(q.x+8,q.y);ctx.lineTo(q.x,q.y+8);ctx.lineTo(q.x-8,q.y);ctx.closePath();ctx.stroke();
+   ctx.fillStyle='#f2c46b';ctx.font='bold 10px '+UIF;ctx.textAlign='center';ctx.fillText('THAT DOOR',q.x,q.y-12);}}
+ for(let i=0;i<N;i++){
+  const it=w.items[i],a0=-Math.PI/2+(i-.5)*step,a1=a0+step;
+  ctx.beginPath();ctx.arc(cx,cy,R,a0,a1);ctx.arc(cx,cy,r0,a1,a0,true);ctx.closePath();
+  ctx.fillStyle=i===w.sel&&!it.off?'rgba(242,196,107,.36)':'rgba(14,20,24,.68)';ctx.fill();
+  ctx.strokeStyle='rgba(233,238,240,.2)';ctx.lineWidth=1;ctx.stroke();
+  const am=-Math.PI/2+i*step,lr=(R+r0)/2+5,lx=cx+Math.cos(am)*lr,ly=cy+Math.sin(am)*lr;
+  ctx.font='bold 10px '+UIF;ctx.textAlign='center';
+  ctx.fillStyle=it.off?'rgba(233,238,240,.25)':i===w.sel?'#fff6e0':it.sub||it.again?'#f2c46b':'#e9eef0';
+  const lines=String(it.label).split('\n');
+  lines.forEach((t     ,k     )=>ctx.fillText(t+(it.sub&&k===lines.length-1?' ▸':''),lx,ly+(k-(lines.length-1)/2)*12+3));
+  if(it.on){ctx.fillStyle='#f2c46b';ctx.beginPath();ctx.arc(lx,ly+(lines.length*6)+6,2.5,0,Math.PI*2);ctx.fill();}
+ }
+ ctx.fillStyle='rgba(14,20,24,.85)';ctx.beginPath();ctx.arc(cx,cy,r0-2,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#f2c46b';ctx.font='bold 9px '+UIF;ctx.textAlign='center';
+ const c=w.ctx||{};
+ const what=w.sub==='form'?'HIS SECTION':c.kind==='ride'?'IN THE '+String(c.thing||'').toUpperCase():String(c.thing==='there'?'THE GROUND':c.thing||'').toUpperCase();
+ ctx.fillText(what.length>16?what.slice(0,15)+'…':what,cx,cy-2);
+ ctx.fillStyle='#cfd8dc';ctx.fillText(w.sub==='form'?'SPACING · SHAPE':c.d?Math.round(c.d)+' m':'',cx,cy+10);
+ ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(cx+w.mx,cy+w.my,3,0,Math.PI*2);ctx.fill();
+ /* what he will say, in the words he would use now */
+ const it=w.sel>=0?w.items[w.sel]:null;
+ const who=speaker();
+ let line=it&&!it.off&&!it.sub&&who?(it.again?(sim.wordLast&&sim.wordLast.by===who.id?sim.wordLast.text:''):it.getout||c.kind==='ride'?'':sim.wordText?sim.wordText(who,{kind:it.kind,spread:it.spread,shape:it.shape,thing:c.thing}):''):'';
+ if(line){line='“'+line+'”';ctx.font='bold 12px '+UIF;const tw=ctx.measureText(line).width+22;
+  ctx.fillStyle='rgba(14,20,24,.72)';ctx.fillRect(cx-tw/2,cy+R+12,tw,22);ctx.fillStyle='#f2c46b';ctx.fillText(line,cx,cy+R+27);}
+ ctx.font='10px '+UIF;ctx.fillStyle='rgba(233,238,240,.7)';
+ ctx.fillText(w.held?'let go on an order to say it · in the middle: say nothing':'LEFT say it · RIGHT or ESC put it away',cx,cy-R-12);
+ ctx.restore();
+}
+/* What he said and who heard it: the words, how many of his section registered them and why the rest did not, and a
+   mark over each of them in view (green heard, red not), for nine seconds. */
+function drawWord(ctx     ,W     ,H     ,u     ){
+ const L=sim.wordLast;if(!L||L.by!==u.id||sim.time-L.t>9)return;
+ let s='“'+L.text+'”';
+ if(!L.aboard){
+  const told=L.done||L.heard||L.lost;
+  s+=told?' · '+L.heard+' of '+L.of+' heard':' · saying it';
+  if(L.radio)s+=L.radio.done?(L.radio.heard?' · '+L.radio.heard+' on the radio':' · nobody on the radio'):' · on the radio';
+  if(L.passed)s+=' · passed on';
+  if(L.lost&&L.heard<L.of){const p=[];if(L.lost.far)p.push(L.lost.far+' too far');if(L.lost.din)p.push(L.lost.din+' lost in the din');if(L.lost.fire)p.push(L.lost.fire+' under the firing');if(p.length)s+=' ('+p.join(', ')+')';}
+ }
+ ctx.save();ctx.font='bold 12px '+UIF;ctx.textAlign='center';
+ const y=POV.glass?52:Math.round(H*.12),tw=ctx.measureText(s).width+24;
+ ctx.fillStyle='rgba(14,20,24,.66)';ctx.fillRect(W/2-tw/2,y-15,tw,22);
+ ctx.fillStyle=L.of&&L.heard===0&&(L.done||L.lost)?'#ff8a70':'#e9eef0';ctx.fillText(s,W/2,y);
+ if(!L.aboard&&POV.project&&(L.done||L.lost||L.heard)){
+  const heard=new Set(L.ids||[]);
+  for(const v of sim.units){
+   if(v===u||v.squad!==u.squad||v.team!==u.team||!v.alive||v.incapacitated)continue;
+   const z=(sim.heightAt?sim.heightAt(v.x,v.y):0)+(v.posture==='prone'?.55:v.posture==='crouch'?1.45:2.05);
+   const q=POV.project(v.x,v.y,z);if(!q||inGlass(q,10))continue;
+   const ok=heard.has(v.id);
+   ctx.strokeStyle=ok?'#8fd18f':'#e0856b';ctx.fillStyle=ok?'rgba(143,209,143,.85)':'rgba(0,0,0,0)';ctx.lineWidth=1.6;
+   ctx.beginPath();ctx.moveTo(q.x-5,q.y-9);ctx.lineTo(q.x,q.y-3);ctx.lineTo(q.x+5,q.y-9);ctx.closePath();ctx.fill();ctx.stroke();
+  }
+ }
+ ctx.restore();
 }
 /* Something in front of him at the height of his weapon to rest it on: a wall, a sill, sandbags. */
 function restAhead(u     ){
@@ -550,11 +780,22 @@ function setButtons(l     ,r     ){
  mouse.l=l;mouse.r=r;
 }
 function readButtons(e     ){
- if(!POV.control)return;
+ if(!POV.control&&!RIDE)return;
  const b=document.pointerLockElement===canvas()?(e.buttons|0):0;
- setButtons(!!(b&1),!!(b&2));
+ /* (Word of command 7.380) the middle button holds the order wheel; while it is up the left chooses and the right puts it
+    away, and neither fires nor raises the sights (a button that chose stays out of the weapon until it is let go) */
+ const was=btns;btns=b;swallow&=b;
+ if((b&4)&&!(was&4))wheelDown('mouse');
+ if(!(b&4)&&(was&4))wheelUp('mouse');
+ if(wheel){
+  if((b&1)&&!(was&1)){swallow|=1;wheelPick();}
+  if((b&2)&&!(was&2)){swallow|=2;wheel=null;}
+  setButtons(false,false);return;
+ }
+ if(RIDE)return;
+ setButtons(!!(b&1)&&!(swallow&1),!!(b&2)&&!(swallow&2));
 }
-function dropButtons(){setButtons(false,false);mouse.lEdge=false;}
+function dropButtons(){setButtons(false,false);mouse.lEdge=false;btns=0;swallow=0;wheel=null;}
 function wire(){
  const c     =canvas();if(!c||c._ctrlWired)return;c._ctrlWired=true;
  c.addEventListener('pointerdown',(e     )=>{
@@ -569,6 +810,8 @@ function wire(){
  c.addEventListener('pointercancel',()=>{if(POV.control)dropButtons();},true);
  c.addEventListener('lostpointercapture',()=>{if(POV.control)dropButtons();},true);
  c.addEventListener('contextmenu',(e     )=>{if(POV.control)e.preventDefault();},true);
+ c.addEventListener('mousedown',(e     )=>{if((POV.control||RIDE)&&e.button===1)e.preventDefault();},true);
+ c.addEventListener('auxclick',(e     )=>{if((POV.control||RIDE)&&e.button===1)e.preventDefault();},true);
  c.addEventListener('wheel',(e     )=>{
   if(!POV.control)return;e.preventDefault();e.stopImmediatePropagation();
   if(lent){if(lent.wheel)lent.wheel(e.deltaY);return;}
@@ -583,7 +826,7 @@ function wire(){
   else C.mag=clamp(C.mag*Math.exp(-e.deltaY*.0018),C.optic.min,C.optic.max);
  },{capture:true,passive:false});
  document.addEventListener('mousemove',e=>{
-  if(!POV.control||!C||document.pointerLockElement!==c)return;
+  if(!(POV.control&&C||RIDE)||document.pointerLockElement!==c)return;
   mouse.dx+=e.movementX;mouse.dy+=e.movementY;
  });
 }
@@ -593,8 +836,9 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){keys.clear
 
 /* Where the line from the eye along the view lands: the first thing it meets, or the ground. */
 function aimPoint(maxRange     ,useWeapon      ){
- if(!C)return null;
- const e=C.cam,yaw=useWeapon?C.w.yaw:C.cam.yaw,pitch=useWeapon?C.w.pitch:C.cam.pitch,R=maxRange||600;
+ if(!C&&!(RIDE&&POV.eye))return null;
+ /* (Word of command 7.380) sat in a seat, where his eye in it looks (gl-world.js povVehicleEye 'seat') */
+ const e=C?C.cam:POV.eye,yaw=!C?POV.yaw:useWeapon?C.w.yaw:C.cam.yaw,pitch=!C?POV.pitch:useWeapon?C.w.pitch:C.cam.pitch,R=maxRange||600;
  const dir={x:Math.cos(yaw)*Math.cos(pitch),y:Math.sin(yaw)*Math.cos(pitch),z:Math.sin(pitch)};
  const far={x:e.x+dir.x*R,y:e.y+dir.y*R,z:e.z+dir.z*R};
  let hit=null;try{hit=sim.ray({x:e.x,y:e.y,z:e.z},far,null);}catch(_){}
@@ -646,6 +890,9 @@ function tick(now     ){
   if(u.dead||POV.target!==u||!GL.cabin)ARMED=null;
   else if(u.alive&&!u.aboardHost){ARMED=null;const c=GL.cabin.lastEye?GL.cabin.lastEye(u):null;if(c)seedWatch(u,c);if(!take(u))note('He is not yours to take.');}
  }
+ /* (Word of command 7.380) sat down (by his own E, or with his section): the eye to his seat, not let go */
+ if(POV.control&&man&&man.mounted!=null&&!man.alive&&!man.dead&&man.possessed&&POV.target===man){if(rideOn(man))return;}
+ if(RIDE){rideTick();return;}
  if(POV.control&&(!man||!man.alive||man.incapacitated||!man.possessed||POV.target!==man)){letGo(true);return;}
  if(!POV.control){try{watch(dt,now);}catch(e){console.warn('POV watch',e);POV.auto=false;POV.ctrl=null;}return;}
  if(!C||!man||typeof sim==='undefined')return;
@@ -776,6 +1023,7 @@ function step(dt     ,now     ,auto      ){
   const adsSens     =C.optic.kind==='scope'?1/Math.max(1,C.zoom*Math.tan(BASE_FOV/2)/Math.tan((C.cam.fov||BASE_FOV)/2)*(C.adsT>.5?1:.85)):C.adsT>.5?.75:1;
   const k=.0021*sens*adsSens;
   if(lent){if(lent.look)lent.look(mouse.dx,mouse.dy);mouse.dx=0;mouse.dy=0;}
+  if(wheel){wheelSteer(mouse.dx,mouse.dy);mouse.dx=0;mouse.dy=0;}
   C.look.want=C.look.want+mouse.dx*k;
   C.look.pitch=clamp(C.look.pitch-mouse.dy*k,...(PITCH[posture]||PITCH.stand));
   mouse.dx=0;mouse.dy=0;
@@ -975,7 +1223,8 @@ function step(dt     ,now     ,auto      ){
  }
  /* ---- his legs ---- */
  const lf     =Math.cos(C.look.yaw),lfy     =Math.sin(C.look.yaw),lr=-lfy,lry=lf;
- sim.playerMove(u,lf*moveF+lr*moveS,lfy*moveF+lry*moveS,sprint?'sprint':run?'run':'walk');
+ /* (Word of command 7.380) not while his body is in a vehicle's door: the battle moves him through it (doorway.ts) */
+ if(!u.board&&!(u.mountTarget!=null&&u.embusUntil!=null))sim.playerMove(u,lf*moveF+lr*moveS,lfy*moveF+lry*moveS,sprint?'sprint':run?'run':'walk');
  /* The body comes round towards where he wants to look; the weapon is in front of it. */
  sim.playerAim(u,C.w.yaw,C.w.pitch,C.ads>.6,C.look.yaw,C.look.want);
  /* ---- the trigger ---- */
@@ -995,8 +1244,6 @@ function step(dt     ,now     ,auto      ){
  }
  workBrass(u,F,R,U,O);
  stepBrass(dt);
- /* "On me": the section is told again where he is every few seconds. */
- if(follow&&now>follow.next){follow.next=now+5000;sim.playerSectionOrder&&sim.playerSectionOrder(u,'move',{x:u.x-Math.cos(C.look.yaw)*4,y:u.y-Math.sin(C.look.yaw)*4});}
 }
 /* ---- a magnified optic at his eye (Living 2 Scope) ----------------------------------------------------------------------
 
@@ -1394,6 +1641,8 @@ function bodyOverlay(ctx     ,W     ,H     ,c     ){
  if(c.blink>0){ctx.fillStyle='rgba(4,3,3,'+Math.min(.92,c.blink*14).toFixed(3)+')';ctx.fillRect(0,0,W,H);}
 }
 POV.hud=function(ctx     ,W     ,H     ){
+ /* sat in his seat: his own few lines, not the vehicle view's panel and keys (they are the view's, not his) */
+ if(RIDE&&POV.target===RIDE.v){rideHud(ctx,W,H);return;}
  if(!POV.control||!C||!man){if(POV.auto&&POV.ctrl)bodyOverlay(ctx,W,H,POV.ctrl);return baseHud.call(this,ctx,W,H);}
  const u=man,now=performance.now(),S=C.spec;
  /* Under fire the edges of his sight close in; hit, they go red. */
@@ -1440,7 +1689,10 @@ POV.hud=function(ctx     ,W     ,H     ){
  /* Breath: a thin bar under the middle while he holds it. */
  if(C.breath>.05||C.breathDebt>.05){const bw=120,left=Math.max(0,1-C.breath/4),g=POV.glass,x=g?16:W/2-bw/2,y=g?H-48:H*.62;ctx.fillStyle='rgba(0,0,0,.35)';ctx.fillRect(x,y,bw,3);ctx.fillStyle=C.breathDebt>.2?'#e88':'#dfe8ea';ctx.fillRect(x,y,bw*(C.breath>0?left:1-C.breathDebt),3);}
  ctx.textAlign='left';ctx.font='11px '+UIF;
- const name     =u.you?'You · '+nameOf(u):nameOf(u)+' · '+(u.squad||'')+(follow?' · section following':'');
+ /* (Word of command 7.380) whose the battle is, said where his name is: the switch on the map is out of sight here */
+ const held     =sim.controlName?({watch:'WATCHING: his words are not orders',blue:'BLUE IS YOURS',red:'RED IS YOURS',both:'BLUE AND RED ARE YOURS'}       )[sim.controlName()]||'':'';
+ const following=sim._wordFollow&&sim._wordFollow[u.squad]&&sim._wordFollow[u.squad].by===u.id;
+ const name     =(u.you?'You · '+nameOf(u):nameOf(u)+' · '+(u.squad||''))+(following?' · section on him':'')+(held?' · '+held:'');
  const nameW=ctx.measureText(name).width;
  ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillText(name,17,H-26);ctx.fillStyle='#e9eef0';ctx.fillText(name,16,H-27);
  /* A word from the game: over the view, or above the glass when a telescope is up. */
@@ -1449,7 +1701,7 @@ POV.hud=function(ctx     ,W     ,H     ){
  /* What is in front of him to use, or the thing he is working and its own keys (the command room 7.9.6). */
  /* (Fill and lay 7.43.6) the walls near him and where his bag would go, under the words */
  if(!lent)drawWorks(ctx,u);
- const hint     =lent?(lent.hint?lent.hint():null):hintOf(u)||holdHint(u)||(bare(u)&&sim.place?hintHere(u):null);
+ const hint     =lent?(lent.hint?lent.hint():null):boardHint(u)||hintOf(u)||holdHint(u)||(bare(u)&&sim.place?hintHere(u):null);
  /* (Same keys 7.295) said the one way (keys.ts): what E does now as a cap and words, the state under it, the other keys
     under that, in the part of the view no panel covers. Without keys.ts (a test's partial page), the line as before. */
  const CK=(window       ).CinderKeys;
@@ -1465,17 +1717,20 @@ POV.hud=function(ctx     ,W     ,H     ){
  let rows     =null;
  const helpUp=helpPin||now<helpUntil||!locked,slash='{/} '+(helpPin?'put the keys away':'keep the keys up');
  if(lent&&lent.help)rows=lent.help().map((r     ,i     )=>(i||locked?'':'{CLICK} take the mouse · ')+r);
- else if(bare(u)&&helpUp)rows=[
+ else if(bare(u)&&helpUp&&!wheel)rows=[
   (locked?'':'{CLICK} take the mouse · ')+'{W A S D} walk · {SHIFT} run · {C} crouch · {Z} lie down · {L} climb over'+(sim.place?' · {V} over the shoulder':'')+' · {E} take, put down, use what you look at · {G} throw',
   '{TAB} build · {3} ear protection on/off · {SHIFT 3} down or in the pack · {F} let go · {ESC} the map · {- =} sensitivity · '+slash];
- else if(helpUp)rows=[
+ else if(helpUp&&!wheel)rows=[
   (locked?'':'{CLICK} take the mouse · ')+'{W A S D} move · {SHIFT} run, sprint, hold breath · {LEFT} fire · {RIGHT} sights · {WHEEL} scope power · {PGUP PGDN} zero · {X} semi/auto · {B} rest/bipod',
   '{R} reload · {C} kneel · {Z} lie down · {Q E} lean · {E} take, put down, use what you look at · {TAB} build · {G} grenade, or throw what you hold · {1} pistol · {2} optic · {L} climb over (in a scope: the glass) · {H} crosshair · {M} marks · {O} compass · {- =} sensitivity',
-  '{T} follow me · {Y} hold · {U} suppress there · {J} assault there · {K} take cover · {N} break contact · {3} ears on/off · {SHIFT 3} down or in the pack · {F} let go · {ESC} the map · '+slash];
+  '{MIDDLE} or {`} held: orders · {T} on me · {Y} hold · {U} rapid fire there · {J} take it · {K} take cover · {N} back · {3} ears on/off · {SHIFT 3} down or in the pack · {F} let go · {ESC} the map · '+slash];
  if(rows){
   if(CK)CK.strip(ctx,W,H,rows,{bottom:H-14,left:16+nameW+10,right:W-16-ammoW-10,above:H-80});
   else{ctx.font='10px '+UIF;ctx.textAlign='center';ctx.fillStyle='rgba(230,236,238,.92)';rows.forEach((r     ,i     )=>ctx.fillText(String(r).replace(/[{}~]/g,''),W/2,H-42+i*14));}
  }
+ /* (Word of command 7.380) what he said and who heard it, and the wheel over everything of his */
+ drawWord(ctx,W,H,u);
+ drawWheel(ctx,W,H);
 };
 /* Inside the glass (POV.glass, gl-world.js), with a margin in pixels. */
 function inGlass(p     ,m     ){const g=POV.glass;return!!(g&&p&&Math.hypot(p.x-g.x,p.y-g.y)<g.r+(m||0));}
@@ -1504,7 +1759,7 @@ function compass(ctx     ,W     ,yaw     ){
 }
 window.CinderPOVControl={take,letGo,seedWatch,armed:()=>ARMED,active:()=>!!(POV.control&&man),man:()=>man,crosshair:()=>crosshair,tick,preview(id     ){preview=id||null;},previewing:()=>preview,
  /* The command room 7.9.6: things a man can use at a place ({hint(u,C), use(u,C)}), and his hands lent to one of them */
- onUse(dev     ){if(dev&&!USES.includes(dev))USES.push(dev);},lend,lent:()=>lent,note,
+ onUse(dev     ){if(dev&&!USES.includes(dev))USES.push(dev);},lend,lent:()=>lent,wheelOpen:()=>!!wheel,riding:()=>RIDE?RIDE.u:null,note,
  /* (The range) keys, the line over the view and the weapon's frame lent to another piece (KEYH, HINTH, FRAMEH above);
     (Ear kit 7.284) `first`: asked before the others (a piece that answers only for what it alone knows) */
  onKey(f     ,first      ){if(f&&!KEYH.includes(f)){if(first)KEYH.unshift(f);else KEYH.push(f);}},onHint(f     ,first      ){if(f&&!HINTH.includes(f)){if(first)HINTH.unshift(f);else HINTH.push(f);}},onFrame(f     ){if(f&&!FRAMEH.includes(f))FRAMEH.push(f);},

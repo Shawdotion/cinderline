@@ -286,6 +286,11 @@ function helmetAt(sim: any,u: any,p: any,HD: any){
   /* lying on his front: the box's front is his crown, its underside his face */
   zh=HT.chin+(f+hw)/(2*hw)*(G.top-HT.chin);xh=-z;yh=l;
  }
+ /* (On his head 7.379) the shell where it sits on him now (headgear.ts: knocked askew, pushed over his eyes): the point into
+    its own frame before the rim is read; where the round struck, kept for the push it gives the shell */
+ HT.last=[xh,yh,zh];
+ const st=u.headSeat;
+ if(st&&!st.off&&(st.p||st.r||st.y)&&S.headSeatUnturn){const q=S.headSeatUnturn([xh,yh,zh],st.p||0,st.r||0,st.y||0);xh=q[0];yh=q[1];zh=q[2];}
  const phi=Math.atan2(yh,xh);
  const on=zh>=G.rim(Math.atan2(Math.sin(phi)*G.ay,Math.cos(phi)*G.ax-G.cx));
  HT.stats[on?'helmet':'open']++;
@@ -319,7 +324,9 @@ P.applyProjectileHit=function(u: any,p: any){
      shell; under it, his face, his ears under a high cut, the nape of his neck under a short skirt. The share (cover) only
      where the record does not describe his helmet */
   const HD=A.helmet&&S.helmetModel&&S.helmetModel.on===true&&S.helmetOf?S.helmetOf(u,this):null;
-  if(HD)layer=helmetAt(this,u,p,HD)?'helmet':null;
+  /* (On his head 7.379) hanging at his throat by its strap (headgear.ts), it guards nothing */
+  if(HD&&u.headSeat&&u.headSeat.off)layer=null;
+  else if(HD)layer=helmetAt(this,u,p,HD)?'helmet':null;
   else if(A.helmet&&this.random()<A.helmet.cover)layer='helmet';
  }else if(region==='chest'||region==='abdomen'){
   /* (Carriers 7.179) where the round came into him, against what the carrier he has on covers there (layerAt, above: kit.ts
@@ -343,6 +350,8 @@ P.applyProjectileHit=function(u: any,p: any){
     the vest is made against) defeats the soft layer. */
  const K=S.kitFixModel;
  const gated=layer==='soft'&&K&&K.on&&K.armourGate&&p.kind!=='fragment'&&Math.hypot(p.vx||0,p.vy||0,p.vz||0)>ARM.softGate;
+ /* (On his head 7.379) the shell takes the round's push where it struck (headgear.ts): all of it stopped, a share going through */
+ if(layer==='helmet'&&S.helmetStruck)S.helmetStruck(this,u,p,HT.last,E<=rating&&!gated);
  if(E<=rating&&!gated){
   this.armourStopped(u,p,region,layer,E,rating);
   p.stoppedBy=layer;p.energy=1e-6;p.vx*=1e-4;p.vy*=1e-4;p.vz*=1e-4;p.life=0;

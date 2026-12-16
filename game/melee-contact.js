@@ -737,7 +737,9 @@ HANDLERS.contact=function(e     ){
  let part,side;
  ev.x=m.x;ev.y=m.y;
  if(v.zombie&&this.hitPart){
-  const hp=down?this.hitPart(v,{x:m.x,y:m.y,z:m.z,energy:0,hitRegion:m.region,counted:true})
+  /* (zbody.ts S.skullModel) in its head box, the part of the head its line meets, standing or lying (null when off) */
+  const hd=m.region==='brain'&&this.zHeadPart?this.zHeadPart(v,[m.x,m.y,m.z],m.dir):null;
+  const hp=hd?hd:down?this.hitPart(v,{x:m.x,y:m.y,z:m.z,energy:0,hitRegion:m.region,counted:true})
    :this.hitPart(v,{x:m.x,y:m.y,z:m.z,energy:0,hitRegion:m.region});
   part=hp.part;side=hp.side;
  }else{
@@ -774,6 +776,7 @@ HANDLERS.contact=function(e     ){
   {target:v,down,side,temple:ev.why==='temple',region:ev.region||null,hands:o.hands||1,by:u,braced,area:m.haft?C.haftArea:null,harn:m.harn||null});
  if(th>1.1)res.glanced=true;
  res.dir=m.dir;res.at=[m.x,m.y,m.z];           // (Blows 7.80) the blow's line and where it met, for a frame's own parts (machines.js mechStruck)
+ res.obj=key;                                  // what struck (zbody.ts zHeadStrike: a point's width, an edge's length)
  if(m.harn&&this.harnessStruck)this.harnessStruck(v,m,res,key,u);   // (Harness 6.8) what the blow did to what he wears
  ev.part=part;ev.cover=cover||null;ev.side=side==='l'?'L':'R';ev.mech=res.mech;ev.E=Math.round(res.E);ev.depth=+res.depth.toFixed(3);ev.F=Math.round(res.F);
  /* 4. into the body: the infected through their seam, men through seam 1 */
@@ -991,6 +994,7 @@ P.meleeWound=function(key     ,tech     ,hit     ,part     ,cover     ,opts     
      its plate (C.kPlate), a hard thing that meets a part as a club's face does, its plate in series */
   const U=opts.by||null,steel=fist&&!!(U&&U.mech),soft=fist&&!steel;
   if(CB&&CB.area)area=Math.max(area,CB.area);
+  res.area=area;                               // cm2 (zbody.ts zHeadStrike: the face a plate of the skull is struck over)
   let k;
   if(HEAD.has(part)){
    if(part==='brain'||part==='eye'){const kS=lerpLog(C.kHead[0],C.kHead[1],10,40,area);k=1/(1/kS+1/C.kScalp);}
@@ -1158,6 +1162,10 @@ P.zStrike=function(h     ,part     ,J     ,tool     ,by     ){
  if(!on()||!h||!h.zombie||h.dead||!this.zInjure)return baseStrike?baseStrike.apply(this,arguments):undefined;
  const r=tool||{},zb=this.zBody(h),ZB=S.zbodyModel;
  const side=r.side==='r'||r.side==='R'?'r':'l';
+ /* (zbody.ts S.skullModel) at the head, or a blade at the neck: the blow or the blade as structures, along its own line,
+    in place of the brain rule above (meleeWound's r.brain); false when off */
+ const atHead=part==='brain'||part==='eye'||part==='face'||part==='jaw'||r.mech!=='blunt'&&(part==='neck'||part==='cspine');
+ if(atHead&&this.zHeadStrike&&this.zHeadStrike(h,part,r,by))return true;
  if(r.brain){
   const why=r.mech==='blunt'?'skull crushed':r.mech==='cut'?'cleaved into the brain':'blade into the brain';
   if(ZB&&ZB.stats){ZB.stats.hits++;ZB.stats.parts[part]=(ZB.stats.parts[part]||0)+1;}

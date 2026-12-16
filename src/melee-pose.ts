@@ -223,6 +223,18 @@ function installRows(){
 }
 installRows();
 if(typeof addEventListener==='function')addEventListener('DOMContentLoaded',installRows);
+/* (Flesh and bone, decided 2026-12-15) one of the store's rows whose body is solid in the battle, drawn from it here and
+   now where z-draw.js has it (x, y, facing f): for one that is dead (z-draw.js drawDeadRow, drawDeadList), which the seam
+   above for the living does not take. False where it is not drawn here (the switch off, no solid record), and the map's
+   own body takes it, as before. */
+function rowSolid(u: any,x: any,y: any,f: any){
+ try{
+  const g=GL();
+  if(!on()||!g||!g.active||!g.api||!u||!FIG.solidOf||!FIG.solidOf(u))return false;
+  const sim=simNow();if(!sim)return false;
+  fresh(sim);return solidHere(u,sim,x,y,f);
+ }catch(e){warnOnce(e);return false;}
+}
 
 /* ---- grips: a hand held on what it holds -------------------------------------------------------------------------- */
 const WR: any={lWr:['lSh','lEl'],rWr:['rSh','rEl']};
@@ -315,5 +327,5 @@ function card(sim: any,id: any){
 }
 if(root.CinderDrawLayers)root.CinderDrawLayers.register('melee-pose',{order:40,world,card});
 
-root.CinderMeleePose={stats,figureOf:(u: any)=>FIGS.get(u)||null,wants,M};
+root.CinderMeleePose={stats,figureOf:(u: any)=>FIGS.get(u)||null,wants,M,rowSolid};
 })(typeof globalThis!=='undefined'?globalThis:this);

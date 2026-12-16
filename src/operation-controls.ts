@@ -8,6 +8,58 @@ const loopBtn=document.createElement('button');loopBtn.id='loopRounds';loopBtn.t
 const newBtn=document.createElement('button');newBtn.id='newOperation';newBtn.textContent='NEW OPERATION';newBtn.title='Configure a fresh map, force composition and seed';document.querySelector('.top-right')!.append(newBtn);
 const aiPanel=document.createElement('div');aiPanel.id='aiSummary';document.body.append(aiPanel);
 let loopRounds=autoAlways,roundNumber=1,nextRoundAt=0;
+/* ---- (Word of command 7.380) CONTROL: whose side is yours, said where it is always seen --------------------------------
+   Four states, the one in force lit in its side's colour, in the header beside the clock: WATCH (both companies under their
+   own commanders), BLUE, RED, BOTH (src/ai-orders.ts setControl). P still goes between watching and the sides held last;
+   SHIFT P steps round the four. A change is said across the top of the battle for a moment, in words. */
+const CONTROL_SAYS: any={
+ watch:['WATCHING','Both companies fight under their own commanders. Look through anyone\'s eyes (I); step into any man (F): his section hears his spoken orders for a while, then its company has it back.'],
+ blue:['BLUE IS YOURS','Blue\'s sections take your orders (their reins: MINE, or AUTO under their company when you give none). Red fights under its own commanders.'],
+ red:['RED IS YOURS','Red\'s sections take your orders (their reins: MINE, or AUTO under their company when you give none). Blue fights under its own commanders.'],
+ both:['BOTH SIDES ARE YOURS','Every section on the field takes your orders, by its reins. You see what either side sees.']};
+let rosterControl='';
+const heldPref=()=>{try{const v=localStorage.getItem('cinder.controlHeld');return v==='red'||v==='both'?v:'blue';}catch(e){return'blue';}};
+const keepHeld=(k: any)=>{if(k==='watch')return;try{localStorage.setItem('cinder.controlHeld',k);}catch(e){}};
+const controlBox=document.createElement('div');controlBox.id='controlSwitch';controlBox.setAttribute('role','radiogroup');controlBox.setAttribute('aria-label','Control');
+controlBox.innerHTML='<span class="cs-label">CONTROL</span>'+['watch','blue','red','both'].map(k=>`<button type="button" data-c="${k}" role="radio" title="${CONTROL_SAYS[k][0]} — ${CONTROL_SAYS[k][1]}">${k.toUpperCase()}</button>`).join('');
+{const tr=document.querySelector('.top-right');if(tr)tr.prepend(controlBox);}
+const controlBannerEl=document.createElement('div');controlBannerEl.id='controlBanner';document.body.append(controlBannerEl);
+let controlBannerAt=0;
+function controlBanner(text: any,ms?: any){controlBannerEl.textContent=text;controlBannerEl.classList.add('on');const at=controlBannerAt=performance.now();setTimeout(()=>{if(controlBannerAt===at)controlBannerEl.classList.remove('on');},ms||3200);}
+{const st=document.createElement('style');st.textContent=`
+#controlSwitch{display:inline-flex;align-items:center;gap:0;margin-right:10px;border:1px solid #4b5b6077;border-radius:4px;overflow:hidden;font:700 9px/1 ui-monospace,monospace;letter-spacing:.08em}
+#controlSwitch .cs-label{padding:5px 7px;opacity:.6}
+#controlSwitch button{all:unset;cursor:pointer;padding:5px 8px;border-left:1px solid #4b5b6044;opacity:.55}
+#controlSwitch button:hover{opacity:.9}
+#controlSwitch button.on{opacity:1;color:#fff}
+#controlSwitch button.on[data-c=watch]{background:#5f6a6c}
+#controlSwitch button.on[data-c=blue]{background:#3f6f8f}
+#controlSwitch button.on[data-c=red]{background:#9a5c44}
+#controlSwitch button.on[data-c=both]{background:linear-gradient(90deg,#3f6f8f 50%,#9a5c44 50%)}
+#controlBanner{position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:1700;pointer-events:none;opacity:0;transition:opacity .25s;
+ padding:7px 14px;border-radius:5px;background:#1e2629e6;border:1px solid #4b5b60;color:#e8eef0;font:700 12px/1.3 ui-sans-serif,system-ui;letter-spacing:.05em;max-width:70vw;text-align:center}
+#controlBanner.on{opacity:1}
+.unit-card.side-red{box-shadow:inset 3px 0 0 #9a5c44}
+.unit-card.side-blue{box-shadow:inset 3px 0 0 #3f6f8f}
+`;document.head.append(st);}
+function showControl(){
+ const k=sim&&sim.controlName?sim.controlName():(sim&&sim.autoplay?'watch':'blue');
+ for(const b of controlBox.querySelectorAll('button') as any){const on=b.dataset.c===k;b.classList.toggle('on',on);b.setAttribute('aria-checked',String(on));}
+ if(rosterControl&&rosterControl!==k)rebuildRoster();
+ return k;
+}
+function setControl(k: any){
+ if(!sim.setControl)return;
+ const before=sim.controlName();
+ sim.setControl(k);keepHeld(k);if(sim.autoplay)paused=false;
+ /* what was picked out on the map and is not his now is let go */
+ if(typeof selected!=='undefined'&&selected.length&&!sim.autoplay)select(selected.filter((id: any)=>{const e=sim.entity?sim.entity(id):null;return e&&ours(e.team);}));
+ if(sim.autoplay&&typeof selected!=='undefined'&&selected.length)select([]);
+ const now=showControl();rebuildRoster();
+ if(now!==before)controlBanner(CONTROL_SAYS[now][0]+' — '+CONTROL_SAYS[now][1],4200);
+ sync();
+}
+controlBox.addEventListener('click',(e: any)=>{const b=e.target.closest('button[data-c]');if(b)setControl(b.dataset.c);});
 /* (The arena 7.189) the overrides of the battle on the screen when it asked to be repeated (loopSame: an arena round), for
    the loop, which then starts the same set-up on a fresh seed rather than a fresh operation from the form */
 let loopWith: any=null;
@@ -21,15 +73,18 @@ document.querySelector('.mission .eyebrow')!.textContent='DISTRICT CONTROL · 12
    and the only way to give one an order was to know you could click it on the map. */
 function rebuildRoster(){
  const parent: any=document.querySelector('.units');parent.innerHTML='';
- /* Not the exercise's own staff (battle-lane.js): nobody commands them. */
- for(const s of sim.squads.filter((s: any)=>!s.team&&!s.staff&&!s.editorRemoved)){
+ /* Not the exercise's own staff (battle-lane.js): nobody commands them. (Word of command 7.380) The sections of the sides
+    the player holds; watching, both sides', to read and not to order (the card says so when pressed). */
+ rosterControl=sim.controlName?sim.controlName():'';
+ const shown=(t: any)=>ours(t)||!!sim.autoplay;
+ for(const s of sim.squads.filter((s: any)=>shown(s.team)&&!s.staff&&!s.editorRemoved)){
   const us=sim.units.filter((u: any)=>u.squad===s.key),b=document.createElement('button');
-  b.className='unit-card';b.dataset.squad=s.key;b.title=s.type+' / '+us.map((u: any)=>u.weapon).join(', ');
+  b.className='unit-card'+(s.team?' side-red':' side-blue');b.dataset.squad=s.key;b.title=s.type+' / '+us.map((u: any)=>u.weapon).join(', ');
   b.innerHTML=`<strong>${s.key}<small>${s.type.toLowerCase()}</small></strong><span class="roster-count">${us.length}</span>`;
-  b.onclick=()=>select(us.filter((u: any)=>u.alive).map((u: any)=>u.id));
+  b.onclick=()=>{if(!ours(s.team)){controlBanner('WATCHING — '+s.key+' is not yours to order. CONTROL: BLUE, RED or BOTH.');return;}select(us.filter((u: any)=>u.alive).map((u: any)=>u.id));};
   parent.append(b);
  }
- for(const v of sim.vehicles.filter((v: any)=>!v.team&&!v.editorRemoved)){
+ for(const v of sim.vehicles.filter((v: any)=>ours(v.team)&&!v.editorRemoved)){
   const c=sim.vehicleClass(v),seats=c.seats||0;
   const b=document.createElement('button');
   b.className='unit-card armor';b.dataset.vehicle=v.id;
@@ -101,8 +156,11 @@ function launchOperation(seed=freshSeed(),auto=true,overrides={}){if(autoAlways)
  /* (Shot at 7.331) the halters, 0 to 3; left unset, the Foundry's year decides (halter.ts fieldLevel) */
  ...((v: any)=>v===''||v==null?{}:{halters:Number(v)})((document.querySelector('#halters') as any)?.value),
  /* (The G90 7.191) the HF set the company commander and the headquarters carry (radio-net.ts): the Merlin, or the G90 */
- hfKit:(document.querySelector('#hfKit') as any)?.value||'merlin',/* (Into contact 7.342) the set-up: an encounter (encounters.ts) or the start lines at the edges */encounter:(()=>{const e: any=document.querySelector('#encounter');return e&&!e.disabled&&e.value&&e.value!=='none'?{kind:e.value}:null;})(),...overrides};loopWith=(overrides as any).loopSame?overrides:null;sim=new Simulation(seed);sim.onSound=playSound;sim.setAutoplay(auto);paused=!auto;acc=0;pan={x:0,y:0};zoom=1;rotation=0;nextRoundAt=0;roundNumber++;rebuildRoster();select([]);document.querySelector('#result')!.classList.add('hidden');setupPanel.classList.add('hidden');sync();}
-function toggleAuto(){sim.setAutoplay(!sim.autoplay);if(sim.autoplay)paused=false;autoBtn.textContent=sim.autoplay?'Ⅱ TAKE COMMAND':'▶ AUTOPLAY';sync();}
+ hfKit:(document.querySelector('#hfKit') as any)?.value||'merlin',/* (Into contact 7.342) the set-up: an encounter (encounters.ts) or the start lines at the edges */encounter:(()=>{const e: any=document.querySelector('#encounter');return e&&!e.disabled&&e.value&&e.value!=='none'?{kind:e.value}:null;})(),...overrides};loopWith=(overrides as any).loopSame?overrides:null;sim=new Simulation(seed);sim.onSound=playSound;/* (7.380) the sides chosen last, kept from battle to battle: watching still starts every battle (Autoplay 7.103), and P takes these */if(sim.setControl&&heldPref()!=='blue')sim.setControl(heldPref());sim.setAutoplay(auto);paused=!auto;acc=0;pan={x:0,y:0};zoom=1;rotation=0;nextRoundAt=0;roundNumber++;rebuildRoster();select([]);document.querySelector('#result')!.classList.add('hidden');setupPanel.classList.add('hidden');sync();}
+function toggleAuto(){const before=sim.controlName?sim.controlName():'';sim.setAutoplay(!sim.autoplay);if(sim.autoplay)paused=false;autoBtn.textContent=sim.autoplay?'Ⅱ TAKE COMMAND':'▶ AUTOPLAY';
+ /* (7.380) said, as the CONTROL switch says it */
+ if(sim.autoplay&&typeof selected!=='undefined'&&selected.length)select([]);
+ const now=showControl();rebuildRoster();if(before&&now!==before&&CONTROL_SAYS[now])controlBanner(CONTROL_SAYS[now][0]+' — '+CONTROL_SAYS[now][1],4200);sync();}
 autoBtn.onclick=toggleAuto;loopBtn.onclick=()=>{loopRounds=!loopRounds;loopBtn.textContent=loopRounds?'LOOP ON':'LOOP OFF';};newBtn.onclick=()=>{paused=true;setupPanel.classList.remove('hidden');sync();};(document.querySelector('#cancelSetup') as any)!.onclick=()=>setupPanel.classList.add('hidden');
 function launchFromForm(auto: any){for(const input of setupPanel.querySelectorAll('input')){if(!input.disabled&&!input.checkValidity()){input.reportValidity();return;}}const input: any=document.querySelector('#battleSeed');launchOperation(input.value?Number(input.value):freshSeed(),auto);}
 {const box=document.createElement('label');box.className='setup-label setup-toggle';box.innerHTML='<input id="autoplayAlways" type="checkbox"> AUTOPLAY ALWAYS<span>Every battle starts in autoplay, both sides commanding themselves, and runs on into the next. Press P or TAKE COMMAND to take our side. Off, a battle starts under your command, paused, as before.</span>';
@@ -114,8 +172,8 @@ function launchFromForm(auto: any){for(const input of setupPanel.querySelectorAl
 const stopLoop=document.createElement('button');stopLoop.textContent='STOP LOOP';stopLoop.className='primary';stopLoop.onclick=()=>{loopRounds=false;loopBtn.textContent='LOOP OFF';nextRoundAt=0;};document.querySelector('#result .brief')!.append(stopLoop);
 /* (a film filling the screen has the keys: its P, the hose scene's and the Spitfire range's, set the battle behind it
    running) */
-addEventListener('keydown',(e: any)=>{if(e.target!.matches('input,select'))return;if(window.CinderAirView&&window.CinderAirView.full&&window.CinderAirView.full())return;if(e.code==='KeyP'&&!e.repeat)toggleAuto();});   /* the number keys are game.ts's: 1 to 9, the cards in their places (The brief 7.298) */
-setInterval(()=>{autoBtn.textContent=sim.autoplay?'Ⅱ TAKE COMMAND':'▶ AUTOPLAY';refreshRoster();const plans=Object.entries<any>(sim.plans||{}).filter(([,p])=>sim.autoplay||!p.team);aiPanel.innerHTML=sim.autoplay?`<b>OBSERVER · ${sim.units.filter((u: any)=>u.alive).length+(sim.Z&&window.CinderZDraw?CinderZDraw.tally(sim).alive:0)}/${sim.units.length+(sim.Z&&window.CinderZDraw?CinderZDraw.tally(sim).all:0)} INFANTRY · ${sim.vehicles.filter((v: any)=>v.alive).length} ARMOR</b><div class="doctrines">${(window.sideLabel?sideLabel(0):(0?'RED':'BLUE'))} ${sim.doctrines[0]} / ${(window.sideLabel?sideLabel(1):(1?'RED':'BLUE'))} ${sim.doctrines[1]}</div>`+plans.map(([name,p]: any)=>`<div class="plan-row" title="${p.reason}"><span class="${p.team?'enemy-plan':''}">${name}</span> ${p.state.toLowerCase()} <em>${sim.sectors[p.objective]?.name||''}</em></div>`).join(''):'';
+addEventListener('keydown',(e: any)=>{if(e.target!.matches('input,select'))return;if(window.CinderAirView&&window.CinderAirView.full&&window.CinderAirView.full())return;if(e.code==='KeyP'&&!e.repeat){if(e.shiftKey&&sim.controlName){const L=['watch','blue','red','both'];setControl(L[(L.indexOf(sim.controlName())+1)%4]);}else toggleAuto();}});   /* (7.380) SHIFT P: round the four. The number keys are game.ts's: 1 to 9, the cards in their places (The brief 7.298) */
+setInterval(()=>{autoBtn.textContent=sim.autoplay?'Ⅱ TAKE COMMAND':'▶ AUTOPLAY';showControl();refreshRoster();const plans=Object.entries<any>(sim.plans||{}).filter(([,p])=>sim.autoplay||!p.team);aiPanel.innerHTML=sim.autoplay?`<b>OBSERVER · ${sim.units.filter((u: any)=>u.alive).length+(sim.Z&&window.CinderZDraw?CinderZDraw.tally(sim).alive:0)}/${sim.units.length+(sim.Z&&window.CinderZDraw?CinderZDraw.tally(sim).all:0)} INFANTRY · ${sim.vehicles.filter((v: any)=>v.alive).length} ARMOR</b><div class="doctrines">${(window.sideLabel?sideLabel(0):(0?'RED':'BLUE'))} ${sim.doctrines[0]} / ${(window.sideLabel?sideLabel(1):(1?'RED':'BLUE'))} ${sim.doctrines[1]}</div>`+plans.map(([name,p]: any)=>`<div class="plan-row" title="${p.reason}"><span class="${p.team?'enemy-plan':''}">${name}</span> ${p.state.toLowerCase()} <em>${sim.sectors[p.objective]?.name||''}</em></div>`).join(''):'';
  if(sim.result&&sim.autoplay&&loopRounds&&!sim.campaign){if(!nextRoundAt)nextRoundAt=Date.now()+6000;const left=Math.max(0,Math.ceil((nextRoundAt-Date.now())/1000));document.querySelector('#resultText')!.textContent=loopWith?`${sim.endReason} · Next round in ${left}s.`:`${sim.endReason} · ${Math.floor(sim.sectorScore[0])}–${Math.floor(sim.sectorScore[1])} control. Next fresh operation in ${left}s.`;if(Date.now()>=nextRoundAt)launchOperation(freshSeed(),true,loopWith||{});}else nextRoundAt=0;
 },300);
 rebuildRoster();

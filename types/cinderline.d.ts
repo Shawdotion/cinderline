@@ -100,6 +100,10 @@ declare var plane: any;
 declare var label: any;
 declare var soldier: any;
 declare var visible: any;
+/* game.js (Word of command 7.380): ours(team), a side the player holds; seesAll(), watching or holding both. Read by the
+   interface's filters: tactical-ui, gl-world, command-ui, operation-controls, ux-sections, pov, pov-control. */
+declare var ours: any;
+declare var seesAll: any;
 declare var drawTank: any;
 declare var drawMini: any;
 declare var effects: any;

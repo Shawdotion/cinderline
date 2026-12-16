@@ -90,9 +90,15 @@ test('Balance: a punch sways, a bat to the face staggers, a tackle round the leg
   place(u,O.x,O.y);
   const go=s.gripsOn;s.gripsOn=v=>v===u?[{holder:-1,held:u.id,part:'lKn',by:'hands'}]:go.call(s,v);
   s.manImpulse(u,{x:300,y:0},s.time,'tackle');run(1/30);s.gripsOn=go;
-  assert.equal(u.mbal.mode,'falling','his legs held: no step to take');assert.equal(u.posture,'prone');
-  const t0=s.time;let up=null;
-  for(let i=0;i<30*10&&up==null;i++){s.step(1/30);if(u.mbal.mode==='steady'&&u._ph>=.78)up=s.time-t0;}
+  assert.equal(u.mbal.mode,'falling','his legs held: no step to take');
+  /* (Flesh and bone) the fall is his body's: a step on he is still going over, not lying, and he lies (his body under a
+     third of his stature) when his body has come down, within about a second */
+  const solid=S.fleshModel&&S.fleshModel.on;
+  if(solid)assert(u.posture!=='prone'&&u._ph>.6,'still going over a step later ('+u.posture+', body height '+(+u._ph).toFixed(2)+')');
+  else assert.equal(u.posture,'prone');
+  const t0=s.time;let up=null,low=solid?null:0;
+  for(let i=0;i<30*10&&up==null;i++){s.step(1/30);if(low==null&&u._ph<.34)low=s.time-t0;if(u.mbal.mode==='steady'&&u._ph>=.78)up=s.time-t0;}
+  assert(low!=null&&low<1.5,'lying '+(low==null?'never':low.toFixed(2)+' s')+' after the tackle');
   return up;
  };
  /* (From life 7.336) With nothing pressing him a man takes his own time over getting up (locomotion.js post.ease: from

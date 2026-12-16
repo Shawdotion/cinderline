@@ -298,7 +298,12 @@ function pollTranscript(){
 /* What the player hears. Scoped to his own side unless the transcript is open on something
    else: intercepting the enemy's net by default would be omniscience with extra steps.
    (Both ears 7.300) Both sides unless Honest is on (director.js) or the halves are off (the SOUND
-   panel): watching both sides fight, the player hears both talk, and the ear says whose net it is. */
+   panel): watching both sides fight, the player hears both talk, and the ear says whose net it is.
+   (Word of command 7.380) In a man's body, through his eyes or in the player's hands, the ears are his: what his own sets
+   receive of his side's net (Simulation.radioManHears: his personal radio and his VHF manpack, worked from where he
+   stands), in both ears as an earpiece and a headset are, and nothing of the other side's; a man with no set hears no net
+   at all. What is said round him is heard where it is said (voices-out.js), as it always was. The halves, the scope and
+   Honest are for the ear above the battle. */
 function pollVoice(){
  const warActive=!!window.CinderWarUI?.isOpen?.();
  const running=audioOn&&listening&&(warActive?!CinderWarUI.api.paused:!paused);
@@ -307,7 +312,10 @@ function pollVoice(){
  if(!speaker||!sim.radioTraffic)return;
  if(heardSim!==sim){heardSim=sim;heardUpTo=sim.time-1;pending.length=0;stopAll();SAID.length=0;lastSeen=-Infinity;feed.replaceChildren();}
  const DUI=(window       ).CinderDirectorUI,honest=!!(DUI&&DUI.UI&&DUI.UI.honest);
- const two=splitOn(),scope=panel.classList.contains('hidden')||panel.classList.contains('ui-dismissed')?(honest||!two?0:'all'):scopeArgument();
+ const SIx=(window       ).CinderSeatIntercom,seat=SIx&&SIx.seat?SIx.seat(sim):null;
+ const body=seat?null:bodyNow();
+ const two=splitOn()&&!body,scope=body?body.team:panel.classList.contains('hidden')||panel.classList.contains('ui-dismissed')?(honest||!two?0:'all'):scopeArgument();
+ if(body!==lastBody){lastBody=body;if(body){pending=pending.filter(p=>p.team===body.team);}}
  if(heardUpTo===-Infinity)heardUpTo=sim.time-1;
  const fresh=warActive?[]:traffic(scope,heardUpTo);
  if(fresh.length)heardUpTo=Math.max(heardUpTo,...fresh.map((r     )=>r.time));
@@ -331,16 +339,15 @@ function pollVoice(){
     or an aircraft's net, the other side's) or of a link too weak to open its squelch. The lines are for his own ears (made
     before the world's shouts, voice-worker.js), and lie under his crew's calls as they come, as both do in a crewman's
     helmet. Out of a seat, the side's net as before. */
- const SIx=(window       ).CinderSeatIntercom,seat=SIx&&SIx.seat?SIx.seat(sim):null;
  /* (the man in the seat, for the personal radio the battle gives him, if it does: it rides in the vehicle with him) */
  const c=seat&&sim.stationCrew?sim.stationCrew(seat.v,seat.station):null,his=seat?{v:seat.v,u:c&&c.unitId!=null?sim.unitById(c.unitId):null}:null;
- for(const sp of speakers)sp.ear=!!seat;
+ for(const sp of speakers)sp.ear=!!seat||!!body;
  let pick     =null,h     =null;
  for(let i=0;i<pending.length;){
   const p=pending[i];
   if(!free[laneOf(p.team)]){i++;continue;}
   pending.splice(i,1);
-  h=his&&sim.radioNetHears?sim.radioNetHears(p,his):null;
+  h=his&&sim.radioNetHears?sim.radioNetHears(p,his):body&&sim.radioManHears?sim.radioManHears(p,body):null;
   if(h&&!h.heard){HIS.not[h.why]=(HIS.not[h.why]||0)+1;hisLog({id:p.id,t:sim.time,said:p.time,from:p.from,net:p.net,set:h.net,why:h.why,snr:h.snr});continue;}
   pick=p;break;
  }
@@ -401,6 +408,14 @@ setInterval(cutCheck,50);
 (window       ).CinderRadio.cutOff=CUT;
 /* (His set 7.289) what the seat's set made of the net: the lines not heard, by why, and each line it took (for the measures) */
 const HIS     ={not:{},log:[]};
+/* (Word of command 7.380) the man whose ears the player has: looked through (pov.js) or taken (pov-control.js), on foot or
+   sat in a cabin; null above the battle and in a vehicle's seat (the seat's set, above) */
+let lastBody     =null;
+function bodyNow(){
+ const GLp=(window       ).CinderGL&&(window       ).CinderGL.pov,PV=(window       ).CinderPOV;
+ const t=GLp&&PV&&PV.active&&PV.active()?GLp.target:null;
+ return t&&!t.vehicle&&!t.zombie&&t.team!=null?t:null;
+}
 const hisLog=(x     )=>{HIS.log.push(x);if(HIS.log.length>400)HIS.log.splice(0,HIS.log.length-400);};
 (window       ).CinderRadio.hisSet=HIS;
 setInterval(pollTranscript,320);

@@ -19,7 +19,8 @@
    of a walking stride, under 40 % running) and lands that far ahead of where its hip will then be. The stride's time is
    the kind's cadence (zbody.ts). Its hips are as low as the planted feet make them. One whose leg will not bear (zb.legs),
    and every one that is not a runner, by its own dice, drags a leg: a short, low step that lands wide and a little behind
-   (the carriage the drawn figure had, ragdoll.ts zombiePose).
+   (the carriage the drawn figure had, ragdoll.ts zombiePose). Its hips keep out of his legs and hips, and stand off from
+   them by as much as a leg of its own has gone into one of his.
    TRUNK AND HEAD. The stoop, sway and hang of the head are its kind's (zombiePose's figures). The chain hips, chest, neck,
    head is laid from that carriage to where the head is (reaching backwards and forwards along the chain, Aristidou and
    Lasenby 2011), inside what a spine and a neck can do (flesh.ts's ranges: the trunk bends 50 degrees, the head leans
@@ -28,10 +29,14 @@
    ARMS. Two bones from the shoulder to the hand, the elbow down and out. Going for a man its arms come up as it closes;
    through the battle's reach (grapple.ts GR.reachT, 0.22 to 0.42 s by kind) each hand travels to where it will take hold
    and arrives when the grip is made, with the bell-shaped speed of a reach (Flash and Hogan 1985); holding, each hand
-   is on the part the grip names, on the surface of the man's solid body.
+   is on the part the grip names, on the surface of the man's solid body, on the half of a limb that faces its shoulder
+   and where nothing else of him is. Its elbow is turned round the line from shoulder to hand as far as keeps the arm out
+   of him, and its hand is put out of him; a hand has hold (and is in hands) only while it touches the part.
    THE BITE. A movement of head and trunk to the part, begun early enough to arrive when its act falls due (meleeAt), held
-   there while the jaws are closed, and drawn back. The plan says where the mouth means to be and when, and whether it
-   has reached (P.zFightBite), so the battle can decide a bite by that.
+   there while the jaws are closed, and drawn back. The part: where grapple.ts reads his body (his held arm, a leg, his
+   frame) the part it would take; where grapple.ts throws dice (a man on the ground; the neck or the face in close) the
+   nearest of those its mouth can get to. The plan says where the mouth means to be and when, and whether it has reached
+   (P.zFightBite), so the battle can decide a bite by that.
    A MAN ON THE GROUND. It comes down to him: a step in, the rear knee to the ground beside its other foot (the shin lies
    back from where that foot stood, so nothing slides), the other knee as that foot is drawn back, its hands onto him,
    its head down to the bite; and up again by one foot, then standing over it. Times: a healthy younger adult sits down
@@ -60,9 +65,14 @@
                              W: the same pose in the world (Float64Array(48), z above the map's zero).
                              Once a battle step for each one, in the order the bodies are stepped; asked twice at one
                              time it answers the same.
-     P.zFightBite(z)         the plan's word on its bite, or null: {man, part, cap, s, at, ph, reached, gap, x, y, z}:
-                             at is the battle time its mouth means to arrive, reached whether the mouth is on the part
-                             now (gap, m, within S.zFight.jaw), x y z the mouth in the world.
+     P.zFightBite(z)         the plan's word on its bite, or null: {man, part, rule, cap, s, at, ph, reached, gap, hx, hy,
+                             hz, x, y, z}: part the battle's name of the part its mouth goes for ('neck' | 'face' |
+                             'upper' | 'forearm' | 'hand' | 'trunk' | 'leg'), cap and s that place on his solid body;
+                             rule the part grapple.ts's own reading of his body named (null where grapple.ts throws
+                             dice); ph 'lunge' | 'on' | 'back'; at the battle time its mouth means to arrive; reached
+                             whether the mouth is on the part now (gap, m, the mouth's surface from the part's, within
+                             S.zFight.jaw); hx hy hz the middle of its head when its mouth is on the part; x y z the
+                             mouth in the world.
      P.zFightBuild(z)        the lengths the plan is made with (m), and big, its kind's size against the man it was.
 
    Deterministic: CinderDMath for every sine and angle, its own dice by its id, no Math.random, no clock. What it keeps
@@ -86,6 +96,7 @@ const ZF: any=S.zFight={
  kneelFrom:1.1,          // m from a man on the ground at which it goes down to him
  riseFrom:.95,           // m its place has gone from its knees before it gets up to follow
  leadMax:.5,             // m: the most the ground under its hips is ever meant to be from its place (a step)
+ legOut:{gain:.5,back:1.5,max:.35},   // its hips stand off from his legs: the share of the depth taken each step, 1/s back, m at most
  still:.06,              // m/s under which it is standing, not walking
  off:.13,                // m a standing foot may be from under its hip before it is put there again
  rest:.12,               // s both feet stay down between two such steps
@@ -98,7 +109,6 @@ const ZF: any=S.zFight={
  jaw:.06,                // m: its teeth reach this far beyond where its face can come (a gape of 5 cm; and the parts are round rods)
  gap:.004,               // m kept between its plan and his surface (flesh.ts keeps .003)
  tol:.03,                // m: a hand this near its hold has hold of it
- palm:.035,              // m: the middle of a hand that holds is half a hand's thickness off the surface (flesh-men.ts keeps the same)
  mouth:.9,               // of its head's radius: how near the middle of its head comes to what its teeth are on (the same)
  collar:.9,              // rad either side of the line to it that two hands on a collar sit
  /* What a body can do. EST, each from one movement: the lurch of a reach is half a metre in about a third of a second
@@ -108,24 +118,28 @@ const ZF: any=S.zFight={
     main sequence; the figure is the usual one, not read from their table), which with the trunk's own pitch is about
     2.4 m/s at the mouth. */
  root:{v:2.2,a:9,turn:4,turnA:40},
- hand:{v:5,a:50},
+ hand:{v:5,a:50,vf:12},     // vf: m/s a hold may move and the hand on it go with it (EST: a bat swung, its hands at 7 m/s)
  head:{v:2.4,a:30},
  trunk:{v:2.2,a:26},      // rad/s, rad/s2: its stoop and twist
  hip:{v:1.2,a:9},         // m/s, m/s2: its hips up and down and from foot to foot
  /* a foot in the air: it follows its swing exactly, and what its landing place does at the last moment (a man's leg
     comes into it) it goes after no faster than this. EST: a walking foot peaks near three times the body's speed, a
     quick step's at 4 to 5 m/s; tol: m from its landing place at which it is put down. */
- foot:{vf:9,v:4.5,a:70,tol:.015},
+ foot:{vf:9,v:4.5,a:70,tol:.015,
+  fix:.6,                 // of its swing, after which where it lands is kept (EST: a step's landing is chosen by mid-swing)
+  late:.12},              // s: a foot this late comes down where it is
  beside:.45,              // how far to the side its head is carried when it is chest to chest with him (of the head's hang)
  shift:.025,              // m its hips go toward the foot that bears it (Winter 2009: about 2 cm each way)
  bite:{lunge:.3,hold:.35,wait:.6,back:.35,   // s: head to the part; jaws closed on it; waiting for a bite that does not come; back
-  other:.25,again:.15},                       // m nearer its mouth another part must be to be taken before the one its hands hold; s before it looks again
+  other:.25,again:.15,                        // m nearer its mouth another part must be to be taken before the one its hands hold; s before it looks again
+  lag:.08},                                   // s its body follows its head's way behind (measured 2026-12-15: the head on the part 70 ms after the goal)
  /* rad/s: no part of its trunk turns faster than a trunk can. EST: a fast bend of the trunk is about 300 degrees a second;
     a head's fastest turn about 780 (the median of a study of the fastest voluntary head turns). */
  turn:{hips:5,spine:7,neck:13,elbow:10},   // elbow: its elbow swung round the line from shoulder to hand (EST)
  kneel:{down:1.55,up:1.44,knee1:.55,knee2:.45,r1:.25,r2:.35,r3:.4,side:.37,split:.22,sit:-.2,half:-.1},
- /* its bite at a man on the ground, by what its face comes down on (grapple.ts's own shares) */
- down:[['neck',.3],['face',.15],['upper',.2],['forearm',.15],['hand',.1],['trunk',.1]],
+ /* its bite at a man on the ground: the parts its face may come down on (grapple.ts's BITES_DOWN names; which one is the
+    nearest its mouth can get to, not grapple.ts's shares) */
+ down:['neck','face','upper','forearm','hand','trunk'],
  /* Each kind's carriage (ragdoll.ts zombiePose) and gait. lean: rad forward from the hips; hang: its head further forward
     of that; sway: rad to the side of the bearing foot; duty: the share of a stride a foot is on the ground (EST from
     Perry's 0.6 walking and 0.35 to 0.4 running: the slow ones keep a foot down longer); lift: m a foot clears the ground;
@@ -250,7 +264,16 @@ function manPose(sim: any,man: any,t: any){
  if(m.sim===sim&&m.t===t)return m;
  m.sim=sim;m.t=t;
  const W=m.W,g=m.g=groundAt(sim,man.x,man.y),fb=sim.fleshOf?sim.fleshOf(man):null;
- if(fb&&fb.mode&&fb.p){for(let j=0;j<48;j++)W[j]=fb.p[j];m.cr=fb.cr;m.he=fb.he;m.fb=fb;m.src='flesh';}
+ if(fb&&fb.mode&&fb.p){
+  /* where his body will be at the end of this step, which is when the two bodies meet: held, it goes with his plan's own
+     move this step (T0 to T1, flesh.ts plan()); free, on at its speed. A bat swung at 7 m/s is 12 cm a step: a plan made
+     on where he was put its hands where his arm had been. */
+  const p=fb.p,h=sim.stepSeconds||1/60;
+  if(fb.mode===1&&fb.hasT&&fb.T0&&fb.T1){const T0=fb.T0,T1=fb.T1;for(let j=0;j<48;j++)W[j]=p[j]+(T1[j]-T0[j]);}
+  else if(fb.mode===2&&fb.v){const v=fb.v;for(let j=0;j<48;j++)W[j]=p[j]+v[j]*h;}
+  else for(let j=0;j<48;j++)W[j]=p[j];
+  m.cr=fb.cr;m.he=fb.he;m.fb=fb;m.src='flesh';
+ }
  else{
   const D=DM(),a=man.angle||0,cs=D.cos(a),sn=D.sin(a),c=man.cqc;
   let J=c&&c.J&&c.J.length>=48&&(c.t==null||abs(t-c.t)<.25)?c.J:null,k=1;
@@ -260,14 +283,19 @@ function manPose(sim: any,man: any,t: any){
   m.cr=CR0;m.he=.44;m.fb=null;
  }
  m.low=W[CHE*3+2]-g<.45&&W[PEL*3+2]-g<.45;
+ /* a ball round all of him (his joints, and his thickest part), so that a rod of its own far from him is passed over
+    before the fourteen parts are asked (most of a step's tests are of an arm that is nowhere near him) */
+ let cx=0,cy=0,cz=0;for(let i=0;i<16;i++){cx+=W[i*3];cy+=W[i*3+1];cz+=W[i*3+2];}
+ cx/=16;cy/=16;cz/=16;let rr=0;
+ for(let i=0;i<16;i++){const dx=W[i*3]-cx,dy=W[i*3+1]-cy,dz=W[i*3+2]-cz,d=dx*dx+dy*dy+dz*dz;if(d>rr)rr=d;}
+ m.bx=cx;m.by=cy;m.bz=cz;m.br=sqrt(rr)+.16+(m.he||.44)*.26;   // his thickest part (the shoulders, .15) and a hand past his wrist
  return m;
 }
 const J3=(m: any,i: any)=>[m.W[i*3],m.W[i*3+1],m.W[i*3+2]];
 /* the point s of the way along part c of him, and the part's radius there (CinderFlesh.partAt where he has a body) */
 const PA: any={x:0,y:0,z:0,r:0};
 function capAt(m: any,c: any,s: any){
- const F=root.CinderFlesh;
- if(m.fb&&F&&F.partAt){F.partAt(m.fb,c,s,PA);PA.r=m.cr[c*2]+(m.cr[c*2+1]-m.cr[c*2])*clamp(s,0,1);return PA;}
+ /* as CinderFlesh.partAt has it, on his body as it will be at the end of this step */
  const W=m.W,j=CAPS[c][0]*3,k=CAPS[c][1]*3;
  PA.x=W[j]+(W[k]-W[j])*s;PA.y=W[j+1]+(W[k+1]-W[j+1])*s;PA.z=W[j+2]+(W[k+2]-W[j+2])*s;
  PA.r=m.cr[c*2]+(m.cr[c*2+1]-m.cr[c*2])*clamp(s,0,1);
@@ -290,16 +318,78 @@ function clear(m: any,X: any,r: any,skip: any){
  }
  return X;
 }
+/* The nearest points of two segments, p1 to q1 and p2 to q2 (Ericson 2005, 5.1.9, as flesh.ts has it): s and t along
+   each, the distance d, and x y z from the second's point to the first's. */
+const SS: any={s:0,t:0,d:0,x:0,y:0,z:0};
+function segSeg(a: any,b: any,P: any,j: any,k: any,e: any){
+ const p2x=P[j],p2y=P[j+1],p2z=P[j+2];
+ let q2x=P[k],q2y=P[k+1],q2z=P[k+2];
+ if(e>0){q2x+=(q2x-p2x)*e;q2y+=(q2y-p2y)*e;q2z+=(q2z-p2z)*e;}
+ const d1x=b[0]-a[0],d1y=b[1]-a[1],d1z=b[2]-a[2],d2x=q2x-p2x,d2y=q2y-p2y,d2z=q2z-p2z,rx=a[0]-p2x,ry=a[1]-p2y,rz=a[2]-p2z;
+ const A=d1x*d1x+d1y*d1y+d1z*d1z,E=d2x*d2x+d2y*d2y+d2z*d2z,f=d2x*rx+d2y*ry+d2z*rz;
+ let s=0,t=0;
+ if(A<=1e-12&&E<=1e-12){s=0;t=0;}
+ else if(A<=1e-12){s=0;t=clamp(f/E,0,1);}
+ else{
+  const c=d1x*rx+d1y*ry+d1z*rz;
+  if(E<=1e-12){t=0;s=clamp(-c/A,0,1);}
+  else{
+   const bb=d1x*d2x+d1y*d2y+d1z*d2z,den=A*E-bb*bb;
+   s=den>1e-12?clamp((bb*f-c*E)/den,0,1):0;t=(bb*s+f)/E;
+   if(t<0){t=0;s=clamp(-c/A,0,1);}else if(t>1){t=1;s=clamp((bb-c)/A,0,1);}
+  }
+ }
+ SS.s=s;SS.t=t;SS.x=a[0]+d1x*s-(p2x+d2x*t);SS.y=a[1]+d1y*s-(p2y+d2y*t);SS.z=a[2]+d1z*s-(p2z+d2z*t);
+ SS.d=sqrt(SS.x*SS.x+SS.y*SS.y+SS.z*SS.z);
+ return SS;
+}
+/* How deep a rod of its own (a to b, radius ra at a and rb at b) lies in him, over every part of him but skip: the
+   deepest (m, as flesh.ts reckons a touch: the two radii and its gap), how far along the rod (s), which part (c) and the
+   way out of him (n). */
+const DEEP: any={d:0,s:0,c:-1,n:[0,0,1]};
+function inHim(m: any,a: any,b: any,ra: any,rb: any,skip: any){
+ const W=m.W,cr=m.cr;let best=0,bs=0,bc=-1,nx=0,ny=0,nz=1;
+ /* the rod's own ball against his: apart, nothing of the rod is in him */
+ if(m.br>0){const hx=(a[0]+b[0])*.5-m.bx,hy=(a[1]+b[1])*.5-m.by,hz=(a[2]+b[2])*.5-m.bz,
+  rr=.5*sqrt((b[0]-a[0])*(b[0]-a[0])+(b[1]-a[1])*(b[1]-a[1])+(b[2]-a[2])*(b[2]-a[2]))+(ra>rb?ra:rb)+m.br+ZF.gap;
+  if(hx*hx+hy*hy+hz*hz>rr*rr){DEEP.d=0;DEEP.s=0;DEEP.c=-1;DEEP.n[0]=0;DEEP.n[1]=0;DEEP.n[2]=1;ZF.stats.ballSkips=(ZF.stats.ballSkips||0)+1;return DEEP;}}
+ for(let c=0;c<14;c++){
+  if(c===skip)continue;
+  const q=segSeg(a,b,W,CAPS[c][0]*3,CAPS[c][1]*3,c===C_LFO||c===C_RFO?m.he:0);
+  const dp=ra+(rb-ra)*q.s+cr[c*2]+(cr[c*2+1]-cr[c*2])*q.t+ZF.gap-q.d;
+  if(dp>best){best=dp;bs=q.s;bc=c;if(q.d>1e-9){nx=q.x/q.d;ny=q.y/q.d;nz=q.z/q.d;}else{nx=0;ny=0;nz=1;}}
+ }
+ DEEP.d=best;DEEP.s=bs;DEEP.c=bc;DEEP.n[0]=nx;DEEP.n[1]=ny;DEEP.n[2]=nz;
+ return DEEP;
+}
+/* Where the ground under its hips may be: out of every part of him low enough to be in the way of its hips and legs (a
+   column from z0 to z1 of radius R about x, y), put out sideways by as much as it is in. */
+const XY=[0,0],LOW=[C_ABD,3,C_LTH,C_LSK,C_RTH,C_RSK];
+function clearXY(m: any,x: any,y: any,z0: any,z1: any,R: any){
+ const W=m.W,cr=m.cr,a=[0,0,0],b=[0,0,0];
+ for(let it=0;it<2;it++)for(const c of LOW){
+  a[0]=b[0]=x;a[1]=b[1]=y;a[2]=z0;b[2]=z1;
+  const q=segSeg(a,b,W,CAPS[c][0]*3,CAPS[c][1]*3,c===C_LFO||c===C_RFO?m.he:0);
+  const rr=R+cr[c*2]+(cr[c*2+1]-cr[c*2])*q.t+ZF.gap;
+  if(q.d>=rr)continue;
+  let hx=q.x,hy=q.y,hl=sqrt(hx*hx+hy*hy);
+  if(hl<1e-6){hx=x-m.W[PEL*3];hy=y-m.W[PEL*3+1];hl=sqrt(hx*hx+hy*hy);if(hl<1e-6){hx=1;hy=0;hl=1;}}
+  const need=sqrt(Math.max(0,rr*rr-q.z*q.z));
+  if(hl<need){x+=hx/hl*(need-hl);y+=hy/hl*(need-hl);}
+ }
+ XY[0]=x;XY[1]=y;
+ return XY;
+}
 
 /* ---- what is kept of one of them between steps -------------------------------------------------------------------- */
 const ST=new WeakMap(),LOOK=new WeakMap();
-const limb=()=>({on:true,x:0,y:0,z:0,fx:0,fy:0,fz:0,t0:0,T:.4,at:-1,lift:0,c:pt()});
+const limb=()=>({on:true,x:0,y:0,z:0,fx:0,fy:0,fz:0,t0:0,T:.4,at:-1,lift:0,lx:0,ly:0,has:false,c:pt()});
 function stateOf(z: any){
  let st=ST.get(z);
  if(!st){
   st={sim:null,t:-1,px:0,py:0,B:null,kind:'',mode:'',drag:-1,reachy:false,own:0,side:1,n:0,
    rt:pt(),fa:0,fw:0,ft:[limb(),limb()],pm:[limb(),limb()],kd:[[0,0,0],[0,0,0]],ad:[[0,0,0],[0,0,0]],
-   lat:num(),pz:num(),lean:num(),tw:num(),th:num(),hd:[pt(),pt()],he:pt(),hs:pt(),as:new Map(),hg:[null,null] as any[],hc:[-1,-1],hv:[0,0],hn:[null,null] as any[],ep:[null,null] as any[],d1:null as any,d2:null as any,d3:null as any,
+   lp:[0,0],lat:num(),pz:num(),lean:num(),tw:num(),th:num(),hd:[pt(),pt()],he:pt(),hs:pt(),as:new Map(),hg:[null,null] as any[],hc:[-1,-1],hv:[0,0],hn:[null,null] as any[],ep:[null,null] as any[],d1:null as any,d2:null as any,d3:null as any,
    on:[false,false],rf:{n:-1,t0:0,T:.3,need:0,from:[[0,0,0],[0,0,0]]},
    kn:{on:false,ph:'',t0:0,T:1,rear:1,lead:0,F:[1,0,0],kx:[[0,0,0],[0,0,0]],ax:[[0,0,0],[0,0,0]],P0:[0,0,0],a0:[0,0,0],up:[0,0,0],th0:0,Pe:[0,0,0],Rs:null as any},
    bt:{ph:'idle',t0:0,T:.3,part:null as any,rule:null as any,cap:0,s:0,phi:0,up:0,next:0,from:[0,0,0],n:0,seen:-1,hold:0,since:0,at:0,gap:1,reached:false,man:null as any,mx:0,my:0,mz:0},
@@ -348,12 +438,23 @@ function settle(sim: any,z: any,st: any,t: any){
   f.on=true;f.x=z.x+sa*sg*w;f.y=z.y-ca*sg*w;f.z=groundAt(sim,f.x,f.y)+B.ankle;f.at=t-1;
   st.pm[i].on=false;st.pm[i].at=-1;st.hd[i].has=false;st.on[i]=false;
  }
- st.lat.has=st.pz.has=st.lean.has=st.tw.has=st.th.has=st.he.has=false;
+ st.lat.has=st.pz.has=st.lean.has=st.tw.has=st.th.has=st.he.has=false;st.lp[0]=st.lp[1]=0;
  {const q=st.hs;q.has=true;q.x=q.y=q.z=q.gx=q.gy=q.gz=q.vx=q.vy=q.vz=0;}
  st.as.clear();st.hg[0]=st.hg[1]=null;st.hn[0]=st.hn[1]=null;st.ep[0]=st.ep[1]=null;st.d1=st.d2=st.d3=null;st.bt.next=0;
  st.kn.on=false;st.kn.ph='';st.kn.Rs=null;st.bt.ph='idle';st.bt.seen=-1;st.bt.man=null;st.rf.n=-1;st.mode='';
  ZF.stats.fresh++;
+ /* Its hands, head and feet go on from where it was drawn a moment ago (flesh-men.ts zDrawnPose: its body if it has one,
+    else the pose the page draws it in), its hands and head at the speed a hand or a head can, its feet by its own steps
+    from where they stood, rather than starting where this plan first wants them: that put its hands on the man in the
+    picture its body began, 24 to 78 cm from where they had been drawn, and its feet side by side under its hips where
+    the drawing had them a stride apart (an ankle 29 cm). A foot drawn in the air is set down where it was over. */
+ if(sim.zDrawnPose&&sim.zDrawnPose(z,SEED)){
+  for(let i=0;i<2;i++){const c=st.hd[i],j=(i?RWR:LWR)*3;c.has=true;c.x=c.gx=SEED[j];c.y=c.gy=SEED[j+1];c.z=c.gz=SEED[j+2];c.vx=c.vy=c.vz=0;}
+  const q=st.he,j=HEA*3;q.has=true;q.x=q.gx=SEED[j];q.y=q.gy=SEED[j+1];q.z=q.gz=SEED[j+2];q.vx=q.vy=q.vz=0;
+  for(let i=0;i<2;i++){const f=st.ft[i],k=(i?RAN:LAN)*3;f.x=SEED[k];f.y=SEED[k+1];f.z=groundAt(sim,f.x,f.y)+B.ankle;}
+ }
 }
+const SEED=new Float64Array(48);
 
 /* ---- who it goes for ------------------------------------------------------------------------------------------------ */
 const NEARBY: any[]=[];
@@ -407,28 +508,74 @@ function holdSpec(g: any,n: any,m: any,to: any){
    the side its shoulder is; round a limb it lies beside the limb, so that its forearm passes it and does not run into
    it. az: rad round the part from the line to its shoulder. Returns the place and d, its distance from the point of the
    part's middle line (what the pin that holds it there keeps). */
+/* eight ways round a limb (cosine, sine), written out so that no engine's sine is asked */
+const RING=[[1,0],[.7071067811865476,.7071067811865476],[0,1],[-.7071067811865476,.7071067811865476],[-1,0],
+ [-.7071067811865476,-.7071067811865476],[0,-1],[.7071067811865476,-.7071067811865476]];
 function holdAt(X: any,m: any,sp: any,Sh: any,hi: any,az: any,was?: any){
  const B=X.B,D=DM(),a=capAt(m,sp.cap,sp.s),A=[a.x,a.y,a.z],r=a.r;
+ /* the middle of its hand on his surface: his part's radius, its hand's and the gap flesh.ts keeps between two parts */
+ const rad=r+B.rHand+ZF.gap+.002;
  const j=CAPS[sp.cap][0],k=CAPS[sp.cap][1];
  const ax=j===k?UP:unit(sub(J3(m,k),J3(m,j)));
- const to=sub(Sh,A),f=unit(to);
- let n: any;
+ const to=sub(Sh,A);
+ let h0=mad(to,ax,-dot(to,ax));if(len(h0)<1e-6)h0=[-X.F[0],-X.F[1],0];h0=unit(h0);
+ const side=cross(ax,h0);
  if(sp.tan){
-  /* round a limb: beside it, on this hand's own side or on top of it */
-  n=cross(ax,f);
-  if(len(n)<.2){n=cross(ax,UP);if(len(n)<.2)n=X.L;}
-  n=unit(n);
-  /* the side it took when it took hold; before that its own side, or on top */
-  const sg=hi?-1:1;if(was?dot(n,was)<0:sg*dot(n,X.L)+.6*n[2]<0)n=[-n[0],-n[1],-n[2]];
- }else{
-  let h0=mad(to,ax,-dot(to,ax));if(len(h0)<1e-6)h0=[-X.F[0],-X.F[1],0];h0=unit(h0);
-  const side=cross(ax,h0),ca=D.cos(az),sa=D.sin(az);
-  /* (ax x h0) is to its left when he stands and it faces him (the map's handedness) */
-  n=unit([h0[0]*ca+side[0]*sa,h0[1]*ca+side[1]*sa,h0[2]*ca+side[2]*sa]);
+  /* round a limb: on the half of it that faces its shoulder (a hand closes on a sleeve from its own side; the far side
+     was had only by an arm wrapped round him), of five ways round that half the one most open (nothing else of him
+     there: a hand put between his arm and his chest is pushed out of both), most nearly facing its shoulder, and the side
+     it took when it took hold (before that, its own side or the top) */
+  const sg=hi?-1:1;let bW: any=null,bn: any=null,bc=1e9;
+  for(const q of [0,1,7,2,6]){
+   const c=RING[q][0],s=RING[q][1],n=[h0[0]*c+side[0]*s,h0[1]*c+side[1]*s,h0[2]*c+side[2]*s];
+   const W0=mad(A,n,rad),W=[W0[0],W0[1],W0[2]];clear(m,W,B.rHand,sp.cap);
+   let cost=far(W,W0)*2+(1-c)*.15;
+   cost+=was?(1-dot(n,was))*.05:-(sg*dot(n,X.L)+.6*n[2])*.02;
+   if(cost<bc){bc=cost;bW=W;bn=n;}
+  }
+  return{W:bW,d:far(bW,A),cap:sp.cap,s:sp.s,n:bn,A};
  }
- const W=mad(A,n,r+ZF.palm);
+ const ca=D.cos(az),sa=D.sin(az);
+ /* (ax x h0) is to its left when he stands and it faces him (the map's handedness) */
+ const n=unit([h0[0]*ca+side[0]*sa,h0[1]*ca+side[1]*sa,h0[2]*ca+side[2]*sa]);
+ const W=mad(A,n,rad);
  clear(m,W,B.rHand,sp.cap);
- return{W,d:far(W,A),cap:sp.cap,s:sp.s,n};
+ return{W,d:far(W,A),cap:sp.cap,s:sp.s,n,A};
+}
+/* How deep an arm laid from S0 by the elbow E to the middle of its hand W lies in him (m, its upper arm's and its
+   forearm's deepest, added). */
+function armIn(X: any,m: any,S0: any,E: any,W: any){
+ const R=X.R;
+ return inHim(m,S0,E,R[0],R[1],-1).d+inHim(m,E,W,R[2],R[4],-1).d;
+}
+/* Which way its elbow points (pole, at right angles to the line from shoulder to hand): the way its kind's arm goes, or
+   when that lays the arm in him, the nearest way round the line from shoulder to hand that does not (or least does). */
+const TURNS=[.4,-.4,.8,-.8,1.2,-1.2];
+function poleOut(X: any,m: any,S0: any,W: any,pole: any){
+ const B=X.B;
+ if(!m)return pole;
+ const p0=armIn(X,m,S0,ik(S0,W,B.ua,B.fa,pole),W);
+ if(p0<=1e-4)return pole;
+ const D=DM(),au=unit(sub(W,S0)),pc=cross(au,pole);
+ let bp=pole,bc=p0*10;
+ for(const a of TURNS){
+  const c=D.cos(a),s=D.sin(a),pr=[pole[0]*c+pc[0]*s,pole[1]*c+pc[1]*s,pole[2]*c+pc[2]*s];
+  const q=armIn(X,m,S0,ik(S0,W,B.ua,B.fa,pr),W)*10+abs(a)*.03;
+  if(q<bc){bc=q;bp=pr;}
+ }
+ return bp;
+}
+/* A hand whose rod lies in him (flesh.ts runs a hand on past its joint by he of the forearm, straight) is put out of
+   him by as much, twice over, within its arm's reach; W is moved in place. */
+function handOut(X: any,m: any,S0: any,W: any,pole: any){
+ const B=X.B,R=X.R;
+ for(let it=0;it<2;it++){
+  const E=ik(S0,W,B.ua,B.fa,pole),u=unit(sub(W,E)),Hn=mad(W,u,B.fa*X.he);
+  const q=inHim(m,W,Hn,R[4],R[3],-1);
+  if(q.d<=1e-4)break;
+  const P=within(S0,mad(W,q.n,q.d),B.armLo,B.armHi);W[0]=P[0];W[1]=P[1];W[2]=P[2];
+ }
+ return W;
 }
 /* Where its hands would take hold if the reach came off now: grapple.ts's own rule (meets) without its dice. */
 function meetGuess(X: any,man: any,low: any){
@@ -462,12 +609,13 @@ function biteAt(X: any,sp: any){
  return{C,A,r};
 }
 /* Which of those it goes for: the nearest to its mouth that his own body leaves open and its trunk can bend to, the part
-   the battle's rule names (want) before another unless the other is ZF.bite.other nearer. only: no part but that one. */
+   the battle's rule names (want) before another unless the other is ZF.bite.other nearer. only: no part but that one (a
+   name), or none but those (a list). */
 function biteChoose(X: any,want: any,only: any){
  const m=X.m,B=X.B,st=X.st,hd=[st.he.x,st.he.y,st.he.z],reach=B.L1+B.L2+B.L3+ZF.hinge.fwd*B.k;
  let best: any=null,bc=1e9;
  for(const c of BITES){
-  if(only&&c[2]!==only)continue;
+  if(only&&(typeof only==='string'?c[2]!==only:!only.includes(c[2])))continue;
   for(let q=0;q<3;q++){
    const sp={cap:c[0],s:c[1],phi:PHI[q],up:c[3]},at=biteAt(X,sp),gp=far(at.C,at.A)-at.r-B.rHead;
    if(gp>ZF.jaw||far(at.C,X.Pv)>reach||at.C[2]-m.g<B.rHead)continue;
@@ -477,18 +625,19 @@ function biteChoose(X: any,want: any,only: any){
  }
  return best;
 }
-/* What it goes for with its teeth now, as grapple.ts's lunge would choose (its own dice where that one throws dice),
-   or null when its mouth has nothing in reach and it only pulls. */
+/* What it goes for with its teeth now, as grapple.ts's lunge chooses where that one reads his body (the frame, the held
+   arm, the leg), or null when its mouth has nothing in reach and it only pulls. Where grapple.ts throws its own dice (a
+   man on the ground; the neck or the face in close) the part is not a throw here: it is the nearest of those its mouth
+   can get to (only), and P.zFightBite says which, for the battle to read (decided 2026-12-15). */
 function bitePart(X: any){
- const sim=X.sim,man=X.man,z=X.z,st=X.st,g=X.mine.length?(X.mine.find((q: any)=>q.held===man.id)||null):null;
- const id=typeof z.id==='number'?z.id|0:0,r=()=>S.livingDice?S.livingDice(0x5a1f17,id,16+st.bt.n):.5;
- if(X.m.low||manDown(man)){let q=r(),p='trunk';for(const e of ZF.down){if(q<e[1]){p=e[0];break;}q-=e[1];}return{part:p,g};}
+ const sim=X.sim,man=X.man,z=X.z,g=X.mine.length?(X.mine.find((q: any)=>q.held===man.id)||null):null;
+ if(X.m.low||manDown(man))return{part:null,only:ZF.down,g};
  const act=man._grAct;
  if(act&&act.kind==='frame'&&act.on===z.id&&act.at<=X.t)return{part:'forearm',g};
  if(g&&(g.what==='sleeve'||g.what==='wrist')&&g.weapon==null){const a=sim.gripArm?sim.gripArm(man,g):null;return a&&!a.part?null:{part:a&&a.part||'forearm',g};}
  if(g&&g.what==='leg')return{part:'leg',g};
  const GR=S.meleeModel&&S.meleeModel.grapple,mouth=GR&&GR.mouth||.5;
- if(!g||g.d<=mouth)return{part:g&&g.behind?(r()<.7?'neck':'upper'):r()<.55?'neck':'face',g};
+ if(!g||g.d<=mouth)return{part:null,only:g&&g.behind?['neck','upper']:['neck','face'],g};
  return null;
 }
 
@@ -505,6 +654,12 @@ P.zFightPlan=function(z: any,t: any,J: any){
  const B=buildOf(sim,z,st),kind=st.kind,K=ZF.kinds[kind]||ZF.kinds.walker,ZB=S.zbodyModel||{};
  const GR=S.meleeModel&&S.meleeModel.grapple||{};
  X.sim=sim;X.z=z;X.st=st;X.t=t;X.dt=dt;X.B=B;X.K=K;
+ /* its own arms' thickness and the run of its hands past their joints, as its solid body has them (flesh.ts) */
+ {const fz=sim.fleshOf?sim.fleshOf(z):null,zc=fz&&fz.cr?fz.cr:null,k=B.k;
+  X.he=fz&&fz.he>0?fz.he:B.ext/B.fa;
+  const f0=zc?zc[C_LFO*2]:.044*k,f1=zc?zc[C_LFO*2+1]:.036*k;
+  X.R=[zc?zc[C_LUP*2]:.052*k,zc?zc[C_LUP*2+1]:.046*k,f0,f1,f0+(f1-f0)/(1+X.he)];
+  X.RL=[zc?zc[C_LTH*2]:.085*k,zc?zc[C_LTH*2+1]:.062*k,zc?zc[C_LSK*2]:.058*k,zc?zc[C_LSK*2+1]:.045*k];}
  ZF.stats.plans++;
 
  /* what the battle says of it */
@@ -549,7 +704,12 @@ P.zFightPlan=function(z: any,t: any,J: any){
  const tempo=K.tempo,KN=ZF.kneel;
  if(!low&&!kn.on&&man&&m.low&&dm<ZF.kneelFrom+.4&&(mine.length>0||dm<ZF.kneelFrom)&&!lameL&&!lameR&&(bm==='up'||!bal)){
   /* beside his trunk on the side it is, facing across him; it will stand off a shin's length and go down toward him */
-  const a=J3(m,PEL),b=J3(m,NEC);let hx=b[0]-a[0],hy=b[1]-a[1];const hl=sqrt(hx*hx+hy*hy)||1e-6;hx/=hl;hy/=hl;
+  const a=J3(m,PEL),b=J3(m,NEC);let hx=b[0]-a[0],hy=b[1]-a[1],hl=sqrt(hx*hx+hy*hy)||1e-6;
+  /* sitting up, his trunk stands over his hips and its line along the ground is a few centimetres long, pointing
+     anywhere: the line he lies along is then his legs', from his feet to his hips (decided 2026-12-15) */
+  if(hl<.25*B.k){const fx=a[0]-(m.W[LAN*3]+m.W[RAN*3])*.5,fy=a[1]-(m.W[LAN*3+1]+m.W[RAN*3+1])*.5,fl=sqrt(fx*fx+fy*fy);
+   if(fl>.2){hx=fx;hy=fy;hl=Math.max(hl,.25*B.k);const k=hl/fl;hx*=k;hy*=k;}}
+  {const q=sqrt(hx*hx+hy*hy)||1e-6;hx/=q;hy/=q;}
   const al=clamp((rt.x-a[0])*hx+(rt.y-a[1])*hy,-.2*B.k,hl+.1*B.k),qx=a[0]+hx*al,qy=a[1]+hy*al;
   let nx=rt.x-qx,ny=rt.y-qy,nl=sqrt(nx*nx+ny*ny);
   if(nl<.05){nx=-hy;ny=hx;nl=1;}nx/=nl;ny/=nl;
@@ -564,7 +724,10 @@ P.zFightPlan=function(z: any,t: any,J: any){
  if(kn.on&&kn.ph==='stepin'){
   gx=kn.Rs[0];gy=kn.Rs[1];faceGoal=D.atan2(kn.F[1],kn.F[0]);
   /* a short split stance: the leg it drags behind (or its right), which goes down first */
-  const rear=st.drag>=0?st.drag:1;stance=rear?[KN.split*B.k*.5,-KN.split*B.k*.5]:[-KN.split*B.k*.5,KN.split*B.k*.5];
+  /* stepped into: where each foot is meant to stand goes from under its hip to the split over a step's time (it was
+     set in one step, and the feet and knees went after a place that had jumped 11 cm) */
+  const rear=st.drag>=0?st.drag:1,sk=KN.split*B.k*.5*mj5((t-kn.t0)/(ZF.quick*2*tempo));
+  stance=rear?[sk,-sk]:[-sk,sk];
  }
 
  /* the way it faces: turned no faster than a body turns */
@@ -691,6 +854,9 @@ P.zFightPlan=function(z: any,t: any,J: any){
  }else{
   /* ---- on its feet ---- */
   if(st.mode!=='up'){st.mode='up';}
+  /* its hips and legs are not meant to be in his: the ground under them is put out of his legs and his hips (the battle
+     keeps the two places at least 0.42 m apart, but a man's leading leg is often 0.4 m ahead of his place) */
+  if(m&&!m.low){gx+=st.lp[0];gy+=st.lp[1];const g0=gnd(gx,gy),q=clearXY(m,gx,gy,g0+.15*B.k,g0+B.hipH,B.hw+.085*B.k);gx=q[0];gy=q[1];}
   chase(rt,gx,gy,0,dt,Math.max(1.2,top*1.5+.6),Math.max(ZF.root.v,top*1.2),ZF.root.a);
   const vx=rt.vx,vy=rt.vy,v=sqrt(vx*vx+vy*vy),moving=v>ZF.still;
   const Tst=2*PI/cad,hC=B.hipH-K.crouch*B.k;
@@ -715,24 +881,36 @@ P.zFightPlan=function(z: any,t: any,J: any){
     /* and whatever else, when its leg cannot reach it any longer */
     const qx=rt.x+L[0]*sg*B.hw-f.x,qy=rt.y+L[1]*sg*B.hw-f.y;if(qx*qx+qy*qy>B.leg*B.leg*.92)go=true;
     if(go){
-     f.on=false;f.fx=f.x;f.fy=f.y;f.fz=f.z;f.t0=t;f.T=Tsw*(drag?1.15:1);f.lift=K.lift*B.k*(drag?.12:1);ZF.stats.steps++;
+     f.on=false;f.has=false;f.fx=f.x;f.fy=f.y;f.fz=f.z;f.t0=t;f.T=Tsw*(drag?1.15:1);f.lift=K.lift*B.k*(drag?.12:1);ZF.stats.steps++;
      {const c=f.c;c.has=true;c.x=c.gx=f.x;c.y=c.gy=f.y;c.z=c.gz=f.z;c.vx=c.vy=c.vz=0;}
      /* a quicker step when its hips are leaving the other foot behind: down again before that leg runs out */
      if(moving&&o.on){const eo=(rt.x-L[0]*sg*B.hw-o.x)*ux+(rt.y-L[1]*sg*B.hw-o.y)*uy,left=(Rd-eo)/v;if(left<f.T)f.T=Math.max(ZF.quick*K.tempo,left);}
     }
    }
    if(!f.on){
-    /* hurried when its hips are leaving the other foot behind */
-    if(moving&&o.on){const eo=(rt.x-L[0]*sg*B.hw-o.x)*ux+(rt.y-L[1]*sg*B.hw-o.y)*uy,left=Math.max(ZF.quick*K.tempo*.5,(Rd-eo)/v),el=t-f.t0;if(el+left<f.T)f.T=Math.max(el+left,ZF.quick*K.tempo);}
-    /* it lands half a contact ahead of where its hip will then be */
+    const FT=ZF.foot;
+    /* hurried when its hips are leaving the other foot behind (while there is still time to change the step) */
+    if(moving&&o.on&&t-f.t0<f.T*FT.fix){const eo=(rt.x-L[0]*sg*B.hw-o.x)*ux+(rt.y-L[1]*sg*B.hw-o.y)*uy,left=Math.max(ZF.quick*K.tempo*.5,(Rd-eo)/v),el=t-f.t0;if(el+left<f.T)f.T=Math.max(el+left,ZF.quick*K.tempo);}
+    /* it lands half a contact ahead of where its hip will then be: chosen afresh through the first part of the swing and
+       kept after, so a foot coming down is not sent somewhere else at the last moment (which kept one in the air for
+       seconds while it chased a place that moved, and the other planted a metre behind it) */
     const tau=(t-f.t0)/f.T,rem=Math.max(0,f.T-(t-f.t0));
-    const G=[hx[i]+vx*rem+(moving?ux*li:0),hy[i]+vy*rem+(moving?uy*li:0),0];
-    if(m){G[2]=m.g+B.ankle;clear(m,G,.05*B.k,-1);}
-    const gz=gnd(G[0],G[1])+B.ankle,s=mj5(tau),c=f.c,FT=ZF.foot;
-    /* the foot itself goes after its swing as a foot can */
-    chase(c,f.fx+(G[0]-f.fx)*s,f.fy+(G[1]-f.fy)*s,f.fz+(gz-f.fz)*s+(tau<1?f.lift*D.sin(PI*tau):0),dt,FT.vf,FT.v,FT.a);
+    if(tau<FT.fix||!f.has){
+     const G=[hx[i]+vx*rem+(moving?ux*li:0),hy[i]+vy*rem+(moving?uy*li:0),0];
+     if(m){G[2]=m.g+B.ankle;clear(m,G,.05*B.k,-1);}
+     f.lx=G[0];f.ly=G[1];f.has=true;
+    }
+    const gz=gnd(f.lx,f.ly)+B.ankle,s=mj5(tau),c=f.c;
+    /* the foot itself goes after its swing as a foot can; and a foot in the air goes with its leg, never further from
+       under its hip than the leg reaches (the hips lurching on ahead of a slow, dragged swing drew the leg out straight
+       a metre behind) */
+    let sx=f.fx+(f.lx-f.fx)*s,sy=f.fy+(f.ly-f.fy)*s;
+    {const qx=sx-(rt.x+L[0]*sg*B.hw),qy=sy-(rt.y+L[1]*sg*B.hw),q=sqrt(qx*qx+qy*qy),rm=hmax/.9*.97;if(q>rm){sx-=qx*(1-rm/q);sy-=qy*(1-rm/q);}}
+    chase(c,sx,sy,f.fz+(gz-f.fz)*s+(tau<1?f.lift*D.sin(PI*tau):0),dt,FT.vf,FT.v,FT.a);
     f.x=c.x;f.y=c.y;f.z=c.z;
-    if(tau>=1&&(c.x-G[0])*(c.x-G[0])+(c.y-G[1])*(c.y-G[1])+(c.z-gz)*(c.z-gz)<FT.tol*FT.tol){f.on=true;f.at=t;f.z=gnd(f.x,f.y)+B.ankle;}
+    const e2=(c.x-f.lx)*(c.x-f.lx)+(c.y-f.ly)*(c.y-f.ly)+(c.z-gz)*(c.z-gz);
+    /* down when it is there; and a foot that is late comes down where it is once it is at the ground */
+    if(tau>=1&&(e2<FT.tol*FT.tol||t-f.t0>f.T+FT.late&&c.z-gnd(c.x,c.y)-B.ankle<FT.tol)){f.on=true;f.at=t;f.has=false;f.z=gnd(f.x,f.y)+B.ankle;}
    }
   }
   /* its hips: toward the foot that bears it, and as low as the planted feet make them */
@@ -752,6 +930,14 @@ P.zFightPlan=function(z: any,t: any,J: any){
   hipL=mad(Pv,L,B.hw);hipR=mad(Pv,L,-B.hw);
   anL=within(hipL,[ft[0].x,ft[0].y,ft[0].z],B.legLo,B.th+B.sk-1e-4);anR=within(hipR,[ft[1].x,ft[1].y,ft[1].z],B.legLo,B.th+B.sk-1e-4);
   knL=ik(hipL,anL,B.th,B.sk,[F[0]+L[0]*.12,F[1]+L[1]*.12,0]);knR=ik(hipR,anR,B.th,B.sk,[F[0]-L[0]*.12,F[1]-L[1]*.12,0]);
+  /* a leg of it in a leg of his (his leading knee comes forward into it, or its own knee goes forward into his shin):
+     its hips are asked to stand off by as much, from the next step, and come back as it clears (ZF.legOut) */
+  {const lp=st.lp,RL=X.RL,LO=ZF.legOut;let dd=0,nx=0,ny=0;
+   if(m&&!m.low)for(const q of [[hipL,knL,RL[0],RL[1]],[knL,anL,RL[2],RL[3]],[hipR,knR,RL[0],RL[1]],[knR,anR,RL[2],RL[3]]]){
+    const e=inHim(m,q[0],q[1],q[2],q[3],-1);if(e.d>dd){const h=sqrt(e.n[0]*e.n[0]+e.n[1]*e.n[1]);if(h>.2){dd=e.d;nx=e.n[0]/h;ny=e.n[1]/h;}}}
+   if(dd>0){lp[0]+=nx*dd*LO.gain;lp[1]+=ny*dd*LO.gain;}
+   else{const k=Math.max(0,1-LO.back*dt);lp[0]*=k;lp[1]*=k;}
+   const l=sqrt(lp[0]*lp[0]+lp[1]*lp[1]),mx=LO.max*B.k;if(l>mx){lp[0]*=mx/l;lp[1]*=mx/l;}}
   sig=K.sway*clamp(lat/sh,-1,1);
   /* it leans in when it reaches or holds; chest to chest there is no room to, and it stands up against him */
   let lg=K.lean+st.own+(engaged&&dm<1.6?ZF.leanIn:0);
@@ -800,9 +986,9 @@ P.zFightPlan=function(z: any,t: any,J: any){
  if(bt.ph!=='idle'&&(!man||bt.man!==man)){bt.ph='idle';}
  if(man&&(!sim.zCanBite||sim.zCanBite(z))&&phase!=='down'&&phase!=='stepin'&&phase!=='knee1'&&phase!=='knee2'&&phase!=='rise'){
   const due=z.meleeAt>0?z.meleeAt:t,TL=ZF.bite.lunge*tempo;
-  if(bt.ph==='idle'&&(mine.length>0||dm<=(GR.mouth||.5)+.45)&&!flying&&t>=due-TL&&t<due+.6){
-   const c=t>=bt.next?bitePart(X):null,sp=c?biteChoose(X,c.part,null):null;
-   if(sp){bt.ph='lunge';bt.t0=t;bt.T=TL;bt.rule=c.part;bt.part=sp.part;bt.cap=sp.cap;bt.s=sp.s;bt.phi=sp.phi;bt.up=sp.up;
+  if(bt.ph==='idle'&&(mine.length>0||dm<=(GR.mouth||.5)+.45)&&!flying&&t>=due-TL-ZF.bite.lag&&t<due+.6){
+   const c=t>=bt.next?bitePart(X):null,sp=c?biteChoose(X,c.part,c.only||null):null;
+   if(sp&&c){bt.ph='lunge';bt.t0=t;bt.T=TL;bt.rule=c.part;bt.part=sp.part;bt.cap=sp.cap;bt.s=sp.s;bt.phi=sp.phi;bt.up=sp.up;
     bt.at=Math.max(due,t+TL);bt.from=[st.he.x,st.he.y,st.he.z];bt.man=man;bt.hold=0;bt.n++;ZF.stats.lunges++;}
    else if(c)bt.next=t+ZF.bite.again;
   }
@@ -816,6 +1002,9 @@ P.zFightPlan=function(z: any,t: any,J: any){
     if(lb.part&&lb.part!==bt.part){const sp=biteChoose(X,lb.part,lb.part);if(sp){bt.part=sp.part;bt.cap=sp.cap;bt.s=sp.s;bt.phi=sp.phi;bt.up=sp.up;}}
     bt.hold=Math.max(t,bt.t0+bt.T)+ZF.bite.hold*tempo;
    }
+   /* through the lunge, the part of the held arm its mouth comes to is where his arm is now (grapple.ts reads it so); once
+      on it, it stays on it: a mouth that chased his arm from forearm to hand and back would never close on either */
+   if(bt.ph==='lunge'&&bt.rule){const c=bitePart(X);if(c&&c.part&&c.part!==bt.part){const sp=biteChoose(X,c.part,c.part);if(sp){bt.rule=c.part;bt.part=sp.part;bt.cap=sp.cap;bt.s=sp.s;bt.phi=sp.phi;bt.up=sp.up;}}}
    bsp={cap:bt.cap,s:bt.s,phi:bt.phi,up:bt.up};bat=biteAt(X,bsp);
    bt.mx=bat.C[0];bt.my=bat.C[1];bt.mz=bat.C[2];
    const u=(t-bt.t0)/bt.T;
@@ -925,8 +1114,9 @@ P.zFightPlan=function(z: any,t: any,J: any){
  for(let i=0;i<2;i++){
   const c=st.hd[i],G=goal[i],hh=hold[i];
   if(!hh||hh.grip!==st.hg[i]||hh.cap!==st.hc[i]||hh.s!==st.hv[i]){st.on[i]=false;st.hg[i]=hh?hh.grip:null;st.hc[i]=hh?hh.cap:-1;st.hv[i]=hh?hh.s:0;}
-  /* a hand that has hold stays on its hold as the man moves; one that has not goes after it */
-  if(hold[i]&&st.on[i]){c.vx=(G[0]-c.x)/dt;c.vy=(G[1]-c.y)/dt;c.vz=(G[2]-c.z)/dt;c.x=c.gx=G[0];c.y=c.gy=G[1];c.z=c.gz=G[2];c.has=true;}
+  /* a hand that has hold goes with its hold as the man moves (whatever his limb does, up to HV.vf); one that has not goes
+     after it as a hand can */
+  if(hold[i]&&st.on[i])chase(c,G[0],G[1],G[2],dt,HV.vf,hv,ha);
   else chase(c,G[0],G[1],G[2],dt,hv*1.2,hv,ha);
   WR[i]=[c.x,c.y,c.z];
  }
@@ -944,7 +1134,12 @@ P.zFightPlan=function(z: any,t: any,J: any){
    dx+=d[0]*k;dy+=d[1]*k;dz+=d[2]*k;
   }
   const N0=[N[0]+dx,N[1]+dy,N[2]+dz],C0=[C[0]+dx*.4,C[1]+dy*.4,C[2]+dz*.4];
-  if(m){clear(m,N0,B.rTho*.8,-1);clear(m,C0,B.rTho,-1);}
+  if(m){clear(m,N0,B.rTho*.8,-1);clear(m,C0,B.rTho,-1);
+   /* and its chest as the rod it is, from the chest joint to the neck: two points kept out of him still let the rod
+      between them lie in his arm or his shoulder (a median 48 mm in him, decided 2026-12-15) */
+   for(let k=0;k<2;k++){const q=inHim(m,C0,N0,B.rTho,B.rTho*.8,-1);if(q.d<=1e-4)break;
+    const w0=1-q.s,w1=q.s,nn=w0*w0+w1*w1,e=q.d/(nn>1e-9?nn:1);
+    C0[0]+=q.n[0]*e*w0;C0[1]+=q.n[1]*e*w0;C0[2]+=q.n[2]*e*w0;N0[0]+=q.n[0]*e*w1;N0[1]+=q.n[1]*e*w1;N0[2]+=q.n[2]*e*w1;}}
   N=N0;C=C0;t2=lay();
   if(m){const hh=[Hd[0],Hd[1],Hd[2]];clear(m,hh,B.rHead,bsp?bsp.cap:-1);if(far(hh,Hd)>1e-9){const t3=slew(st.d3,cone(t2,unit(sub(hh,N)),.6428,.766),TW.neck);Hd=mad(N,t3,B.L3);}}
   lt=girdle();
@@ -969,21 +1164,28 @@ P.zFightPlan=function(z: any,t: any,J: any){
  for(let i=0;i<2;i++){
   const sg=i?-1:1,S0=SH[i],c=st.hd[i];
   const W=within(S0,WR[i],B.armLo,B.armHi);
-  WR[i]=W;c.x=W[0];c.y=W[1];c.z=W[2];
-  /* which way its elbow points: down and out (out and up when it crawls), turned there from where it pointed no faster
-     than an arm turns, and left where it was when the arm lies along that line and there is no telling */
+  /* which way its elbow points: down and out (out and up when it crawls), or round from there as far as keeps the arm
+     out of him; turned there from where it pointed no faster than an arm turns, and left where it was when the arm lies
+     along that line and there is no telling */
   const want=crawl?[lt[0]*sg+F[0]*-.2,lt[1]*sg+F[1]*-.2,.7]:[lt[0]*sg*.6-F[0]*.3,lt[1]*sg*.6-F[1]*.3,-1];
   const au=unit(sub(W,S0)),wp=mad(want,au,-dot(want,au)),wl=len(wp)/len(want);
-  let pole=wl>1e-6?unit(wp):null;
+  let pole=wl>1e-6?unit(wp):null,turned=false;
+  if(pole&&m){const po=poleOut(X,m,S0,W,pole);turned=po!==pole;pole=po;}
   const was=st.ep[i];
-  if(was){const q=mad(was,au,-dot(was,au));if(len(q)>1e-6){const qu=unit(q);pole=pole?slew(qu,pole,TW.elbow*clamp(wl/.35,.05,1)):qu;}}
+  if(was){const q=mad(was,au,-dot(was,au));if(len(q)>1e-6){const qu=unit(q);pole=pole?slew(qu,pole,TW.elbow*(turned?1:clamp(wl/.35,.05,1))):qu;}}
   if(!pole)pole=unit(cross(au,UP));
   st.ep[i]=pole;
+  /* its hand is put out of him as its rod needs (and goes on from there: a hand that meets his body slides on it) */
+  if(m)handOut(X,m,S0,W,pole);
+  WR[i]=W;c.x=W[0];c.y=W[1];c.z=W[2];
   EL[i]=ik(S0,W,B.ua,B.fa,pole);
   if(hold[i]){
-   const hh=hold[i],was=st.on[i];
-   st.on[i]=far(W,hh.W)<(was?ZF.slip:ZF.tol);
-   if(st.on[i])hands.push({hand:i?'r':'l',man,cap:hh.cap,s:hh.s,grip:hh.grip,j:i?RWR:LWR,d:hh.d,x:W[0],y:W[1],z:W[2],press:!!hh.press});
+   /* it has hold when its hand is on the part: the rod of its hand (its joint and on past it) touches the part */
+   const hh=hold[i],was=st.on[i],u=unit(sub(W,EL[i])),Hn=mad(W,u,B.fa*X.he),c0=CAPS[hh.cap][0]*3,c1=CAPS[hh.cap][1]*3;
+   const q=segSeg(W,Hn,m.W,c0,c1,hh.cap===C_LFO||hh.cap===C_RFO?m.he:0);
+   const gp=q.d-(m.cr[hh.cap*2]+(m.cr[hh.cap*2+1]-m.cr[hh.cap*2])*q.t)-(X.R[4]+(X.R[3]-X.R[4])*q.s)-ZF.gap;
+   st.on[i]=gp<(was?ZF.slip:ZF.tol);
+   if(st.on[i])hands.push({hand:i?'r':'l',man,cap:hh.cap,s:hh.s,grip:hh.grip,j:i?RWR:LWR,d:far(W,hh.A),x:W[0],y:W[1],z:W[2],press:!!hh.press});
   }else st.on[i]=false;
  }
  /* its teeth: on the part while its jaws are closed on it */
@@ -992,7 +1194,7 @@ P.zFightPlan=function(z: any,t: any,J: any){
   const gap=far(Hd,bat.A)-bat.r-B.rHead;
   bt.gap=gap;bt.reached=(bt.ph==='on'||bt.ph==='lunge')&&gap<=ZF.jaw;
   const nx=unit(sub(bat.A,Hd)),b=rec.bite||(rec.bite={});
-  b.man=man;b.part=bt.part;b.rule=bt.rule;b.cap=bt.cap;b.s=bt.s;b.at=bt.at;b.ph=bt.ph;b.reached=bt.reached;b.gap=gap;
+  b.man=man;b.part=bt.part;b.rule=bt.rule;b.cap=bt.cap;b.s=bt.s;b.at=bt.at;b.ph=bt.ph;b.reached=bt.reached;b.gap=gap;b.t=t;b.n=bt.n;
   b.hx=bat.C[0];b.hy=bat.C[1];b.hz=bat.C[2];
   b.x=Hd[0]+nx[0]*B.rHead;b.y=Hd[1]+nx[1]*B.rHead;b.z=Hd[2]+nx[2]*B.rHead;
   const tg=mine.find((q: any)=>q.by==='teeth'&&q.held===man.id)||null;
@@ -1018,6 +1220,47 @@ P.zFightPlan=function(z: any,t: any,J: any){
  return rec;
 };
 P.zFightBite=function(z: any){const st=ST.get(z);return st&&st.sim===this?st.rec.bite:null;};
+
+/* ---- what its jaws close on (decided 2026-12-15) ----------------------------------------------------------------------
+   A bite is its jaws closing on what its mouth is on: the part of the man nearest its mouth as the jaws close, if that is
+   within the jaw's reach (ZF.jaw), and nothing if it is not. No table and no dice. Its mouth is on its solid head (its
+   body where it has one, else this plan's head), on the side the plan turned toward what it went for; his parts are his
+   solid body's as they are this moment (else his plan's pose, or a man of his stature). What he has put in the way, a
+   forearm across his face or a hand on its throat, is nearest because his body is there, and it is what is bitten.
+   P.zFightJaws(z) -> {part, cap, s, gap (m, its mouth to his surface), x, y, z (that point of him), mx, my, mz (the
+   mouth)} | null when no bite of its is under way. part is null when nothing of him is within the jaw's reach. */
+const JW: any={part:null,cap:-1,s:0,gap:0,x:0,y:0,z:0,mx:0,my:0,mz:0};
+const NAMES=(c: any,s: any,he: any)=>c===C_NCK?'neck':c===C_HEAD?'face':c===C_LUP||c===C_RUP?'upper':
+ c===C_LFO||c===C_RFO?(s>1/(1+he)?'hand':'forearm'):c>=C_LTH?'leg':c===2&&(s<.2||s>.8)?'upper':'trunk';
+P.zFightJaws=function(z: any){
+ const st=ST.get(z);if(!st||st.sim!==this)return null;
+ const b=st.rec.bite,man=b&&b.man;if(!b||!living(man))return null;
+ const B=st.B||buildOf(this,z,st),W0=st.W;
+ /* the way its mouth faces: from the middle of the plan's head to the plan's mouth */
+ let ux=b.x-W0[HEA*3],uy=b.y-W0[HEA*3+1],uz=b.z-W0[HEA*3+2];const ul=sqrt(ux*ux+uy*uy+uz*uz)||1e-9;ux/=ul;uy/=ul;uz/=ul;
+ const fz=this.fleshOf?this.fleshOf(z):null,own=!!(fz&&fz.mode&&fz.p);
+ const hx=own?fz.p[HEA*3]:W0[HEA*3],hy=own?fz.p[HEA*3+1]:W0[HEA*3+1],hz=own?fz.p[HEA*3+2]:W0[HEA*3+2];
+ const rH=own&&fz.cr?fz.cr[C_HEAD*2]:B.rHead;
+ const mx=hx+ux*rH,my=hy+uy*rH,mz=hz+uz*rH;
+ /* his parts: his solid body now (not where it will be: the jaws close on what is there), else the plan's reading of him */
+ const fm=this.fleshOf?this.fleshOf(man):null;
+ let P_: any,cr: any,he: any;
+ if(fm&&fm.mode&&fm.p){P_=fm.p;cr=fm.cr;he=fm.he;}else{const m=manPose(this,man,this.time);P_=m.W;cr=m.cr;he=m.he;}
+ let best=1e9,bc=-1,bs=0,bx=0,by=0,bz=0;
+ for(let c=0;c<14;c++){
+  const j=CAPS[c][0]*3,k=CAPS[c][1]*3,ax=P_[j],ay=P_[j+1],az=P_[j+2];
+  let ex=P_[k],ey=P_[k+1],ez=P_[k+2];
+  if(c===C_LFO||c===C_RFO){ex+=(ex-ax)*he;ey+=(ey-ay)*he;ez+=(ez-az)*he;}      // his forearm runs on into his hand
+  const dx=ex-ax,dy=ey-ay,dz=ez-az,dd=dx*dx+dy*dy+dz*dz;
+  let s=dd>1e-12?((mx-ax)*dx+(my-ay)*dy+(mz-az)*dz)/dd:0;s=s<0?0:s>1?1:s;
+  const qx=ax+dx*s,qy=ay+dy*s,qz=az+dz*s,r=cr[c*2]+(cr[c*2+1]-cr[c*2])*s;
+  const d=sqrt((mx-qx)*(mx-qx)+(my-qy)*(my-qy)+(mz-qz)*(mz-qz)),e=d-r;
+  if(e<best){best=e;bc=c;bs=s;const f=d>1e-9?r/d:0;bx=qx+(mx-qx)*f;by=qy+(my-qy)*f;bz=qz+(mz-qz)*f;}
+ }
+ JW.cap=bc;JW.s=bs;JW.gap=best;JW.x=bx;JW.y=by;JW.z=bz;JW.mx=mx;JW.my=my;JW.mz=mz;
+ JW.part=bc>=0&&best<=ZF.jaw?NAMES(bc,bs,he):null;
+ return JW;
+};
 
 /* ---- who may want one ---------------------------------------------------------------------------------------------- */
 /* The infected within ZF.near of a living man, and any that hold: sim._zFighters, the set flesh-men.ts asks zFightWants

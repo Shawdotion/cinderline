@@ -328,10 +328,13 @@ S.shareIn=shareIn;// (Frame of mind 7.313) the same share for a man weighing his
 P.headShotBetter=function(u     ,target     ){
  if(!target||!target.zombie||target.dead||u.zombie||u.vehicle||u.mountShooter)return false;
  const spec=this.weaponSpec?this.weaponSpec(u):null,energy=spec&&spec.energy||0;
- if(energy<HEAD.skull)return false;
+ /* (zbody.ts S.skullModel) with the head as structures, the band of the head his round ends one in (headStopZone), and
+    the share of the rounds in it that do; none, and the head is not worth it to him */
+ const z=this.zSkullOn&&this.zSkullOn()&&this.headStopZone?this.headStopZone(target.posture==='prone'?'prone':target.posture==='crouch'?'crouch':'stand',energy,spec):undefined;
+ if(z===null||z===undefined&&energy<HEAD.skull)return false;
  const t=this.zombieHealth(target),d=Math.max(1,dist(u,target)),s=this.expectedSpread(u,target);
  const f=target.posture==='prone'?.5:target.posture==='crouch'?.7:1;
- const pHead=shareIn(HEAD.w,HEAD.h*f,s,d),pBody=shareIn(HEAD.bodyW,HEAD.bodyH*f,s,d);
+ const pHead=z?shareIn(z.w,z.hi-z.lo,s,d)*z.share:shareIn(HEAD.w,HEAD.h*f,s,d),pBody=shareIn(HEAD.bodyW,HEAD.bodyH*f,s,d);
  const hits=Math.max(1,Math.ceil(Math.max(0,target.zhp??t.hp)/(energy/1000*26*HEAD.bodyMult)));
  return pHead>0&&1/pHead<hits/Math.max(pBody,1e-6);
 };

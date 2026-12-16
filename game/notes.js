@@ -12,6 +12,35 @@
 (function(root){
 'use strict';
 const NOTES=root.CinderNotes=[
+ {edition:'7.382',title:'Clean fit',date:'2026-12-15',lines:[
+  'A pilot\'s flight kit fits his Toy Nose. A jet pilot\'s oxygen mask now closes over the snout as a real one closes over a nose, and his visor comes down to the top of the mask. Before, the snout stuck out through the lowered visor and sat on top of the mask.',
+  'A helicopter crewman\'s visor stops just above his snout, and his boom microphone sits under it, where a mouth would be.',
+  'Men walking, stopping and turning no longer throw a knee or a foot out of place for a moment. The worst jump of a joint in a sixtieth of a second fell from 17.5 cm to under 11 cm, and a man stopping in a fast turn no longer flicks his knee across.',
+  'A man who stands still for a while stays exactly where his feet are. Before, he could shuffle a foot half a metre in an instant when the drawing handed him back to its old standing pose.',
+  'Try it: watch a section walk, halt and turn about from close with the free camera; or take the panel camera of a jet pilot on an air strike, visor down and up.']},
+ {edition:'7.381',title:'Hats on',date:'2026-12-15',lines:[
+  'Caps, knitted caps, scarves and bush hats now sit on a man\'s head the way his helmet does, held by how tightly they grip. A cap barely grips: when a man pitches on his face at a run it flies off and lands a little ahead of him. A knitted cap pulled down over his ears only twists.',
+  'A man who drops where he stands lies with his head turned inside his cap, because the ground holds the cap while his head rolls. A scarf knotted round his head turns with him.',
+  'A bush hat worn on its cord round the neck falls back and hangs between his shoulders. Tied under the chin it stays on, askew. Worn loose it comes off.',
+  'Snipers wear the bush hat their army actually gives them, with no helmet underneath: about half in the drilled armies, most of the Whistle\'s, few of Meridian\'s. The rest wear their helmets, and that is how they are drawn. Before, every sniper was drawn in a bush hat even when he had a helmet on.',
+  'Try it: fight the Whistle, close in on its fallen with the free camera, and look for caps lying in the grass ahead of the men who fell running.']},
+ {edition:'7.380',title:'Word of command',date:'2026-12-15',lines:[
+  'The CONTROL switch at the top says whose men you command: WATCH (both sides fight under their own commanders), BLUE, RED or BOTH. SHIFT P steps through them, and a line across the top says what changed.',
+  'In a man\'s body, his orders are said out loud. Hold MIDDLE (or `), move the mouse onto an order and let go to say it. The wheel offers what fits what you look at: at a building, clear it, stack on that door, round the back and in, hold it, or watch the door; FORMATION sets how close they keep and in what shape. T, Y, U, J, K and N say the commonest at once.',
+  'Only the men who hear him act. He says it as loud as it needs to carry, shouts under fire, and a man too far off for his voice gets it on his own radio once the words are said. The line at the top tells you how many heard, and the marks over his men show which.',
+  'In a body you hear the radio his own sets pick up, in both ears, and none of the other side\'s.',
+  'E beside one of your vehicles takes him in by his own door to his seat, and you look out from there. The wheel then speaks to the cab: driver, take us there, stop here, everybody out. E again and he climbs out, still yours.',
+  'Try it: start a battle, set CONTROL to BLUE, step into a section leader (F on him), hold MIDDLE and look at a building, then walk to the Mule and press E.']},
+ {edition:'7.379',title:'On his head',date:'2026-12-15',lines:[
+  'A helmet sits on a man\'s head now, held there by its strap as he wears it. The Compact, Meridian and the other drilled armies do the strap up; about half the Whistle\'s fighters wear it loose or leave it undone.',
+  'When a man goes down, his helmet goes where his fall takes it. Done up, it shifts a few degrees. Worn loose, it ends up twenty degrees askew or pushed over his eyes. Undone, it comes off and lies on the ground near him. A two-point strap lets it roll off the back of his head and hang at his throat.',
+  'A round that strikes the shell, or the wind of a blast, moves it the same way. A brim pushed down over his eyes cuts what he sees until he pushes it back up. If his helmet is on the ground within his reach and nothing presses him, he picks it up and puts it on again.',
+  'A round meets the helmet where it sits now, so a helmet tipped back leaves his brow open. A helmet off his head protects nothing, and nor does one hanging at his throat.',
+  'Try it: Sandbox, place a few of the Whistle\'s riflemen running across open ground and a machine gun to stop them, then bring the free camera close to the fallen. A row of the Compact\'s men keeps its helmets on.']},
+ {edition:'7.378',title:'Close heads for less',date:'2026-12-15',lines:[
+  'Men seen close cost less to draw. A helmeted head a few metres from the camera is about three thousand triangles, and every corner of every one was worked out afresh each frame, though most corners are the same point shared by the five or six triangles round it. Each point is now worked out once, and the triangles are drawn from a list of the points they use.',
+  'Nothing on the screen changes: the same triangles, in the same order, from the same numbers. A head close now takes about a quarter of the time it did to place, and a head in the finer \'human\' style about a fifth.',
+  'Try it: Sandbox, place a section and bring the free camera in among them, or watch a pilot\'s face in his panel camera. The more men close to you, the more it saves.']},
  {edition:'7.375',title:'One gun',date:'2026-12-15',lines:[
   'A gun is one gun now. Close up, the gun in any man\'s hands is the modelled gun you see in your own: its sights, feed cover, magazine and working parts, moving as it fires. Before, another man\'s gun was a few rods, and a machine gunner\'s sight was a bar floating over it.',
   'Nothing on a gun hangs in the air any more. The M249\'s rear sight stood 15 mm clear of its gun, the PKM\'s 11 mm, and 36 such loose pieces across the 49 guns are joined. The sights of the guns on vehicles are seated too.',

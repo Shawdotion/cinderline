@@ -155,12 +155,13 @@ function searchAll(q: ArrayLike<number>,cur?: number|null,mask?: number|null){
      knees bend. His trunk keeps its own size and stance (ragdoll.ts standFigure) and moves as the recorded trunk moved
      from the recorded man's own standing: the lean, the sway, the turn against the hips.
    - His step. The recorded step is drawn out or taken in to the battle's (his speed over his footfalls), held for a
-     step. A foot on the ground stays where it came down in the world. A foot in the air flies the recorded flight, moved
+     step; a foot's flight by the step it ends, to the ground. A foot on the ground stays where it came down in the world. A foot in the air flies the recorded flight, moved
      to begin where it lifted and to end where the recording puts it, by the share of its own flight flown (from-life.ts's
      law: the flight moved by what was off at its start, less as it goes, none at its end).
    - The joins. A jump to another frame, setting off and coming to rest are not blended in time. At a join each foot
-     stays where it is (down: held; in the air: its flight re-begun from there), and the trunk is left where it was, the
-     difference let go as the step the new frame begins is taken (by its own progress, gone at the next footfall).
+     stays where it is (down: held, and kept down through what is left of a flight it could not fly; in the air: its
+     flight re-begun from there), and the trunk is left where it is drawn in this picture, the difference let go as the
+     step the new frame begins is taken (by its own progress, gone at the next footfall).
      Setting off he begins from the game's own standing; coming to rest, his last step brings each foot and his trunk to
      it (the stop the recording ends on, moved to end on his). At rest his feet stay as they came to rest. A foot comes
      down where it was coming down: what its flight had still to make up when it landed it lands with, and the next
@@ -184,9 +185,10 @@ function searchAll(q: ArrayLike<number>,cur?: number|null,mask?: number|null){
                                           forward of the recorded knee); keep
                                           (another frame is taken only at under this share of the cost of the one
                                           playing); near (frames on in the same take that
-                                          are the take going on); lock (the phase lock's gain, of the play's rate a step
+                                          are the take going on, and as many back); lock (the phase lock's gain, of the play's rate a step
                                           out of step); rate (its bounds); warp (the step's); hold (s stopped before he
-                                          is let go to the old pose if the recording has not come to rest); gap (s
+                                          is let go to the old pose if the recording has not come to rest: with both
+                                          feet down he comes to rest as he is); gap (s
                                           missed that begins him again)
      CinderMoves.trace                    null, or an array the playback pushes what it does into (the measures)
      CinderMoves.manOf(u)                 the playback's own record of a man (tests and measures) */
@@ -198,7 +200,7 @@ const TRUNK_J=[JP,JC,JH,JLS,JRS,JLH,JRH];
 const wrapA=(a: number)=>{a=(a+Math.PI)%(Math.PI*2);if(a<0)a+=Math.PI*2;return a-Math.PI;};
 let PR: any=null,MEN=new WeakMap<any,any>(),LOADING: any=null;
 let LEGL=0;
-const S45=new Float64Array(45),S2=new Float64Array(45),RAW=new Float64Array(45),QN=new Float64Array(NF),W2=new Float64Array(2),HIP0=new Float64Array(6);
+const S45=new Float64Array(45),S2=new Float64Array(45),RAW=new Float64Array(45),QN=new Float64Array(NF),W2=new Float64Array(2);
 
 /* PREPARED once from the recording: his legs against the recorded legs, the floor a recorded foot stands on, each
    recorded man's own standing, and for every row the end of its take, how far into the take's last step it is, whether
@@ -218,12 +220,29 @@ function prepare(db: any){
  const L=RDm&&RDm.LEG,lam=L?(L.thigh+L.shin)/leg:1;
  LEGL=L?L.thigh+L.shin:0;
  const end=new Int32Array(N),endW=new Float32Array(N),last=new Uint8Array(N*2),toFall=new Int32Array(N),actor=new Uint8Array(N);
+ const stepLen=new Float32Array(N),RT=db.root;
  let nA=1;
  for(let half=0;half<2;half++)for(let t=0;t<clips.length;t++){
   const c=clips[t],r0=half*F+c.first,r1=r0+c.n-1,a=db.actor?db.actor[r0]:0;
   if(a+1>nA)nA=a+1;
   let next=-1;
   for(let r=r1;r>=r0;r--){end[r]=r1;actor[r]=a;toFall[r]=next<0?r1-r:next-r;if(db.phase[r]===0)next=r;}
+  /* (In step 7.372) each step's length, for every row of it (warpAt): the way the root went from its footfall to the
+     next, taken over his stride (half the step's own and a quarter each of the steps either side; the take's first and
+     last steps their own). A recorded man's left and right steps are not the same length (0.60 and 0.66 m in one of
+     Male1's takes) and the battle's are: drawn out step by step the warp went 1.01, 1.14, 1.01, and a foot that came
+     down by one step's stood its stance through the next's, beyond his leg's reach by its end (dragged 0.9 cm). Over the
+     stride the warp keeps the recorded man's own unevenness, and still follows him setting off, his steps growing */
+  const falls: number[]=[],lens: number[]=[];
+  for(let r=r0;r<=r1;r++){
+   if(db.phase[r]!==0)continue;
+   if(falls.length){const f0=falls[falls.length-1];let s=0;for(let q=f0;q<r;q++)s+=Math.hypot(RT[q*3+3]-RT[q*3],RT[q*3+4]-RT[q*3+1]);lens.push(s);}
+   falls.push(r);
+  }
+  for(let n=0;n<lens.length;n++){
+   const b=lens[n],s=n>0&&n+1<lens.length?(lens[n-1]+2*b+lens[n+1])/4:b;
+   for(let q=falls[n];q<falls[n+1];q++)stepLen[q]=s;
+  }
   if(!c.restEnd)continue;
   /* the last step: from the take's second-last footfall to its end */
   let f1=-1,f2=-1;
@@ -254,7 +273,7 @@ function prepare(db: any){
  }
  /* the stand to begin a man from: the middle of the first standing take */
  const sc=clips.find((c: any)=>c.kind==='stand');
- PR={lam,zc,leg,end,endW,last,toFall,actor,rest,nA,standRow:sc?sc.first+(sc.n>>1):0,rows:N};
+ PR={lam,zc,leg,end,endW,last,toFall,actor,rest,nA,stepLen,standRow:sc?sc.first+(sc.n>>1):0,rows:N};
  MEN=new WeakMap();
  return PR;
 }
@@ -301,15 +320,29 @@ function rawFig(S: any,i: number,sig: number,dd: number,stand: any,O: any){
  }
 }
 /* The step's warp at row i: the battle's step (his speed over his footfall rate) over the recorded one drawn to his
-   legs; none where either takes no step */
+   legs; none where either takes no step.
+   (In step 7.372) The recorded step is the way the root went over it (PR.stepLen). It was the root's speed at the row
+   over the step's rate, which is the step only where the speed holds through it: setting off from standing the speed
+   at the first footfall is 0.05 m/s and the step a third of a metre, so the step came out 8 times too short and the
+   warp at its bound, 1.35, putting the foot down past his leg's reach. */
 function warpAt(i: number,sp: number,hz: number){
- const db=DB,rr=db.rate[i],v=db.speed[i];
- if(!(hz>0&&rr>0&&sp>.2&&v>.1))return 1;
- const w=sp/hz/(PR.lam*v/rr);
+ const db=DB,rr=db.rate[i],sl=PR.stepLen[i];
+ if(!(hz>0&&rr>0&&sp>.2&&sl*rr>.1))return 1;
+ const w=sp/hz/(PR.lam*sl);
  return w<K.warp[0]?K.warp[0]:w>K.warp[1]?K.warp[1]:w;
 }
+/* (In step 7.372) A FLIGHT'S WARP: foot k, in the air at row i, comes down to end a step, and its flight is drawn out by
+   that step's warp (the step from the footfall before its landing, with the battle's step as it is now), kept to the
+   ground: a flight is never re-begun by a change of warp. Walking, that step began just before it lifted; running, it
+   begins at the other foot's fall while it is in the air. */
+function flightWarp(i: number,k: number,sp: number,hz: number){
+ const db=DB,e=PR.end[i];
+ let L=i;while(L<e&&!db.contact[L*2+k])L++;
+ let f=L-1;while(f>0&&db.phase[f]!==0&&db.take[f-1]===db.take[f]&&db.mirrored[f-1]===db.mirrored[f])f--;
+ return warpAt(f,sp,hz);
+}
 function newMan(){
- const foot=()=>({lk:0,fresh:0,wx:0,wy:0,dx:0,dy:0,dz:0,s0:0,ex:0,ey:0,rx:0,ry:0});
+ const foot=()=>({lk:0,fresh:0,stay:0,wx:0,wy:0,dx:0,dy:0,dz:0,s0:0,ex:0,ey:0,rx:0,ry:0,sg:1});
  return{on:false,rest:false,t:-1,at:-1e9,sAt:-1e9,still:0,rho:1,sig:1,lastPh:-2,gp:0,fell:false,ask:false,feet:[foot(),foot()],
   fig:new Float64Array(45),off:new Float64Array(45),o0:0,span:1,endAt:-1,endFig:new Float64Array(45),out:new Float64Array(47),outAt:NaN,
   joins:0,lands:0};
@@ -408,19 +441,46 @@ function advance(st: any,dt: number,hz: number,phB: number){
  st.fell=false;
  for(let r=i+1,r2=Math.floor(t2);r<=r2;r++)if(db.contact[r*2]&&!db.contact[r*2-2]||db.contact[r*2+1]&&!db.contact[r*2-1])st.fell=true;
 }
+/* (In step 7.372) WHETHER A FOOT THAT IS DOWN CAN FLY what is left of foot k's flight at row b: what it has to make up
+   (from where it is held to where the flight is drawn at b) is no more than the recorded foot still goes to its landing.
+   A join lifted a foot that was down into whatever flight the new row had, and the flight made up the difference in
+   what was left of it: a foot just come down, put into the last frame of a stop's last step, went 10 cm in a picture,
+   one put into a side step's last frame 21 cm. A man does not lift a foot that is down to put it down again a hand
+   away in a thirtieth of a second; he keeps it down, as he will have it when the flight would have landed. */
+function canFly(st: any,b: number,k: number,sp: number,hz: number){
+ const db=DB,pr=PR,e=pr.end[b],P=db.pose,RT=db.root,o=(k?JRF:JLF)*3,lam=pr.lam,j=o;
+ let L=b;while(L<e&&!db.contact[L*2+k])L++;
+ let left=0,px=0,py=0;
+ for(let r=b;r<=L;r++){
+  const c=Math.cos(RT[r*3+2]),s=Math.sin(RT[r*3+2]),fx=P[r*45+o],fy=P[r*45+o+1];
+  const wx=RT[r*3]+fx*c-fy*s,wy=RT[r*3+1]+fx*s+fy*c;
+  if(r>b)left+=Math.hypot(wx-px,wy-py);
+  px=wx;py=wy;
+ }
+ const ft=st.feet[k],sg=flightWarp(b,k,sp,hz);
+ toW(RAW[j]/st.sig*sg,RAW[j+1],W2,0);
+ return Math.hypot(ft.wx-W2[0],ft.wy-W2[1])<=left*lam;
+}
 /* A JOIN: to row b. Each foot stays where it is drawn (down: held there; in the air: its flight re-begun from there),
    and the trunk is left where it is drawn, the difference let go over the new frame's step. */
 function join(st: any,b: number,dd: number,stand: any,sp: number,hz: number,u: any,now: number){
  const db=DB;
  st.t=b;st.sig=warpAt(b,sp,hz);st.lastPh=db.phase[b];
  sample(b,S45);rawFig(S45,b,st.sig,dd,stand,RAW);
+ /* (In step 7.372) the trunk as it is drawn at b: with the end of a stop moved onto his standing as far as b is into
+    the stop's last step. Left out, a join into a stop's last step moved his trunk and hips by that much in the picture
+    after it (his knee 8 cm with them, his feet held) */
+ const ew=PR.endW[b];
+ if(ew>0){st.endAt=-1;const ef=endFigOf(st,PR.end[b],dd,stand);for(let n=0;n<TRUNK_J.length;n++){const o=TRUNK_J[n]*3;for(let c=0;c<3;c++)RAW[o+c]+=ew*(stand[o+c]-ef[o+c]);}}
  let big=0,bj=-1;
  for(let n=0;n<TRUNK_J.length;n++){const o=TRUNK_J[n]*3;for(let c=0;c<3;c++){const d=st.fig[o+c]-RAW[o+c];st.off[o+c]=d;if(Math.abs(d)>big){big=Math.abs(d);bj=TRUNK_J[n]*3+c;}}}
  st.o0=b;const tf=PR.toFall[b];st.span=tf<K.span[0]?K.span[0]:tf>K.span[1]?K.span[1]:tf;
  for(let k=0;k<2;k++){
   const j=(k?JRF:JLF)*3,ft=st.feet[k];
   const fz=st.fig[j+2]-RAW[j+2];
+  ft.stay=0;
   if(db.contact[b*2+k]){ft.lk=1;ft.fresh=0;}
+  else if(ft.lk&&!canFly(st,b,k,sp,hz)){ft.stay=1;ft.fresh=0;}
   else{ft.lk=0;ft.fresh=1;}
   ft.ex=ft.ey=ft.rx=ft.ry=0;
   if(Math.abs(fz)>big){big=Math.abs(fz);bj=j+2;}
@@ -432,41 +492,67 @@ function join(st: any,b: number,dd: number,stand: any,sp: number,hz: number,u: a
    of a stop moved to end on his standing; each foot held or flown; the knees with their hips. Into st.out. */
 function poseNow(st: any,A: any,dd: number,stand: any,sp: number,hz: number,u: any,now: number){
  const db=DB,pr=PR,t=st.t,i=Math.floor(t),O=st.out;
- /* the step's warp, held for a step: worked out again at each footfall */
+ /* the step's warp, held for a step: worked out again at each footfall.
+    (In step 7.372) The feet take theirs as they lift (ft.sg, below; flightWarp): a flight is drawn out by the warp of
+    the step it ends and keeps it to the ground. A change at the other foot's fall re-began a flight in the air, and the
+    flight made up the change in what was left of it, 13 cm a picture on a runner's foot; and a foot landing in the
+    picture of the change came down 8 cm from where it was coming down. */
  const ph=db.phase[i];
- if(ph===0&&st.lastPh!==0||ph>=0&&st.lastPh>=0&&ph<st.lastPh){
-  const w=warpAt(i,sp,hz);
-  if(w!==st.sig){st.sig=w;for(let k=0;k<2;k++)if(!st.feet[k].lk)st.feet[k].fresh=1;}
- }
+ if(ph===0&&st.lastPh!==0||ph>=0&&st.lastPh>=0&&ph<st.lastPh)st.sig=warpAt(i,sp,hz);
  st.lastPh=ph;
  sample(t,S45);rawFig(S45,i,st.sig,dd,stand,O);
- HIP0[0]=O[JLH*3];HIP0[1]=O[JLH*3+1];HIP0[2]=O[JLH*3+2];HIP0[3]=O[JRH*3];HIP0[4]=O[JRH*3+1];HIP0[5]=O[JRH*3+2];
  const w=st.span>0?Math.max(0,Math.min(1,(t-st.o0)/st.span)):1,ew=pr.endW[i];
  const ef=ew>0||pr.last[i*2]||pr.last[i*2+1]?endFigOf(st,pr.end[i],dd,stand):null;
  for(let n=0;n<TRUNK_J.length;n++){
   const o=TRUNK_J[n]*3;
   for(let c=0;c<3;c++){let v=O[o+c]+st.off[o+c]*(1-w);if(ew>0)v+=ew*(stand[o+c]-ef[o+c]);O[o+c]=v;}
  }
- /* the knees go with their hips, a little forward of where they were recorded (K.knee): the knee is only the way the
-    leg bends (livingPose's two-bone reach), and a knee recorded nearly straight gives no way, or a way that flips from
-    one frame to the next; a man's knee bends forward */
- for(let k=0;k<2;k++){const h=(k?JRH:JLH)*3,n=(k?JRK:JLK)*3;for(let c=0;c<3;c++)O[n+c]+=O[h+c]-HIP0[k*3+c];O[n]+=K.knee;}
+ /* the knees: the way each leg bends, from his hip, a little forward (K.knee): the knee is only that way
+    (livingPose's two-bone reach), and a knee recorded nearly straight gives no way, or a way that flips from one frame
+    to the next; a man's knee bends forward.
+    (In step 7.372) The way is the recorded knee's own bend: its offset square to the recorded leg's hip-foot line (the
+    step's warp left out). It was the recorded thigh, of which the reach takes only the part square to the DRAWN hip-foot
+    line; where the drawn foot is not the recorded one (held where it fell, flown on from where it was, the step drawn
+    out) the drawn line leans off the recorded one, and the thigh's 40 cm and more along the recorded line leant with it
+    into a way pointing back against the bend. What was left was 2 to 6 cm, and it swung 40 to 110 degrees from one
+    picture to the next on a leg bent 20 cm: the knee jumped 15 cm. The recorded bend is square to its own line
+    whatever the drawn foot does; on the recorded leg itself the way is the same as before. */
+ const lam=pr.lam;
+ for(let k=0;k<2;k++){
+  const h=(k?JRH:JLH)*3,n=(k?JRK:JLK)*3,f=(k?JRF:JLF)*3;
+  const ax=S45[n]-S45[h],ay=S45[h+1]-S45[n+1],az=S45[n+2]-S45[h+2];
+  let lx=S45[f]-S45[h],ly=S45[h+1]-S45[f+1],lz=S45[f+2]-S45[h+2];
+  const ll=Math.hypot(lx,ly,lz)||1;lx/=ll;ly/=ll;lz/=ll;
+  const al=ax*lx+ay*ly+az*lz;
+  O[n]=O[h]+(ax-lx*al)*lam+K.knee;O[n+1]=O[h+1]+(ay-ly*al)*lam;O[n+2]=O[h+2]+(az-lz*al)*lam;
+ }
  /* each foot: down, held where it came down; in the air, the recorded flight moved from where it lifted, and on the
     last flight of a stop, to where he will stand */
  for(let k=0;k<2;k++){
-  const j=(k?JRF:JLF)*3,ft=st.feet[k],c=db.contact[i*2+k],s=db.swing[i*2+k];
+  const j=(k?JRF:JLF)*3,ft=st.feet[k],c=db.contact[i*2+k];
+  /* (In step 7.372) the share of its flight flown at t, as the pose is sampled at t (this frame and the next): read at
+     the frame alone it moved a recorded frame at a time, 1/30 s, under pictures of 1/60, so a flight's correction stood
+     still one picture and went twice as far the next, on top of the foot's own swing */
+  let s=db.swing[i*2+k];
+  if(!c&&db.nx[i]>=0)s+=(db.swing[db.nx[i]*2+k]-s)*(t-i);
   if(c){
+   ft.stay=0;
    if(!ft.lk){
-    /* down where it was coming down: the flight's end, and what it had still to make up */
+    /* down where it was coming down: the flight's end (at its own warp), and what it had still to make up */
+    O[j]=S45[j]*pr.lam*ft.sg;
     toW(O[j]+ft.ex,O[j+1]+ft.ey,W2,0);ft.lk=1;ft.fresh=0;ft.wx=W2[0]+ft.rx;ft.wy=W2[1]+ft.ry;ft.ex=ft.ey=ft.rx=ft.ry=0;st.lands++;
     const T=api.trace;if(T)T.push({k:'land',id:u.id,t:now,foot:k,stride:u._stride,hz:u._strideHz||0,row:i});
    }
-  }else{
+  }else if(!ft.stay){
+   /* (the recorded flight drawn out by the warp it began with) */
+   const lift=ft.lk||ft.fresh;
+   if(lift)ft.sg=flightWarp(i,k,sp,hz);
+   O[j]=S45[j]*pr.lam*ft.sg;
    let ex=0,ey=0;
    if(pr.last[i*2+k]){ex=stand[j]-ef[j];ey=stand[j+1]-ef[j+1];}
    toW(O[j]+s*ex,O[j+1]+s*ey,W2,0);
    /* lifting (or a flight re-begun): from where the foot is */
-   if(ft.lk||ft.fresh){ft.dz=ft.fresh?st.fig[j+2]-O[j+2]:0;ft.lk=0;ft.fresh=0;ft.dx=ft.wx-W2[0];ft.dy=ft.wy-W2[1];ft.s0=s<.999?s:0;}
+   if(lift){ft.dz=ft.fresh?st.fig[j+2]-O[j+2]:0;ft.lk=0;ft.fresh=0;ft.dx=ft.wx-W2[0];ft.dy=ft.wy-W2[1];ft.s0=s<.999?s:0;}
    ft.ex=ex;ft.ey=ey;
    let q=ft.s0<.999?(1-s)/(1-ft.s0):0;q=q<0?0:q>1?1:q;
    ft.rx=ft.dx*q;ft.ry=ft.dy*q;
@@ -498,12 +584,13 @@ function drive(u: any,A: any,now: number){
  const vx=u._vx||0,vy=u._vy||0,sp=Math.hypot(vx,vy),hz=u._strideHz>0?u._strideHz:0,phB=u._stride||0;
  const path=u.path,hasPath=!!(path&&path.length),going=hasPath&&sp>.05||sp>.3;
  const T=api.trace;
+ let posed=false,joined=false;
  if(!st.on){
   if(!going)return null;
   /* setting off from the game's own standing, his feet where it puts them */
   st.on=true;st.rest=false;st.t=-1;st.still=0;st.sAt=-1e9;st.ask=true;st.fell=false;
   for(let q=0;q<45;q++)st.fig[q]=stand[q];
-  for(let k=0;k<2;k++){const j=(k?JRF:JLF)*3,ft=st.feet[k];toW(stand[j],stand[j+1],W2,0);ft.lk=1;ft.fresh=0;ft.wx=W2[0];ft.wy=W2[1];ft.ex=ft.ey=ft.rx=ft.ry=0;}
+  for(let k=0;k<2;k++){const j=(k?JRF:JLF)*3,ft=st.feet[k];toW(stand[j],stand[j+1],W2,0);ft.lk=1;ft.fresh=0;ft.stay=0;ft.wx=W2[0];ft.wy=W2[1];ft.ex=ft.ey=ft.rx=ft.ry=0;}
   if(T)T.push({k:'start',id:u.id,t:now});
  }
  if(going)st.still=0;else st.still+=dt>0?dt:0;
@@ -513,12 +600,23 @@ function drive(u: any,A: any,now: number){
    const ss=Math.max(0,Math.min(1,A.strideScale??1));st.out[45]=Math.sin(st.gp*Math.PI*2)*ss;st.out[46]=ss*.012*Math.cos(Math.PI*4*st.gp);
    return st.out;}
   st.rest=false;st.sAt=-1e9;st.ask=true;st.fell=false;
-  for(let k=0;k<2;k++){const ft=st.feet[k];ft.lk=1;ft.fresh=0;ft.ex=ft.ey=ft.rx=ft.ry=0;}
+  for(let k=0;k<2;k++){const ft=st.feet[k];ft.lk=1;ft.fresh=0;ft.stay=0;ft.ex=ft.ey=ft.rx=ft.ry=0;}
   if(T)T.push({k:'start',id:u.id,t:now,fromRest:true});
  }else if(st.still>K.hold){
+  /* (In step 7.372) stopped this long with both feet down, he is standing: he comes to rest as he is. He was let go to
+     the old pose, which stands its own feet under him: the hand-over put them down 23 cm from where his were in a
+     picture, whenever the take he stood in had not ended by then (a stand joined late, its 45 frames to play) */
+  if(st.feet[0].lk&&st.feet[1].lk&&!st.feet[0].stay&&!st.feet[1].stay){st.rest=true;if(T)T.push({k:'rest',id:u.id,t:now,held:true});return st.out;}
   st.on=false;if(T)T.push({k:'let go',id:u.id,t:now});
   return null;
- }else if(st.t>=0)advance(st,dt,hz,phB);
+ }else if(st.t>=0){
+  /* (In step 7.372) on to this picture's frame, and its pose drawn at once: a join is made from where he is now. It
+     was made from the picture before, so the picture of a join stood still where it had been (his trunk held where
+     it was, a foot in the air re-begun from where it was, a foot coming down held a picture short of where it came
+     down), and the flight made up the picture it lost in what was left of it, 10 cm and more on a runner's foot */
+  advance(st,dt,hz,phB);
+  poseNow(st,A,dd,stand,sp,hz,u,now);posed=true;
+ }
  /* ask again: setting off and leaving rest, at each footfall of what he plays, at the end of a take that does not end
     with him standing, and every K.long s while what he plays takes no step. The take's last footfall, its end and
     setting off take the best there is; otherwise he goes on unless the best fits clearly better (K.keep). */
@@ -542,9 +640,14 @@ function drive(u: any,A: any,now: number){
   st.sAt=now;
   const must=st.t<0||st.ask||atEnd||lastFall||wrong;
   st.ask=false;
-  let joined=false;
   if(r&&r.best>=0){
-   const b=r.best,same=cur>=0&&db.take[b]===db.take[cur]&&db.mirrored[b]===db.mirrored[cur]&&b>=cur&&b-cur<=K.near;
+   /* where he is in what he plays is going on with it: the next K.near frames of the take, and (In step 7.372) the
+      K.near before, which he has just played. A man does not do over the last tenth of a second: asked again with his
+      foot held past his reach, the frame before won by a hair (7.69 against 7.81), he went back to it, played on to
+      where he had been, asked, and went back again, his trunk stood still at every other picture and the held foot
+      dragged 23 cm. (At a take's end he must go somewhere, if only back.) */
+   const b=r.best,back=cur-b;
+   const same=cur>=0&&db.take[b]===db.take[cur]&&db.mirrored[b]===db.mirrored[cur]&&-back<=K.near&&(back<=0||back<=K.near&&!atEnd);
    /* a jump he need not make puts down no foot that is in the air (a foot down may lift: its flight is begun from
       where it is) */
    const agree=cur<0||!(db.contact[b*2]&&!db.contact[cur*2])&&!(db.contact[b*2+1]&&!db.contact[cur*2+1]);
@@ -555,7 +658,7 @@ function drive(u: any,A: any,now: number){
    agree:r&&r.best>=0&&cur>=0?!(db.contact[r.best*2]&&!db.contact[cur*2])&&!(db.contact[r.best*2+1]&&!db.contact[cur*2+1]):true});
  }
  if(st.t<0){st.on=false;return null;}
- poseNow(st,A,dd,stand,sp,hz,u,now);
+ if(!posed||joined)poseNow(st,A,dd,stand,sp,hz,u,now);
  /* come to rest: the take has ended with him standing, and the battle has him going nowhere */
  const i=Math.floor(st.t);
  if(!going&&st.t>=pr.end[i]&&db.clips[db.take[i]].restEnd){st.rest=true;if(T)T.push({k:'rest',id:u.id,t:now});}

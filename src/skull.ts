@@ -75,18 +75,21 @@ const clamp=(x: any,a: any,b: any)=>x<a?a:x>b?b:x;
 /* ---- the solids (reference head, metres) ----------------------------------------------------------------------------
    Sizes: head length 197 mm and breadth 152-155 mm (ANSUR), the brain 167 x 140 x 93 mm over the hindbrain (Blinkov and
    Glezer), the pons and medulla 5.5 cm long from 28 mm across to 16 mm, the cerebellum 10 cm across, the eyes 24 mm
-   and 64 mm apart, the ear canal on the plane of the lower rim of the orbit, the great opening 18 mm under it. */
+   and 64 mm apart, the ear canal on the plane of the lower rim of the orbit, the great opening 18 mm under it. The neck
+   goes on down to the seventh neck bone at the base of the neck, the cord in its canal all the way (the second to the
+   seventh neck bone about 13 cm on a man of 1.75 m, EST from the cervical column's published lengths), so that a blade
+   at the neck is judged by the same cord. */
 const G: any={
  href:.2275,
- hold:.215,                                   // a sphere about the origin that holds all of it
+ hold:.28,                                    // a sphere about the origin that holds all of it, the neck to its base
  cranium:{c:[-.0005,0,.0345],r:[.0985,.0775,.0795]},
  face:{c:[.036,0,-.052],r:[.058,.067,.064]},
- neck:{a:[-.018,0,-.040],b:[-.022,0,-.150],r:.058},
+ neck:{a:[-.018,0,-.040],b:[-.026,0,-.215],r:.058},
  cavity:{c:[-.001,0,.0355],r:[.0845,.067,.0655]},
  floor:{front:.035,frontZ:.020,back:.008,backZ:-.014},
  fossa:{c:[-.036,0,-.010],r:[.042,.050,.027]},
  hind:{a:[0,0,.018],b:[-.016,0,-.033],ra:.014,rb:.008},
- cord:{a:[-.016,0,-.033],b:[-.022,0,-.085],r:.0065,canal:.011,ring:.022},
+ cord:{a:[-.016,0,-.033],b:[-.022,0,-.085],c:[-.030,0,-.215],r:.0065,canal:.011,ring:.022},
  cbl:{c:[-.046,0,-.010],r:[.026,.046,.022]},
  eye:{c:[.073,.032,.002],r:.012,apex:[.035,.012,.002]},
  ear:{canal:[0,.070,-.017],inner:[-.005,.042,-.015],r:.008},
@@ -147,13 +150,15 @@ function inCavity(x: any,y: any,z: any){return inEll(G.cavity,x,y,z)&&z>=floorZ(
 function inHull(x: any,y: any,z: any){return inEll(G.cranium,x,y,z)||inEll(G.face,x,y,z)||segD2(G.neck.a,G.neck.b,x,y,z)<G.neck.r*G.neck.r;}
 /* In the bone of the jaw (both sides: the ramus from the joint to the angle, the body from the angle to the chin). */
 function inJaw(x: any,y: any,z: any){const J=G.jaw,r2=J.r*J.r,ay=abs(y);return segD2(J.condyle,J.angle,x,ay,z)<r2||segD2(J.angle,J.chin,x,ay,z)<r2;}
-/* The first two neck bones round the cord: 0 outside them, 1 in the bone of the ring, 2 in the canal. */
-function ringAt(x: any,y: any,z: any){
- const C=G.cord,a=C.a,b=C.b,ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],L2=ux*ux+uy*uy+uz*uz;
+/* The neck bones round the cord, the first two (a to b) and on down to the seventh (b to c): 0 outside them, 1 in the
+   bone of the ring, 2 in the canal. */
+function ringOn(a: any,b: any,x: any,y: any,z: any){
+ const C=G.cord,ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],L2=ux*ux+uy*uy+uz*uz;
  const t=((x-a[0])*ux+(y-a[1])*uy+(z-a[2])*uz)/L2;if(t<0||t>1)return 0;
  const dx=x-a[0]-ux*t,dy=y-a[1]-uy*t,dz=z-a[2]-uz*t,d2=dx*dx+dy*dy+dz*dz;
  return d2<C.canal*C.canal?2:d2<C.ring*C.ring?1:0;
 }
+function ringAt(x: any,y: any,z: any){const C=G.cord;return ringOn(C.a,C.b,x,y,z)||ringOn(C.b,C.c,x,y,z);}
 /* Which plate of the box lies at a place just inside its wall, and the cosine a line makes with the wall there. */
 const PL: any={site:'',key:null,side:'l',cos:1};
 function plateAt(x: any,y: any,z: any,dx: any,dy: any,dz: any){
@@ -214,6 +219,7 @@ const PTS: any=(()=>{
  const hind: any[]=[],hindR: any[]=[],cord: any[]=[],cbl: any[]=[],vault: any[]=[],jawL: any[]=[],jawR: any[]=[];
  for(let i=0;i<=8;i++){hind.push(lerp(G.hind.a,G.hind.b,i/8));hindR.push(G.hind.ra+(G.hind.rb-G.hind.ra)*i/8);}
  for(let i=1;i<=6;i++)cord.push(lerp(G.cord.a,G.cord.b,i/6));
+ for(let i=1;i<=13;i++)cord.push(lerp(G.cord.b,G.cord.c,i/13));     // the cord down the neck, a point each centimetre
  for(const i of [-.5,0,.5])for(const j of [-.5,0,.5])for(const k of [-.5,0,.5])cbl.push([G.cbl.c[0]+i*G.cbl.r[0],G.cbl.c[1]+j*G.cbl.r[1],G.cbl.c[2]+k*G.cbl.r[2]]);
  for(const i of [-.6,-.2,.2,.6])for(const j of [-.6,-.2,.2,.6])for(const k of [-.6,-.2,.2,.6]){
   const p=[G.cavity.c[0]+i*G.cavity.r[0],G.cavity.c[1]+j*G.cavity.r[1],G.cavity.c[2]+k*G.cavity.r[2]];
@@ -461,34 +467,52 @@ function blow(H: any,p: any,dir: any,En: any,area: any,opt?: any){
 /* ---- a blade or a point ----------------------------------------------------------------------------------------------
    H the head (changed), p where it meets the head and dir the way it goes (the head's frame), depth metres into the
    head (the caller's: its bones stopped it or did not), half the half-width of what goes in (a point 8 mm; an edge the
-   half-length of it that is in the wound), opt {point: true for a thrust, which the orbit leads}.
+   half-length of it that is in the wound), opt {point: true for a thrust, which the orbit leads; edge: for a cut, the
+   way its edge lies (the head's frame), when the caller knows it}.
+   A point makes a rod of its own half-width along its path. An edge makes a plane: it reaches along itself as far as
+   half, and across its plane only by the wedge of the blade (CUT.wedge), so a level cut into the neck that opens the cord
+   does not reach the hindbrain four centimetres above it. With no edge given, the edge lies across the path as level as
+   it can (a swing about an upright body: EST), and front to back for a chop straight down.
    Returns {part, side, reach (m: how deep the path went in the head), lost {hind, cord, cbl}, eye, ends, why}. */
+const CUT={wedge:.003};   // m each side of a cut's plane: an axe's or a machete's wedge where it has gone in (EST)
 function stab(H: any,p: any,dir: any,depth: any,half: any,opt?: any){
  const s=H.s>0?H.s:1,m=meet(H,p,dir),so=siteOf(m[0]/s,m[1]/s,m[2]/s);
  const out: any={part:so.part,side:so.side,reach:depth,at:m,lost:{hind:0,cord:0,cbl:0},eye:false,ends:false,why:null};
  if(!(depth>0))return out;
  H.hits++;
- const w=half>0?half:.008;
+ const w=half>0?half:.008,cut=!(opt&&opt.point);
  let dn=norm(dir);
- if(opt&&opt.point&&so.part==='eye'){
+ if(!cut&&so.part==='eye'){
   /* the orbit is a cone of bone: a point inside it, going in, is led to its apex and on */
   const sg=so.side==='l'?1:-1,E=G.eye,ax=norm([E.apex[0]-E.c[0],(E.apex[1]-E.c[1])*sg,E.apex[2]-E.c[2]]);
   if(dn[0]*ax[0]+dn[1]*ax[1]+dn[2]*ax[2]>=K.funnel)dn=norm([E.apex[0]*s-m[0],E.apex[1]*sg*s-m[1],E.apex[2]*s-m[2]]);
  }
- /* how near the path comes to a point of a structure (real metres) */
+ /* a cut's edge (e, across the path) and the normal of the plane it cuts (n) */
+ let e=[0,1,0],n=[0,0,1];
+ if(cut){
+  /* the first of: the caller's edge, level across the path, front to back, side to side; each taken square to the path */
+  for(const v0 of [opt&&opt.edge,[dn[1],-dn[0],0],[1,0,0],[0,1,0]]){
+   if(!v0)continue;const k=v0[0]*dn[0]+v0[1]*dn[1]+v0[2]*dn[2],v=[v0[0]-k*dn[0],v0[1]-k*dn[1],v0[2]-k*dn[2]];
+   if(v[0]*v[0]+v[1]*v[1]+v[2]*v[2]>.01){e=norm(v);break;}
+  }
+  n=[dn[1]*e[2]-dn[2]*e[1],dn[2]*e[0]-dn[0]*e[2],dn[0]*e[1]-dn[1]*e[0]];
+ }
+ /* how near the path comes to a point of a structure (real metres): from a point's line, or from an edge's plane */
  const near=(q: any)=>{const qx=q[0]*s-m[0],qy=q[1]*s-m[1],qz=q[2]*s-m[2];let a=qx*dn[0]+qy*dn[1]+qz*dn[2];a=a<0?0:a>depth?depth:a;
-  const rx=qx-a*dn[0],ry=qy-a*dn[1],rz=qz-a*dn[2];return sqrt(rx*rx+ry*ry+rz*rz);};
+  const rx=qx-a*dn[0],ry=qy-a*dn[1],rz=qz-a*dn[2];if(!cut)return sqrt(rx*rx+ry*ry+rz*rz);
+  let ae=abs(rx*e[0]+ry*e[1]+rz*e[2])-w,an=abs(rx*n[0]+ry*n[1]+rz*n[2])-CUT.wedge;ae=ae>0?ae:0;an=an>0?an:0;return sqrt(ae*ae+an*an);};
+ const W=cut?0:w;   // a point's own width is added to the reach; an edge's is in its plane already
  let hind=0;
- for(let i=0;i<PTS.hind.length;i++){const r=near(PTS.hind[i]),R=PTS.hindR[i]*s;if(r<=R*.5+w){hind=1;break;}if(r<=R+w&&hind<K.partial)hind=K.partial;}
- let cord=0;for(const q of PTS.cord)if(near(q)<=G.cord.r*s+w){cord=1;break;}
- let nc=0;for(const q of PTS.cbl)if(near(q)<=.012*s+w)nc++;
+ for(let i=0;i<PTS.hind.length;i++){const r=near(PTS.hind[i]),R=PTS.hindR[i]*s;if(r<=R*.5+W){hind=1;break;}if(r<=R+W&&hind<K.partial)hind=K.partial;}
+ let cord=0;for(const q of PTS.cord)if(near(q)<=G.cord.r*s+W){cord=1;break;}
+ let nc=0;for(const q of PTS.cbl)if(near(q)<=.012*s+W)nc++;
  out.lost.hind=hind;out.lost.cord=cord;out.lost.cbl=nc/PTS.cbl.length;
  H.hind*=1-hind;H.cord*=1-cord;H.cbl*=1-out.lost.cbl;
  if(near(PTS.eyeL)<=G.eye.r*s){H.eyes.l=false;out.eye=true;}
  if(near(PTS.eyeR)<=G.eye.r*s){H.eyes.r=false;out.eye=true;}
  if(near(PTS.earL)<=G.ear.r*s)H.ears.l=false;if(near(PTS.earR)<=G.ear.r*s)H.ears.r=false;
- if(near(PTS.occL)<=G.occ.r*.5*s+w)H.occ.l=0;if(near(PTS.occR)<=G.occ.r*.5*s+w)H.occ.r=0;
- if(near(PTS.motL)<=G.motor.r*.5*s+w)H.motor.l=0;if(near(PTS.motR)<=G.motor.r*.5*s+w)H.motor.r=0;
+ if(near(PTS.occL)<=G.occ.r*.5*s+W)H.occ.l=0;if(near(PTS.occR)<=G.occ.r*.5*s+W)H.occ.r=0;
+ if(near(PTS.motL)<=G.motor.r*.5*s+W)H.motor.l=0;if(near(PTS.motR)<=G.motor.r*.5*s+W)H.motor.r=0;
  if(H.hind<=K.hindEnds){H.end=H.end||'hindbrain';out.ends=true;out.why='hindbrain';}
  return out;
 }
@@ -503,8 +527,10 @@ function meet(H: any,p: any,dir: any){
   const t0=-b-sqrt(disc),t1=-b+sqrt(disc);
   for(let t=t0;t<t1;t+=h){const x=ox+dn[0]*t,y=oy+dn[1]*t,z=oz+dn[2]*t;if(inHull(x,y,z))return[x*s,y*s,z*s];}
  }
- /* beside it: toward the middle of the part it is level with */
- const cz=oz>-.02?G.cranium.c:oz>-.11?G.face.c:G.neck.b,vx=cz[0]-ox,vy=cz[1]-oy,vz=cz[2]-oz,l=sqrt(vx*vx+vy*vy+vz*vz)||1;
+ /* beside it: toward the middle of the part it is level with (below the face, the nearest point of the neck's axis) */
+ let cz=oz>-.02?G.cranium.c:oz>-.11?G.face.c:null;
+ if(!cz){const N=G.neck;segD2(N.a,N.b,ox,oy,oz);const t=TT.t;cz=[N.a[0]+(N.b[0]-N.a[0])*t,N.a[1]+(N.b[1]-N.a[1])*t,N.a[2]+(N.b[2]-N.a[2])*t];}
+ const vx=cz[0]-ox,vy=cz[1]-oy,vz=cz[2]-oz,l=sqrt(vx*vx+vy*vy+vz*vz)||1;
  for(let t=0;t<l;t+=h){const x=ox+vx/l*t,y=oy+vy/l*t,z=oz+vz/l*t;if(inHull(x,y,z))return[x*s,y*s,z*s];}
  return[cz[0]*s,cz[1]*s,cz[2]*s];
 }

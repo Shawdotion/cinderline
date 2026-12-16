@@ -220,7 +220,7 @@ const SIDE_LATER=`
  _post _zk _grove _rmT _rmX _rmY _rm _llT _ll _thinkT _dice _md weaponId burstRemaining aimTarget aimReady reloadUntil
  spotted person _zpx _zpy _zpt _lastBurstExpected lastBurstNear impactHistory lastImpulse lastHit staggerUntil zcrawl
  zlegs zb bal _khit screamAt corpseKnownTeams wasPosture body fellAt fallenAngle ammoState downAt downReason downAtPlace
- zEntered meleeAt melee _grR _grN turnedFrom stunUntil
+ zEntered meleeAt melee _grR _grN turnedFrom stunUntil _ph _solid cqc
 `.trim().split(/\s+/);
 MODEL.sideLater=SIDE_LATER;
 /* A row's mind's state, as initSide and outbreak.js spawnInfectedRow make it: with the layout, made with every field the

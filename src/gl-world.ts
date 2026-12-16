@@ -134,10 +134,13 @@ const dT=()=>TW&&TW.valid?TW.time:sim.time;
    it is asked about each man five to eight times a frame by the overlay chain. The set of seen
    ids is the same for all of them until the simulation steps, so it is built once per tick. */
 let seenSet=new Set(),seenKey: any=null,seenSim: any=null,frameNo=0;
+/* (Word of command 7.380) the player's sides (game.js ours, seesAll): a side he holds, or both while he watches or holds both */
+const oursT=(t: any)=>typeof ours==='function'?ours(t):t===0;
+const allT=()=>typeof seesAll==='function'?seesAll():!!sim.autoplay;
 function friendlySees(id: any){
- if(seenSim!==sim||seenKey!==sim.tick+':'+frameNo){
-  seenSim=sim;seenKey=sim.tick+':'+frameNo;seenSet.clear();
-  for(const v of sim.units)if(v.alive&&v.team===0&&v.seen){for(const s of v.seen)seenSet.add(s);
+ if(seenSim!==sim||seenKey!==sim.tick+':'+frameNo+':'+(sim.controlName?sim.controlName():'')){
+  seenSim=sim;seenKey=sim.tick+':'+frameNo+':'+(sim.controlName?sim.controlName():'');seenSet.clear();
+  for(const v of sim.units)if(v.alive&&oursT(v.team)&&v.seen){for(const s of v.seen)seenSet.add(s);
    /* What he has seen and is not treating as a contact — the infected standing asleep in the next street, that a
       team going quietly goes round (outbreak.js) — is still something the man commanding him can see. */
    if(v.sighted)for(const s of v.sighted)seenSet.add(s);}
@@ -147,10 +150,10 @@ function friendlySees(id: any){
 /* Pristan 7.10 (3.9): in a Pristan battle the other side is drawn from our side's picture, under autoplay too: a man of
    theirs is drawn while our side sees him, and where he was last seen is a mark (pristan-ui.js draws the marks). V, the
    debug key, shows the truth. Every other battle is drawn as it was. */
-visible=function(u: any){return (sim.autoplay&&sim.scenario!=='pristan')||u.team===0||debug||friendlySees(u.id);};
+visible=function(u: any){return (allT()&&sim.scenario!=='pristan')||oursT(u.team)||debug||friendlySees(u.id);};
 /* The same for one of the infected that is a row of the store (Stage 2, z-draw.js), by its id alone, so that drawing
    it needs no handle; for the 2D map as for the GPU's. */
-GL.sees=(id: any)=>!!((sim.autoplay&&sim.scenario!=='pristan')||debug||friendlySees(id));
+GL.sees=(id: any)=>!!((allT()&&sim.scenario!=='pristan')||debug||friendlySees(id));
 
 if(!core){
  // Nothing else to install: the 2D renderer runs exactly as before, with the memoised visibility.
@@ -246,12 +249,18 @@ const shadowStatic=new (FlatBuffer as any)(),shadowDyn=new (FlatBuffer as any)()
 function TriBuffer(this: any){
  this.f=new Float32Array(1<<14);this.u=new Uint32Array(this.f.buffer);this.n=0;this.gpu=0;
  this.vb=gl.createBuffer();this.vao=gl.createVertexArray();
+ /* (Close heads for less 7.378) and an index a corner, where a mesh placed per man writes each of its distinct corners once
+    (mesh, below): I the indices, ni how many this frame, seq the first corner not yet given an index of its own, nd how
+    many the GPU holds (0: no mesh was placed, and the triangles are drawn corner by corner as before), ib the GPU's copy
+    (bound in this buffer's vertex array), igpu its size */
+ this.I=null;this.ni=0;this.seq=0;this.nd=0;this.ib=gl.createBuffer();this.igpu=0;
  gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.vb);
  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,40,0);
  gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,3,gl.FLOAT,false,40,12);
  gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,2,gl.FLOAT,false,40,24);
  gl.enableVertexAttribArray(3);gl.vertexAttribPointer(3,4,gl.UNSIGNED_BYTE,true,40,32);
  gl.enableVertexAttribArray(4);gl.vertexAttribPointer(4,4,gl.UNSIGNED_BYTE,true,40,36);
+ gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,this.ib);
  gl.bindVertexArray(null);
 }
 TriBuffer.prototype.vert=function(p: any,n: any,c: any,m: any,u: any,v: any){
@@ -271,11 +280,43 @@ TriBuffer.prototype.reserve=function(nv: any){
  if(L>this.f.length){const f=new Float32Array(L);f.set(this.f);this.f=f;this.u=new Uint32Array(f.buffer);}
  const i=this.n;this.n+=nv;return i;
 };
+/* (Close heads for less 7.378) room for nv distinct corners of a mesh placed per man (a solid head: head-style-toynose.ts),
+   drawn by the ni indices ix, each to one of its own corners counted from 0: the first one's index, written from index*10
+   as reserve's. The corners written since the last such mesh each take an index of their own first, so every triangle is
+   drawn in its place in the frame's order, as it was when every corner was written whole. */
+TriBuffer.prototype.mesh=function(nv: any,ix: any,ni: any){
+ if(this.seq>this.n){this.ni=0;this.seq=0;}
+ const n0=this.n,need=this.ni+(n0-this.seq)+ni;
+ if(!this.I||this.I.length<need){let L=this.I?this.I.length:1<<16;while(L<need)L*=2;const I=new Uint32Array(L);if(this.I)I.set(this.I.subarray(0,this.ni));this.I=I;}
+ const I=this.I;let k=this.ni;
+ for(let v=this.seq;v<n0;v++)I[k++]=v;
+ const b=this.reserve(nv);
+ for(let c=0;c<ni;c++)I[k++]=b+ix[c];
+ this.ni=k;this.seq=this.n;return b;
+};
+/* (Close heads for less 7.378) emptied for a new frame: its corners and its indices */
+TriBuffer.prototype.clear=function(){this.n=0;this.ni=0;this.seq=0;};
 TriBuffer.prototype.upload=function(){
  gl.bindBuffer(gl.ARRAY_BUFFER,this.vb);const bytes=this.n*40;
  if(bytes>this.gpu){this.gpu=Math.max(bytes,this.f.length*4);gl.bufferData(gl.ARRAY_BUFFER,this.gpu,gl.DYNAMIC_DRAW);}
  if(bytes)gl.bufferSubData(gl.ARRAY_BUFFER,0,this.f,0,this.n*10);
+ /* (Close heads for less 7.378) the indices, where a mesh was placed this frame (the corners after the last one each their
+    own), into the buffer bound in this buffer's own vertex array; none, and the frame's triangles go corner by corner */
+ this.nd=0;
+ if(this.ni&&this.seq<=this.n){
+  const n=this.n,need=this.ni+(n-this.seq);
+  if(this.I.length<need){let L=this.I.length;while(L<need)L*=2;const I=new Uint32Array(L);I.set(this.I.subarray(0,this.ni));this.I=I;}
+  const I=this.I;let k=this.ni;for(let v=this.seq;v<n;v++)I[k++]=v;
+  const keep=gl.getParameter(gl.VERTEX_ARRAY_BINDING);gl.bindVertexArray(this.vao);
+  if(k*4>this.igpu){this.igpu=Math.max(k*4,I.length*4);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,this.igpu,gl.DYNAMIC_DRAW);}
+  gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER,0,I,0,k);gl.bindVertexArray(keep);
+  this.nd=k;
+ }
+ this.ni=0;this.seq=0;
 };
+/* (Close heads for less 7.378) the frame's triangles, in their order, its vertex array bound by the caller: by their
+   indices where a mesh was placed, else corner by corner */
+TriBuffer.prototype.draw=function(){if(this.nd)gl.drawElements(gl.TRIANGLES,this.nd,gl.UNSIGNED_INT,0);else gl.drawArrays(gl.TRIANGLES,0,this.n);};
 const TRI=new (TriBuffer as any)(),RSV: any={f:null,u:null,i:0};   // (Carriers 7.179) RSV: what API.reserve hands back
 /* (Through the blades 7.193) THE VEIL: what is seen through rather than seen, a turning rotor's blades smeared over the
    picture (rotor-look.ts). Drawn after everything behind it (the solid world, the water, the cloud and the leaves) with
@@ -438,7 +479,7 @@ function dropsDraw(){
 }
 function craftSwap(){
  for(const k in CRB){const t=B[k];B[k]=CRB[k];CRB[k]=t;}
- for(const k of ['f','u','n','gpu','vb','vao']){const t=TRI[k];TRI[k]=CRTRI[k];CRTRI[k]=t;}
+ for(const k of ['f','u','n','gpu','vb','vao','I','ni','seq','nd','ib','igpu']){const t=TRI[k];TRI[k]=CRTRI[k];CRTRI[k]=t;}   // (7.378) its indices with it
 }
 /* tri(a, b, c, colour, mat[, na, nb, nc, uv]): corners [x,y,z]; the normal of the face unless one is given (or three,
    smooth); uv [ua,va, ub,vb, uc,vc] in metres where a pattern is laid on it (a helmet's cover) */
@@ -3448,7 +3489,7 @@ function lightningNow(){
    gunner's sight, or from behind. Everything the map draws is drawn; nothing is revealed that the
    side does not already see. Presentation only: none of it is read by the simulation. */
 const POV: any={target:null,mode:'eyes',on:false,eye:{x:0,y:0,z:0},yaw:0,pitch:0,F:[1,0,0],fovY:1,zoom:1,yawOff:0,pitchOff:0,
- focalPx:1,haze:0,sky:[.74,.81,.87],hideSelf:false,near:.05,far:2600,sm:null,look:null,hud:null,
+ focalPx:1,haze:0,sky:[.74,.81,.87],hideSelf:false,near:.05,far:2600,sm:null,look:null,hud:null,seatOf:null,
  /* The War 4.0: the player's hands on him (pov.js). `ctrl` is the view the player is holding — his aim, the
     sway, the kick, the bob, how far into the sights he is — updated every frame by pov.js. */
  control:false,ctrl:null,
@@ -3635,6 +3676,7 @@ function povChaseBoom(v: any,w: any,d: any,h: any,x: any,y: any,head: any,z0: an
  const e=POV.eye;e.x=o.x;e.y=o.y;e.z=o.z;POV.hideSelf=false;
  return{yaw:o.yaw,pitch:o.pitch,fovY:1,rigid:true,orbit:true,moving:st.speed>1.5,boom:o.d,boomWant:o.want,stopped:o.stopped};
 }
+const SEAT_SITE={};
 function povVehicleEye(v: any){
  if(v.hp<=0||v.destroyed||v.editorRemoved||v.departed)return null;
  const cls=(sim.vehicleClass&&sim.vehicleClass(v))||{};
@@ -3697,6 +3739,22 @@ function povVehicleEye(v: any){
    POV.hideSelf=false;return{yaw:Math.atan2(vy-e.y,vx-e.x),pitch:-.2,fovY:1};}
   const d=11;e.x=vx-Math.cos(hull)*d;e.y=vy-Math.sin(hull)*d;e.z=(BT?BT.Dz:g)+4.6;
   POV.hideSelf=false;return{yaw:hull,pitch:-.2,fovY:1};
+ }
+ /* (Word of command 7.380) From a passenger's seat: the man in the player's hands where the battle has sat him (aboard.ts
+    aboardSite, the place he is drawn in), his eye a seated man's height over his seat and turned the way the seat faces;
+    the mouse turns his head from there (POV.yawOff, as far as a neck goes: pov-control.ts). His own body is not drawn
+    round the eye (glAboardInside). */
+ if(POV.mode==='seat'){
+  const c=sim.aboardSite?(v.crew||[]).find((x: any)=>x.passenger&&!x.dismounted&&x.unitId===POV.seatOf):null;
+  if(c){
+   const Sx=sim.aboardSite(v,c,null,SEAT_SITE),[x,y]=toWorld({x:vx,y:vy},Sx.x,Sx.y,hull);
+   seat(x,y,g+Sx.z+.78);
+   /* the vehicle drawn round him (hideSelf would take it all away, as from a driver's seat): only his own body is not */
+   POV.hideSelf=false;
+   const face=hull+(Sx.face||0);
+   if(BT){carryLook(BT,face,-.06,LK);return{yaw:LK.yaw,pitch:LK.pitch,roll:LK.roll,fovY:1.1,rigid:true};}
+   return{yaw:face,pitch:-.06,fovY:1.1};
+  }
  }
  /* From the driver's seat (Headquarters 4.9, drive-control.js): forward and to the left in the cab, through
     the windscreen; low in a tracked hull, at its vision block. */
@@ -5270,7 +5328,7 @@ function setCommon(p: any,lit: any){
    numbers each. */
 function craftSubmit(){
  for(const k in CRB)CRB[k].reset();
- CRTRI.n=0;CRAFT=null;DROPS.n=0;
+ CRTRI.clear();CRAFT=null;DROPS.n=0;
  const K=GL.craft;if(!K||!POV.on||!K.frame)return;
  let c=null;try{c=K.frame();}catch(e){console.warn('Cinderline GL: the craft frame',e);}
  if(!c||!c.eye||!c.A)return;
@@ -5302,7 +5360,7 @@ function craftPass(){
   drawBoxes(CRB.box,VAOC.box);
   drawInst(PR.seg,VAOC.seg,CRB.seg,4,false);
   drawInst(PR.disc,VAOC.disc,CRB.disc,4,false);
-  if(CRTRI.n){const mp=PR.mesh;gl.useProgram(mp.p);setCommon(mp,true);gl.uniform1f(mp.u.uAlpha,1);gl.bindVertexArray(CRTRI.vao);gl.drawArrays(gl.TRIANGLES,0,CRTRI.n);}
+  if(CRTRI.n){const mp=PR.mesh;gl.useProgram(mp.p);setCommon(mp,true);gl.uniform1f(mp.u.uAlpha,1);gl.bindVertexArray(CRTRI.vao);CRTRI.draw();}
   if(K&&K.scene){
    try{K.scene(API,c);}catch(err){console.warn('Cinderline GL: the craft pass',err);}
    c.out=false;
@@ -6074,7 +6132,7 @@ function sunMapDraw(){
   if(sq){for(const st of [SQS.stores!.opaque,SQS.stores!.tall,SQS.stores!.decor])if(st.count){st.point(0);gl.drawArrays(gl.TRIANGLES,0,st.total);}if(SQS.tiers===true)sqFarAll();}
   else{const m: any=ST.mesh;gl.bindVertexArray(m.vao);gl.drawArrays(gl.TRIANGLES,0,m.opaque+m.tall);if(m.decor)gl.drawArrays(gl.TRIANGLES,m.decorStart,m.decor);}
   if(!men)return;
-  if(TRI.n){gl.bindVertexArray(TRI.vao);gl.drawArrays(gl.TRIANGLES,0,TRI.n);}
+  if(TRI.n){gl.bindVertexArray(TRI.vao);TRI.draw();}
   for(const [p,vao,b] of [[P.seg,VAO.seg,B.seg],[P.disc,VAO.disc,B.disc]]){
    if(!b.count)continue;
    const u=p.u;gl.useProgram(p.p);gl.uniformMatrix4fv(u.uMVP,false,M);
@@ -6180,7 +6238,7 @@ function flashMapDraw(){
    if(sq){for(const st of [SQS.stores!.opaque,SQS.stores!.tall,SQS.stores!.decor])if(st.count){st.point(0);gl.drawArrays(gl.TRIANGLES,0,st.total);}}
    else{const m: any=ST.mesh;gl.bindVertexArray(m.vao);gl.drawArrays(gl.TRIANGLES,0,m.opaque+m.tall);if(m.decor)gl.drawArrays(gl.TRIANGLES,m.decorStart,m.decor);}
   }
-  if(TRI.n){gl.bindVertexArray(TRI.vao);gl.drawArrays(gl.TRIANGLES,0,TRI.n);}
+  if(TRI.n){gl.bindVertexArray(TRI.vao);TRI.draw();}
   for(const [p,vao,b] of [[Q.seg,VAO.seg,B.seg],[Q.disc,VAO.disc,B.disc]]){
    if(!b.count)continue;
    const u=p.u;gl.useProgram(p.p);gl.uniformMatrix4fv(u.uMVP,false,M);
@@ -6230,7 +6288,7 @@ function probeDraw(spec: any){
  const S=PROBE.S,N=PROBE.near,F=PROBE.far,L=spec.at,M=PROBE.M,keepRT=RT,mvp=MVP.slice();
  frameNo++;
  for(const k in B)if(k!=='segStatic'&&k!=='discStatic'&&k!=='wall')B[k].reset();
- LENSQ.length=0;shadowDyn.n=0;TRI.n=0;VEIL.n=0;
+ LENSQ.length=0;shadowDyn.n=0;TRI.clear();VEIL.n=0;
  PROBE.drawing=true;GL.probing=spec;
  let ok=false;
  try{
@@ -6250,7 +6308,7 @@ function probeDraw(spec: any){
    drawBoxes();
    drawInst(GL.roundDepth!==false&&PR.segDepth?PR.segDepth:PR.seg,VAO.seg,B.seg,4,false);
    drawInst(PR.disc,VAO.disc,B.disc,4,false);
-   if(TRI.n){const mp=PR.mesh;gl.useProgram(mp.p);setCommon(mp,true);gl.uniform1f(mp.u.uAlpha,1);gl.bindVertexArray(TRI.vao);gl.drawArrays(gl.TRIANGLES,0,TRI.n);}
+   if(TRI.n){const mp=PR.mesh;gl.useProgram(mp.p);setCommon(mp,true);gl.uniform1f(mp.u.uAlpha,1);gl.bindVertexArray(TRI.vao);TRI.draw();}
    if(GL.rig&&GL.rig.colour)GL.rig.colour(M);
    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(true);
    if(spec.opaque)spec.opaque();
@@ -8281,7 +8339,7 @@ function zombieToneOf(id: any,kind: any){
   bulk:kind==='brute'?1.35:kind==='bloater'?1.18:1,torso:kind==='bloater'?.5:kind==='brute'?.38:.27};
 }
 const ZMOTION=new WeakMap(),ZPOSE=new Float32Array(RD.JOINTS*3),ZARGS={};
-const ZRATE: any={walker:4.4,runner:9.5,brute:3.8,crawler:3.2,screamer:4.8,bloater:3.6};
+const ZRATE: any=RD.ZRATE;   // its gait's cadence by kind (ragdoll.ts): the battle's picture of it reads the same
 /* ---- the infected's body as the simulation has it (Living 1, zbody.js) --------------------------------------------
 
    What is drawn is what is simulated: a stagger is the body held in its pose with its feet planted while the
@@ -8508,7 +8566,9 @@ function carrierWornU(u: any){
 }
 const ckOf=(c: any)=>c===true?'std':c?c.key:'-';
 /* (Off his ears 7.291) his helmet off his head (headset.ts S.headsetOff: his hands took it off): the head drawn bare */
-const helmOff=(u: any)=>{const HO=CinderSim.Simulation.headsetOff;return !!(u.helm&&HO&&HO(u,sim.time));};
+/* (On his head 7.379) and any head the battle has bare (headgear.ts: his helmet knocked off; arming.ts, cold.ts: taken off),
+   so his dress, kept while what it is made of is the same, is made again bare-headed */
+const helmOff=(u: any)=>{const HO=CinderSim.Simulation.headsetOff;return !!(u.helm&&HO&&HO(u,sim.time))||u.headgear==='bare';};
 function dressParts(u: any,dead: any,role: any,lead: any,d: any){
  const h=u.harness,p={d,dead:dead?1:0,role,lead,pw:!!u.pw,off:helmOff(u),duel:u.duelDress||'',hz:!!h,hk:h?h.key:null,hp:h?!!h.pieces:false,
   hpr:h&&h.pieces?h.preset:null,hv:h&&h.pieces?h.ver:null,arm:!h&&!!u.arming,sh:u.meleeShield||'',ck:ckOf(carrierWornU(u)),hall:!!(u.hallKit&&u.hallKit.on)};
@@ -8564,7 +8624,8 @@ function dressOf(u: any,dead: any){
   nvg:!!u.nightSight&&!u.vip&&!u.pw,
   head:u.pw?null:helmOff(u)?'bare':u.headgear&&u.headgear!=='helmet'?u.headgear:null,
   vestOff:!!(fd&&u.armour==null&&u.faction==='militia'),
-  boonie:role==='SNIPER'&&!u.pw,f,
+  /* (Hats on 7.381) a bush hat where the battle issued him one (factions.ts), not on every sniper whatever was on his head */
+  boonie:!u.pw&&!helmOff(u)&&u.headgear==='boonie',f,
   /* (Dressed) what he wears over his limbs (kit.ts KM.clothes): the army's issue, or a guest's or a prisoner's own */
   clothes:u.vip||u.pw||u.civilian||u.civ?'civil':'issue',limbs:null,
   /* whose dress it is: his body sets his limbs' widths when a caller draws him with the dress alone (limbsFor) */
@@ -9487,6 +9548,11 @@ function meshHead(p: any,K: any,o: any,dead: any,skin: any){
  else if(!dead){const t=Math.min(Math.acos(Math.max(-1,Math.min(1,up[2]))),.35),hl=Math.hypot(nx,ny);up=hl>1e-6?[Math.sin(t)*nx/hl,Math.sin(t)*ny/hl,Math.cos(t)]:[0,0,1];
   /* (Alive aboard) pitched to look up or down: his up tips back or forward with it, square to where he looks */
   if(he){const d=up[0]*fwd[0]+up[1]*fwd[1]+up[2]*fwd[2];up=[up[0]-d*fwd[0],up[1]-d*fwd[1],up[2]-d*fwd[2]];const l=Math.hypot(up[0],up[1],up[2])||1;up=[up[0]/l,up[1]/l,up[2]/l];}}
+ /* (On his head 7.379) a dead man's face is where his trunk's front is, as his body lies (his shoulders across his spine:
+    down on his face, up on his back, sideways on his side), turned on his neck as the battle has his head (bodies.ts
+    limbs.head, which turns him inside his helmet too: headgear.ts). His facing as he stood was what it had before, and with
+    his spine along it that left his face pointing along the ground whichever way up he lay. */
+ if(dead&&!o.headFwd){const q=deadFace(p,up,o.unit||(K&&K.who)||null);if(q){fwd[0]=q[0];fwd[1]=q[1];fwd[2]=q[2];}}
  {const hw=o.unit||(K&&K.who)||null;
   if(hw&&typeof hw==='object'){let F=HEADS_DRAWN.get(hw);if(!F){F={c:[0,0,0],up:[0,0,1],fwd:[1,0,0],t:0};HEADS_DRAWN.set(hw,F);}
    F.c[0]=hx;F.c[1]=hy;F.c[2]=hz;F.up[0]=up[0];F.up[1]=up[1];F.up[2]=up[2];F.fwd[0]=fwd[0];F.fwd[1]=fwd[1];F.fwd[2]=fwd[2];F.t=performance.now();}}
@@ -9498,13 +9564,19 @@ function meshHead(p: any,K: any,o: any,dead: any,skin: any){
  const who=o.unit||(K&&K.who)||null,SH=CinderSim.Simulation;
  /* (The face 7.365) an airman's helmet as the caller has it (o.helmet: helmets.ts flightOf, a jet pilot's with its mask) */
  const hel=gear==='helmet'?(o.helmet||(who&&SH.helmetOf?SH.helmetOf(who,sim):!who&&K&&K.key==='crew'&&SH.helmetModel?SH.helmetModel.flightRec:null)):null;
+  /* (The face 7.365) a pilot's head, or any airman's (in his flight helmet, in the aircraft or out of it), drawn in the
+     pilots' style and every other man's in the battle's (head-mesh.ts pilotStyle and style; both the Toy Nose) */
+  const pilotHead=!!(who&&who.airman)||!!(hel&&hel.type==='flight');
  /* (and an airman out of his aircraft, the battle's soldier now: the look he had in it, face-cam.ts lookKeep) */
  const AL=who&&who.airman&&GL.airmanLook?GL.airmanLook(who):null;
  if(AL&&AL.skin!=null&&!dead)skin=AL.skin;
  const nvg=hel&&hel.device&&!dead?(sim.gogglesOn&&sim.gogglesOn(who)?'down':sim.isDark&&sim.isDark()?'up':'-'):'-';
  const gc=K&&K.crew&&K.headCol&&K.head===gear?K.headCol:gear==='helmet'?(hel&&hel.finish==='paint'&&K&&(!K.crew||who&&who.airman)?sh(col(hel.paint),(K.f||1)*(hel.worn?.94:1)):K?K.helmet:dead?DEAD.helmet:LIVE.helmet):gear==='cap'?K.jacket:gear==='beanie'?(K.head==='scarf'?sh(K.jacket,1.15):K.dark):gear==='boonie'?sh(KIT_COL.boonie,K.f):null;
  const fo=Math.min(.24,Math.max(.1,2.6/view.k)),helm=gear==='helmet'&&K,px=HM.px(GL,c,.11);
- return HM.draw(API,{c,up,fwd,r:.11*(hel&&hel.headScale||1),skin,hair:KIT_COL.hair||DEAD.kit,gear,gearCol:gc,gearCol2:gc!=null?sh(gc,gear==='helmet'?.72:.85):null,
+ /* (Hats on 7.381) his body's front, for a bush hat hanging at his back on its cord (it stays on his back as he turns his
+    head), and how far his pack stands out behind him */
+ const bodyFwd=dead?fwd.slice():[Math.cos(o.facing??a),Math.sin(o.facing??a),0],hatBack=K&&K.pack?(K.packOut||.17):0;
+ return headDrawn(HM,who,gear,{bodyFwd,hatBack,style:pilotHead?HM.pilotStyle:undefined,c,up,fwd,r:.11*(hel&&hel.headScale||1),skin,hair:KIT_COL.hair||DEAD.kit,gear,gearCol:gc,gearCol2:gc!=null?sh(gc,gear==='helmet'?.72:.85):null,
   /* his helmet's pattern, the Fifth's valley band under its edge, and the night sight's mount, as the billboards have them */
   camo:helm&&(!hel||hel.finish==='cover')&&K.camoH||0,band:helm&&K.tape&&K.tape.helmet?K.tape.c:null,mount:helm&&K.nvg&&!dead?K.dark:null,
   /* (The face 7.365) 'close': a head 180 pixels and more across (the camera on a pilot's panel, a face beside the eye);
@@ -9513,7 +9585,97 @@ function meshHead(p: any,K: any,o: any,dead: any,skin: any){
   /* (Muffs 7.267) what is in or over his ears as the battle has it in or on (ear-defence.ts), electronic cups in his helmet's fittings' colour */
   earpro:who&&!dead&&SH.earsOf&&SH.earDefenceModel&&SH.earDefenceModel.on===true?earproOf(who,hel):null,strap:K&&K.dark!=null?sh(K.dark,1.25):null,
   neckFrom:[cx+(hx-cx)*.4,cy+(hy-cy)*.4,cz+(hz-cz)*.4],neckR:.04,
-  face:!dead&&o.headYaw!=null?{at:[hx+Math.cos(o.headYaw)*Math.cos(he)*fo,hy+Math.sin(o.headYaw)*Math.cos(he)*fo,hz-.03+Math.sin(he)*fo],r:.075,col:LIVE.skin}:null})>=0;
+  face:!dead&&o.headYaw!=null?{at:[hx+Math.cos(o.headYaw)*Math.cos(he)*fo,hy+Math.sin(o.headYaw)*Math.cos(he)*fo,hz-.03+Math.sin(he)*fo],r:.075,col:LIVE.skin}:null});
+}
+/* (On his head 7.379) a dead man's face from his pose (meshHead): his trunk's front, square to his spine and to the line of his
+   shoulders (up x (lSh - rSh): the pose's lSh lies on the +x side of a man facing +y, so the other order is his back), turned
+   about his spine by his head's turn toward the head's own +y, the side headgear.ts turns it to (its frame and the style's are
+   one: left = up x forward) */
+function deadFace(p: any,up: number[],who: any){
+ const lx=p[J.lSh*3]-p[J.rSh*3],ly=p[J.lSh*3+1]-p[J.rSh*3+1],lz=p[J.lSh*3+2]-p[J.rSh*3+2];
+ let fx=up[1]*lz-up[2]*ly,fy=up[2]*lx-up[0]*lz,fz=up[0]*ly-up[1]*lx;const fl=Math.hypot(fx,fy,fz);if(!(fl>1e-4))return null;fx/=fl;fy/=fl;fz/=fl;
+ const t=who&&who.body&&who.body.limbs?who.body.limbs.head||0:0;if(!t)return [fx,fy,fz];
+ const Lx=up[1]*fz-up[2]*fy,Ly=up[2]*fx-up[0]*fz,Lz=up[0]*fy-up[1]*fx,c=Math.cos(t),s=Math.sin(t);
+ return [fx*c+Lx*s,fy*c+Ly*s,fz*c+Lz*s];
+}
+/* (On his head 7.379) HIS HELMET AS IT SITS ON HIM NOW (headgear.ts S.headSeatOf): turned on his head by a fall, a round or a
+   blast, or rolled off the back of it to hang at his throat on its strap. Then his head is drawn bare (what the shell no
+   longer covers shows) and the shell by itself (head-style-toynose o.gearOnly) in a frame of its own: his head's, turned
+   about its middle by the seat's yaw, roll and pitch, the turn headgear.ts gives the shell's points for the rounds. Sitting
+   as issued, one draw as before. Its look on him is kept for when it lies on the ground (helmetDown). */
+const HELM_LOOK=new WeakMap(),HELM_REC=new WeakMap();
+const recAs=(d: any,chin: string)=>{let m=HELM_REC.get(d);if(!m)HELM_REC.set(d,m={});return m[chin]||(m[chin]=Object.assign({},d,{chin,key:d.key+'|'+chin}));};
+/* (Hats on 7.381) a cap, a knitted cap (a scarf is drawn as one) and a bush hat on the same seat (headgear.ts SOFT HATS) */
+const SOFT_HAT: any={cap:1,beanie:1,boonie:1};
+function headDrawn(HM: any,who: any,gear: string,ho: any){
+ const soft=!!SOFT_HAT[gear];
+ if(who&&(gear==='helmet'&&ho.helmet||soft))HELM_LOOK.set(who,{gear,gc:ho.gearCol,gc2:ho.gearCol2,camo:ho.camo,band:ho.band});
+ const SH=CinderSim.Simulation,st=who&&(gear==='helmet'&&ho.helmet||soft)&&SH.headSeatOf&&SH.headSeatTurn?SH.headSeatOf(who):null;
+ /* the seat is the thing on his head: a helmet's for a helmet drawn, a hat's for a hat */
+ if(!st||st.off==='ground'||!!st.hat!==soft)return HM.draw(API,ho)>=0;
+ if(HM.draw(API,Object.assign({},ho,{gear:'bare',helmet:null,camo:0,band:null,mount:null,nvg:'-'}))<0)return false;
+ /* his head's frame as the style makes it: up, forward square to it, left the one across them */
+ const u=ho.up,f=ho.fwd,ul=Math.hypot(u[0],u[1],u[2])||1,U=[u[0]/ul,u[1]/ul,u[2]/ul],fd=f[0]*U[0]+f[1]*U[1]+f[2]*U[2];
+ let F=[f[0]-U[0]*fd,f[1]-U[1]*fd,f[2]-U[2]*fd];const fl=Math.hypot(F[0],F[1],F[2])||1;F=[F[0]/fl,F[1]/fl,F[2]/fl];
+ const L=[U[1]*F[2]-U[2]*F[1],U[2]*F[0]-U[0]*F[2],U[0]*F[1]-U[1]*F[0]];
+ const W=(v: number[])=>[F[0]*v[0]+L[0]*v[1]+U[0]*v[2],F[1]*v[0]+L[1]*v[1]+U[1]*v[2],F[2]*v[0]+L[2]*v[1]+U[2]*v[2]];
+ /* hanging: rolled back off his head (its crown down behind him) and down onto his nape, its strap across his throat */
+ const hang=st.off==='strap',T=SH.headSeatTurn,p=hang?-2.3:st.p||0,r=hang?0:st.r||0,y=hang?0:st.y||0,k=(ho.r||.11)/.11,c=ho.c;
+ /* (Hats on 7.381) a bush hat on its cord round his neck hangs at his back: its crown out from between his shoulder blades
+    (or from the top of his pack), its brim's front up toward his neck, the cord from either side of it round his neck. In
+    his body's frame, not his head's. */
+ if(st.off==='cord'){
+  const bf=ho.bodyFwd||f,bd=bf[0]*U[0]+bf[1]*U[1]+bf[2]*U[2];let B=[bf[0]-U[0]*bd,bf[1]-U[1]*bd,bf[2]-U[2]*bd];const bl=Math.hypot(B[0],B[1],B[2])||1;B=[B[0]/bl,B[1]/bl,B[2]/bl];
+  const BL=[U[1]*B[2]-U[2]*B[1],U[2]*B[0]-U[0]*B[2],U[0]*B[1]-U[1]*B[0]];
+  const Wb=(v: number[])=>[B[0]*v[0]+BL[0]*v[1]+U[0]*v[2],B[1]*v[0]+BL[1]*v[1]+U[1]*v[2],B[2]*v[0]+BL[2]*v[1]+U[2]*v[2]];
+  const back=.09+(ho.hatBack||0),q=Wb([-back*k,0,-.3*k]),pc=-1.75;
+  HM.draw(API,Object.assign({},ho,{c:[c[0]+q[0],c[1]+q[1],c[2]+q[2]],fwd:Wb(T([1,0,0],pc,0,0)),up:Wb(T([0,0,1],pc,0,0)),
+   gearOnly:true,neckFrom:null,face:null,earpro:null,ears:false}));
+  if(ho.gearCol2!=null)for(const sd of [1,-1]){const a=Wb([(-back+.02)*k,sd*.1*k,-.27*k]),t=Wb([-.03*k,sd*.05*k,-.15*k]);
+   seg(c[0]+a[0],c[1]+a[1],c[2]+a[2],c[0]+t[0],c[1]+t[1],c[2]+t[2],.005*k,1,ho.gearCol2,SEG_ROUND);}
+  return true;
+ }
+ const o=hang?W([-.05*k,0,-.12*k]):[0,0,0];
+ HM.draw(API,Object.assign({},ho,{c:[c[0]+o[0],c[1]+o[1],c[2]+o[2]],fwd:W(T([1,0,0],p,r,y)),up:W(T([0,0,1],p,r,y)),helmet:hang&&ho.helmet?recAs(ho.helmet,'none'):ho.helmet,
+  gearOnly:true,neckFrom:null,face:null,earpro:null,ears:false}));
+ if(hang&&ho.strap!=null)for(const sd of [1,-1]){const a=T([0,sd*.1,-.01],p,r,y),q=W([(a[0]-.05)*k,a[1]*k,(a[2]-.12)*k]),t=W([.03*k,sd*.03*k,-.12*k]);
+  seg(c[0]+q[0],c[1]+q[1],c[2]+q[2],c[0]+t[0],c[1]+t[1],c[2]+t[2],.014*k,1,ho.strap,SEG_ROUND);}
+ return true;
+}
+/* (On his head 7.379) A HELMET OFF A MAN'S HEAD, lying where it went (headgear.ts: one of the things on the ground, drawnBy
+   'headgear', until he takes it up): the same shell as on him, alone, on its rim as it sat, on its side, or rocking on its
+   crown; in the look it had on him (as it was last drawn there), its strap lying slack in it and not drawn */
+function helmetDown(it: any){
+ const HM=window.CinderHeadMesh,SH=CinderSim.Simulation,d=it.rec;
+ if(!HM||!HM.on||!HM.styles[HM.style]||!d||!SH.helmetModel||!SH.helmetModel.shellOf)return;
+ /* (Hats on 7.381) a hat lies the same way on its own shape (headgear.ts hatShellOf: its band, or a bush hat's brim drooping
+    below it), in the colour it had on him; a scarf as it is drawn on him */
+ const HG=SH.headgearModel,hat=d.hat&&HG&&HG.hatShellOf?d.hat:null;
+ if(hat)return hatDown(it,HM,SH,HG,d,hat);
+ const G=SH.helmetModel.shellOf(d.type,d.k),s=d.headScale||1,z=it.z!=null?it.z:hAt(it.x,it.y),a=it.angle||0;
+ let lo=9;for(let i=0;i<16;i++)lo=Math.min(lo,G.rim(i*Math.PI/8));
+ const fwd=[Math.cos(a),Math.sin(a),0],t=it.tip||1;
+ const up=it.lie==='crown'?[0,0,-1]:it.lie==='side'?[-Math.sin(a)*t,Math.cos(a)*t,0]:[0,0,1];
+ const c=[it.x,it.y,z+(it.lie==='crown'?G.top:it.lie==='side'?G.half:-lo)*s],px=HM.px(GL,c,.11);
+ if(px<HM.minPx)return;
+ const who=it.from!=null&&sim.unitById?sim.unitById(it.from):null,lk=who?HELM_LOOK.get(who):null,sh=C.shadePacked;
+ const gc=lk&&lk.gc!=null?lk.gc:d.finish==='paint'?sh(col(d.paint),d.worn?.94:1):LIVE.helmet;
+ HM.draw(API,{c,up,fwd,r:.11*s,skin:LIVE.skin,gear:'helmet',gearCol:gc,gearCol2:lk&&lk.gc2!=null?lk.gc2:sh(gc,.72),camo:lk?lk.camo||0:0,band:lk?lk.band:null,
+  helmet:recAs(d,'none'),nvg:'-',lod:px>=90?'close':px>=50?'near':px>=20?'mid':'far',ears:false,gearOnly:true});
+}
+/* (Hats on 7.381) a hat on the ground: on its band (its lowest edge, a bush hat's brim, on the ground) or upside down on its
+   crown, turned about the way it went */
+function hatDown(it: any,HM: any,SH: any,HG: any,d: any,hat: string){
+ const G=HG.hatShellOf(hat),s=d.headScale||1,z=it.z!=null?it.z:hAt(it.x,it.y),a=it.angle||0;
+ let lo=9;for(let i=0;i<16;i++)lo=Math.min(lo,G.rim(i*Math.PI/8));
+ if(G.edge)for(const q of G.edge)lo=Math.min(lo,q[2]-.01);
+ const down=it.lie==='crown',fwd=[Math.cos(a),Math.sin(a),0],up=down?[0,0,-1]:[0,0,1];
+ const c=[it.x,it.y,z+(down?G.top:-lo)*s],px=HM.px(GL,c,.11);
+ if(px<HM.minPx)return;
+ const who=it.from!=null&&sim.unitById?sim.unitById(it.from):null,lk=who?HELM_LOOK.get(who):null,sh=C.shadePacked;
+ const gear=hat==='scarf'?'beanie':hat,gc=lk&&lk.gc!=null?lk.gc:gear==='boonie'?KIT_COL.boonie:DEAD.kit;
+ HM.draw(API,{c,up,fwd,r:.11*s,skin:LIVE.skin,gear,gearCol:gc,gearCol2:lk&&lk.gc2!=null?lk.gc2:sh(gc,.85),camo:0,band:null,
+  helmet:null,nvg:'-',lod:px>=90?'close':px>=50?'near':px>=20?'mid':'far',ears:false,gearOnly:true});
 }
 
 /* ---- tape (Colours 4.4) --------------------------------------------------------------------------------
@@ -12984,7 +13146,7 @@ function glAboardInside(t: any,cls: any,T: any,g: any,yaw: any,w: any,d: any,L: 
   if(c.dismounted||c.climb||INSIDE_SHOWN.has(c)||c.station==='Gunner'&&!c.passenger)continue;
   /* (Room aboard) in a carrier's bay its passengers; its crew are forward of the bulkhead, in its hull */
   if(LK&&LK.bay&&!c.passenger)continue;
-  if(seen&&(seen==='driver'&&c.station==='Driver'||seen==='commander'&&c.station==='Commander'))continue;
+  if(seen&&(seen==='driver'&&c.station==='Driver'||seen==='commander'&&c.station==='Commander'||seen==='seat'&&c.unitId===POV.seatOf))continue;
   /* (Mount up 7.150) a seat with a floor of its own under his feet (vehicles.ts seatAt: the Mule's deck, its riders' legs over its edge) */
   const S=sim.aboardSite(t,c,null,INSIDE_SITE),[x,y]=toWorld(T,S.x,S.y,yaw),floor=g+(S.feet!=null?S.feet:S.z-.24),face=yaw+(S.face||0),hip=S.feet!=null?S.z-S.feet:0;
   const limp=c.condition==='Dead'||c.condition==='Unconscious';
@@ -14110,6 +14272,8 @@ function glDecals(){
   if(G&&G.length){GUN_DOWN=true;try{K.drawGround(G,KIT_PUT,hAt,(x: any,y: any,z: any)=>inView(x,y)?kitPx(x,y,z):0);}finally{GUN_DOWN=false;}}}}
  /* Harness 6.8: a piece of harness off a man (its straps cut), lying where it fell until it is taken up (harness.js) */
  {const HG=CinderSim.Simulation.harnessGroundOf?CinderSim.Simulation.harnessGroundOf(sim):null;if(HG&&HG.length)for(const it of HG)if(!it.taken&&inView(it.x,it.y))drawHarnessPiece(it);}
+ /* (On his head 7.379) a helmet off a man's head, lying where it went until he takes it up (headgear.ts) */
+ {const L=sim.groundItems;if(L&&L.length&&CinderSim.Simulation.headgearModel)for(const it of L)if(it&&it.drawnBy==='headgear'&&!it.taken&&inView(it.x,it.y))helmetDown(it);}
  /* Heave: the loose things, each where its body is (gl-things.js) */
  if(GL.thingsLook&&sim.things&&sim.things.length)GL.thingsLook(sim);
  /* (The range) its benches, house, berms, targets and the guns lying on its tables (gl-range.js) */
@@ -14339,7 +14503,7 @@ function glFireMap(){
    for the side that has it — the player's, or either side's when he is only watching. */
 const OB={wire:col('#8a8f8a'),post:col('#5b574c'),fence:col('#a8a295aa'),sign:col('#c2402f'),signFace:col('#f1e6d2'),
  mine:col('#b3322a'),mineRim:col('#f3dcc6'),tape:col('#eeeeee'),tapePost:col('#d9d3c5'),suspect:col('#c2402f66')};
-function knows(k: any){return !!k&&(sim.autoplay?(k[0]||k[1]):k[0]);}
+function knows(k: any){return !!k&&(allT()?(k[0]||k[1]):(oursT(0)&&k[0]||oursT(1)&&k[1]));}
 function glObstacles(){
  const know=shown('minefields');
  for(const b of sim.belts||[]){
@@ -14387,7 +14551,7 @@ function glObstacles(){
   disc(m.x,m.y,g+.03,.16,.8,OB.mine,1,0);
   seg(m.x,m.y,g,m.x,m.y,g+.55,.02,1,OB.mineRim,SEG_ROUND);
  }
- const t=sim.autoplay?[0,1]:[0];
+ const t=allT()?[0,1]:[0,1].filter(oursT);
  if(know)for(const k of t)for(const s of sim.suspect?.[k]||[])if(inView(s.x,s.y,s.r))ring(s.x,s.y,s.r,OB.suspect,.25);
 }
 function glLane(l: any){
@@ -14415,7 +14579,10 @@ const API: any={seg,disc,particle,glowParticle,boxI,groundDecal,ring,quatYaw,hAt
  dropsSet:(f: any,n: number)=>dropsSet(f,n),dropsDraw:()=>dropsDraw(),
  /* (Boats away) a thing drawn level in its own frame and carried through a body's attitude, as the vehicles are: the frame
     (tiltFor), what is drawn inside fn goes through it (boxI), and a point through it (tilted: for discs and segments) */
- tiltFor,withTilt(T: any,fn: any){const keep: any=TILT;TILT=T;try{fn();}finally{TILT=keep;}},tilted(x: any,y: any,z: any){if(!TILT)return[x,y,z];tiltPt(x,y,z);return[TP[0],TP[1],TP[2]];},vert:(x: any,y: any,z: any,nx: any,ny: any,nz: any,c: any,m: any,u: any,v: any)=>TRI.vertN(x,y,z,nx,ny,nz,c,m,u||0,v||0),/* (Carriers 7.179) room for nv vertices written straight in: {f, u, i} (the arrays and the first one's index) */reserve:(nv: any)=>{const i=TRI.reserve(nv);RSV.f=TRI.f;RSV.u=TRI.u;RSV.i=i;return RSV;},shade:C.shadePacked,
+ tiltFor,withTilt(T: any,fn: any){const keep: any=TILT;TILT=T;try{fn();}finally{TILT=keep;}},tilted(x: any,y: any,z: any){if(!TILT)return[x,y,z];tiltPt(x,y,z);return[TP[0],TP[1],TP[2]];},vert:(x: any,y: any,z: any,nx: any,ny: any,nz: any,c: any,m: any,u: any,v: any)=>TRI.vertN(x,y,z,nx,ny,nz,c,m,u||0,v||0),/* (Carriers 7.179) room for nv vertices written straight in: {f, u, i} (the arrays and the first one's index) */reserve:(nv: any)=>{const i=TRI.reserve(nv);RSV.f=TRI.f;RSV.u=TRI.u;RSV.i=i;return RSV;},
+ /* (Close heads for less 7.378) room for nv distinct corners of a mesh, written as reserve's, and its triangles drawn by
+    the ni indices ix into them (TriBuffer.mesh): a solid head writes a quarter of the corners it wrote whole */
+ mesh:(nv: any,ix: any,ni: any)=>{const i=TRI.mesh(nv,ix,ni);RSV.f=TRI.f;RSV.u=TRI.u;RSV.i=i;return RSV;},shade:C.shadePacked,
  /* the material words tri() takes: cloth (both sides lit, a soft wrap of light: Motion 6.4.9); (The face 7.365) and any
     word (mat: its id, two numbers of its own, its flags: gl-core.ts MESH_FS has what each means) */
  MAT_CLOTH:matWord(8),mat:(id: any,u?: any,v?: any,flags?: any)=>matWord(id,u,v,flags),
@@ -14444,6 +14611,10 @@ const API: any={seg,disc,particle,glowParticle,boxI,groundDecal,ring,quatYaw,hAt
     battle's solid body drawn as him, by skeleton above): what hangs on him by his heading (onHim: a man on his feet), and
     the rest of his kit where it is worn */
  kit(u: any,p: any,onHim: any){if(onHim&&!u.mech)kitOnHim(u,p);if(!u.mech&&KIT())kitItems(u,p,null);},
+ /* (Flesh and bone) and what the field draws round him besides: the marks an arc or a burn left on his suit (gore-fx.ts
+    suitMarksOf), and his long shadow along the sun (glLiving's), h his height, from (x, y) where he stands */
+ suitMarks:(u: any,p: any)=>suitMarks(u,p),
+ sunShadow(u: any,x: number,y: number,h: number){groundDecal(x+SUN.x*h*.5,y+SUN.y*h*.5,h*.5+.15,.2,Math.atan2(SUN.y,SUN.x),LIVE.shadow,1,u.id+7,.8,EDGE.sunDecals?1:0,0,hAt(x+SUN.x*h*.5,y+SUN.y*h*.5)+(u.perchZ>0?u.perchZ:0));},
  get frame(){return frameNo;},get pov(){return POV.on;},
  /* (Flares 7.43.5) where the eye is through a camera (null over the map), and the night's or the day's own light on the
     ground (lux): what a bright thing in the sky is seen against, for its glare (river-fx.js drawFlares) */
@@ -14511,7 +14682,7 @@ function glRender(){
  for(const k in B)if(k!=='segStatic'&&k!=='discStatic'&&k!=='wall')B[k].reset();
  for(const k in VMB)VMB[k].reset();
  LENSQ.length=0;POV.glass=null;
- shadowDyn.n=0;TRI.n=0;VEIL.n=0;
+ shadowDyn.n=0;TRI.clear();VEIL.n=0;
  /* Catch-up for bodies first seen long after they fell: bounded per frame so panning onto a
     fight that happened off screen does not hitch; they finish settling over the next frames. */
  ffBudget=1200;
@@ -14935,7 +15106,7 @@ function drawScene(scope: any){
  drawInst(GL.roundDepth!==false&&PR.segDepth?PR.segDepth:PR.seg,VAO.seg,B.seg,4,false);
  drawInst(PR.disc,VAO.disc,B.disc,4,false);
  /* the triangles made this frame (cloth), by the structures' program */
- if(TRI.n){gl.useProgram(mp.p);setCommon(mp,true);gl.uniform1f(mp.u.uAlpha,1);gl.bindVertexArray(TRI.vao);gl.drawArrays(gl.TRIANGLES,0,TRI.n);}
+ if(TRI.n){gl.useProgram(mp.p);setCommon(mp,true);gl.uniform1f(mp.u.uAlpha,1);gl.bindVertexArray(TRI.vao);TRI.draw();}
 
  // Strikes and splashes on walls, and (Crisp strikes) the marks on what moves, laid this frame.
  if(B.wall.count||B.strike.count){
@@ -15092,7 +15263,7 @@ GL.eyeShot=function(u: any,out: any){
    atmosphere();lights();luxTexture();
    frameNo++;
    for(const k in B)if(k!=='segStatic'&&k!=='discStatic'&&k!=='wall')B[k].reset();
-   LENSQ.length=0;shadowDyn.n=0;TRI.n=0;VEIL.n=0;ffBudget=240;
+   LENSQ.length=0;shadowDyn.n=0;TRI.clear();VEIL.n=0;ffBudget=240;
    glDecals();glTreesLive();
    for(const m of sim.units){
     if(!povNear(m))continue;
@@ -15187,7 +15358,7 @@ GL.camShot=function(cam: any,out: any){
   {const PS=cam.inside&&!cam.thermal&&GL.probeOf?GL.probeOf(cam.inside,cam):null;if(PS)probeDraw(PS);}
   frameNo++;
   for(const k in B)if(k!=='segStatic'&&k!=='discStatic'&&k!=='wall')B[k].reset();
-  LENSQ.length=0;shadowDyn.n=0;TRI.n=0;VEIL.n=0;ffBudget=240;
+  LENSQ.length=0;shadowDyn.n=0;TRI.clear();VEIL.n=0;ffBudget=240;
   glDecals();glTreesLive();
   /* the men in its field (a cone a little wider than the picture), out to the reach the caller gives (else its far
      plane); none under a pixel tall (a thermal picture marks those with its glows); at most SHOT_MEN, the nearest what
