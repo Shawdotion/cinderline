@@ -30,13 +30,22 @@ const round=(energy,at)=>({x:at.x,y:at.y,z:1,energy,owner:-1,team:0,kind:'bullet
 /* Living 1 (zbody.js): the head is parts now — the brain, the eyes, the face, the jaw — and the 5.3 rule is the
    brain's. A round "through the head" in these checks is through the brain, and says so. */
 const brain={hitPart:'brain'};
+/* Flesh and bone (skull.ts, S.skullModel): the head is structures, and what ends one is the hindbrain or a burst skull
+   (decided 2026-12-15); a round through the forebrain alone leaves it going. "Through the head" here is then a round
+   with a line: from in front of the face, between the eyes and on through the hindbrain behind them. Off, no line is
+   needed and the brain's rule stands. */
+function stem(sim,z){
+ if(!(S.skullModel&&S.skullModel.on&&sim.zHeadFrame))return{};
+ const F=sim.zHeadFrame(z),at=k=>F.o[k]+F.f[k]*.3+F.u[k]*.005;
+ return{x:at(0),y:at(1),z:at(2),vx:-F.f[0]*360,vy:-F.f[1]*360,vz:-F.f[2]*360};
+}
 const ZB=()=>S.zbodyModel&&S.zbodyModel.on;
 
 test('A round through the head puts any of them down; a round in the body only does damage',()=>{
  const sim=survival(3);
  for(const kind of ['walker','runner','brute','bloater']){
   const z=infected(sim,kind,{x:60,y:60});
-  sim.applyProjectileHit(z,{...round(450,z),hitRegion:'brain',...brain});  // a pistol round
+  sim.applyProjectileHit(z,{...round(450,z),hitRegion:'brain',...brain,...stem(sim,z)});  // a pistol round
   assert(z.dead,kind+' was not put down by a pistol round through the head');
   const b=infected(sim,kind,{x:62,y:60});
   sim.applyProjectileHit(b,{...round(1700,b),hitRegion:'chest'});          // a rifle round in the chest
@@ -60,13 +69,16 @@ test('Whether a man goes for the head is his own arithmetic: steady and close ye
  const ZFon=S.zFireModel&&S.zFireModel.on;
  if(ZFon)assert(sim.zFirePlan(man,far).hold,'a man fired at one a hundred and forty metres off that was not coming at him');
  else assert(!sim.headShotBetter(man,far),'a man went for the head at a hundred and forty metres');
- man.suppression=1;sim.time+=.01;
+ /* each check asks him afresh: a plan is held for his own thinking time (fire-pace.ts), and these change his state
+    in a hundredth of a second */
+ const fresh=()=>{sim.time+=.01;delete man._zfp;};
+ man.suppression=1;fresh();
  if(ZFon)assert(!sim.zFirePlan(man,z).hold,'a man under heavy fire waited for the head shot');
  else assert(!sim.headShotBetter(man,z)||sim.expectedSpread(man,z)<.02,'a man under heavy fire still went for the head at fifteen metres');
- man.suppression=0;sim.time+=.01;
+ man.suppression=0;fresh();
  const spec=P.weaponSpec;
  P.weaponSpec=function(u){const w=spec.call(this,u);return u===man?{...w,energy:100}:w;};
- try{assert(!sim.headShotBetter(man,z),'a man with a round too weak for bone went for the head');}finally{P.weaponSpec=spec;sim.time+=.01;}
+ try{assert(!sim.headShotBetter(man,z),'a man with a round too weak for bone went for the head');}finally{P.weaponSpec=spec;fresh();}
  /* And the shot is laid for the head when he does (and not when he does not). */
  const aims=()=>sim.stats.zombieHeadAims||0;
  let was=aims();sim.aimPointFor(man,z);
@@ -113,7 +125,11 @@ test('In a survival battle the infected go down with fewer rounds each, more of 
   const d=sim.infectedAll().filter(u=>u.zombie&&u.dead);
   rounds+=at;down+=d.length;head+=d.filter(u=>u.lastHit&&u.lastHit.region==='brain').length;aims+=sim.stats.zombieHeadAims||0;
  }
- assert(down>40,'only '+down+' put down in eight minutes');
+ /* (Flesh and bone) a round in the head ends one only through its hindbrain or a burst skull (skull.ts): in these two
+    sieges 44 put down with 174 rounds (4.0 each) with the old head, 24 with 350 (14.6 each) with the skull's
+    structures, 93 and 75% of them to the head (2026-12-17) */
+ const skull=S.skullModel&&S.skullModel.on;
+ assert(down>(skull?15:40),'only '+down+' put down in '+(S.siegeHerdModel&&S.siegeHerdModel.on?10:8)+' minutes');
  assert(aims>0,'nobody went for the head');
  assert(head/down>.3,'only '+Math.round(100*head/down)+'% went down to the head');
  console.log('  '+down+' put down with '+rounds+' rounds ('+(rounds/down).toFixed(1)+' each), '+Math.round(100*head/down)+'% to the head');

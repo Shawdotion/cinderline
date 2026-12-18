@@ -19,15 +19,14 @@
      X           semi / automatic         B   the bipod (lying down, or resting the weapon)
      R reload    C kneel / stand    Z lie down / kneel    Q E lean    G grenade    1 pistol / rifle
      H crosshair (off unless you want it)   M marks on men you have seen   O compass   - = sensitivity
-     MIDDLE or `  held: the order wheel (Word of command 7.380). The mouse moves its pointer, not his head; let go
-                 on an order and he says it (word-of-command.ts): his section acts on it if they heard it. Its top half
-                 is what he is looking at (a house, a wagon, a known enemy, a thing to get behind, the ground); its
-                 bottom half is always ON ME, HOLD, BACK, FORMATION (spacing and shape) and SAY AGAIN. A tap of it
-                 leaves it open: a left click chooses, a right click or ESC puts it away.
+     ENTER or `  an order in words (Word of command 7.380, the order line): who, what, where, how, when, as he would
+                 say it ("A team, rapid fire on that hedge, on my shot"). What the battle reads in it shows as he types;
+                 ENTER and he says it (word-of-command.ts): the men it is for act on it if they heard it. TAB finishes a
+                 word, UP goes back through what he said, the middle button points "that" again, ESC puts it away.
      T Y U J K N his section, said aloud: on me · hold · rapid fire there · take it · take cover · back
      E at a vehicle  he gets in by its door, with his own body (embark.ts boardByHand); sat, the eye is his in his seat,
-                 the mouse turns his head, E gets him out by his door again, the wheel's orders go to its driver and the
-                 men in it (Word of command 7.380)
+                 the mouse turns his head, E gets him out by his door again, the order line's orders go to its driver
+                 and the men in it (Word of command 7.380)
      F let him go (back to his drill)        ESC  back to the map        /  these keys
 
    The view is the man's head: it follows the mouse as fast as a head turns. The weapon is in his hands:
@@ -123,6 +122,16 @@ const BASE_FOV=1.02;
 
 const keys=new Set();
 const mouse={l:false,r:false,lEdge:false,dx:0,dy:0};
+/* (Each hand) what is in his hands, by the number keys: 1 his hands (his weapon slung), 2 his primary, 3 his secondary, 4 a
+   grenade. With his hands his own each button is a hand: held down, it takes what is in its palm and keeps it; let go, the
+   hand opens. reach: how far ahead of his eye his hands go (the wheel). */
+const OWN     ={slot:'primary',reach:.5};
+/* (Each hand) V held is a chord: V and a mouse button, the gun in his hands goes into his own hands as itself (grips.ts
+   handsTakeWeapon), the left button his left hand on its handguard and the right his right on its grip; V let go with no
+   button pressed with it is what V always was. gun: the gun his hands took so (a thing of the battle's); keep: where each
+   hand holds it, in his eye's frame, as it was taken (so the pair keeps the gun's own shape between them); reach0: the
+   wheel's reach then */
+const VC     ={down:false,used:false,gun:null,keep:{L:null,R:null},reach0:.5};
 let C     =null,man     =null,lastNow=performance.now(),helpUntil=0,why     =null,whyUntil=0;
 /* (Edge to edge 7.299) the build menu: open ({type: what E builds, acc: the wheel's turn}) or null, and the work chosen last */
 let build     =null,lastBuild     =null;
@@ -181,7 +190,7 @@ function holdHint(u     ){
   /* a sandbag with a place for it in reach: the wall's course and bag */
   const sl=t.kind==='sandbag'&&sim.playerSlot?sim.playerSlot(u,lookAt()):null;
   if(sl)return'{E} lay it in the wall: course '+(sl.q.c+1)+', bag '+(sl.q.k+1)+' of '+sl.W.slots.length+' · Sandbag, '+Math.round(t.m)+' kg · {G} throw it · {CLICK} let it fall';
-  return'{E} put it down where you look · '+t.label+', '+Math.round(t.m)+' kg in '+his+' hands · {G} throw it there · {CLICK} let it fall';}
+  return'{E} put it down where you look · '+t.label+', '+(t.m<9.95?t.m.toFixed(1):Math.round(t.m))+' kg in '+his+' hands · {G} throw it there · {CLICK} let it fall';}
  const k=takeable(u);if(k)return takeWords(k.c);
  /* (Fill and lay 7.43.6) the ground he looks at: a bag to fill for the wall near, or a wall to mark */
  const G=groundAct(u);if(G&&G.words)return G.ok?G.words:cap(G.words);
@@ -389,7 +398,7 @@ function take(u     ){
  if(u&&u.mech&&u.form==='hound'){note('A hound is watched, not driven: its eyes are its turret\'s (I).',3000);return false;}
  if(!mine(u)||!sim.possess||!sim.possess(u))return false;
  man=u;document.body.classList.add('pov-control');
- C=fresh(u);mouse.l=mouse.r=mouse.lEdge=false;magIn=false;build=null;
+ C=fresh(u);mouse.l=mouse.r=mouse.lEdge=false;magIn=false;build=null;OWN.slot='primary';
  const w=sim.ensureWeapon?sim.ensureWeapon(u):null;C.fireMode=w&&w.cyclic?(u.weapon==='MG'?'auto':'semi'):'semi';
  POV.control=true;POV.ctrl=C;POV.mode='eyes';POV.yawOff=0;POV.pitchOff=0;POV.zoom=1;
  T.tick=-1;
@@ -400,8 +409,10 @@ function take(u     ){
 function letGo(quiet      ){
  if(lent)lend(null);
  document.body.classList.remove('pov-control');
+ /* (Each hand) his hands back to the battle: what they hold let go */
+ if(man)ownHandsAway(man);OWN.slot='primary';
  if(man&&sim.release)sim.release(man);
- POV.control=false;POV.ctrl=null;man=null;C=null;build=null;wheel=null;
+ POV.control=false;POV.ctrl=null;man=null;C=null;build=null;lineClose();
  keys.clear();mouse.l=mouse.r=false;mouse.dx=mouse.dy=0;
  if(document.pointerLockElement)try{document.exitPointerLock();}catch(e){}
  if(!quiet)note('Back with his section.');
@@ -409,17 +420,21 @@ function letGo(quiet      ){
 
 /* ---- the keys ---------------------------------------------------------------------------------------- */
 
-const USED=new Set(['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','KeyC','KeyZ','KeyQ','KeyE','KeyR','KeyG','KeyH','KeyM','KeyF','KeyT','KeyY','KeyU','KeyJ','KeyK','KeyN','Digit1','Digit2','KeyL','Slash','KeyX','KeyB','KeyO','PageUp','PageDown','Minus','Equal','Space']);
+const USED=new Set(['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','KeyC','KeyZ','KeyQ','KeyE','KeyR','KeyG','KeyH','KeyM','KeyF','KeyT','KeyY','KeyU','KeyJ','KeyK','KeyN','Digit1','Digit2','Digit3','Digit4','KeyL','Slash','KeyX','KeyB','KeyO','PageUp','PageDown','Minus','Equal','Space']);
+addEventListener('keyup',(e     )=>capsFrom(e),true);
 addEventListener('keydown',(e     )=>{
+ capsFrom(e);
  if(e.target&&e.target.matches&&e.target.matches('input,select,textarea'))return;
  /* (Same keys 7.295) the air viewer full screen over the battle: the keys are its own (keys.ts) */
  if((window       ).CinderKeys&&(window       ).CinderKeys.covered())return;
- /* (Word of command 7.380) sat in a seat: E out, the wheel, the orders said from it; the rest is the vehicle view's own */
+ /* (Word of command 7.380) sat in a seat: E out, the order line, the orders said from it; the rest is the vehicle view's own */
  if(RIDE&&POV.target===RIDE.v&&POV.mode==='seat'){
   const eat=()=>{e.preventDefault();e.stopImmediatePropagation();};
-  if(wheel&&e.code==='Escape'){eat();wheel=null;return;}
+  if(line&&e.code==='Escape'){eat();lineClose();return;}
+  if(quick&&e.code==='Escape'){eat();quick=null;return;}
+  if(quick&&/^Digit[1-3]$/.test(e.code)){eat();if(!e.repeat)quickWho(+e.code.slice(5));return;}
   if(e.code==='KeyE'){eat();if(!e.repeat)getOut();return;}
-  if(e.code==='Backquote'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){eat();if(!e.repeat)wheelDown('key');return;}
+  if((e.code==='Enter'||e.code==='NumpadEnter')&&!e.ctrlKey&&!e.metaKey&&!e.altKey){eat();if(!e.repeat)lineOpen();return;}
   const q     =({KeyT:'follow',KeyY:'hold',KeyN:'withdraw'}       )[e.code];
   if(q){eat();if(!e.repeat)speak({kind:q});return;}
  }
@@ -438,9 +453,13 @@ addEventListener('keydown',(e     )=>{
   if(e.code!=='Space')eat();
   return;
  }
- /* (Word of command 7.380) ` holds the order wheel as the middle button does; ESC puts the wheel away first */
- if(wheel&&e.code==='Escape'){e.preventDefault();e.stopImmediatePropagation();wheel=null;return;}
- if(e.code==='Backquote'&&man&&C&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)wheelDown('key');return;}
+ /* (Word of command 7.380) ENTER or ` begins an order in words (the order line); ESC puts the line away first */
+ if(line&&e.code==='Escape'){e.preventDefault();e.stopImmediatePropagation();lineClose();return;}
+ /* (Quick word) while the order button is down: ESC puts it away, 1 2 3 name who it is for */
+ if(quick&&e.code==='Escape'){e.preventDefault();e.stopImmediatePropagation();quick=null;return;}
+ if(quick&&/^Digit[1-3]$/.test(e.code)){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)quickWho(+e.code.slice(5));return;}
+ /* (Each hand) ` is the sandbox's, as everywhere else: the order line is ENTER's */
+ if((e.code==='Enter'||e.code==='NumpadEnter')&&man&&C&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)lineOpen();return;}
  if(e.code==='Escape'){letGo(true);return;}         // pov.js takes the eye back to the map
  if(e.code==='BracketLeft'||e.code==='BracketRight'){letGo(true);return;}
  /* (Edge to edge 7.299) the build menu: TAB opens it and puts it away (in his eyes TAB did nothing but move the page's
@@ -450,18 +469,11 @@ addEventListener('keydown',(e     )=>{
   if(e.code==='Tab'){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)openBuild(man);return;}
   if(build&&/^Digit[1-9]$/.test(e.code)){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)chooseBuild(+e.code.slice(5)-1);return;}
  }
- /* Close Quarters 2 (cqb-calls.js; design/CQB2.md §5.4): V says the call the moment needs when he is in a clearing team
-    ("GO!", "CLEAR!", "MOVE!", "MAN DOWN!"), a sound like anybody's: his mates answer it if they hear it, and so may the
-    room. In the dark with a night sight V stays the tube's (nvg.js). */
- if(e.code==='KeyV'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&man&&man.cqbt&&man.cqbt.team!=null&&sim.cqbPlayerCall&&!(sim.gogglesOn?sim.gogglesOn(man):man.nightSight&&sim.isDark&&sim.isDark())){
+ /* (Each hand) V is held for the chord (VC): what V alone does is done as it is let go (vAlone) */
+ if(e.code==='KeyV'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&man&&C){
   e.preventDefault();e.stopImmediatePropagation();
-  const w=sim.cqbPlayerCall(man);note(w?'“'+w+'”':'Nothing to call.');return;
- }
- /* The command room 7.9.6: over his shoulder, at a place only, where nothing hangs on what can be seen round a corner (in a
-    fight the camera stays in his head). */
- if(e.code==='KeyV'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&man&&sim.place){
-  e.preventDefault();e.stopImmediatePropagation();
-  POV.mode=POV.mode==='shoulder'?'eyes':'shoulder';note(POV.mode==='shoulder'?'Over the shoulder (V again: the eyes).':'Through the eyes.');return;
+  if(!e.repeat){VC.down=true;VC.used=false;}
+  return;
  }
  /* (The range) keys another piece answers first: a gun on a bench, a magazine, a sight's turrets */
  if(man&&C&&KEYH.length&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
@@ -505,8 +517,21 @@ addEventListener('keydown',(e     )=>{
   case'KeyG':if(e.shiftKey&&!u.carry&&sim.playerThrowWeapon){const at=aimPoint(14),r=at?sim.playerThrowWeapon(u,at):null;note(r&&r.words?r.words+'.':'Nowhere to throw it.');break;}   /* (In both hands 7.206) Shift+G: the gun in his hands */
   if(u.carry&&sim.playerThrowThing){const at=aimPoint(14),r=at?sim.playerThrowThing(u,at):null;note(r&&r.words?r.words+'.':'Nowhere to throw it.');break;}
   {const at=aimPoint(25);if(!at||Math.hypot(at.x-u.x,at.y-u.y)>32){note('Too far to throw.');break;}note(sim.playerThrow(u,at)?'Grenade!':'No grenade, or no throw from here.');break;}
-  case'Digit1':{if(u.carry){note('His hands are full.');break;}if(sim.playerSwitch(u)){if(!handsOn())C.swap=1;C.swapFrom=C.key;note('Changing weapons.');}else note('Nothing to change to.');break;}
+  /* (Each hand) 1 his hands, his weapon slung; 2 his primary (again: his magnifier, below); 3 his secondary; 4 a grenade */
+  case'Digit1':{if(u.carry){note('His hands are full.');break;}if(OWN.slot==='hands')break;
+   if(!sim.handsOwn){note('His hands are not his own here.');break;}
+   OWN.slot='hands';sim.handsOwn(u);note('His hands: the left button his left, the right his right. Held down, a hand takes hold; let go, it opens. The wheel: nearer or further.',4200);break;}
+  case'Digit3':case'Digit4':{if(u.carry){note('His hands are full.');break;}
+   if(e.code==='Digit3'&&gunBack(u))break;
+   if(OWN.slot==='hands')ownHandsAway(u);
+   if(e.code==='Digit4'){OWN.slot='kit';note('A grenade in his hand: the left button throws it where he looks.');break;}
+   OWN.slot='secondary';if(u.activeSlot==='secondary'){note('His secondary is in his hands.');break;}
+   if(sim.switchWeapon&&sim.switchWeapon(u,'secondary')){if(!handsOn())C.swap=1;C.swapFrom=C.key;note('His secondary.');}else note('No secondary.');break;}
   case'Digit2':{
+   if(gunBack(u))break;
+   if(OWN.slot!=='primary'){if(u.carry){note('His hands are full.');break;}if(OWN.slot==='hands')ownHandsAway(u);OWN.slot='primary';
+    if(u.activeSlot!=='primary'){if(sim.switchWeapon&&sim.switchWeapon(u,'primary')){if(!handsOn())C.swap=1;C.swapFrom=C.key;}}
+    note('His primary.');break;}
    /* The optic on his carbine: the issued red dot, an M150 RCO, an ACOG TA31F, a SpecterDR. Drawing only: the sight
       line stays where the red dot's is, so his zero and his rounds are as they were. */
    /* (On the rail 7.37.19) his sight is his kit's (attach.ts): 2 swings his magnifier in behind his red dot or out again, if
@@ -538,7 +563,7 @@ addEventListener('keydown',(e     )=>{
   case'KeyB':{const ok=u.posture==='prone'||restAhead(u);if(!C.bipod&&!ok){note('Nothing to rest it on.');break;}C.bipod=!C.bipod;note(C.bipod?(spec(u).bipod?'Bipod down.':'Weapon rested.'):'Weapon up.');break;}
   case'PageUp':case'PageDown':{const z=C.spec.zeros||[C.spec.zero];C.zeroIdx=clamp(C.zeroIdx+(e.code==='PageUp'?1:-1),0,z.length-1);note('Zeroed for '+z[C.zeroIdx]+' m.');break;}
   case'Minus':case'Equal':sens=clamp(sens*(e.code==='Equal'?1.12:1/1.12),.25,4);try{localStorage.setItem(PREF.sens,sens.toFixed(3));}catch(_){}note('Sensitivity ×'+sens.toFixed(2));break;
-  /* (Word of command 7.380) said aloud, as the wheel's are (speak below) */
+  /* (Word of command 7.380) said aloud, as the order line's are (speak above) */
   case'KeyT':speak({kind:'follow'});break;
   case'KeyY':speak({kind:'hold'});break;
   case'KeyU':speak({kind:'suppress',at:aimPoint(400)});break;
@@ -549,8 +574,22 @@ addEventListener('keydown',(e     )=>{
 },true);
 /* Traverse's L (over, through or under a window, a wall, a fence, a car, a hedge, a gap) is in the switch above, shared
    with the telescope's both eyes by whether the sights are up (6.3.4). */
-addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='KeyE')eUsed=false;if(e.code==='Backquote')wheelUp('key');},true);
-addEventListener('blur',()=>{keys.clear();dropButtons();});
+addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='KeyE')eUsed=false;
+ if(e.code==='KeyV'&&VC.down){VC.down=false;if(!VC.used&&POV.control&&man){e.preventDefault();e.stopImmediatePropagation();vAlone(man);}}},true);
+addEventListener('blur',()=>{keys.clear();dropButtons();VC.down=false;});
+/* V let go with no mouse button pressed with it: as V always was. Close Quarters 2 (cqb-calls.js; design/CQB2.md §5.4): the
+   call the moment needs when he is in a clearing team ("GO!", "CLEAR!", "MOVE!", "MAN DOWN!"), a sound like anybody's:
+   his mates answer it if they hear it, and so may the room; in the dark with a night sight V stays the tube's. The command
+   room 7.9.6: over his shoulder, at a place only, where nothing hangs on what can be seen round a corner (in a fight the
+   camera stays in his head). Else his night sight up or down (nvg.ts). */
+function vAlone(u     ){
+ if(u.cqbt&&u.cqbt.team!=null&&sim.cqbPlayerCall&&!(sim.gogglesOn?sim.gogglesOn(u):u.nightSight&&sim.isDark&&sim.isDark())){
+  const w=sim.cqbPlayerCall(u);note(w?'“'+w+'”':'Nothing to call.');return;
+ }
+ if(sim.place){POV.mode=POV.mode==='shoulder'?'eyes':'shoulder';note(POV.mode==='shoulder'?'Over the shoulder (V again: the eyes).':'Through the eyes.');return;}
+ const N=(window       ).CinderNVG;if(N&&N.toggle)N.toggle(u);
+}
+
 function order(kind     ,at     ,text      ){
  const u     =man;if(!u)return;
  const p     =at||{x:u.x-Math.cos(C.look.yaw)*3,y:u.y-Math.sin(C.look.yaw)*3};
@@ -558,87 +597,263 @@ function order(kind     ,at     ,text      ){
  if(text)note(r==null?'Nobody left to hear it.':text);
 }
 
-/* ---- (Word of command 7.380) the order wheel ---------------------------------------------------------------------
-   Orders are words he says (word-of-command.ts sayOrder): the battle decides who heard them. The page only chooses
-   which, from what he is looking at (sim.wordContext), and shows what was said and who heard it. */
-let wheel     =null,lastOrder     =null,btns=0,swallow=0;
-const WHEEL_R=132,WHEEL_IN=34;
-const TOP     ={
- ground:[['move','MOVE\nTHERE'],['rush','RUSH\nTHERE'],['watch','WATCH\nTHERE'],['cover','TAKE COVER,\nFACE THERE'],['suppress','RAPID FIRE\nTHERE']],
- enemy:[['suppress','RAPID FIRE'],['assault','TAKE IT'],['flank','FLANK IT'],['cover','TAKE COVER'],['watch','WATCH IT']],
- building:[['clear','CLEAR IT'],['stack','STACK ON\nTHAT DOOR'],['flankin','ROUND THE\nBACK, IN'],['guard','WATCH\nTHE DOOR'],['defend','IN THERE,\nHOLD IT']],
- cover:[['takecover','GET\nBEHIND IT'],['move','MOVE\nTHERE'],['rush','RUSH\nTHERE'],['suppress','RAPID FIRE\nTHERE'],['watch','WATCH\nTHERE']],
- ours:[['mount','MOUNT UP'],['dismount','DEBUS'],['takecover','GET\nBEHIND IT'],['watch','WATCH\nTHERE'],['move','MOVE\nTHERE']],
- theirs:[['suppress','RAPID FIRE'],['assault','TAKE IT'],['flank','FLANK IT'],['watch','WATCH IT'],['takecover','GET\nBEHIND IT']]
-};
-/* Ten sectors, clockwise from the top: the thing he looks at across the top (its first order straight up), the same
-   five across the bottom (ON ME straight down). */
-function mainItems(c     ){
- const T=c.kind==='vehicle'?(c.own?TOP.ours:TOP.theirs):TOP[c.kind]||TOP.ground;
- const top=T.map(([kind,label]     )=>({kind,label,off:(kind==='mount'&&!c.seats)||(kind==='dismount'&&!c.ours)}));
- return[top[0],top[1],top[2],{kind:'withdraw',label:'BACK'},{kind:'hold',label:'HOLD'},{kind:'follow',label:'ON ME'},
-  {sub:'form',label:'FORMATION'},{again:true,label:'SAY AGAIN',off:!lastOrder},top[4],top[3]];
-}
-function formItems(){
- const sec=man&&sim.sectionAI?sim.sectionAI[man.squad]:null,w=sec&&sec.word||{},M=CinderSim.Simulation.wordModel||{spread:{}};
- const sp=w.spread||1,sh=w.shape||'wedge',near=(k     )=>Math.abs((M.spread[k]||1)-sp)<.01;
- return[{kind:'spread',spread:'close',label:'CLOSE UP',on:near('close')},{kind:'spread',spread:'normal',label:'NORMAL\nSPACING',on:near('normal')},
-  {kind:'spread',spread:'open',label:'SPREAD OUT',on:near('open')},{kind:'spread',spread:'wide',label:'OPEN RIGHT\nOUT',on:near('wide')},
-  {kind:'shape',shape:'file',label:'SINGLE\nFILE',on:sh==='file'},{kind:'shape',shape:'stagger',label:'STAGGERED',on:sh==='stagger'},
-  {kind:'shape',shape:'wedge',label:'ARROWHEAD',on:sh==='wedge'},{kind:'shape',shape:'line',label:'EXTENDED\nLINE',on:sh==='line'}];
-}
+/* ---- (Word of command 7.380) the order line --------------------------------------------------------------------------
+   Orders are words he says (word-of-command.ts sayOrder): the battle decides who heard them. He puts them as he would say
+   them: ENTER (or `) begins a line at the foot of the view and he types who, what, where, how and when, in any order ("A
+   team, rapid fire on that hedge, on my shot"; "Lemaître, watch our left"; "spread to eight metres, single file, move to
+   that wall"). As he types the battle reads it (readOrder) and the line shows what it understood (whom it is for, what,
+   where, how, when, the words his man will say) and what it did not. ENTER says it; ESC or ` puts it away; TAB finishes
+   the word, or on an empty line offers what fits what he looked at; UP and DOWN go back through what he has said; the
+   middle button begins a line where he looks, or marks "that" again. "That" and "there" are where his look ended when he
+   began, marked in the view. His feet stand while he types; his head still turns. (It took the place of a wheel of
+   ten fixed orders the same day: a sentence says who, where and when as well as what.) */
+let line     =null,lastOrder     =null,btns=0,swallow=0;
+const saidLines       =[];let sayIdx=-1;
 /* the man whose words they are: the one in his hands, on his feet or sat in a seat */
 const speaker=()=>man||(RIDE&&RIDE.u)||null;
-/* sat in a vehicle he speaks to its driver and the men in it (word-of-command.ts sayAboard), and gets out himself */
-function rideItems(){
- const v=RIDE&&RIDE.v,ours=v&&(v.occupants||[]).some((o     )=>!o.dismounted&&o.unitId!==RIDE.u.id);
- return[{kind:'move',label:'DRIVER,\nTAKE US THERE'},{kind:'rush',label:'FOOT DOWN,\nTHERE'},{kind:'hold',label:'DRIVER,\nSTOP HERE'},
-  {kind:'dismount',label:'EVERYBODY\nOUT',off:!ours},{getout:true,label:'HE GETS\nOUT'},{again:true,label:'SAY AGAIN',off:!lastOrder}];
+/* (Quick word) where he looks, and how he would show it: by hand alone while CAPS LOCK is on (his quiet), and with his
+   rifle rather than his arm while he is on his sights */
+let capsOn=false;
+const capsFrom=(e     )=>{if(e&&e.getModifierState)capsOn=!!e.getModifierState('CapsLock');};
+function viewNow(){const at=aimPoint(400);return{at:at?{x:at.x,y:at.y}:null,yaw:C?C.cam.yaw:POV.yaw,quiet:capsOn,sights:!!(C&&C.adsT>.5)};}
+function lineEl(){
+ let d     =document.getElementById('order-line');
+ if(d)return d;
+ const st=document.createElement('style');
+ st.textContent='#order-line{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);width:min(780px,72vw);z-index:60;font:12px/1.4 '+UIF+';color:#e9eef0;pointer-events:none;display:none}'+
+  '#order-line .ol-box{display:flex;align-items:center;gap:8px;background:rgba(14,20,24,.84);border-left:3px solid #f2c46b;padding:6px 10px;position:relative}'+
+  '#order-line .ol-mark{font-weight:bold;font-size:10px;letter-spacing:.1em;color:#f2c46b}'+
+  '#order-line input{flex:1;background:transparent;border:0;outline:0;color:#fff;font:bold 14px '+UIF+';caret-color:#f2c46b;pointer-events:auto;padding:0;min-width:0}'+
+  '#order-line .ol-ghost{position:absolute;top:6px;color:rgba(233,238,240,.38);font:bold 14px '+UIF+';white-space:pre;pointer-events:none}'+
+  '#order-line .ol-rows{display:flex;flex-direction:column;gap:3px;margin-bottom:4px}'+
+  '#order-line .ol-row{background:rgba(14,20,24,.7);padding:4px 10px}'+
+  '#order-line .ol-k{font-size:9px;font-weight:bold;letter-spacing:.1em;color:#f2c46b;margin:0 4px 0 12px}'+
+  '#order-line .ol-k.first{margin-left:0}'+
+  '#order-line .ol-said{color:#f2c46b;font-style:italic;margin-top:1px}'+
+  '#order-line .ol-err{color:#ff8a70}#order-line .ol-dim{color:rgba(233,238,240,.55)}'+
+  '#order-line .ol-hint.on{color:#fff;text-decoration:underline}'+
+  '#order-line .ol-foot{font-size:10px;color:rgba(233,238,240,.6);margin-top:3px}';
+ document.head.appendChild(st);
+ d=document.createElement('div');d.id='order-line';
+ d.innerHTML='<div class="ol-rows"></div><div class="ol-box"><span class="ol-mark">SAY</span><input type="text" spellcheck="false" autocomplete="off" maxlength="200"><span class="ol-ghost"></span></div>'+
+  '<div class="ol-foot">ENTER say it · TAB finish the word · ↑ ↓ what you said before · MIDDLE point again · ESC put it away</div>';
+ document.body.appendChild(d);
+ const inp=d.querySelector('input');
+ /* the line's own keys; nothing typed in it reaches his feet, his weapon or the battle's keys */
+ inp.addEventListener('keydown',(e     )=>{
+  e.stopPropagation();
+  if(e.key==='Enter'){e.preventDefault();lineSend();return;}
+  if(e.key==='Escape'||e.code==='Backquote'){e.preventDefault();lineClose();return;}
+  if(e.key==='Tab'){e.preventDefault();lineTab();return;}
+  if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();lineHist(e.key==='ArrowUp'?1:-1);return;}
+ });
+ inp.addEventListener('keyup',(e     )=>e.stopPropagation());
+ inp.addEventListener('keypress',(e     )=>e.stopPropagation());
+ inp.addEventListener('input',()=>{if(line)line.hint=-1;lineRead();});
+ return d;
 }
-function wheelDown(by     ){
+function lineOpen(){
  const u=speaker();if(!u||(!C&&!RIDE)||lent)return;
- if(wheel){if(!wheel.held)wheelPick();return;}
- if(!sim.sayOrder){note('Orders aloud are not in this battle.');return;}
- const at=aimPoint(400);
- if(RIDE){const v=RIDE.v;wheel={by,held:true,items:rideItems(),ctx:{kind:'ride',thing:(sim.vehicleClass?sim.vehicleClass(v).name:'vehicle'),d:at?Math.hypot(at.x-v.x,at.y-v.y):0},at,mx:0,my:0,sel:-1,t0:performance.now(),sub:null};return;}
- const c=at&&sim.wordContext?sim.wordContext(u,at):{kind:'ground',thing:'there',at:null,d:0};
- wheel={by,held:true,items:mainItems(c),ctx:c,at,mx:0,my:0,sel:-1,t0:performance.now(),sub:null};
+ if(!sim.readOrder||!sim.sayOrders){note('Orders in words are not in this battle.');return;}
+ if(line){lineClose();return;}
+ keys.clear();mouse.l=mouse.r=false;
+ line={view:viewNow(),hint:-1,read:null};
+ const el=lineEl(),inp=el.querySelector('input');
+ el.style.display='block';inp.value='';sayIdx=-1;
+ try{inp.focus({preventScroll:true});}catch(_){inp.focus();}
+ lineRead();
 }
-function wheelUp(by     ){
- const w=wheel;if(!w||!w.held||w.by!==by)return;
- if(w.sel<0){if(performance.now()-w.t0<280)w.held=false;else wheel=null;return;}
- wheelPick();
+function lineClose(){
+ line=null;
+ const el=document.getElementById('order-line');
+ if(el){el.style.display='none';const inp=el.querySelector('input');if(inp&&document.activeElement===inp)inp.blur();}
 }
-function wheelPick(){
- const w=wheel;if(!w)return;
- const it=w.sel>=0?w.items[w.sel]:null;
- if(!it||it.off){wheel=null;return;}
- if(it.sub==='form'){wheel={...w,items:formItems(),sub:'form',held:false,mx:0,my:0,sel:-1};return;}
- wheel=null;
- if(it.again){if(lastOrder)speak(lastOrder);return;}
- if(it.getout){getOut();return;}
- speak({kind:it.kind,at:w.at,spread:it.spread,shape:it.shape});
+/* the middle button with the line open: "that" is where he looks now */
+function linePin(){if(!line)return;line.view=viewNow();lineRead();}
+const esc=(s     )=>String(s==null?'':s).replace(/[&<>"]/g,(c     )=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}       )[c]);
+/* What the battle read in his words, as he types them */
+function lineRead(){
+ const el=document.getElementById('order-line');if(!el||!line)return;
+ const u=speaker(),inp     =el.querySelector('input'),rows     =el.querySelector('.ol-rows'),ghost     =el.querySelector('.ol-ghost');
+ const txt=inp.value;
+ if(!u){lineClose();return;}
+ if(!txt.trim()){
+  line.read=null;
+  const H=sim.orderHints?sim.orderHints(u,line.view.at):[];line.hints=H;
+  rows.innerHTML='<div class="ol-row ol-dim"><span class="ol-k first">TAB</span>'+H.slice(0,6).map((h     ,i     )=>'<span class="ol-hint'+(i===line.hint?' on':'')+'">'+esc(h)+'</span>').join(' · ')+'</div>';
+  ghost.textContent='';return;
+ }
+ const R=sim.readOrder(u,txt,line.view);line.read=R;
+ let h='';
+ for(const r of R.orders){
+  if(r.error){h+='<div class="ol-row ol-err">'+esc(r.error)+'</div>';continue;}
+  h+='<div class="ol-row"><span class="ol-k first">TO</span>'+esc(r.who)+'<span class="ol-k">DO</span>'+esc(r.what)+
+   (r.where?'<span class="ol-k">AT</span>'+esc(r.where):'')+(r.how?'<span class="ol-k">HOW</span>'+esc(r.how):'')+
+   '<span class="ol-k">WHEN</span>'+esc(r.when)+(r.note?' <span class="ol-dim">('+esc(r.note)+')</span>':'')+
+   '<div class="ol-said">“'+esc(r.said)+'”</div></div>';
+ }
+ if(R.again)h+='<div class="ol-row ol-dim">'+(lastOrder?'says again what he said last':'nothing said yet to say again')+'</div>';
+ if(R.rest.length)h+='<div class="ol-row ol-err ol-dim">not understood: '+esc(R.rest.join(' · '))+'</div>';
+ rows.innerHTML=h;
+ /* the rest of the word, faint after what he has typed: TAB takes it */
+ const g=finish(txt);line.ghost=g;
+ if(g){const cx=(lineRead       ).cx||((lineRead       ).cx=document.createElement('canvas').getContext('2d'));cx.font=getComputedStyle(inp).font;
+  ghost.style.left=(inp.offsetLeft+cx.measureText(txt).width)+'px';ghost.textContent=g;}else ghost.textContent='';
 }
-function wheelSteer(dx     ,dy     ){
- const w=wheel;if(!w)return;
- w.mx+=dx;w.my+=dy;const l=Math.hypot(w.mx,w.my);
- if(l>WHEEL_R){w.mx*=WHEEL_R/l;w.my*=WHEEL_R/l;}
- const N=w.items.length;
- w.sel=Math.hypot(w.mx,w.my)<WHEEL_IN*.8?-1:((Math.round((Math.atan2(w.mx,-w.my)/(Math.PI*2))*N)%N)+N)%N;
+/* the end of the phrase or name he has begun (the last one to three words typed), from the words the line knows */
+function finish(txt     ){
+ if(!sim.orderWords||/\s$/.test(txt))return'';
+ const low=txt.toLowerCase(),W=sim.orderWords(speaker());
+ for(let k=3;k>=1;k--){
+  const m=low.match(new RegExp('(?:^|[\\s,;])((?:\\S+\\s+){'+(k-1)+'}\\S+)$'));if(!m)continue;
+  const tail=m[1],hit=W.find((p     )=>p.toLowerCase().startsWith(tail)&&p.length>tail.length);
+  if(hit)return hit.slice(tail.length);
+ }
+ return'';
 }
-/* He says it; the battle answers what was said, or why nothing was. */
+function lineTab(){
+ const el=lineEl(),inp=el.querySelector('input');
+ if(!inp.value.trim()&&line&&line.hints&&line.hints.length){line.hint=(line.hint+1)%line.hints.length;inp.value=line.hints[line.hint];const k=line.hint;lineRead();line.hint=k;return;}
+ if(line&&line.ghost){inp.value+=line.ghost+(/[a-z]$/i.test(line.ghost)?' ':'');lineRead();}
+}
+function lineHist(d     ){
+ if(!saidLines.length)return;
+ sayIdx=clamp(sayIdx+d,-1,saidLines.length-1);
+ const inp=lineEl().querySelector('input');inp.value=sayIdx<0?'':saidLines[sayIdx];lineRead();
+}
+/* ENTER: what was understood is said, one order after another; what was not stays on the line to be put right */
+function lineSend(){
+ const u=speaker(),el=lineEl(),inp=el.querySelector('input'),txt=inp.value.trim();
+ if(!u||!line||!txt){lineClose();return;}
+ let R=sim.readOrder(u,txt,line.view);
+ if(R.again&&!R.orders.length){
+  if(!lastOrder){lineRead();return;}
+  if(lastOrder.o){lineClose();speak(lastOrder.o);return;}
+  R=sim.readOrder(u,lastOrder.txt,lastOrder.view);
+ }
+ const ok=R.orders.filter((r     )=>!r.error);
+ if(!ok.length){lineRead();return;}
+ const out=sim.sayOrders(u,ok.map((r     )=>r.o));
+ const bad=out.find((r     )=>r&&r.error);
+ if(bad){note(bad.error,2800);lineRead();return;}
+ lastOrder={txt:R.again?lastOrder.txt:txt,view:line.view};
+ if(saidLines[0]!==txt)saidLines.unshift(txt);if(saidLines.length>40)saidLines.pop();
+ const errs=R.orders.filter((r     )=>r.error);
+ if(errs.length)note('Not said: '+errs.map((r     )=>r.error).join(' · '),3600);
+ else if(out[0]&&out[0].queued)note('He says it when he has finished what he is saying.',2400);
+ lineClose();
+}
+/* ---- (Quick word) the order button ---------------------------------------------------------------------------------
+   MIDDLE. A tap says the one order that fits what he looks at; a flick (pressed, the mouse moved a little one way, let
+   go) says one of eight by the way it went, each way the same kind of order whatever he looks at; held still a moment,
+   the ring shows the eight in his words and he lets go on one, or in the middle to say nothing. While it is down the
+   mouse is the flick's (his head stays where it was), 1 2 3 name A team, B team or the gunner, and ESC puts it away.
+   The battle says them (word-of-command.ts sayQuick): the order line's own sentences, heard as the line's are. The
+   wheel of fixed orders it grew from asked for a look and a choice every time; a tap or a flick asks for neither. */
+let quick     =null;
+const RING_R=124,RING_IN=30;
+const quickModel=()=>((CinderSim.Simulation.wordModel||{}).quick)||{flick:24,still:.22};
+function quickDown(){
+ const u=speaker();if(!u||(!C&&!RIDE)||lent)return;
+ if(!sim.sayQuick){lineOpen();return;}
+ const view=viewNow();
+ quick={t0:performance.now(),dx:0,dy:0,view,who:null,shown:false,sel:-1,Q:sim.quickOrders(u,view,null)};
+}
+function quickSteer(dx     ,dy     ){
+ const q=quick;if(!q)return;
+ q.dx+=dx;q.dy+=dy;const l=Math.hypot(q.dx,q.dy);
+ if(l>RING_R){q.dx*=RING_R/l;q.dy*=RING_R/l;}
+ const S     =CinderSim.Simulation;q.sel=S.quickSlot?S.quickSlot(q.dx,q.dy):-1;
+}
+/* held still past the moment a flick takes: the ring, to choose by eye */
+function quickTick(){const q=quick;if(q&&!q.shown&&q.sel<0&&performance.now()-q.t0>quickModel().still*1000)q.shown=true;}
+function quickWho(n     ){
+ const q=quick,u=speaker();if(!q||!u)return;
+ const w=['A team','B team','gunner'][n-1]||null;
+ q.who=q.who===w?null:w;q.Q=sim.quickOrders(u,q.view,q.who);
+}
+/* let go: a flick or the ring's choice says that one; a tap, the one that fits; held and let go in the middle, nothing */
+function quickUp(){
+ const q=quick;quick=null;
+ const u=speaker();if(!q||!u)return;
+ const pick=q.sel>=0?q.sel:q.shown?null:'tap';
+ if(pick==null)return;
+ const r=sim.sayQuick(u,q.view,pick,q.who);
+ if(!r||r.error){if(r)note(r.error,2600);return;}
+ const bad=(r.said||[]).find((x     )=>x&&x.error);
+ if(bad){note(bad.error,2600);return;}
+ if(r.said&&r.said[0]&&r.said[0].queued)note('He says it when he has finished what he is saying.',2400);
+ lastOrder={txt:(q.who&&r.text!=='go'?q.who+', ':'')+r.text,view:q.view};
+}
+/* the eight's words on two lines at most: at the comma, else at the middle space */
+function twoLines(t     ){
+ t=String(t||'').toUpperCase();
+ const c=t.indexOf(', ');if(c>0)return[t.slice(0,c),t.slice(c+2)];
+ if(t.length<=12)return[t];
+ const m=t.length/2;let b=-1;for(let i=0;i<t.length;i++)if(t[i]===' '&&(b<0||Math.abs(i-m)<Math.abs(b-m)))b=i;
+ return b>0?[t.slice(0,b),t.slice(b+1)]:[t];
+}
+function drawQuick(ctx     ,W     ,H     ){
+ const q=quick;if(!q)return;
+ const Q=q.Q||{ring:[]},cx=W/2,cy=H/2,R=RING_R,r0=RING_IN,step=Math.PI/4;
+ ctx.save();ctx.textAlign='center';
+ /* to whom, once he names them */
+ if(q.who){ctx.font='bold 11px '+UIF;const s='TO '+q.who.toUpperCase(),tw=ctx.measureText(s).width+14;
+  ctx.fillStyle='rgba(14,20,24,.78)';ctx.fillRect(cx-tw/2,cy-(q.shown?R+46:58),tw,18);ctx.fillStyle='#f2c46b';ctx.fillText(s,cx,cy-(q.shown?R+33:45));}
+ /* by hand alone: said so, over the ring or the flick */
+ if(q.view&&q.view.quiet){ctx.font='bold 10px '+UIF;const s='BY HAND · NO WORDS',tw=ctx.measureText(s).width+12,yy=cy-(q.shown?RING_R+(q.who?68:46):q.who?80:58);
+  ctx.fillStyle='rgba(14,20,24,.78)';ctx.fillRect(cx-tw/2,yy-13,tw,17);ctx.fillStyle='#9fe1cb';ctx.fillText(s,cx,yy);}
+ if(!q.shown){
+  /* a flick on its way: only the order it will say, small, out the way it goes; nothing else over his eyes */
+  const it=q.sel>=0?Q.ring[q.sel]:null;
+  if(it){const am=-Math.PI/2+q.sel*step,lx=cx+Math.cos(am)*58,ly=cy+Math.sin(am)*58,s=it.text.toUpperCase();
+   ctx.font='bold 11px '+UIF;const tw=ctx.measureText(s).width+12;
+   ctx.fillStyle='rgba(14,20,24,.72)';ctx.fillRect(lx-tw/2,ly-12,tw,17);ctx.fillStyle=it.error?'rgba(233,238,240,.4)':'#f2c46b';ctx.fillText(s,lx,ly+1);}
+  ctx.restore();return;
+ }
+ /* the door the house's orders are about */
+ const door=Q.kind==='building'&&Q.door;
+ if(door&&POV.project){const p=POV.project(door.x,door.y,(sim.heightAt?sim.heightAt(door.x,door.y):0)+1.1);
+  if(p&&isFinite(p.x)&&Math.hypot(p.x-cx,p.y-cy)>R+8){ctx.strokeStyle='#f2c46b';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(p.x,p.y-8);ctx.lineTo(p.x+8,p.y);ctx.lineTo(p.x,p.y+8);ctx.lineTo(p.x-8,p.y);ctx.closePath();ctx.stroke();
+   ctx.fillStyle='#f2c46b';ctx.font='bold 10px '+UIF;ctx.fillText('THAT DOOR',p.x,p.y-12);}}
+ for(let i=0;i<8;i++){
+  const it=Q.ring[i],a0=-Math.PI/2+(i-.5)*step,a1=a0+step,off=!it||!!it.error;
+  ctx.beginPath();ctx.arc(cx,cy,R,a0,a1);ctx.arc(cx,cy,r0,a1,a0,true);ctx.closePath();
+  ctx.fillStyle=i===q.sel&&!off?'rgba(242,196,107,.36)':'rgba(14,20,24,.66)';ctx.fill();
+  ctx.strokeStyle='rgba(233,238,240,.18)';ctx.lineWidth=1;ctx.stroke();
+  if(!it)continue;
+  const am=-Math.PI/2+i*step,lr=(R+r0)/2+4,lx=cx+Math.cos(am)*lr,ly=cy+Math.sin(am)*lr,L=twoLines(it.text);
+  ctx.font='bold 10px '+UIF;ctx.fillStyle=off?'rgba(233,238,240,.28)':i===q.sel?'#fff6e0':'#e9eef0';
+  L.forEach((t     ,k     )=>ctx.fillText(t,lx,ly+(k-(L.length-1)/2)*12+3));
+ }
+ ctx.fillStyle='rgba(14,20,24,.85)';ctx.beginPath();ctx.arc(cx,cy,r0-2,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#f2c46b';ctx.font='bold 9px '+UIF;
+ const what=Q.kind==='ride'?'IN THE CAB':String(Q.thing==='there'||!Q.thing?'THE GROUND':Q.thing).toUpperCase();
+ ctx.fillText(what.length>14?what.slice(0,13)+'…':what,cx,cy-2);
+ ctx.fillStyle='#cfd8dc';ctx.fillText(Q.d?Math.round(Q.d)+' m':'',cx,cy+10);
+ ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(cx+q.dx,cy+q.dy,3,0,Math.PI*2);ctx.fill();
+ /* what he will say, in the words he would use now */
+ const it=q.sel>=0?Q.ring[q.sel]:null;
+ const line=it?(it.error?it.error:'“'+it.said+'”'):'let go here: nothing is said';
+ ctx.font='bold 12px '+UIF;const tw=ctx.measureText(line).width+22;
+ ctx.fillStyle='rgba(14,20,24,.72)';ctx.fillRect(cx-tw/2,cy+R+12,tw,22);ctx.fillStyle=it&&!it.error?'#f2c46b':'rgba(233,238,240,.7)';ctx.fillText(line,cx,cy+R+27);
+ ctx.font='10px '+UIF;ctx.fillStyle='rgba(233,238,240,.7)';
+ ctx.fillText('let go on one to say it · 1 2 3 with it: A team, B team, gunner · ESC: put it away',cx,cy-R-12);
+ ctx.restore();
+}
+/* He says it (the keys T Y U J K N); the battle answers what was said, or why nothing was. */
 function speak(o     ){
  const u=speaker();if(!u)return;
  if(!sim.sayOrder){const map     ={follow:'move',hold:'hold',suppress:'suppress',assault:'assault',cover:'cover',withdraw:'withdraw'};if(map[o.kind])order(map[o.kind],o.at,'Said.');return;}
- const r=sim.sayOrder(u,o);
+ const r=sim.sayOrders?sim.sayOrders(u,[o])[0]:sim.sayOrder(u,o);
  if(!r)return;
  if(r.error){note(r.error,2800);return;}
- lastOrder={kind:o.kind,at:o.at,spread:o.spread,shape:o.shape};
+ lastOrder={o:{kind:o.kind,at:o.at,spread:o.spread,shape:o.shape}};
 }
 /* ---- (Word of command 7.380) riding ---------------------------------------------------------------------------------
    The man in his hands sat in a vehicle, by his own E at its door (embark.ts boardByHand) or with his section: the eye goes
    to his seat (gl-world.js, POV.mode 'seat'), the mouse turns his head as far as a neck turns, E gets him out by his door
-   (getOutByHand), and the wheel's orders go to its driver and the men in it. He stays the player's (possessed) through it:
+   (getOutByHand), and the order line's orders go to its driver and the men in it. He stays the player's (possessed) through it:
    out of the door, he is in the player's hands again; only a look elsewhere (the map, another view) lets him go. */
 let RIDE     =null;
 const SEAT_NECK={yaw:1.75,up:.85,down:.95};
@@ -647,14 +862,14 @@ function rideOn(u     ){
  if(!v)return false;
  RIDE={u,v};
  document.body.classList.remove('pov-control');
- POV.control=false;POV.ctrl=null;C=null;man=null;build=null;wheel=null;
+ POV.control=false;POV.ctrl=null;C=null;man=null;build=null;lineClose();
  keys.clear();mouse.l=mouse.r=mouse.lEdge=false;mouse.dx=mouse.dy=0;btns=0;swallow=0;
  GL.setPOV(v,'seat');POV.seatOf=u.id;
- note('Sat in the '+(sim.vehicleClass?sim.vehicleClass(v).name:'vehicle')+'. E: out again · MIDDLE or `: orders',3200);
+ note('Sat in the '+(sim.vehicleClass?sim.vehicleClass(v).name:'vehicle')+'. E: out again · ENTER: orders in words',3200);
  return true;
 }
 function rideOff(release     ){
- const u=RIDE&&RIDE.u;RIDE=null;POV.seatOf=null;wheel=null;
+ const u=RIDE&&RIDE.u;RIDE=null;POV.seatOf=null;lineClose();
  if(release&&u&&sim.release)sim.release(u);
 }
 function getOut(){
@@ -670,7 +885,7 @@ function rideTick(){
  /* looked away from his seat (the map, another of the vehicle's views): he is his section's again. Not POV.on: the
     camera sets that only when it draws a frame, and a tick can come before one (a hidden pane, a stepped battle) */
  if(POV.target!==R.v||POV.mode!=='seat'){rideOff(true);return;}
- if(wheel){wheelSteer(mouse.dx,mouse.dy);}
+ if(quick){quickTick();quickSteer(mouse.dx,mouse.dy);}
  else{const k=.0021*sens;POV.yawOff=clamp(POV.yawOff+mouse.dx*k,-SEAT_NECK.yaw,SEAT_NECK.yaw);POV.pitchOff=clamp(POV.pitchOff-mouse.dy*k,-SEAT_NECK.down,SEAT_NECK.up);}
  mouse.dx=0;mouse.dy=0;
 }
@@ -681,49 +896,36 @@ function rideHud(ctx     ,W     ,H     ){
  const out=(v.egress&&v.egress.queue||[]).some((x     )=>x.unitId===u.id);
  ctx.save();ctx.font='bold 12px '+UIF;ctx.textAlign='left';ctx.fillStyle='#e9eef0';
  ctx.fillText(nameOf(u)+' · in the '+name+(u.seat!=null?', seat '+(u.seat+1):'')+(out?' · getting out':''),16,H-16);
- const CK=(window       ).CinderKeys,row='{E} get out · {MIDDLE} or {`} orders · {T} on me · {Y} hold · {N} back · {F} the wheel · {ESC} the map';
+ const CK=(window       ).CinderKeys,row='{E} get out · {ENTER} orders in words · {T} on me · {Y} hold · {N} back · {F} the wheel · {ESC} the map';
  if(CK&&CK.strip)CK.strip(ctx,W,H,[row],{bottom:H-14,left:300,right:W-16,above:H-60});
  else{ctx.font='10px '+UIF;ctx.textAlign='center';ctx.fillText(row.replace(/[{}]/g,''),W/2,H-30);}
  ctx.restore();
  drawWord(ctx,W,H,u);
- drawWheel(ctx,W,H);
+ drawLine(ctx,W,H);
+ drawQuick(ctx,W,H);
 }
-function drawWheel(ctx     ,W     ,H     ){
- const w=wheel;if(!w)return;
- const cx=W/2,cy=H/2,R=WHEEL_R,r0=WHEEL_IN,N=w.items.length,step=Math.PI*2/N;
- ctx.save();
- /* the door the house orders are about (the nearest to where he looks: the thing itself is under the hub) */
- const door=w.ctx&&w.ctx.door;
- if(door&&POV.project&&!w.sub){const q=POV.project(door.x,door.y,(sim.heightAt?sim.heightAt(door.x,door.y):0)+1.1);
-  if(q&&isFinite(q.x)&&Math.hypot(q.x-cx,q.y-cy)>R+8){ctx.strokeStyle='#f2c46b';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(q.x,q.y-8);ctx.lineTo(q.x+8,q.y);ctx.lineTo(q.x,q.y+8);ctx.lineTo(q.x-8,q.y);ctx.closePath();ctx.stroke();
-   ctx.fillStyle='#f2c46b';ctx.font='bold 10px '+UIF;ctx.textAlign='center';ctx.fillText('THAT DOOR',q.x,q.y-12);}}
- for(let i=0;i<N;i++){
-  const it=w.items[i],a0=-Math.PI/2+(i-.5)*step,a1=a0+step;
-  ctx.beginPath();ctx.arc(cx,cy,R,a0,a1);ctx.arc(cx,cy,r0,a1,a0,true);ctx.closePath();
-  ctx.fillStyle=i===w.sel&&!it.off?'rgba(242,196,107,.36)':'rgba(14,20,24,.68)';ctx.fill();
-  ctx.strokeStyle='rgba(233,238,240,.2)';ctx.lineWidth=1;ctx.stroke();
-  const am=-Math.PI/2+i*step,lr=(R+r0)/2+5,lx=cx+Math.cos(am)*lr,ly=cy+Math.sin(am)*lr;
-  ctx.font='bold 10px '+UIF;ctx.textAlign='center';
-  ctx.fillStyle=it.off?'rgba(233,238,240,.25)':i===w.sel?'#fff6e0':it.sub||it.again?'#f2c46b':'#e9eef0';
-  const lines=String(it.label).split('\n');
-  lines.forEach((t     ,k     )=>ctx.fillText(t+(it.sub&&k===lines.length-1?' ▸':''),lx,ly+(k-(lines.length-1)/2)*12+3));
-  if(it.on){ctx.fillStyle='#f2c46b';ctx.beginPath();ctx.arc(lx,ly+(lines.length*6)+6,2.5,0,Math.PI*2);ctx.fill();}
- }
- ctx.fillStyle='rgba(14,20,24,.85)';ctx.beginPath();ctx.arc(cx,cy,r0-2,0,Math.PI*2);ctx.fill();
- ctx.fillStyle='#f2c46b';ctx.font='bold 9px '+UIF;ctx.textAlign='center';
- const c=w.ctx||{};
- const what=w.sub==='form'?'HIS SECTION':c.kind==='ride'?'IN THE '+String(c.thing||'').toUpperCase():String(c.thing==='there'?'THE GROUND':c.thing||'').toUpperCase();
- ctx.fillText(what.length>16?what.slice(0,15)+'…':what,cx,cy-2);
- ctx.fillStyle='#cfd8dc';ctx.fillText(w.sub==='form'?'SPACING · SHAPE':c.d?Math.round(c.d)+' m':'',cx,cy+10);
- ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(cx+w.mx,cy+w.my,3,0,Math.PI*2);ctx.fill();
- /* what he will say, in the words he would use now */
- const it=w.sel>=0?w.items[w.sel]:null;
+/* With the line open, the places the orders being read are about, in the view: "that" where his look ended, each order's
+   own place (a clock bearing, a side, the building he named), and the door of a house order. */
+function drawLine(ctx     ,W     ,H     ){
+ if(!line||!POV.project)return;
+ const R=line.read,pts       =[],seen=new Set();
+ /* one mark a place: two orders about the same house share its mark (and its door's) */
+ const add=(p     ,label     ,diamond     )=>{const k=Math.round(p.x)+':'+Math.round(p.y);if(seen.has(k))return;seen.add(k);pts.push({p,label,diamond});};
+ for(const r of R&&R.orders||[])if(r.o&&r.o.at){add(r.o.at,String(r.o.thing||'there'),false);if(r.o.door)add(r.o.door,'that door',true);}
+ if(!pts.length&&line.view.at)add(line.view.at,'that',false);
+ ctx.save();ctx.font='bold 10px '+UIF;ctx.textAlign='center';ctx.lineWidth=1.6;
  const who=speaker();
- let line=it&&!it.off&&!it.sub&&who?(it.again?(sim.wordLast&&sim.wordLast.by===who.id?sim.wordLast.text:''):it.getout||c.kind==='ride'?'':sim.wordText?sim.wordText(who,{kind:it.kind,spread:it.spread,shape:it.shape,thing:c.thing}):''):'';
- if(line){line='“'+line+'”';ctx.font='bold 12px '+UIF;const tw=ctx.measureText(line).width+22;
-  ctx.fillStyle='rgba(14,20,24,.72)';ctx.fillRect(cx-tw/2,cy+R+12,tw,22);ctx.fillStyle='#f2c46b';ctx.fillText(line,cx,cy+R+27);}
- ctx.font='10px '+UIF;ctx.fillStyle='rgba(233,238,240,.7)';
- ctx.fillText(w.held?'let go on an order to say it · in the middle: say nothing':'LEFT say it · RIGHT or ESC put it away',cx,cy-R-12);
+ for(const k of pts){
+  const p=k.p,q=POV.project(p.x,p.y,(sim.heightAt?sim.heightAt(p.x,p.y):0)+(k.diamond?1.1:.6));if(!q||!isFinite(q.x)||!isFinite(q.y))continue;
+  const x=clamp(q.x,14,W-14),y=clamp(q.y,24,H-120),off=x!==q.x||y!==q.y;
+  ctx.strokeStyle='#f2c46b';ctx.beginPath();
+  if(k.diamond){ctx.moveTo(x,y-8);ctx.lineTo(x+8,y);ctx.lineTo(x,y+8);ctx.lineTo(x-8,y);ctx.closePath();}
+  else{ctx.arc(x,y,9,0,Math.PI*2);ctx.moveTo(x,y-15);ctx.lineTo(x,y-5);ctx.moveTo(x,y+5);ctx.lineTo(x,y+15);ctx.moveTo(x-15,y);ctx.lineTo(x-5,y);ctx.moveTo(x+5,y);ctx.lineTo(x+15,y);}
+  ctx.stroke();
+  /* the name above a place, below a door, so a door in front of its own house does not hide the house's name */
+  const t=(off?'◂ ':'')+k.label.toUpperCase()+(who?' · '+Math.round(Math.hypot(p.x-who.x,p.y-who.y))+' m':''),tw=ctx.measureText(t).width+10,ty=k.diamond?y+14:y-31;
+  ctx.fillStyle='rgba(14,20,24,.72)';ctx.fillRect(x-tw/2,ty,tw,14);ctx.fillStyle='#f2c46b';ctx.fillText(t,x,ty+11);
+ }
  ctx.restore();
 }
 /* What he said and who heard it: the words, how many of his section registered them and why the rest did not, and a
@@ -733,10 +935,13 @@ function drawWord(ctx     ,W     ,H     ,u     ){
  let s='“'+L.text+'”';
  if(!L.aboard){
   const told=L.done||L.heard||L.lost;
-  s+=told?' · '+L.heard+' of '+L.of+' heard':' · saying it';
+  /* (Quick word) shown by hand alone: who saw it; pointed: who has it (heard it, and saw where) */
+  const verb=L.quiet?'saw it':L.shown?'have it':'heard';
+  s+=told?' · '+L.heard+' of '+L.of+' '+verb:L.quiet?' · signalling':' · saying it';
   if(L.radio)s+=L.radio.done?(L.radio.heard?' · '+L.radio.heard+' on the radio':' · nobody on the radio'):' · on the radio';
   if(L.passed)s+=' · passed on';
-  if(L.lost&&L.heard<L.of){const p=[];if(L.lost.far)p.push(L.lost.far+' too far');if(L.lost.din)p.push(L.lost.din+' lost in the din');if(L.lost.fire)p.push(L.lost.fire+' under the firing');if(p.length)s+=' ('+p.join(', ')+')';}
+  if(L.lost&&L.heard<L.of){const p=[];if(L.lost.far)p.push(L.lost.far+' too far');if(L.lost.din)p.push(L.lost.din+' lost in the din');if(L.lost.fire)p.push(L.lost.fire+' under the firing');if(L.lost.unseen)p.push(L.lost.unseen+' did not see where');if(p.length)s+=' ('+p.join(', ')+')';}
+  if(L.where!=null){const w=sim.unitById?sim.unitById(L.where):null;s+=' · “Where?”'+(w&&w.name?' ('+String(w.name).split(' ').pop()+')':'');}
  }
  ctx.save();ctx.font='bold 12px '+UIF;ctx.textAlign='center';
  const y=POV.glass?52:Math.round(H*.12),tw=ctx.measureText(s).width+24;
@@ -780,22 +985,27 @@ function setButtons(l     ,r     ){
  mouse.l=l;mouse.r=r;
 }
 function readButtons(e     ){
+ capsFrom(e);
  if(!POV.control&&!RIDE)return;
  const b=document.pointerLockElement===canvas()?(e.buttons|0):0;
- /* (Word of command 7.380) the middle button holds the order wheel; while it is up the left chooses and the right puts it
-    away, and neither fires nor raises the sights (a button that chose stays out of the weapon until it is let go) */
+ /* (Word of command 7.380) the middle button begins an order in words where he looks, or, the line open, points "that"
+    again; while the line is open the other buttons neither fire nor raise the sights (one pressed then stays out of the
+    weapon until it is let go). (Quick word) Without the line, the middle button is the order button: pressed, a quick
+    order begins; let go, it is said (quickUp). While it is down, the other buttons are kept out of the weapon as well. */
  const was=btns;btns=b;swallow&=b;
- if((b&4)&&!(was&4))wheelDown('mouse');
- if(!(b&4)&&(was&4))wheelUp('mouse');
- if(wheel){
-  if((b&1)&&!(was&1)){swallow|=1;wheelPick();}
-  if((b&2)&&!(was&2)){swallow|=2;wheel=null;}
+ /* the mouse let go of (the browser's ESC, another window): a quick order half made is put away, not said */
+ if(quick&&document.pointerLockElement!==canvas())quick=null;
+ if((b&4)&&!(was&4)){if(line)linePin();else quickDown();}
+ if(!(b&4)&&(was&4)&&quick)quickUp();
+ if(line||quick){
+  if((b&1)&&!(was&1))swallow|=1;
+  if((b&2)&&!(was&2))swallow|=2;
   setButtons(false,false);return;
  }
  if(RIDE)return;
  setButtons(!!(b&1)&&!(swallow&1),!!(b&2)&&!(swallow&2));
 }
-function dropButtons(){setButtons(false,false);mouse.lEdge=false;btns=0;swallow=0;wheel=null;}
+function dropButtons(){setButtons(false,false);mouse.lEdge=false;btns=0;swallow=0;quick=null;}
 function wire(){
  const c     =canvas();if(!c||c._ctrlWired)return;c._ctrlWired=true;
  c.addEventListener('pointerdown',(e     )=>{
@@ -815,6 +1025,8 @@ function wire(){
  c.addEventListener('wheel',(e     )=>{
   if(!POV.control)return;e.preventDefault();e.stopImmediatePropagation();
   if(lent){if(lent.wheel)lent.wheel(e.deltaY);return;}
+  /* (Each hand) his hands his own: the wheel takes them further out ahead of his eye or nearer, holding or not */
+  if(OWN.slot==='hands'){OWN.reach=clamp(OWN.reach-e.deltaY*.0005,.22,.72);return;}
   /* (Edge to edge 7.299) the build menu open: the wheel goes down and up its rows, a row a notch (a trackpad's small
      turns added up to one) */
   if(build){const K=buildKinds();if(!K)return;build.acc+=e.deltaY;if(Math.abs(build.acc)<50)return;
@@ -835,6 +1047,116 @@ document.addEventListener('pointerlockchange',()=>{if(POV.control&&document.poin
 document.addEventListener('visibilitychange',()=>{if(document.hidden){keys.clear();dropButtons();}});
 
 /* Where the line from the eye along the view lands: the first thing it meets, or the ground. */
+/* (Each hand) His hands each his own (grips.ts), the man in the player's hands: his eye for the battle's hands to take
+   their places from, and each hand where the button wants it. Held down, an empty hand goes to the loose thing his eye's
+   line meets within his reach (or, nothing there, ahead along his eye as far as the wheel sets) and takes what comes into
+   its palm; a hand that holds goes to that place ahead of his eye, so a turn of his head or body swings what it holds.
+   Let go, the hand opens (the thing goes on as it was going) and comes down to his side. */
+function ownHands(u     ){
+ if(!sim.handsOwn||!sim.handTo)return;
+ const G=sim.handsOwn(u);
+ sim.handsView(u,{x:C.cam.x,y:C.cam.y,z:C.cam.z,yaw:C.cam.yaw,pitch:C.cam.pitch});
+ /* (Each hand) juggling (juggle.ts): his hands are the pattern's until it ends */
+ if(G.jug)return;
+ /* (Each hand) the gun V put in his hands: while it is in a hand, or within his arm's reach, each button is that hand on
+    its own grip; out of reach and in neither, it is a thing on the ground like any other */
+ let gun=VC.gun&&sim.things&&sim.things.indexOf(VC.gun)>=0?VC.gun:null;
+ if(gun&&G.L.t!==gun&&G.R.t!==gun&&Math.hypot(gun.px-C.cam.x,gun.py-C.cam.y,gun.pz-C.cam.z)>G.arm+.4)gun=null;
+ if(!gun){VC.gun=null;VC.keep.L=VC.keep.R=null;}
+ const near=gun?null:reachPoint(u);
+ for(const side of ['L','R']){
+  const X=side==='L'?G.L:G.R,sg=side==='L'?-1:1,down=side==='L'?mouse.l:mouse.r;
+  if(!down){sim.handTo(u,side,{want:false,loc:[.3,sg*.2,-.55]});if(gun&&X.t!==gun)VC.keep[side]=null;continue;}
+  if(gun){gunHand(u,G,X,side,gun);continue;}
+  /* both hands down on nothing yet go a hand's breadth apart; on what his eye meets, the empty one goes to it */
+  const loc=[OWN.reach,sg*.1,-.12];
+  if(!X.t&&near)sim.handTo(u,side,{want:true,loc,at3:[near[0]+(G.L.t||G.R.t?0:sg*.04),near[1],near[2]]});
+  else sim.handTo(u,side,{want:true,loc,at3:null});
+ }
+}
+/* (Each hand) One hand of his, its button down, and the gun V put in his hands. Holding it: where it took hold, in his
+   eye's frame, kept (the two hands keep the gun's own length between them, and a turn of his eye swings it), the wheel
+   taking both nearer or further; a hand that took hold again keeps the place it took it at. Empty: to its own grip on
+   the gun (throwing.ts grips: his right to the pistol grip, his left to the handguard; on a pistol, both to its grip). */
+function gunHand(u     ,G     ,X     ,side        ,gun     ){
+ const sh=OWN.reach-VC.reach0;
+ if(X.t===gun){
+  if(!VC.keep[side]&&X.p){
+   const cy=Math.cos(C.cam.yaw),sy=Math.sin(C.cam.yaw),cp=Math.cos(C.cam.pitch),sp=Math.sin(C.cam.pitch);
+   const d=[X.p[0]-C.cam.x,X.p[1]-C.cam.y,X.p[2]-C.cam.z];
+   VC.keep[side]=[d[0]*cy*cp+d[1]*sy*cp+d[2]*sp,-d[0]*sy+d[1]*cy,-d[0]*cy*sp-d[1]*sy*sp+d[2]*cp];
+   VC.keep[side][0]-=sh;
+  }
+  const k=VC.keep[side];
+  sim.handTo(u,side,{want:true,loc:[k[0]+sh,k[1],k[2]],at3:null});
+  return;
+ }
+ if(X.t){sim.handTo(u,side,{want:true,at3:null});return;}
+ const g=sim.thingGripPoint&&(sim.thingGripPoint(gun,side)||sim.thingGripPoint(gun,'R'));
+ sim.handTo(u,side,{want:true,loc:[OWN.reach,(side==='L'?-1:1)*.1,-.12],at3:g||null});
+}
+/* (Each hand) V and a button: the gun he holds out of his kit and into his own hands as itself (grips.ts
+   handsTakeWeapon), where it is in his hands as it is drawn (C.wf, from its rear sight: its middle about 8 cm ahead of
+   that and 7 cm under, EST), the hand of each button down on its own grip. From then on his hands are his (1). */
+function vTake(u     ){
+ VC.used=true;
+ if(!sim.handsTakeWeapon){note('His hands are not his own here.');return;}
+ if(u.carry){note('His hands are full.');return;}
+ if(u.hands){note('His hands are busy.');return;}
+ const f=C.wf,pose=f?{p:[f.O[0]+f.F[0]*.08-f.U[0]*.07,f.O[1]+f.F[1]*.08-f.U[1]*.07,f.O[2]+f.F[2]*.08-f.U[2]*.07],F:f.F,R:f.R,U:f.U}:null;
+ sim.handsView(u,{x:C.cam.x,y:C.cam.y,z:C.cam.z,yaw:C.cam.yaw,pitch:C.cam.pitch});
+ const t=sim.handsTakeWeapon(u,pose,{L:mouse.l,R:mouse.r});
+ if(!t){note('Nothing in his hands to take.');return;}
+ const G=u.ownHands,P0=presented(t);
+ VC.gun=t;VC.reach0=OWN.reach;
+ VC.keep.L=G.L.t===t?(P0?P0.L:G.L.loc.slice()):null;VC.keep.R=G.R.t===t?(P0?P0.R:G.R.loc.slice()):null;
+ /* and his wrists turn it to the same: its muzzle ahead of his eye and a little down (or the two hands' places and his
+    wrists, still holding it as it was at his hip, pull against each other and it sits between) */
+ if(P0&&sim.handHoldTurn)for(const sd of ['L','R'])if((sd==='L'?G.L:G.R).t===t)sim.handHoldTurn(u,sd,P0.q);
+ OWN.slot='hands';
+ note('His '+String(t.label||'gun').toLowerCase()+' in his own hands: a button let go, that hand opens; both, and it goes as his hands left it. 2 or 3: back in his kit.',5200);
+}
+/* (Each hand) 2 or 3 with a gun in his own hands: it goes into his kit as his (kit.ts kitTakeNow), his hands let go of
+   it, and he is on it. -> true if it went */
+function gunBack(u     ){
+ const g=heldGun(u);
+ if(!g||!sim.kitTakeNow||!sim.kitTakeNow(u,g.item))return false;
+ ownHandsAway(u);
+ OWN.slot=u.activeSlot==='secondary'?'secondary':'primary';
+ note('His '+String(g.label||'gun').toLowerCase()+' back in his hands, as his own.');
+ return true;
+}
+/* (Each hand) Where his hands bring a gun V took out: before his chest, its muzzle ahead and 6 degrees down, its middle
+   30 cm ahead of his eye, 7 cm to his right and 13 cm under (a pistol's 40 cm out and 12 under, held out before him), each
+   hand at its own grip there (throwing.ts grips; a pistol's second hand round the first), in his eye's frame. His arms
+   take it there from where it was, in their own time (grips.ts: each hand's servo, the gun's weight on it). There, the
+   handguard and his left hand are 18 degrees under his eye's line, in the lower third of what he sees (his view is 29
+   degrees each way of it, up and down); the pistol grip and his right hand are under it, as a rifle held so is. EST. */
+function presented(t     ){
+ const TB=CinderSim.Simulation.throwModel,f=TB&&TB.grips&&TB.grips[t.kind];if(!f)return null;
+ const G0=f(t),c=t.kind==='pistol'?[.4,.04,-.12]:[.3,.07,-.13],a=6*Math.PI/180,ca=Math.cos(a),sa=Math.sin(a),cz=t.cz!=null?t.cz-t.h/2:0;
+ const at=(g          )=>{const x=g[0],y=g[1],z=g[2]-cz;return[c[0]+x*ca+z*sa,c[1]+y,c[2]-x*sa+z*ca];};
+ const R=at(G0[0]),L=G0[1]?at(G0[1]):[R[0]+.01,R[1]-.035,R[2]-.01];
+ /* the gun's own turn in his eye's frame: about his right, its muzzle down by a */
+ return{L,R,q:[Math.cos(a/2),0,Math.sin(a/2),0]};
+}
+/* (Each hand) a gun in one of his own hands that his kit could take (one V took out, or one he took off the ground) */
+function heldGun(u     ){
+ const G=u&&u.ownHands;if(!G)return null;
+ for(const X of [G.R,G.L]){const t=X.t;if(t&&t.item&&(t.item.kind==='long'||t.item.kind==='tube'||t.item.kind==='pistol'))return t;}
+ return null;
+}
+/* his hands given back to the battle: what they hold let go, they hang at his sides */
+function ownHandsAway(u     ){if(u&&sim.handsOwn)sim.handsOwn(u,false);VC.gun=null;VC.keep.L=VC.keep.R=null;}
+/* the point of a loose thing his eye's line meets within his arm's reach and a hand's breadth (m), or null */
+function reachPoint(u     ){
+ const GM=window.CinderSim&&CinderSim.Simulation.gripsModel;if(!GM||!sim.things||!sim.things.length)return null;
+ const cp=Math.cos(C.cam.pitch),f=[Math.cos(C.cam.yaw)*cp,Math.sin(C.cam.yaw)*cp,Math.sin(C.cam.pitch)];
+ const near=sim.things.filter((t     )=>Math.abs(t.px-C.cam.x)<t.rad+1.3&&Math.abs(t.py-C.cam.y)<t.rad+1.3&&Math.abs(t.pz-C.cam.z)<t.rad+1.3&&!(t.held&&t.held!==u));
+ if(!near.length)return null;
+ for(let d=.12;d<=1.2;d+=.015){const p=[C.cam.x+f[0]*d,C.cam.y+f[1]*d,C.cam.z+f[2]*d];for(const t of near){const H=GM.holdOn(t,p);if(H&&H.d<.01)return p;}}
+ return null;
+}
 function aimPoint(maxRange     ,useWeapon      ){
  if(!C&&!(RIDE&&POV.eye))return null;
  /* (Word of command 7.380) sat in a seat, where his eye in it looks (gl-world.js povVehicleEye 'seat') */
@@ -893,6 +1215,7 @@ function tick(now     ){
  /* (Word of command 7.380) sat down (by his own E, or with his section): the eye to his seat, not let go */
  if(POV.control&&man&&man.mounted!=null&&!man.alive&&!man.dead&&man.possessed&&POV.target===man){if(rideOn(man))return;}
  if(RIDE){rideTick();return;}
+ if(quick){if(!speaker())quick=null;else quickTick();}
  if(POV.control&&(!man||!man.alive||man.incapacitated||!man.possessed||POV.target!==man)){letGo(true);return;}
  if(!POV.control){try{watch(dt,now);}catch(e){console.warn('POV watch',e);POV.auto=false;POV.ctrl=null;}return;}
  if(!C||!man||typeof sim==='undefined')return;
@@ -1023,7 +1346,8 @@ function step(dt     ,now     ,auto      ){
   const adsSens     =C.optic.kind==='scope'?1/Math.max(1,C.zoom*Math.tan(BASE_FOV/2)/Math.tan((C.cam.fov||BASE_FOV)/2)*(C.adsT>.5?1:.85)):C.adsT>.5?.75:1;
   const k=.0021*sens*adsSens;
   if(lent){if(lent.look)lent.look(mouse.dx,mouse.dy);mouse.dx=0;mouse.dy=0;}
-  if(wheel){wheelSteer(mouse.dx,mouse.dy);mouse.dx=0;mouse.dy=0;}
+  /* (Quick word) the order button down: the mouse steers the flick, and his head stays */
+  if(quick){quickSteer(mouse.dx,mouse.dy);mouse.dx=0;mouse.dy=0;}
   C.look.want=C.look.want+mouse.dx*k;
   C.look.pitch=clamp(C.look.pitch-mouse.dy*k,...(PITCH[posture]||PITCH.stand));
   mouse.dx=0;mouse.dy=0;
@@ -1037,7 +1361,7 @@ function step(dt     ,now     ,auto      ){
  const prevPitch     =C.look.lastPitch??C.look.pitch;C.look.lastPitch=C.look.pitch;
  const pitchVel     =(C.look.pitch-prevPitch)/Math.max(dt,1e-3);
  /* ---- into the sights ---- */
- const wantAds     =(auto?auto.aiming:mouse.r)&&!sprint&&!reloading&&C.swap<=0&&!HSW;
+ const wantAds     =(auto?auto.aiming:mouse.r&&!VC.down)&&!sprint&&!reloading&&C.swap<=0&&!HSW&&OWN.slot!=='hands'&&OWN.slot!=='kit';
  const L=Math.abs(S.muzzle-(S.eyeX||-.08));
  const adsTime=(.16+L*.12+(S.weight||3.5)*.012)*(1.25-skill*.5)*(S.cls==='tube'?1.35:1);
  C.ads+=Math.sign((wantAds?1:0)-C.ads)*Math.min(Math.abs((wantAds?1:0)-C.ads),dt/adsTime);
@@ -1230,11 +1554,19 @@ function step(dt     ,now     ,auto      ){
  /* ---- the trigger ---- */
  /* (Take hold 7.43.2) a click with a thing in his hands: he lets it fall, and the same click has him take his rifle up
     off its sling (the battle's own regrip: handsGate) */
- if(!pausedNow&&mouse.l&&mouse.lEdge&&u.carry&&!u.hands&&sim.playerLetFall){const r=sim.playerLetFall(u);if(r.ok)note(r.words+'.');}
- if(!pausedNow){
+ if(!pausedNow&&!VC.down&&mouse.l&&mouse.lEdge&&u.carry&&!u.hands&&sim.playerLetFall){const r=sim.playerLetFall(u);if(r.ok)note(r.words+'.');}
+ /* (Each hand) his hands his own: the buttons are his hands, not the trigger; a grenade in his hand: the left throws it */
+ /* (Each hand) V held and a button pressed: the gun in his hands into his own hands, as itself (vTake) */
+ if(VC.down&&!VC.used&&(mouse.l||mouse.r)&&(OWN.slot==='primary'||OWN.slot==='secondary'))vTake(u);
+ if(OWN.slot==='hands'){ownHands(u);mouse.lEdge=false;}   // where they want to be: the battle moves them when it steps
+ else if(OWN.slot==='kit'){
+  if(!pausedNow&&mouse.l&&mouse.lEdge){const at=aimPoint(25);if(!at||Math.hypot(at.x-u.x,at.y-u.y)>32)note('Too far to throw.');else note(sim.playerThrow(u,at)?'Grenade!':'No grenade, or no throw from here.');}
+  mouse.lEdge=false;
+ }
+ else if(!pausedNow){
   const auto     =C.fireMode==='auto'&&!!(w&&w.cyclic);
   const blocked     =C.lowered>.4||C.obstruct>.55||tilt>.1||swapDown>.2;
-  if(mouse.l&&(auto||C.semiReady)&&!blocked){
+  if(mouse.l&&(auto||C.semiReady)&&!blocked&&!VC.down){
    const z     =(S.zeros||[S.zero])[C.zeroIdx]||S.zero;
    const r     =sim.playerFire(u,null,{ads:C.ads>.6,launch:{origin:{x:C.muzzle[0],y:C.muzzle[1],z:C.muzzle[2]},dir:{x:F[0],y:F[1],z:F[2]},up:{x:U[0],y:U[1],z:U[2]},right:{x:R[0],y:R[1],z:R[2]}},zero:z,sightH:S.sightH,braced:C.bipod,auto});
    if(r.fired){C.semiReady=false;kickFor(u,posture,skill,mk,F,R,U,O);}else if(r.click&&mouse.lEdge){note('Click — empty. R to reload.');}
@@ -1490,6 +1822,8 @@ function handAt(u     ,HP     ,X     ,P     ){
  const SM=SIMH();if(!SM||!HP||!HP.mo||!C||!C.cam)return null;
  const f=C.bodyF??C.cam.yaw,cy=Math.cos(f),sy=Math.sin(f),memo     ={};
  const res=(n     )=>{
+  /* (Each hand) a place pointed at ('at:x,y,z', the order's 'point' act): out on the line to it from that hand's shoulder */
+  if(typeof n==='string'&&n.startsWith('at:'))return memo[n]||(memo[n]=pointAt(u,n,X==='R'?1:-1));
   if(Array.isArray(n)){
    if(P&&P[n[0]]){const b=P[n[0]];return[b[0]+cy*n[1]+sy*n[2],b[1]+sy*n[1]-cy*n[2],b[2]+n[3]];}
    return bodyAt(u,n,[0,0,0]);
@@ -1504,6 +1838,35 @@ function handAt(u     ,HP     ,X     ,P     ){
  return w;
 }
 const supportAt=(u     ,HP     ,P     )=>handAt(u,HP,'L',P);
+/* (Each hand) His shoulder on a side (1 right, -1 left) in the world, from his eyes by the way his body faces: a head's
+   drop under his eye and half his shoulders' breadth (physique.js), as the drawing finds his arms (gl-world.ts armIK). */
+function shoulderAt(u     ,side     ){
+ const b=bodyOf(u),sg=b&&b.seg,f=C.bodyF??C.cam.yaw,cy=Math.cos(f),sy=Math.sin(f);
+ const drop=sg&&sg.eye&&sg.shoulderH?Math.max(.12,sg.eye-sg.shoulderH):.207,half=Math.max(.15,(sg&&sg.shoulderW||.453)/2-.03);
+ /* (-sin, cos) is his right in this world (y runs south) */
+ return[C.cam.x-cy*.07-sy*side*half,C.cam.y-sy*.07+cy*side*half,C.cam.z-drop];
+}
+/* A place pointed at: his arm straight out from the shoulder (upper arm and forearm to the wrist, 0.97 of them as the
+   figure's, the hand's middle 5 cm on), and (Each hand) the tip of his forefinger, 12 cm past the hand's middle, over the
+   place as his own eye sees it. A man pointing something out puts his fingertip on the line from his eye to it (eye-finger
+   pointing; Henriques and Crawford 2002 measured it): aimed from the shoulder instead, his hand stood a third of the view
+   wide of the place. The tip T on the eye's line E + s d at Lf from the shoulder S:
+       |E + s d - S| = Lf   =>   s = -b + sqrt(b^2 - c),   b = d.(E - S),   c = |E - S|^2 - Lf^2
+   (a place nearer than that: the tip on the place), the hand's middle back from T along the arm. No such point: the
+   line from his shoulder. */
+function pointAt(u     ,n     ,side     ){
+ const q=n.slice(3).split(',').map(Number),b=bodyOf(u),sg=b&&b.seg,s=shoulderAt(u,side);
+ const L=((sg&&sg.upperArm||.326)+(sg&&sg.forearm||.256))*.97+.05;
+ {const E=[C.cam.x,C.cam.y,C.cam.z],Lf=L+.12;let ex=q[0]-E[0],ey=q[1]-E[1],ez=q[2]-E[2];const D=Math.hypot(ex,ey,ez);
+  if(D>1e-3){ex/=D;ey/=D;ez/=D;
+   const wx=E[0]-s[0],wy=E[1]-s[1],wz=E[2]-s[2],bb=ex*wx+ey*wy+ez*wz,cc=wx*wx+wy*wy+wz*wz-Lf*Lf,disc=bb*bb-cc;
+   if(disc>=0){const t=Math.min(D,-bb+Math.sqrt(disc));
+    if(t>0){const ax=E[0]+ex*t-s[0],ay=E[1]+ey*t-s[1],az=E[2]+ez*t-s[2],al=Math.hypot(ax,ay,az);
+     if(al>.13){const k=Math.min(L,al-.12)/al;return[s[0]+ax*k,s[1]+ay*k,s[2]+az*k];}}}}}
+ const dx=q[0]-s[0],dy=q[1]-s[1],dz=q[2]-s[2],d=Math.hypot(dx,dy,dz);
+ if(!(d>1e-3))return null;
+ return[s[0]+dx/d*L,s[1]+dy/d*L,s[2]+dz/d*L];
+}
 /* World to the gun's own frame (O, F, R, U orthonormal) */
 function toLocal(fr     ,w     ){const x=w[0]-fr.O[0],y=w[1]-fr.O[1],z=w[2]-fr.O[2];
  return[x*fr.F[0]+y*fr.F[1]+z*fr.F[2],x*fr.R[0]+y*fr.R[1]+z*fr.R[2],x*fr.U[0]+y*fr.U[1]+z*fr.U[2]];}
@@ -1525,7 +1888,7 @@ function magWith(HP     ,heel     ,w     ,fr     ,home     ,d     ){
  }
  return r;
 }
-POV.handAt=handAt;POV.supportAt=supportAt;POV.magWith=magWith;POV.toLocal=toLocal;POV.bodyAt=bodyAt;
+POV.handAt=handAt;POV.supportAt=supportAt;POV.own=OWN;POV.magWith=magWith;POV.toLocal=toLocal;POV.bodyAt=bodyAt;POV.shoulderAt=shoulderAt;
 
 /* A point of a revolver's cylinder (weapon frame) where the drawing has it: out on its crane, or down with a Webley's
    barrel (the same turns as gl-world.js pistolXf). */
@@ -1675,7 +2038,13 @@ POV.hud=function(ctx     ,W     ,H     ){
  const zero=(S.zeros||[S.zero])[C.zeroIdx]||S.zero;
  const recent=now-C.lastShot<2500||sim.time<(u.reloadUntil||0)||u.rounds<=Math.max(3,(w&&w.magazine||30)*.15)||u.stoppage;
  /* At the base (places.js) he has left his rifle in the rack: nothing to read off it. */
- const lines=u.routine&&u.routine.unarmed?[u.you?'Nothing in your hands':'Nothing in his hands: his rifle is in the rack',u.posture==='crouch'?'Kneeling':'Standing']:[
+ /* (Each hand) his gun out of his kit (V put it in his own hands, or it went from them): what it is and where, not its
+    sights and its rounds, which are not in his hands to read */
+ const outK=u.kit&&(u.activeSlot==='secondary'?u.kit.pistolDown:u.kit.longDown),outG=outK!=null&&sim.groundItems?sim.groundItems.find((q     )=>q.id===outK):null;
+ const outT=outG&&outG.thing,inH=!!(outT&&u.ownHands&&(u.ownHands.L.t===outT||u.ownHands.R.t===outT));
+ const lines=u.routine&&u.routine.unarmed?[u.you?'Nothing in your hands':'Nothing in his hands: his rifle is in the rack',u.posture==='crouch'?'Kneeling':'Standing']:outG?[
+  (w&&w.name||u.weapon)+(inH?' in his own hands · 2 or 3: back in his kit':' out of his hands · '+Math.round(Math.hypot(outG.x-u.x,outG.y-u.y)*10)/10+' m off'),
+  (u.posture==='prone'?'Lying':u.posture==='crouch'?'Kneeling':'Standing')]:[
   (w&&w.name||u.weapon)+' · '+(C.fireMode==='auto'?'AUTO':'SEMI')+' · zero '+zero+' m'+(C.optic.kind==='scope'?' · '+(C.optic.def?C.optic.def.short+' ':'')+(+C.mag.toFixed(1))+'×'+(C.way==='full'?' · eye to the glass':''):'')+kitWords(u)+(C.bipod?' · RESTED':''),
   (u.stoppage?(u.stoppage.broken?'OUT OF ACTION':'STOPPAGE — clearing'):sim.time<(u.reloadUntil||0)?'RELOADING':(u.rounds>0?u.rounds+' in the '+(w&&w.revolver?'cylinder':(w&&w.magazine||30)>=100?'belt':'magazine'):'EMPTY'))+' · '+fullMags+' full'+(partMags?' + '+partMags+' part':''),
   (u.posture==='prone'?'Lying':u.posture==='crouch'?'Kneeling':'Standing')+(Math.abs(C.lean)>.3?(C.lean>0?' · leaning right':' · leaning left'):'')+(C.holding?' · holding his breath':C.breathDebt>.2?' · out of breath':'')+((C.armFat||0)>.6?' · arms tiring':'')+' · '+Math.round(sim.arousalBpm?sim.arousalBpm(u):(u.bpm||70))+' bpm'
@@ -1717,20 +2086,21 @@ POV.hud=function(ctx     ,W     ,H     ){
  let rows     =null;
  const helpUp=helpPin||now<helpUntil||!locked,slash='{/} '+(helpPin?'put the keys away':'keep the keys up');
  if(lent&&lent.help)rows=lent.help().map((r     ,i     )=>(i||locked?'':'{CLICK} take the mouse · ')+r);
- else if(bare(u)&&helpUp&&!wheel)rows=[
+ else if(bare(u)&&helpUp&&!line)rows=[
   (locked?'':'{CLICK} take the mouse · ')+'{W A S D} walk · {SHIFT} run · {C} crouch · {Z} lie down · {L} climb over'+(sim.place?' · {V} over the shoulder':'')+' · {E} take, put down, use what you look at · {G} throw',
   '{TAB} build · {3} ear protection on/off · {SHIFT 3} down or in the pack · {F} let go · {ESC} the map · {- =} sensitivity · '+slash];
- else if(helpUp&&!wheel)rows=[
+ else if(helpUp&&!line)rows=[
   (locked?'':'{CLICK} take the mouse · ')+'{W A S D} move · {SHIFT} run, sprint, hold breath · {LEFT} fire · {RIGHT} sights · {WHEEL} scope power · {PGUP PGDN} zero · {X} semi/auto · {B} rest/bipod',
   '{R} reload · {C} kneel · {Z} lie down · {Q E} lean · {E} take, put down, use what you look at · {TAB} build · {G} grenade, or throw what you hold · {1} pistol · {2} optic · {L} climb over (in a scope: the glass) · {H} crosshair · {M} marks · {O} compass · {- =} sensitivity',
-  '{MIDDLE} or {`} held: orders · {T} on me · {Y} hold · {U} rapid fire there · {J} take it · {K} take cover · {N} back · {3} ears on/off · {SHIFT 3} down or in the pack · {F} let go · {ESC} the map · '+slash];
+  '{MIDDLE} orders: tap, flick or hold · {ENTER} in words · {T} on me · {Y} hold · {U} rapid fire there · {J} take it · {K} take cover · {N} back · {3} ears on/off · {SHIFT 3} down or in the pack · {F} let go · {ESC} the map · '+slash];
  if(rows){
   if(CK)CK.strip(ctx,W,H,rows,{bottom:H-14,left:16+nameW+10,right:W-16-ammoW-10,above:H-80});
   else{ctx.font='10px '+UIF;ctx.textAlign='center';ctx.fillStyle='rgba(230,236,238,.92)';rows.forEach((r     ,i     )=>ctx.fillText(String(r).replace(/[{}~]/g,''),W/2,H-42+i*14));}
  }
- /* (Word of command 7.380) what he said and who heard it, and the wheel over everything of his */
+ /* (Word of command 7.380) what he said and who heard it, and the order line's mark of "that" */
  drawWord(ctx,W,H,u);
- drawWheel(ctx,W,H);
+ drawLine(ctx,W,H);
+ drawQuick(ctx,W,H);
 };
 /* Inside the glass (POV.glass, gl-world.js), with a margin in pixels. */
 function inGlass(p     ,m     ){const g=POV.glass;return!!(g&&p&&Math.hypot(p.x-g.x,p.y-g.y)<g.r+(m||0));}
@@ -1759,7 +2129,15 @@ function compass(ctx     ,W     ,yaw     ){
 }
 window.CinderPOVControl={take,letGo,seedWatch,armed:()=>ARMED,active:()=>!!(POV.control&&man),man:()=>man,crosshair:()=>crosshair,tick,preview(id     ){preview=id||null;},previewing:()=>preview,
  /* The command room 7.9.6: things a man can use at a place ({hint(u,C), use(u,C)}), and his hands lent to one of them */
- onUse(dev     ){if(dev&&!USES.includes(dev))USES.push(dev);},lend,lent:()=>lent,wheelOpen:()=>!!wheel,riding:()=>RIDE?RIDE.u:null,note,
+ onUse(dev     ){if(dev&&!USES.includes(dev))USES.push(dev);},lend,lent:()=>lent,orderLine:()=>line?{read:line.read,view:line.view,text:(lineEl().querySelector("input")       ).value}:null,orderOpen:lineOpen,orderClose:lineClose,orderSend:lineSend,
+ /* (Quick word) the order button by hand, for the gallery and a check in the page: down, moved, a team named, let go */
+ /* (Each hand) the slots and the buttons by hand, for the gallery and a check in the page: what is in his hands (1 to 4 as
+    the keys), the two buttons held or not, and how far ahead his hands go */
+ own:{slot(k        ){const u=man;if(!u)return null;if(OWN.slot==='hands'&&k!=='hands')ownHandsAway(u);OWN.slot=k;if(k==='hands'&&sim.handsOwn)sim.handsOwn(u);return OWN.slot;},
+  press(l     ,r     ){setButtons(!!l,!!r);},reach(m        ){OWN.reach=clamp(m,.22,.72);},state:()=>({slot:OWN.slot,reach:OWN.reach,l:mouse.l,r:mouse.r,v:VC.down,gun:VC.gun}),
+  v(down     ){if(down){VC.down=true;VC.used=false;}else{VC.down=false;}},back(){return man?gunBack(man):false;}},
+ quickDown,quickMove:quickSteer,quickWho,quickUp,quickTick,quickState:()=>quick?{sel:quick.sel,shown:quick.shown,who:quick.who,kind:quick.Q&&quick.Q.kind,tap:quick.Q&&quick.Q.tap,ring:quick.Q&&quick.Q.ring.map((r     )=>r&&r.text)}:null,
+ orderType(t     ){if(!line)lineOpen();if(!line)return null;const i     =lineEl().querySelector("input");i.value=String(t||"");lineRead();return line.read;},riding:()=>RIDE?RIDE.u:null,note,
  /* (The range) keys, the line over the view and the weapon's frame lent to another piece (KEYH, HINTH, FRAMEH above);
     (Ear kit 7.284) `first`: asked before the others (a piece that answers only for what it alone knows) */
  onKey(f     ,first      ){if(f&&!KEYH.includes(f)){if(first)KEYH.unshift(f);else KEYH.push(f);}},onHint(f     ,first      ){if(f&&!HINTH.includes(f)){if(first)HINTH.unshift(f);else HINTH.push(f);}},onFrame(f     ){if(f&&!FRAMEH.includes(f))FRAMEH.push(f);},

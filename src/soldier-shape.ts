@@ -58,7 +58,7 @@ shape.fields.push(...'kit bayonetFixed'.split(' '));
 shape.fields.push(...`
   _mpic _wdR _llT _ll _mqAt _mdc _zfp meleeIntent _wdFear wdLeg wdBack aimFor lastShotAt lastShotPos _mf _mcN _bp mbal
   _mfBent wdStopUntil cqc _shoutAt _grArm _grF _grNext _grN _grActN _grAct bitePart _inN lastBite exposure _scrAt
-  facilityWork switchUntil lastBurstNear _aimAt _msAimFor _msWay _mmStep _mmParry`.trim().split(/\s+/));
+  facilityWork switchUntil lastBurstNear _aimAt _msAimFor _msWay _mmStep _mmParry _bladeWet`.trim().split(/\s+/));
 /* The Parish 7.0 (F, coast-fights.js and coast-after.js): who a man is in an Old Coast fight, his way out, what he carries
    (u.carry in Remains' shape; listed once whichever lands first), and the route he takes out. */
 for(const f of 'coast coastLeave carry _coRoute'.split(' '))if(!shape.fields.includes(f))shape.fields.push(f);
@@ -179,6 +179,8 @@ shape.later.push(...['mountTarget','embusUntil','embarkRouteAt','embarkBest','em
 /* (Flesh and bone) whether the battle holds a solid body for him (flesh-men.ts): 1 held to his plan, 2 off his feet
    and free, when his place and his height are his body's. */
 shape.later.push(...['_solid'].filter(f=>!shape.fields.includes(f)&&!shape.later.includes(f)));
+/* (Each hand) his own two hands, each where it is and what it holds, and the eye they are placed from (grips.ts) */
+shape.later.push(...['ownHands'].filter(f=>!shape.fields.includes(f)&&!shape.later.includes(f)));
 /* And the battle's own: the fields the battle gains as it is fought (its caches, its indexes, its counters, the
    systems made at their first use), from the same 18 battles. sim.js declares each the battle has nowhere yet, on
    itself or its prototype, as its making ends. */
@@ -197,6 +199,7 @@ CinderSim.Simulation.battleShape=`
   _zBursts _zRupNear _zRuptures _edits _navGrids _navVersion _kept _emplacements _fireIndex decks motorway _doorsAwake _wayMen _doorNoise
   _sward _coastAt hullCrewStats
   _grewLog _grewFor
+  _grippers _itemBodies _jugglers
   _firePace
   fieldPlots lie lieFields
   grounds rockBeds rock

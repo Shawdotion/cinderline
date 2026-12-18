@@ -2,7 +2,10 @@
    a man's body the ears are his own sets; an order said from the man in the player's hands is a call, heard by those it
    reaches (and, beyond his voice, by those whose own sets hear it on the section's net) and acted on by them, spacing
    and shape included; and that man gets into a vehicle by his own door, sits, and gets out again, still in the
-   player's hands.
+   player's hands. The order line: typed words read into who, what, where, how and when (nothing said until he says it);
+   hold fire and get down are each man's own, said to a fire team and kept by that team alone; an order on his word
+   waits in the men who heard it until "go" reaches them, one on his shot until his report does, and a shot fired before
+   the words were out of his mouth is not the one they wait for.
    node tests/test-wordofcommand-7380.cjs */
 'use strict';
 const GAME = require('node:path').join(__dirname, '..', 'game');   // the game's folder: index.html and what it loads
@@ -18,6 +21,10 @@ function battle(seed){
 }
 const run=(s,sec,until)=>{for(let i=0;i<Math.round(sec*30);i++){s.step(1/30);if(until&&until())return true;}return false;};
 const moved=()=>{if(CinderSim.menMoved)CinderSim.menMoved();};
+/* where his look ends: k metres the way he faces */
+const look=(u,k)=>{const f=u.facing||0;return{at:{x:u.x+Math.cos(f)*k,y:u.y+Math.sin(f)*k},yaw:f};};
+/* his held order of that kind ('word' or 'shot'), as the battle keeps it */
+const held=(s,u,on)=>(s._wordQ||[]).find(q=>q.o.by===u.id&&q.o.trigger===on);
 /* blue's largest section, its leader in the player's hands */
 function take(s){
  const sec=s.squads.filter(q=>q.team===0).sort((a,b)=>s.sectionMembers(b.key).length-s.sectionMembers(a.key).length)[0];
@@ -102,6 +109,60 @@ test('the man in the player\'s hands gets in by his own door, sits, and gets out
  assert.ok(run(s,25,()=>u.alive&&u.mounted==null&&!u.board),'not out after 25 s');
  assert.ok(u.possessed,'let go getting out');
  assert.equal((v.crew||[]).filter(c=>!c.passenger&&!c.dismounted).length,crew,'the crew got out with him');
+});
+
+test('the order line reads who, what, where, how and when from his words, and says nothing until he says it',()=>{
+ const s=battle(23);const {u,key}=take(s);
+ const all=s.sectionMembers(key).filter(v=>v!==u).length,said=S.wordModel.stats.said,last=s.wordLast;
+ let R=s.readOrder(u,'A team, rapid fire there, on my shot',look(u,80));
+ assert.equal(R.orders.length,1,JSON.stringify(R.orders));
+ let o=R.orders[0];
+ assert.ok(!o.error,o.error);
+ assert.ok(/A team/.test(o.who)&&o.men>=1&&o.men<all,'to '+o.who+' ('+o.men+' of '+all+')');
+ assert.equal(o.what,'rapid fire');assert.equal(o.o.trigger,'shot');assert.ok(/on my shot/i.test(o.said),o.said);
+ R=s.readOrder(u,'spread to eight metres, single file, move there',look(u,80));o=R.orders[0];
+ assert.equal(o.o.kind,'move');assert.ok(/8 m between men/.test(o.how)&&/single file/.test(o.how),'how '+o.how);
+ R=s.readOrder(u,'B team, left flanking, on my word',look(u,80));o=R.orders[0];
+ assert.equal(o.o.kind,'flank');assert.equal(o.o.side,'left');assert.equal(o.o.trigger,'word');
+ assert.ok(o.o.to.every(id=>!s.readOrder(u,'A team, halt',look(u,80)).orders[0].o.to.includes(id)),'A and B team share a man');
+ R=s.readOrder(u,'go',look(u,80));assert.ok(R.orders[0].error,'"go" with nothing waiting should not be an order');
+ assert.equal(S.wordModel.stats.said,said,'reading a line said something');assert.equal(s.wordLast,last);
+});
+
+test('hold fire and get down said to a fire team are each of its men\'s own, and nobody else\'s',()=>{
+ const s=battle(23);const {u,key}=take(s);
+ const R=s.readOrder(u,'A team, get down, hold fire',look(u,60));
+ const os=R.orders.filter(o=>!o.error).map(o=>o.o),to=new Set(os[0].to);
+ assert.ok(to.size>=1,'to nobody');
+ s.sayOrders(u,os);run(s,6);
+ for(const v of s.sectionMembers(key).filter(v=>v!==u)){
+  if(to.has(v.id)){assert.equal(v.stanceOrder,'prone','man '+v.id+' of the team: posture');assert.equal(v.roeOrder,'hold','man '+v.id+' of the team: fire');}
+  else{assert.notEqual(v.stanceOrder,'prone','man '+v.id+', not of the team, got down');assert.notEqual(v.roeOrder,'hold','man '+v.id+', not of the team, holds fire');}
+ }
+});
+
+test('on his word the men wait until "go" reaches them; on his shot until his report does, and not a shot before the words',()=>{
+ let s=battle(23);let {u}=take(s);
+ let r=s.sayOrders(u,[s.readOrder(u,'B team, move there, on my word',look(u,70)).orders[0].o])[0];
+ run(s,r.t1-s.time+1);
+ let q=held(s,u,'word');
+ assert.ok(q&&q.waiting.size>=1,'nobody waiting for the word');
+ const B=[...q.waiting].map(id=>s.entity(id));
+ assert.ok(B.every(v=>!(v.path||[]).length),'a man went before the word');
+ s.sayOrders(u,s.readOrder(u,'go',look(u,70)).orders.map(x=>x.o));
+ assert.ok(run(s,4,()=>q.gone.size>=1),'"go" released nobody');
+ assert.ok(B.some(v=>(v.path||[]).length),'released, and nobody moved');
+ s=battle(23);({u}=take(s));
+ const V=look(u,120);
+ r=s.sayOrders(u,[s.readOrder(u,'A team, rapid fire there, on my shot',V).orders[0].o])[0];
+ run(s,1);
+ assert.ok(s.playerFire(u,V.at,{}).fired,'his first shot did not fire');
+ run(s,r.t1-s.time+.5);
+ q=held(s,u,'shot');
+ assert.ok(q&&q.waiting.size>=1,'nobody waiting for his shot');
+ assert.equal(q.gone.size,0,'a shot fired while he was still saying it released them');
+ assert.ok(s.playerFire(u,V.at,{}).fired,'his second shot did not fire');
+ assert.ok(run(s,2,()=>q.gone.size>=1),'his shot released nobody');
 });
 
 let failed=0;

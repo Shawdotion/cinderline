@@ -127,5 +127,8 @@ POV.hud=function(ctx: any,W: any,H: any){
 };
 /* Off the man's eyes, the battle is drawn as it always was. */
 setInterval(()=>{if(!POV.on&&applied)setFilter('');},300);
-window.CinderNVG={model:NVG,on:()=>!!POV.nvg,goggles(t: any,down: any){if(!t)return;if(down)up.delete(t);else up.add(t);}};
+window.CinderNVG={model:NVG,on:()=>!!POV.nvg,goggles(t: any,down: any){if(!t)return;if(down)up.delete(t);else up.add(t);},
+ /* (Each hand) the man in the player's hands: V is a chord there (pov-control.ts), so the tube goes up or down as V is let
+    go without a mouse button pressed with it; a man only watched still has it on the key's press, here */
+ toggle(t: any){if(!t||t.vehicle||!t.nightSight)return false;if(up.has(t))up.delete(t);else up.add(t);return true;}};
 })();

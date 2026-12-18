@@ -150,7 +150,35 @@ const LOOK: any={
     four tail fins and four canards */
  aim9(t: any){missile(t);},hellfire(t: any){missile(t);},
  mag(t: any){part(t,0,0,0,t.l,t.w,t.h,cc('#2c2e2a'));},
+ /* (Each hand) a regular solid or one of Kepler's stars (solids.ts): its own faces, each turned out, in its painted colour
+    (the element Kepler gave it) or its stuff's */
+ solid(t: any,near: any,c0: any){
+  const g=t.geo;if(!g||!g.tris)return;
+  const SO=(window as any).CinderSim&&(window as any).CinderSim.Simulation.solidsModel,set=SO&&SO.sets[g.name];
+  const base=c0||(t.mat==='steel'||t.mat==='stone'?cc(STUFF[t.mat]):cc(set&&set.col||STUFF.wood));
+  for(const tr of g.tris){
+   const a=wp(t,tr[0],WA),b=wp(t,tr[1],WB),c=wp(t,tr[2],WC);
+   const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];
+   let nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;const l=Math.hypot(nx,ny,nz)||1;nx/=l;ny/=l;nz/=l;
+   /* a point a centimetre inside the face: the face is turned away from it */
+   WI[0]=(a[0]+b[0]+c[0])/3-nx*.01;WI[1]=(a[1]+b[1]+c[1])/3-ny*.01;WI[2]=(a[2]+b[2]+c[2])/3-nz*.01;
+   K.tri(a.slice(),b.slice(),c.slice(),WI,base);
+  }
+ },
+ /* (Each hand) a stick or a branch (solids.ts): each length a round rod of its mean girth, the bark of dead wood grey and a
+    green bough's darker */
+ stick(t: any,near: any,c0: any){
+  const g=t.geo;if(!g||!g.segs)return;
+  const bark=c0||cc(t.stick&&t.stick.green?'#55442f':'#6d6150');
+  for(const s of g.segs){
+   const a=wp(t,s.a,WA),b=wp(t,s.b,WB);
+   K.seg(a[0],a[1],a[2],b[0],b[1],b[2],s.r0+s.r1,1,bark,K.SEG_ROUND|K.SEG_SHADED);
+  }
+ },
 };
+/* a point of the thing's own frame (from its middle) in the world */
+const WA=[0,0,0],WB=[0,0,0],WC=[0,0,0],WI=[0,0,0];
+function wp(t: any,v: any,out: any){const R=t.R;out[0]=t.px+R[0]*v[0]+R[1]*v[1]+R[2]*v[2];out[1]=t.py+R[3]*v[0]+R[4]*v[1]+R[5]*v[2];out[2]=t.pz+R[6]*v[0]+R[7]*v[1]+R[8]*v[2];return out;}
 function missile(t: any){
  const l=t.l,d=t.w,f=t.h,white=cc('#d8d9d4'),dark=cc('#3a3d40'),band=cc('#c9a227');
  part(t,0,0,0,l*.86,d,d,white);part(t,l*.45,0,0,l*.1,d*.8,d*.8,dark);part(t,l*.3,0,0,.03,d*1.02,d*1.02,band);

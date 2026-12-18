@@ -58,28 +58,33 @@ const DEF=[
   edge:{sharp:.85,angle:30,len:.7,curve:0,bevel:'convex',back:0},point:{sharp:.85,angle:28,blade:.78,width:.035,thick:.006},
   blunt:{area:4,face:'round'},material:{kind:'hardened and tempered steel',hard:50,tang:'full',yield:450,brittle:.05},
   stiff:3000,forte:.3,guard:{cross:.1,hilt:'cross'},
+  shape:{w0:.05,w1:.033,section:'diamond',edges:2,drop:.5,clip:.07,belly:.12,bow:0,fuller:[.02,.3],finish:'satin',grip:'leather',src:'EST: Oakeshott XIV-XVIII as commonly measured (as recalled): 5 cm at the cross tapering to a broad point, 3.5 cm wide a hand from its end (as the stab\'s width, point.width), a diamond section with a fuller in its first third; a leather-bound grip and a wheel pommel'},
   src:'EST: Oakeshott types XIV-XVIII as commonly measured (as recalled): 0.9-1.0 m, 1.0-1.2 kg, the balance 10-15 cm before the cross; the pommel strikes'},
  {key:'longsword',name:'Longsword (hand-and-a-half, c. 1400)',kind:'blade',hands:2,L:1.2,grip:.24,hitAt:.95,
   parts:[[.3,.025,0],[.12,.15,.24],[.16,.29,0],[.87,.66,.9]],grips:[{at:.04,len:.1},{at:.24,len:.1}],
   edge:{sharp:.85,angle:30,len:.85,curve:0,bevel:'convex',back:0},point:{sharp:.9,angle:22,blade:.9,width:.03,thick:.008},
   blunt:{area:5,face:'round'},material:{kind:'hardened and tempered steel',hard:52,tang:'full',yield:600,brittle:.05},
   stiff:4500,forte:.4,guard:{cross:.13,hilt:'cross'},
+  shape:{w0:.045,w1:.029,section:'diamond',edges:2,drop:.5,clip:.08,belly:.1,bow:0,fuller:null,finish:'satin',grip:'leather',src:'EST: Oakeshott XV-XVIIIa as commonly measured (as recalled): 4.5 cm at the cross to 3 cm a hand from the point (point.width), a stiff diamond section'},
   src:'EST: Oakeshott XV-XVIIIa longswords as commonly measured (as recalled): 1.1-1.3 m, 1.3-1.6 kg, the balance a hand before the cross; a stiff diamond section for the thrust'},
  {key:'messer',name:'Langes Messer (single edge, c. 1450)',kind:'blade',hands:1,L:.95,grip:.12,hitAt:.74,
   parts:[[.12,.03,0],[.12,.08,.14],[.1,.16,0],[.86,.5,.78]],
   edge:{sharp:.8,angle:30,len:.7,curve:.02,bevel:'convex',back:1},point:{sharp:.7,angle:35,blade:.78,width:.04,thick:.006},
   blunt:{area:4,face:'round'},material:{kind:'hardened and tempered steel',hard:50,tang:'full',yield:450,brittle:.05},
   stiff:2800,forte:.28,guard:{cross:.09,hilt:'cross'},
+  shape:{w0:.035,w1:.04,section:'flat',edges:1,drop:.3,clip:.2,belly:.2,bow:1,fuller:null,finish:'satin',grip:'wood',src:'EST: the long knife as commonly measured (as recalled): single-edged, widening toward its point, a false edge on its back near the point, a slight curve; wooden grip scales'},
   src:'EST: the long knife of the 15th century as commonly measured (as recalled): 0.9-1.1 m, 1.0-1.4 kg, single-edged and heavier toward the tip, a chopper'},
  {key:'rondel',name:'Rondel dagger',kind:'knife',hands:1,L:.42,grip:.07,hitAt:.38,
   parts:[[.2,.07,.14],[.18,.27,.28]],guard:{cross:.035,hilt:'rondel'},
   edge:null,point:{sharp:.9,angle:18,blade:.28,width:.018,thick:.012},
   blunt:{area:3,face:'round'},material:{kind:'hardened steel, a stiff triangular blade',hard:50,tang:'full',yield:120,brittle:.1},
+  shape:{w0:.018,w1:.014,section:'diamond',edges:0,drop:.5,clip:.2,belly:.2,bow:0,fuller:null,finish:'satin',grip:'wood',src:'EST: a stiff square-sectioned spike with hardly an edge, drawn as its diamond'},
   src:'EST: 15th-century rondel daggers as commonly measured (as recalled): 35-50 cm, 0.3-0.5 kg; a stiff square or triangular blade made for mail and the gaps, hardly an edge'},
  {key:'spear',name:'Spear (2.4 m, ash)',kind:'polearm',hands:2,L:2.4,grip:1.3,hitAt:2.34,
   parts:[[1.55,1.1,2.15],[.3,2.27,.25]],grips:[{at:.6,len:.1},{at:1.3,len:.1}],
   edge:{sharp:.6,angle:35,len:.2,curve:0,bevel:'V',back:0},point:{sharp:.85,angle:30,blade:.25,width:.04,thick:.008},
   blunt:{area:6,face:'round'},material:{kind:'steel head socketed on ash',hard:40,tang:'socket',yield:300,brittle:.05},
+  shape:{w0:.024,w1:.045,section:'diamond',edges:2,drop:.5,clip:.55,belly:.45,bow:0,fuller:null,finish:'satin',grip:'wood',src:'EST: a socketed leaf head as commonly found (as recalled): widest a little past its middle, a diamond section'},
   src:'EST: infantry spears c. 1300-1450 (as recalled): 2-2.5 m of ash, a socketed leaf head 20-30 cm, 1.5-2.2 kg; held a third of the way from the butt and at its middle'},
  {key:'poleaxe',name:'Poleaxe (axe, hammer and spike)',kind:'axe',hands:2,L:1.75,grip:1.05,hitAt:1.62,
   parts:[[1.3,.85,1.6],[1.2,1.6,0]],grips:[{at:.45,len:.1},{at:1.05,len:.1}],
@@ -118,11 +123,13 @@ const DEF=[
   parts:[[.3,.1,.26],[.75,.66,.9]],grips:[{at:.04,len:.1},{at:.24,len:.1}],edge:null,
   point:{sharp:.05,angle:90,blade:.01,width:.03,thick:.025},blunt:{area:6,face:'edge'},
   material:{kind:'oak',hard:null,tang:'one-piece',yield:200,brittle:.45},stiff:6000,forte:.4,guard:{cross:.1,hilt:'cross'},
+  shape:{len:.92,w0:.035,w1:.03,section:'lens',edges:2,drop:.5,clip:.03,belly:.05,bow:0,fuller:null,finish:'wood',grip:'leather',src:'EST: an oak blade the length of a longsword, its edges 2.5 cm thick and rounded'},
   src:'EST: a period waster of oak (as recalled: Meyer 1570 fences with them), about 1.0-1.2 kg; an edge 2.5 cm across'},
  {key:'feder',name:'Feder (blunt steel longsword)',kind:'blade',hands:2,L:1.22,grip:.24,hitAt:.95,
   parts:[[.3,.025,0],[.12,.15,.24],[.16,.29,0],[.75,.62,.92]],grips:[{at:.04,len:.1},{at:.24,len:.1}],edge:null,
   point:{sharp:.05,angle:90,blade:.01,width:.02,thick:.006},blunt:{area:2.5,face:'edge'},
   material:{kind:'spring steel, blunted',hard:48,tang:'full',yield:500,brittle:.03},stiff:1500,forte:.42,guard:{cross:.14,hilt:'cross'},
+  shape:{len:.92,w0:.04,w1:.02,section:'flat',edges:2,drop:.5,clip:.03,belly:.04,bow:0,fuller:null,finish:'satin',grip:'leather',src:'EST: a federschwert as commonly made: a wide shoulder at the cross narrowing to 2 cm, thin and flat, a rolled point'},
   src:'EST: a blunt training longsword (the 16th-century Federschwert and modern ones): 1.2-1.4 kg, a rolled tip and a 2-3 mm edge'},
  /* shields: held on the other arm (u.meleeShield); the boss and the rim strike as blunt */
  {key:'buckler',name:'Buckler (steel, 33 cm)',kind:'shield',hands:1,L:.33,grip:0,hitAt:.06,parts:[[1.0,0,0]],
@@ -317,11 +324,18 @@ function roomOf(sim     ,u     ,key     ,v     ){
  return R.arc;
 }
 const hasPoint=(key     )=>{const o=OBJ[key];return!!(o&&o.phys.point&&o.phys.point.blade>.05&&o.phys.point.sharp>.2);};
-/* No room to swing, nothing to thrust with: a trained man takes half a pace back out of the press; the untrained try again */
+/* (Cold steel 7.392) room for the point on him (body.ts bodyPointFits): a point longer than he is near, even with the hand
+   drawn back to the chest, is no thrust; it starts in him */
+const pointFits=(sim     ,u     ,key     ,v     )=>!sim.bodyPointFits||sim.bodyPointFits(u,key,v);
+/* No room to swing, nothing to thrust with: a trained man takes half a pace back out of the press; the untrained try again.
+   (Cold steel 7.392) A point is something to thrust with only where it has room on him: held to thrust, its room is all
+   there is; otherwise no room for the swing nor for the point is no room. */
 P.msNoRoom=function(u     ,v     ,key     ){
- if(!roomOn()||!u||u.zombie||!v||!key||hasPoint(key)||(WAYOF[key]&&WAYOF[key].tech==='thrust'))return false;
+ if(!roomOn()||!u||u.zombie||!v||!key)return false;
+ const way=!!(WAYOF[key]&&WAYOF[key].tech==='thrust');
+ if((hasPoint(key)||way)&&pointFits(this,u,key,v))return false;
  if(this.gripsOn&&this.gripsOn(u).some((g     )=>g.held===u.id)||u.downUntil>this.time||u._mmParry||this.meleeFight&&this.meleeFight(u).stuck)return false;
- const arc=roomOf(this,u,key,v);if(arc==null||arc>=N.room.none)return false;
+ const arc=way?0:roomOf(this,u,key,v);if(arc==null||arc>=N.room.none)return false;
  const MEN=S.meleeMenModel;
  if(this.cqcSkillOf(u)>=.3&&this.mmStep&&MEN&&MEN.on&&!u._mmStep){
   const dx=u.x-v.x,dy=u.y-v.y,dl=Math.hypot(dx,dy)||1;
@@ -336,7 +350,7 @@ function techRung(           u     ,c     ){
  if(on()&&key&&WAYOF[key]&&WAYOF[key].tech)return WAYOF[key].tech;
  if(roomOn()&&key&&c.target&&!u.zombie&&hasPoint(key)){
   const arc=roomOf(this,u,key,c.target);
-  if(arc!=null&&arc<N.room.none){N.stats.thrustNoRoom++;return'thrust';}
+  if(arc!=null&&arc<N.room.none&&pointFits(this,u,key,c.target)){N.stats.thrustNoRoom++;return'thrust';}
  }
  if(on()&&key&&u._msWay&&u._msWay.key===key&&u._msWay.tech)return u._msWay.tech;
  return prevTech?prevTech.call(this,u,c):null;

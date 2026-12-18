@@ -21,24 +21,37 @@
      res    OUT of search: [0] the best row (-1: none beats the bar), [1] its cost (-1: none), [2] the row playing
             now's cost (-1: none), [3] rows costed, [4] boxes of 16 passed over, [5] boxes of 64 passed over
      out    OUT of sample: the pose at t, 45 numbers (POSE: 15 joints, x y z, in the row's root frame, metres)
-   THE ROWS (a frame of the recording each, count ctrl[4]):
-     ft     its 31 features (FT below), normalised
-     ok     0: it may not be jumped to; else what it may be jumped to for, as bits (moves-db.js: 1 walking, 2
-            running, 4 coming to rest, 8 and 16 setting off to walk and to run)
-     nx     the next row in its take, -1 at the take's last frame
-     pose   its 15 joints, x forward, y right, z up, metres
-   THE BOXES (count ctrl[5], ctrl[6]):
-     blo, bhi   for each run of 16 rows, each feature's least and most over those rows
-     slo, shi   for each run of 64 rows, the same; a box of 64 is the four boxes of 16 that make it up */
+     fo     the order the search adds the features in, most telling first (a permutation of 0 to 30; any other, and the
+            features' own order is used). It changes how soon a sum is stopped, never the answer (moves-core.js)
+   THE ROWS AND SLOTS (a frame of the recording each, count ctrl[4]). The boxes hold slots, not rows: moves-db.js lays
+   the rows into the slots by where they lie (near rows in one box), so a box is tight; the rows keep their own order,
+   which is the order of ties. What the search reads is kept by slot, in the order it reads it (Laid as read,
+   2026-12-17: a box's rows side by side, so the memory brings them in together, 64 bytes at a time; laid by row, a
+   box's sixteen rows were sixteen places in 2.9 MB, and a search waited on the memory for each):
+     fs     the slot's row's 31 features (FT below), normalised, in the order they are added (fo): fs[k] is
+            feature fo[k]
+     os     the slot's row's ok. 0: it may not be jumped to; else what it may be jumped to for, as bits (moves-db.js:
+            1 walking, 2 running, 4 coming to rest, 8 and 16 setting off to walk and to run)
+     ord    the row in this slot
+     so     this row's slot (the bar's row is a row: its features are read at its slot)
+     nx     the next row in its take, -1 at the take's last frame (by row: sample reads it)
+     pose   the row's 15 joints, x forward, y right, z up, metres (by row)
+   THE BOXES (count ctrl[5], ctrl[6]), each feature in the order they are added, its least and most side by side:
+     bl     for each run of 16 slots: bl[2k] the least of feature fo[k] over the rows in them, bl[2k+1] the most
+     sl     for each run of 64 slots, the same; a box of 64 is the four boxes of 16 that make it up
+     pb, hp     the search's own: each box of 64's first bound, and the boxes waiting, least first (a heap). Written by
+                every search before it is read, so what is left in them from the last means nothing */
 (function(root: any){
 'use strict';
-const SCHEMA='moves/1'+
- '|fixed;ctrl:f64*16;q:f64*31;res:f64*8;out:f64*45;'+
- '|db@4;ft:f32*31;ok:u8;nx:i32;pose:f32*45;'+
- '|bx@5;blo:f32*31;bhi:f32*31;'+
- '|bb@6;slo:f32*31;shi:f32*31;';
-/* The core's revision: rust/moves's REV (mv_version) must be the same. */
-const REV=2;
+const SCHEMA='moves/3'+
+ '|fixed;ctrl:f64*16;q:f64*31;res:f64*8;out:f64*45;fo:f64*31;'+
+ '|db@4;fs:f32*31;os:u8;ord:i32;so:i32;nx:i32;pose:f32*45;'+
+ '|bx@5;bl:f32*62;'+
+ '|bb@6;sl:f32*62;pb:f64;hp:u32;';
+/* The core's revision: rust/moves's REV (mv_version) must be the same. 3 (2026-12-17): the boxes hold slots (ord), the
+   features are added in an order (fo), and the boxes of 64 are opened least bound first. 4 (2026-12-17): what the
+   search reads is kept by slot, in the order it is read (fs, os, so, bl, sl). */
+const REV=4;
 const PREFIX='mv_';
 const CTRL=['cur','t','mask','spare3','rows','boxes16','boxes64','spare7','spare8','spare9','spare10','spare11','spare12','spare13','spare14','spare15'];
 const ci: any=Object.fromEntries(CTRL.map((n,i)=>[n,i]));
@@ -54,11 +67,12 @@ const FT={lFoot:0,rFoot:3,lFootV:6,rFootV:9,pelvisV:12,ahead:15,facing:21,phase:
 /* The rows in a small box and in a large one, and the small ones in a large: a large box is four small ones in a row,
    so a large box passed over passes over its four together. */
 const B16=16,B64=64,PER=4;
-/* Two phases. search reads the query, the bar's row, the features and the boxes, and writes only its answer; sample
-   reads the rows' poses and writes only the pose. Neither writes what the host gave it, so a core that traps costs
-   nothing: the twin gives the same answer from the same store. */
+/* Two phases. search reads the query, the bar's row, the features, the slots and the boxes, and writes its answer and
+   its own heap (pb, hp, written before they are read); sample reads the rows' poses and writes only the pose. Neither
+   writes what the host gave it, so a core that traps costs nothing: the twin gives the same answer from the same
+   store. */
 const PHASES=[
- {name:'search',reads:['ctrl','q','ft','ok','blo','bhi','slo','shi'],writes:['res']},
+ {name:'search',reads:['ctrl','q','fo','fs','os','ord','so','bl','sl'],writes:['res','pb','hp']},
  {name:'sample',reads:['ctrl','pose','nx'],writes:['out']}];
 /* Room for the recording made ready (IN-STEP.md 1: two actors, 11,740 frames, 23,480 rows with their mirrors, 1,468
    boxes of 16 and 367 of 64, each under three quarters of its room, so the first put needs no re-layout); more is made

@@ -33,11 +33,11 @@ test('the core is its twin: random states byte for byte, and a changed twin is c
   const r = S.cores.fuzz('moves', { states: 120, steps: 3, nan: true });
   assert.ok(r.ok, 'the fuzz: ' + r.why);
   assert.equal(S.cores.get('moves', { caps: { db: 64, bx: 4, bb: 1 } }).kind, 'wasm', 'the core runs in Node');
-  /* the bound with its first feature left out (still a bound, so the row found is the same: only the counts of what was
-     passed over differ), against the same compiled core */
-  const was = 'const x=q[d],a=lo[o+d]-x,c=x-hi[o+d];';
-  const src = fs.readFileSync(path.join(TREE, 'moves-core.js'), 'utf8').replace(was, 'if(d===0)continue;' + was).replace(/root\.CinderMovesCore=api;[\s\S]*$/, 'return api;})(globalThis);');
-  assert.ok(src.includes('if(d===0)continue;' + was), 'the twin was changed');
+  /* a box of 16's bound with the first feature of the order left out (still a bound, so the row found is the same: only
+     the counts of what was passed over differ), against the same compiled core */
+  const was = 'const x=QO[k],a=bl[ob+2*k]-x,e=x-bl[ob+2*k+1];';
+  const src = fs.readFileSync(path.join(TREE, 'moves-core.js'), 'utf8').replace(was, 'if(k===0)continue;' + was).replace(/root\.CinderMovesCore=api;[\s\S]*$/, 'return api;})(globalThis);');
+  assert.ok(src.includes('if(k===0)continue;' + was), 'the twin was changed');
   const doctored = eval(src);
   S.cores.register('moves-doctored', Object.assign({}, doctored.spec, { file: 'moves' }));
   const d = S.cores.fuzz('moves-doctored', { states: 40, steps: 1 });

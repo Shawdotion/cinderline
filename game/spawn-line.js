@@ -92,6 +92,17 @@
   add('drum|drums|barrel|barrels|oil drum|oil drums', { kind: 'drums', cls: 'thing', thing: 'drum' });
   add('heavy crate|heavy crates|chest|chests', { kind: 'heavy crates', cls: 'thing', thing: 'chest' });
   add('shape|shapes|random shape|random shapes', { kind: 'shapes', cls: 'thing', thing: 'shape' });
+  /* (Each hand) shapes to be held at any point and thrown (solids.ts): the regular solids by name, a Kepler star, and
+     sticks and branches as a tree lets them fall */
+  add('tetrahedron|tetrahedra|tetrahedrons', { kind: 'tetrahedra', cls: 'thing', thing: 'tetra' });
+  add('cube|cubes', { kind: 'cubes', cls: 'thing', thing: 'cube' });
+  add('octahedron|octahedra|octahedrons', { kind: 'octahedra', cls: 'thing', thing: 'octa' });
+  add('dodecahedron|dodecahedra|dodecahedrons', { kind: 'dodecahedra', cls: 'thing', thing: 'dodeca' });
+  add('icosahedron|icosahedra|icosahedrons', { kind: 'icosahedra', cls: 'thing', thing: 'icosa' });
+  add('solid|solids|regular solid|regular solids|platonic solid|platonic solids', { kind: 'solids', cls: 'thing', thing: 'solid' });
+  add('star|stars|kepler star|kepler stars|stellated dodecahedron|stellated dodecahedra', { kind: 'stars', cls: 'thing', thing: 'star' });
+  add('stick|sticks', { kind: 'sticks', cls: 'thing', thing: 'stick' });
+  add('branch|branches|bough|boughs', { kind: 'branches', cls: 'thing', thing: 'branch' });
   /* The air: read, so the line can say plainly why not yet. */
   add('spitfire|spitfires|fighter plane|fighter planes', { kind: 'spitfire', cls: 'air', type: 'spitfire' });
   add('jet|jets|strike jet|strike jets|bomber|bombers', { kind: 'jet', cls: 'air', type: 'jet' });

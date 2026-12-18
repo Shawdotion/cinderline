@@ -379,11 +379,19 @@ function predictFree(b     ,h     ){
    foot he stands on holds by its friction and stays where it is planted, and a knee he pushes off is not lifted away by
    the hips it lifts. Without it the effort was a force from nowhere: what bore him carried none of it, a planted foot
    had no friction to speak of and slid back from under him, and a kneeling knee came up off the ground with his hips.
-   Nothing else is moved by it: a body that has no shares set steps as it did. */
+   Nothing else is moved by it: a body that has no shares set steps as it did.
+   What bears him only pushes on the ground, so only a push down goes into it; and along the ground the ground itself
+   takes the push as long as his press into it lets friction hold (Coulomb: b.mu times the press), and only what is
+   beyond that goes into them, as a slip (decided 2026-12-15: put into them whole, the push along the ground was more
+   than each small step's own friction could hold, so the knees and feet he bore on slid and he rose off them, 8 to 10
+   cm over where he meant to be, his hands off the ground). */
 function react(b     ,h     ,fx     ,fy     ,fz     ){
  const bear=b.bear,m=b.m,v=b.v,p=b.p;let s=0;
  for(let j=0;j<NJ;j++)if(bear[j]>0)s+=bear[j];
  if(!(s>0))return;
+ if(!(fz>0))fz=0;
+ const fh=sqrt(fx*fx+fy*fy),hold=b.mu*fz,slip=fh>hold?(fh-hold)/fh:0;
+ fx*=slip;fy*=slip;
  for(let j=0;j<NJ;j++){
   const w=bear[j];if(!(w>0))continue;
   const k=w/s/m[j]*h,o=j*3,dx=-fx*k,dy=-fy*k,dz=-fz*k;

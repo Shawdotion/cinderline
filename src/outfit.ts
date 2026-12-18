@@ -234,7 +234,9 @@ S.outfitGeom=function(T: any,tl: number,pack: any,belt: any,hips?: number){
  /* the pack as carrier-mesh.ts builds it (CM.pack): its face on his back, its main bag, its pocket, its lid, its sides */
  if(pack){
   const back=V?V.back:T.back,W=(pack.w||.25)/2,PD=.045,D=(pack.out>0?pack.out:.17)-PD,Fb=-(back+.004);
-  G.pk={W,Fb,D,PD,Fc:Fb-D/2,Fo:Fb-D,Ub:.45*tl-W+.004,Utop:1.02*tl+W,BW:W-2*.022+.004};
+  /* (Marching order 7.386) a bergen's own foot and top (loads.ts: shares of his trunk) */
+  const berg=pack.lo!=null,SW=berg?.03:.022;
+  G.pk={W,Fb,D,PD,Fc:Fb-D/2,Fo:Fb-D,Ub:berg?pack.lo*tl:.45*tl-W+.004,Utop:berg?pack.hi*tl:1.02*tl+W,BW:W-2*SW+.004};
  }
  /* the shoulder straps lie over the plates' tops (carrier-mesh.ts straps): the top of the front panel */
  G.Ut=V?V.to*tl+K.r:tl*.92;
@@ -448,6 +450,8 @@ function tally(u: any,sim: any,rec: any){
  /* worn: his clothes and boots, his armour, his helmet and what is on it */
  const ck=u.vip||u.pw||u.civilian||u.civ||u.police?'civil':u.crewDress?'crew':u.harness?'plate':u.zombie?'rags':'issue';
  add('clothes','clothes','worn',1,KG.clothes[ck]);
+ /* (Marching order 7.386) his warm layer, on him under his coat (loads.ts; out of his pack while it is) */
+ if(u.layerOn&&S.loadsModel&&S.loadsModel.layer)add('warm layer (worn)','layer','worn',1,S.loadsModel.layer.kg);
  add(ck==='civil'&&!u.police?'shoes':'boots','boots','worn',1,ck==='civil'&&!u.police?KG.shoes:KG.boots);
  const helmet=A&&A.helmet&&S.carrierModel?S.carrierModel.helmet.kg:0,arm=S.armourKg?S.armourKg(u,sim):0;
  if(arm-helmet>.01)add('carrier and plates','carrier','worn',1,arm-helmet);
@@ -531,9 +535,14 @@ function tally(u: any,sim: any,rec: any){
  }
  /* his pack, and what is always in it */
  if(pack){
-  const PK=KG.pack,bag=PK.bag[pack.w]??PK.bag[.25];
-  add('assault pack','pack','pack',1,bag);add('water (pack)','water','pack',1,PK.water);add('a day\'s food','food','pack',1,PK.food);
-  add('poncho and liner','poncho','pack',1,PK.poncho);add('batteries, cord, odds','misc','pack',1,PK.misc);
+  /* (Marching order 7.386) what his order puts in it, a daysack's or a bergen's (loads.ts S.packLoad) */
+  const LL=S.packLoad?S.packLoad(u,pack):null;
+  if(LL)for(const it of LL)add(it[0],it[1],'pack',1,it[2]);
+  else{
+   const PK=KG.pack,bag=PK.bag[pack.w]??PK.bag[.25];
+   add('assault pack','pack','pack',1,bag);add('water (pack)','water','pack',1,PK.water);add('a day\'s food','food','pack',1,PK.food);
+   add('poncho and liner','poncho','pack',1,PK.poncho);add('batteries, cord, odds','misc','pack',1,PK.misc);
+  }
  }
  return kg;
 }
@@ -557,7 +566,8 @@ function sigSame(k: any,u: any){
   &&k.kit===K&&k.tq===(K?K.tq:0)&&k.ifak===(K?K.ifak:0)&&k.blade===(K?K.blade:0)&&k.spade===(K?K.spade:0)&&k.ld===(K?K.longDown:null)&&k.pd===(K?K.pistolDown:null)
   &&k.tk===u.teamKit&&k.po===u.packOff&&k.mounted===u.mounted&&k.role===u.weapon&&k.radio===u.radio&&k.nv===u.nightSight&&k.med===u.medical&&k.fl===u.flareKit&&k.fit===u.fit
   &&k.bay===u.bayonetFixed&&k.pw===u.pw&&k.cd===u.crewDress&&k.cw===(u._carrierC?u._carrierC.d:null)
-  &&k.dmp===(u.dumped?u.dumped.length:0)&&k.inPk===inPackOf(u)&&k.snow===snowSig(u)&&k.climb===climbSig(u)&&k.ears===earSig(u);
+  &&k.dmp===(u.dumped?u.dumped.length:0)&&k.inPk===inPackOf(u)&&k.snow===snowSig(u)&&k.climb===climbSig(u)&&k.ears===earSig(u)
+  &&k.kp===u.kitPack&&k.ly===!!u.layerOn;   // (Marching order 7.386) his bag: a daysack, a bergen or none; his warm layer on (loads.ts)
 }
 /* (Using it 7.233) how many of his magazines are in his pack (a top-up moves them; with his pack off they are not on him) */
 function inPackOf(u: any){const L=u.activeSlot==='secondary'&&u.primaryWeapon?u.primaryWeapon.magazines:u.magazines;let n=0;if(L)for(let i=0;i<L.length;i++)if(L[i]&&L[i].inPack)n++;return n;}
@@ -570,7 +580,7 @@ function sigStamp(k: any,u: any){
  k.kit=K;k.tq=K?K.tq:0;k.ifak=K?K.ifak:0;k.blade=K?K.blade:0;k.spade=K?K.spade:0;k.ld=K?K.longDown:null;k.pd=K?K.pistolDown:null;
  k.tk=u.teamKit;k.po=u.packOff;k.mounted=u.mounted;k.role=u.weapon;k.radio=u.radio;k.nv=u.nightSight;k.med=u.medical;k.fl=u.flareKit;k.fit=u.fit;
  k.bay=u.bayonetFixed;k.pw=u.pw;k.cd=u.crewDress;k.cw=u._carrierC?u._carrierC.d:null;
- k.dmp=u.dumped?u.dumped.length:0;k.inPk=inPackOf(u);k.snow=snowSig(u);k.climb=climbSig(u);k.ears=earSig(u);
+ k.dmp=u.dumped?u.dumped.length:0;k.inPk=inPackOf(u);k.snow=snowSig(u);k.climb=climbSig(u);k.ears=earSig(u);k.kp=u.kitPack;k.ly=!!u.layerOn;
 }
 /* (Over the snow 7.281) his snow kit, and whether it is on his feet */
 function snowSig(u: any){const k=u.snowKit;return k?k.kind+(k.worn?'+':'-'):'';}
@@ -584,6 +594,28 @@ S.outfitKg=function(u: any,sim?: any){
  if(!k)KEPT.set(u,k={kg:0});
  k.kg=tally(u,sim||null,null);sigStamp(k,u);
  return k.kg;
+};
+/* (Hung 7.383) what his pack weighs with all that is in it, kept as the sum is (its own keeping, by the same comparison): the
+   drawing asks it every frame for every man near enough to see his pack sag and bounce on its straps (kit-draw.ts) */
+const KEPT_PACK=new WeakMap();
+S.outfitPackKg=function(u: any,sim?: any){
+ let k=KEPT_PACK.get(u);
+ if(k&&sigSame(k,u))return k.kg;
+ if(!k)KEPT_PACK.set(u,k={kg:0});
+ const items: any[]=[];tally(u,sim||null,items);let p=0;for(const it of items)if(it.place==='pack')p+=it.kg;
+ k.kg=p;sigStamp(k,u);
+ return p;
+};
+/* (Marching order 7.386) what each place on him carries (kg by place), kept as the sum is: his lean under his load asks it
+   for every man on his feet (loads.ts). The record is the kept one: read it, do not keep or change it */
+const KEPT_PLACES=new WeakMap();
+S.outfitPlacesKg=function(u: any,sim?: any){
+ let k=KEPT_PLACES.get(u);
+ if(k&&sigSame(k,u))return k.places;
+ if(!k)KEPT_PLACES.set(u,k={places:null});
+ const items: any[]=[];tally(u,sim||null,items);const pl: any={};for(const it of items)pl[it.place]=(pl[it.place]||0)+it.kg;
+ k.places=pl;sigStamp(k,u);
+ return pl;
 };
 /* the standard man's geometry: issue clothes, his carrier, his pack and a battle belt (tests; the hands' own table is the
    standard man's: piece three moves it onto these) */

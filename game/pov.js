@@ -105,8 +105,8 @@ addEventListener('keydown',(e     )=>{
  if(!POV.target)return;
  const eat=()=>{e.preventDefault();e.stopImmediatePropagation();};
  /* (The command room 7.9.6: while a man's hands are on something, a plot table, ESC is its, to step back from it.) */
- /* (Word of command 7.380) and while his order wheel is up, ESC is the wheel's, to put it away */
- if(e.code==='Escape'){if(window.CinderPOVControl&&(POV.control&&CinderPOVControl.lent&&CinderPOVControl.lent()||CinderPOVControl.wheelOpen&&CinderPOVControl.wheelOpen()))return;eat();exit();return;}
+ /* (Word of command 7.380) and while his order line is open, ESC is the line's, to put it away */
+ if(e.code==='Escape'){if(window.CinderPOVControl&&(POV.control&&CinderPOVControl.lent&&CinderPOVControl.lent()||CinderPOVControl.orderLine&&CinderPOVControl.orderLine()))return;eat();exit();return;}
  if(e.code==='BracketRight'){eat();cycle(1);return;}
  if(e.code==='BracketLeft'){eat();cycle(-1);return;}
  /* M: the marks on the men he has seen, on or off while watching (kept between battles). Taking him (F) has its own M. */

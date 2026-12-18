@@ -4307,6 +4307,28 @@ function drawPlayerWeapon(u     ){
  if(u.routine&&u.routine.unarmed)return;
  const C     =POV.ctrl,V=window.CinderViewmodels;
  if(!C||!C.wf||!V){povOwnWeapon(u);return;}
+ /* (Each hand) his hands his own (1): his weapon slung, his two hands where the battle has them (grips.ts), each on its
+    own arm, open or closed round what it holds; a grenade (4) in his right hand */
+ const OW=POV.own;
+ if(OW&&(OW.slot==='hands'||OW.slot==='kit')){
+  VM=true;
+  try{
+   const arms=vmArms(u),G=u.ownHands;
+   for(const side of ['L','R']){
+    const X=G?(side==='L'?G.L:G.R):null,sg=side==='L'?-1:1;
+    let H=X&&X.p,closed=!!(X&&X.t),open=!!(X&&X.want&&!X.t);
+    if(OW.slot==='kit'||!H){
+     /* not his own hands this time (the grenade's slot): low before him, the right one closed round the grenade */
+     const cam=C.cam,cy=Math.cos(cam.yaw),sy=Math.sin(cam.yaw),cp=Math.cos(cam.pitch),sp=Math.sin(cam.pitch);
+     const f=OW.slot==='kit'&&side==='R'?.42:.3,r=sg*(OW.slot==='kit'&&side==='R'?.16:.2),up=OW.slot==='kit'&&side==='R'?-.24:-.55;
+     H=[cam.x+cy*cp*f-sy*r-sp*cy*up,cam.y+sy*cp*f+cy*r-sp*sy*up,cam.z+sp*f+cp*up];closed=side==='R'&&OW.slot==='kit';open=false;
+    }
+    ownHand(u,C,H,sg,closed,open,arms.glove,arms.sleeve,arms.cuff);
+    if(OW.slot==='kit'&&side==='R'){const g=col('#3d4632');disc(H[0],H[1],H[2]+.035,.032,.6,g,1,DISC_SHADED);seg(H[0],H[1],H[2]+.05,H[0],H[1],H[2]+.08,.016,.6,col('#55594c'),SEG_ROUND|SEG_SHADED);}
+   }
+  }finally{VM=false;}
+  return;
+ }
  const pv=window.CinderPOVControl&&CinderPOVControl.previewing&&CinderPOVControl.previewing();
  /* The weapon as the controller has it (its key carries the optic the player put on it: Living 2 Scope). */
  const key=C.key||pv||V.key(u.weaponId,u.weapon);
@@ -4453,6 +4475,58 @@ function armIK(u     ,C     ,W     ,side     ){
  return{s,e:elbowIK(s,W,ua,fa,lR,side)};
 }
 GL.armIK=armIK;
+/* (Each hand) One of his own hands (grips.ts) at H, on the end of his own arm (first person): along the line from his
+   elbow, the palm turned in; closed round what it holds (a fist: the fingers curled over, the thumb across), open and
+   spread reaching for what it would take, slack at rest. */
+function ownHand(u     ,C     ,H     ,side     ,closed         ,open         ,glove     ,sleeve     ,cuff     ){
+ const A=armIK(u,C,H,side),E0=A.e,d=nrm3([H[0]-E0[0],H[1]-E0[1],H[2]-E0[2]]);
+ /* the back of his hand up, as near as the line allows */
+ let up=[-d[0]*d[2],-d[1]*d[2],1-d[2]*d[2]];const ul=Math.hypot(up[0],up[1],up[2]);
+ up=ul>1e-3?[up[0]/ul,up[1]/ul,up[2]/ul]:[-Math.sin(C.cam.yaw),Math.cos(C.cam.yaw),0];
+ const tx=(d[1]*up[2]-d[2]*up[1])*side,ty=(d[2]*up[0]-d[0]*up[2])*side,tz=(d[0]*up[1]-d[1]*up[0])*side;
+ const P=(f     ,t     ,v     )=>[H[0]+d[0]*f+tx*t+up[0]*v,H[1]+d[1]*f+ty*t+up[1]*v,H[2]+d[2]*f+tz*t+up[2]*v];
+ const line=(A     ,B     ,w     ,c     )=>seg(A[0],A[1],A[2],B[0],B[1],B[2],w,.6,c,SEG_ROUND|SEG_SHADED);
+ /* the palm's middle is H: the back of the hand behind it, a little narrower at the wrist */
+ vmBox(WORLD_FR,P(-.025,0,.014),d,up,[.075,.078,.026],glove);
+ /* each finger in two lengths from its knuckle (the forefinger the near one, the little finger the far one, a little
+    shorter): closed, the first over and down and the second back under round what is held; open and reaching, straight
+    and spread; at rest, half curled */
+ const KN=[[.028,.06],[.009,.066],[-.01,.062],[-.028,.052]];   // across the hand from the thumb's side (+): forefinger to little finger
+ for(let i=0;i<4;i++){
+  const t=KN[i][0],L=KN[i][1],k=P(.012,t,.016);
+  if(closed){const a=P(.012+L*.5,t,.004),b=P(.016+L*.28,t*.96,-.026);line(k,a,.019,glove);line(a,b,.017,glove);}
+  else if(open){const sp=t*.35,a=P(.012+L*.55,t+sp*.6,.01),b=P(.012+L*1.02,t+sp,.004);line(k,a,.018,glove);line(a,b,.016,glove);}
+  else{const a=P(.012+L*.5,t,.0),b=P(.02+L*.62,t,-.026);line(k,a,.018,glove);line(a,b,.016,glove);}
+ }
+ /* the thumb off the inside of the palm: across the fingers closed, out and forward open */
+ const T0=P(-.03,.035,-.004);
+ if(closed){const a=P(.0,.05,-.016);line(T0,a,.021,glove);line(a,P(.03,.022,-.03),.018,glove);}
+ else{const a=P(.0,.058,-.012);line(T0,a,.021,glove);line(a,P(open?.034:.026,open?.07:.05,open?-.014:-.024),.018,glove);}
+ const Wr=P(-.068,0,.008),E=armIK(u,C,Wr,side).e,m=[E[0]+(Wr[0]-E[0])*.55,E[1]+(Wr[1]-E[1])*.55,E[2]+(Wr[2]-E[2])*.55];
+ line(E,m,.078,sleeve);line(m,Wr,.062,sleeve);
+ line(Wr,[Wr[0]+(E[0]-Wr[0])*.12,Wr[1]+(E[1]-Wr[1])*.12,Wr[2]+(E[2]-Wr[2])*.12],.064,cuff);
+}
+/* (Each hand) A hand pointing at a place, on the end of his own arm (first person): the hand along the line from his
+   shoulder, its back up, the forefinger straight out along the line, the other three curled under it and the thumb
+   along their side; the wrist 5.5 cm behind the hand's middle, the forearm narrowing to it, the elbow from his own upper
+   arm and forearm (armIK). His upper arm is beside his eyes, where a man does not see his own. side: 1 right, -1 left. */
+function pointHand(u     ,C     ,H     ,side     ,glove     ,sleeve     ,cuff     ){
+ const sh=armIK(u,C,H,side).s,d=nrm3([H[0]-sh[0],H[1]-sh[1],H[2]-sh[2]]);
+ /* the back of the hand up: the world's up less its share along the arm (straight up or down, his right) */
+ let up=[-d[0]*d[2],-d[1]*d[2],1-d[2]*d[2]];const ul=Math.hypot(up[0],up[1],up[2]);
+ up=ul>1e-3?[up[0]/ul,up[1]/ul,up[2]/ul]:[-Math.sin(C.cam.yaw),Math.cos(C.cam.yaw),0];
+ /* the thumb's side: palm down, a left hand's thumb is to his right and a right hand's to his left (d x up is his left) */
+ const tx=(d[1]*up[2]-d[2]*up[1])*side,ty=(d[2]*up[0]-d[0]*up[2])*side,tz=(d[0]*up[1]-d[1]*up[0])*side;
+ const P=(f     ,t     ,v     )=>[H[0]+d[0]*f+tx*t+up[0]*v,H[1]+d[1]*f+ty*t+up[1]*v,H[2]+d[2]*f+tz*t+up[2]*v];
+ const line=(A     ,B     ,w     ,c     )=>seg(A[0],A[1],A[2],B[0],B[1],B[2],w,.6,c,SEG_ROUND|SEG_SHADED);
+ vmBox(WORLD_FR,P(0,0,0),d,up,[.08,.078,.03],glove);                   // the back of the hand and the palm
+ vmBox(WORLD_FR,P(.045,-.012,-.016),d,up,[.032,.054,.03],glove);       // three fingers curled under
+ line(P(.035,.024,.004),P(.118,.026,.002),.018,glove);                  // the forefinger, straight out
+ line(P(-.012,.036,-.01),P(.036,.046,-.016),.019,glove);                // the thumb
+ const Wr=P(-.055,0,-.004),E=armIK(u,C,Wr,side).e,m=[E[0]+(Wr[0]-E[0])*.55,E[1]+(Wr[1]-E[1])*.55,E[2]+(Wr[2]-E[2])*.55];
+ line(E,m,.078,sleeve);line(m,Wr,.062,sleeve);
+ line(Wr,[Wr[0]+(E[0]-Wr[0])*.12,Wr[1]+(E[1]-Wr[1])*.12,Wr[2]+(E[2]-Wr[2])*.12],.064,cuff);
+}
 /* A pistol in both hands (Living 2 FPS). His arms come from his own shoulders — a head's drop under his eye and half his
    shoulders' breadth either side (physique.js) — to his hands on the grip, the elbows found from his own upper arm and
    forearm, bent out and down: the isosceles, seen from behind the sights. The shooting hand is round the grip with its
@@ -4485,6 +4559,9 @@ function drawPistolHands(u     ,C     ,fr     ,S     ){
  const web=S.web,wR=frameP(fr,[web[0]-.05,-.004,web[2]-.032]),sR=shoulder(1),eR=elbowIK(sR,wR,ua,fa,lR,1);
  limb(sR,eR,.095,sleeve);forearm(eR,wR);
  limb(wR,lerpW(wR,eR,.12),.064,cuff);
+ /* (Each hand) the support hand out at a place (the order's 'point' act), once it is clear of the pistol */
+ const pw=C.hp&&C.hp.act==='point'&&POV.handAt?POV.handAt(u,C.hp,'L',null):null;
+ if(pw){const g0=frameP(fr,[S.gx,0,S.gz]);if(Math.hypot(pw[0]-g0[0],pw[1]-g0[1],pw[2]-g0[2])>.22){pointHand(u,C,pw,-1,glove,sleeve,cuff);return;}}
  // The support hand: on the gun, or where the reload has sent it.
  const pv=C.pv||{},sL=shoulder(-1);
  let hand,wL     ;
@@ -4562,9 +4639,12 @@ function drawHands(u     ,C     ,fr     ,S     ){
  const p=C.reload||0;
  /* By hand 7.37.9: on the battle's strokes when it gives them (rifleSupport); the phases below only where it does not.
     On the radio (hands.js's radio act) the hand leaves the fore-end for the handset on his chest and goes up to his head. */
- let tracked=false;
+ let tracked=false,pointW     =null;
  if(p&&C.sup){reach=C.sup.local;tracked=true;}
  else if(!p&&C.hp&&C.hp.act==='radio'&&POV.handAt){const w=POV.handAt(u,C.hp,'L',{grip:frameP(fr,f)});if(w){reach=POV.toLocal(fr,w);tracked=true;}}
+ /* (Each hand) his arm out at a place (the order's 'point' act, word-of-command.ts): the hand leaves the fore-end for the
+    line from his left shoulder to the place, at his arm's length, and comes back to it (pov-control.ts handAt) */
+ else if(!p&&C.hp&&C.hp.act==='point'&&POV.handAt){const w=POV.handAt(u,C.hp,'L',{grip:frameP(fr,f)});if(w){reach=POV.toLocal(fr,w);tracked=true;pointW=w;}}
  /* (The range) where a piece working the gun has his support hand (a magazine off a bench, the charging handle): a world point */
  else if(!p&&C.supW&&POV.toLocal){reach=POV.toLocal(fr,C.supW);tracked=true;}
  else if(p){
@@ -4582,6 +4662,8 @@ function drawHands(u     ,C     ,fr     ,S     ){
   seg(wl[0],wl[1],wl[2],el[0],el[1],el[2],.07,1,sleeve,SEG_ROUND|SEG_SHADED);
   return;
  }
+ /* (Each hand) out at the place and clear of the gun: his pointing hand on the end of his own arm */
+ if(pointW&&Math.hypot(reach[0]-f[0],reach[1]-f[1],reach[2]-f[2])>.18){pointHand(u,C,pointW,-1,glove,sleeve,cuff);return;}
  const at=reach||f;
  vmBox(fr,[at[0],at[1]-.004,at[2]+.012],[1,0,0],[0,0,1],[.085,.05,.03],glove);
  vmBox(fr,[at[0]+.005,at[1]-.026,at[2]+.035],[1,0,0],[0,0,1],[.08,.014,.05],glove);
@@ -7345,7 +7427,7 @@ function fitOf(u     ,d     ,p     ){
  /* (Using it 7.233) his pack put down on the ground (kit-use.ts) is not on him: his places are those of a man without it */
  const SPA=CinderSim.Simulation.packAway,pk=d.pack&&!(SPA&&SPA(u))?1:0,f=d.fit;
  if(f&&f.T===T&&f.tq===tq&&f.pk===pk&&f.bk===d.beltKind&&f.w===d.packW&&f.o===d.packOut&&f.hp===L.hips)return f.G;
- d.fit={T,tq,pk,bk:d.beltKind,w:d.packW,o:d.packOut,hp:L.hips,G:SS.outfitGeom(T,tq/100,pk?{w:d.packW,out:d.packOut}:null,d.beltKind,L.hips)};
+ d.fit={T,tq,pk,bk:d.beltKind,w:d.packW,o:d.packOut,hp:L.hips,G:SS.outfitGeom(T,tq/100,pk?{w:d.packW,out:d.packOut,lo:d.packLo,hi:d.packHi}:null,d.beltKind,L.hips)};
  return d.fit.G;
 }
 function kitScene(){if(KIT_SIM!==sim){KIT_SIM=sim;KIT_WANT.clear();KIT_POSE.clear();}}
@@ -8036,6 +8118,8 @@ function poseLiving(u     ,out     )     {
  const KD=H?KIT():null;A.stoop=KD?KD.stoopOf(u,H):0;
  /* (Braced 7.254) under a load: the battle's lean (handle.ts leanStep) and his knees let down by his strain */
  A.brace=braceOf(u);
+ /* (Marching order 7.386) leaned at his hips under what rides on his back and chest (loads.ts) */
+ A.packLean=u.packLean||0;
  /* (Footing 7.282) his hands on the slope, or his axe in his hand (scrambleOf, below) */
  /* (From life 7.336) not while his body is below the kneel on its way down or up (raise.ts raiseBusy 2): his hands are down
     to take his weight, not to scramble, as the battle reads a man lying down (steep.ts afoot, 7.319). It reads a man getting
@@ -8571,13 +8655,13 @@ const ckOf=(c     )=>c===true?'std':c?c.key:'-';
 const helmOff=(u     )=>{const HO=CinderSim.Simulation.headsetOff;return !!(u.helm&&HO&&HO(u,sim.time))||u.headgear==='bare';};
 function dressParts(u     ,dead     ,role     ,lead     ,d     ){
  const h=u.harness,p={d,dead:dead?1:0,role,lead,pw:!!u.pw,off:helmOff(u),duel:u.duelDress||'',hz:!!h,hk:h?h.key:null,hp:h?!!h.pieces:false,
-  hpr:h&&h.pieces?h.preset:null,hv:h&&h.pieces?h.ver:null,arm:!h&&!!u.arming,sh:u.meleeShield||'',ck:ckOf(carrierWornU(u)),hall:!!(u.hallKit&&u.hallKit.on)};
+  hpr:h&&h.pieces?h.preset:null,hv:h&&h.pieces?h.ver:null,arm:!h&&!!u.arming,sh:u.meleeShield||'',ck:ckOf(carrierWornU(u)),hall:!!(u.hallKit&&u.hallKit.on),ly:!!u.layerOn};
  if(plain(role)&&plain(p.duel)&&plain(p.hk)&&plain(p.hpr)&&plain(p.hv)&&plain(p.sh))DRESS_PARTS.set(u,p);else DRESS_PARTS.delete(u);
 }
 function dressSame(u     ,dead     ,role     ,lead     ,d     ){
  const p=DRESS_PARTS.get(u);if(!p||p.d!==d)return false;
  const h=u.harness;
- if(p.dead!==(dead?1:0)||p.role!==role||p.lead!==lead||p.pw!==!!u.pw||p.off!==helmOff(u)||p.duel!==(u.duelDress||'')||p.sh!==(u.meleeShield||'')||p.hz!==!!h||p.hall!==!!(u.hallKit&&u.hallKit.on))return false;
+ if(p.dead!==(dead?1:0)||p.role!==role||p.lead!==lead||p.pw!==!!u.pw||p.off!==helmOff(u)||p.duel!==(u.duelDress||'')||p.sh!==(u.meleeShield||'')||p.hz!==!!h||p.hall!==!!(u.hallKit&&u.hallKit.on)||p.ly!==!!u.layerOn)return false;
  if(p.ck!==ckOf(carrierWornU(u)))return false;
  if(h)return p.hk===h.key&&p.hp===!!h.pieces&&(!p.hp||p.hpr===h.preset&&p.hv===h.ver);
  return p.arm===!!u.arming;
@@ -8589,7 +8673,7 @@ function dressOf(u     ,dead     ){
  const role=u.vip?'VIP':u.weapon,lead=isLeader(u);
  if(SPD.on&&d&&dressSame(u,dead,role,lead,d))return d;
  const cw=carrierWornU(u);
- const key=(dead?1:0)+'|'+role+'|'+lead+'|'+!!u.pw+(helmOff(u)?'|off':'')+'|'+(u.duelDress||'')+'|'+(u.harness?u.harness.key+(u.harness.pieces?':'+u.harness.preset+':'+u.harness.ver:''):u.arming?'arming':'')+'|'+(u.meleeShield||'')+'|'+ckOf(cw);
+ const key=(dead?1:0)+'|'+role+'|'+lead+'|'+!!u.pw+(helmOff(u)?'|off':'')+'|'+(u.duelDress||'')+'|'+(u.harness?u.harness.key+(u.harness.pieces?':'+u.harness.preset+':'+u.harness.ver:''):u.arming?'arming':'')+'|'+(u.meleeShield||'')+'|'+ckOf(cw)+(u.layerOn?'|layer':'');
  if(d&&d.key===key){if(SPD.on)dressParts(u,dead,role,lead,d);return d;}
  const b=buildOf(u),fd=u.vip?null:factionDress(u),base=fd||DRESS_PACKED[u.vip?'vip':u.team?1:0],f=dead?.82:1;
  /* A man's own draw from his army's habits: irregulars in whatever jacket they have, and gloves and pads on the
@@ -8616,6 +8700,8 @@ function dressOf(u     ,dead     ){
   /* (No clipping 7.155) his pack as the battle has it (kit.ts S.packOf: who wears one, how thick) */
   pack:!packOfU(u)?null:sh(base.pack,1+(b.tone2-1)*.5),
   packW:packOfU(u)?packOfU(u).w:.25,packOut:packOfU(u)&&packOfU(u).out>0?packOfU(u).out:.17,
+  /* (Marching order 7.386) a bergen's foot and top on his back, shares of his trunk (loads.ts); null, a daysack's */
+  packLo:packOfU(u)&&packOfU(u).lo!=null?packOfU(u).lo:null,packHi:packOfU(u)&&packOfU(u).hi!=null?packOfU(u).hi:null,
   helmet:u.pw?null:sh(base.helmet),rim:sh(base.rim),dark:sh(base.dark),
   glove:base.glove&&(fd?own<(fd.gloves??0):b.gloves)?sh(base.glove):null,pad:base.pad&&(fd?own2<(fd.pads??0):b.pads)?sh(base.pad):null,
   rolled:b.rolled&&!u.vip&&u.team===0,role,lead,team:u.team,
@@ -8627,7 +8713,8 @@ function dressOf(u     ,dead     ){
   /* (Hats on 7.381) a bush hat where the battle issued him one (factions.ts), not on every sniper whatever was on his head */
   boonie:!u.pw&&!helmOff(u)&&u.headgear==='boonie',f,
   /* (Dressed) what he wears over his limbs (kit.ts KM.clothes): the army's issue, or a guest's or a prisoner's own */
-  clothes:u.vip||u.pw||u.civilian||u.civ?'civil':'issue',limbs:null,
+  /* (Marching order 7.386) with his warm layer on under his coat (loads.ts), the cold kind: as thick as both */
+  clothes:u.vip||u.pw||u.civilian||u.civ?'civil':u.layerOn?'cold':'issue',limbs:null,
   /* whose dress it is: his body sets his limbs' widths when a caller draws him with the dress alone (limbsFor) */
   who:u};
  if(d.head){d.helmet=null;d.rim=null;d.camoH=0;}
@@ -8767,19 +8854,34 @@ function tubeAt(a     ,b     ,fx     ,fy     ,fz     ){
 }
 /* his pack as a solid (carrier-mesh.ts CM.pack), its colours his pack's: its pockets a shade darker, its straps darker
    still, a medic's patch white and red */
-const PACK_O     ={pel:[0,0,0],f:[0,0,0],l:[0,0,0],u:[0,0,0],back:0,w:.25,out:.17,tl:.47,medic:false,cols:null,shape:null};
-function packSolid(p     ,K     ,back     ,tl     ,fx     ,fy     ,fz     ,lx     ,ly     ,lz     ,ux     ,uy     ,uz     ){
+const PACK_O     ={pel:[0,0,0],f:[0,0,0],l:[0,0,0],u:[0,0,0],back:0,w:.25,out:.17,tl:.47,medic:false,lo:null,hi:null,cols:null,shape:null};
+function packSolid(p     ,K     ,back     ,tl     ,fx     ,fy     ,fz     ,lx     ,ly     ,lz     ,ux     ,uy     ,uz     ,dn         ){
  const CMS=(window       ).CinderCarrierMesh;if(!CMS||!CMS.pack)return false;
  if(!K.ppal||K.ppal.v!==K.pack){const s=C.shadePacked,v=K.pack;K.ppal=[v,s(v,.84),s(v,.62),KIT_COL.white,KIT_COL.red];K.ppal.v=v;}
- const O=PACK_O,pi=J.pelvis*3;
- O.pel[0]=p[pi];O.pel[1]=p[pi+1];O.pel[2]=p[pi+2];O.f[0]=fx;O.f[1]=fy;O.f[2]=fz;O.l[0]=lx;O.l[1]=ly;O.l[2]=lz;O.u[0]=ux;O.u[1]=uy;O.u[2]=uz;
+ const O=PACK_O,pi=J.pelvis*3,d=dn||0;
+ /* (Hung 7.383) down his back as far as its straps give under it this frame (packSag) */
+ O.pel[0]=p[pi]-ux*d;O.pel[1]=p[pi+1]-uy*d;O.pel[2]=p[pi+2]-uz*d;O.f[0]=fx;O.f[1]=fy;O.f[2]=fz;O.l[0]=lx;O.l[1]=ly;O.l[2]=lz;O.u[0]=ux;O.u[1]=uy;O.u[2]=uz;
  /* his own pack's width and how far it stands out behind him (kit.ts S.packOf, on his dress), his own trunk's length */
  O.back=back;O.w=K.packW||.25;O.out=K.packOut||.17;O.tl=tl;O.medic=K.role==='MEDIC';O.cols=K.ppal;
+ /* (Marching order 7.386) a bergen's foot and top (on his dress, from loads.ts); a daysack's own otherwise */
+ O.lo=K.packLo!=null?K.packLo:null;O.hi=K.packHi!=null?K.packHi:null;
  /* the shape kept on his dress while his back, pack and trunk are what they were */
  const tq=Math.round(tl*100),ps=K.pshape;
- if(!ps||ps.back!==back||ps.w!==O.w||ps.out!==O.out||ps.tq!==tq||ps.medic!==O.medic)K.pshape={back,w:O.w,out:O.out,tq,medic:O.medic,s:CMS.packShape(O)};
+ if(!ps||ps.back!==back||ps.w!==O.w||ps.out!==O.out||ps.tq!==tq||ps.medic!==O.medic||ps.lo!==O.lo)K.pshape={back,w:O.w,out:O.out,tq,medic:O.medic,lo:O.lo,s:CMS.packShape(O)};
  O.shape=K.pshape.s;
  return CMS.pack(API,O)>=0;
+}
+/* (Hung 7.383) HOW FAR DOWN HIS BACK HIS PACK HANGS THIS FRAME (kit-draw.ts hangPack, by what it weighs with all in it:
+   outfit.ts S.outfitPackKg): A its middle on his back as drawn, his trunk's axis (ux, uy, uz) up it. Only near enough for a
+   centimetre to be seen (25 pixels a metre); farther off it is drawn where it would ride empty, and its swing begins again
+   at rest when he comes near. */
+const PSG     =[0,0,0],PSU     =[0,0,0];
+function packSag(K     ,A     ,ux        ,uy        ,uz        ){
+ const KD=(window       ).CinderKitDraw,u=K&&K.who,SM=CinderSim.Simulation;
+ if(!KD||!KD.hangPack||!u||!SM.outfitPackKg||!(kitPx(A[0],A[1],A[2])>25))return 0;
+ const kg=SM.outfitPackKg(u,sim);if(!(kg>0))return 0;
+ PSU[0]=ux;PSU[1]=uy;PSU[2]=uz;
+ return KD.hangPack(u,A,PSU,kg,sim.time);
 }
 /* (Where it hangs 7.208) his belt as a solid (carrier-mesh.ts CM.belt): the band, its webbing, its buckle; in his trunk's frame */
 const BELT_O     ={pel:[0,0,0],f:[0,0,0],l:[0,0,0],u:[0,0,0],cols:null,shape:null};
@@ -9127,25 +9229,30 @@ function drawKit(p     ,K     ,opts     ){
    const A0=at(J.pelvis,pb,0,tu(.45),[0,0,0]),B0=at(J.pelvis,pb,0,tu(1.02),[0,0,0]),k=PO.k,q=(a     ,b     ,i     )=>a[i]+(b[i]-a[i])*k;
    seg(q(A0,PO.a,0),q(A0,PO.a,1),q(A0,PO.a,2),q(B0,PO.b,0),q(B0,PO.b,1),q(B0,PO.b,2),K.packW,1.2,K.pack,SEG_ROUND|SEG_SHADED|SEG_CLOTH);
   }else if(K.pack&&PO!=='off'){
+   /* (Hung 7.383) his pack down his back as far as its straps give under it this frame, and what is strapped to it with it */
+   const dn=packSag(K,at(J.pelvis,pb,0,tu(.735),PSG),ux,uy,uz),atP=dn?(j     ,f     ,l     ,u     ,o     )=>at(j,f,l,u-dn,o):at;
    /* (No clipping 7.155) where the battle's pack model has it behind him (kit.ts KM.pack); (Side on) against his own back.
       (Carriers 7.179) near to, an assault pack as it is (carrier-mesh.ts CM.pack), its medic's patch on it */
    /* (Over the snow 7.281) his skis or snowshoes strapped to it when they are not on his feet */
    {const W=K.who,SK2=W&&W.snowKit,SSm=CinderSim.Simulation.snowKitModel;
-    if(SK2&&!SK2.worn&&SSm&&SSm.on===true&&!stowed(W))snowOnPack(at,SK2.kind,pb,K.packW||.25,K.packOut||.17,fx,fy,fz,lx,ly,lz,ux,uy,uz,kitPx(X(J.chest),Y(J.chest),Z(J.chest))>22);
+    if(SK2&&!SK2.worn&&SSm&&SSm.on===true&&!stowed(W))snowOnPack(atP,SK2.kind,pb,K.packW||.25,K.packOut||.17,fx,fy,fz,lx,ly,lz,ux,uy,uz,kitPx(X(J.chest),Y(J.chest),Z(J.chest))>22);
     /* (Footing 7.282) his ice axe on its back, head down in its loop and shaft up it, and his crampons in their bag on its
        top, when they are not in his hand or on his feet */
     const CK=W&&W.climbKit,CSm=CinderSim.Simulation.steepModel;
     if(CK&&CSm&&CSm.on===true){const po=K.packOut||.17,near=kitPx(X(J.chest),Y(J.chest),Z(J.chest))>22;
-     if(CK.axe&&!CK.axeOut){const h=at(J.pelvis,pb-po/2-.062,-.08,tu(.38),SNA);iceAxe(h[0],h[1],h[2],ux,uy,uz,lx,ly,lz,near);}
-     if(CK.crampons&&!CK.worn&&near){const c=at(J.pelvis,pb,0,tu(1.02)+.035,SNB);boxI(c[0],c[1],c[2]-.035,.24,.15,.07,snowQ(lx,ly,lz,fx,fy,fz),CLIMB_COL.bag);}}}
-   if(!(SOLID&&packSolid(p,K,TRV.vest?TRV.vest.back:TRV.back,tl,fx,fy,fz,lx,ly,lz,ux,uy,uz))){
-    S(at(J.pelvis,pb,0,tu(.45),KA),at(J.pelvis,pb,0,tu(1.02),KB),K.packW,1.2,K.pack);
-    if(K.role==='MEDIC'){D(at(J.pelvis,-.29+dB,0,tu(.78),KA),.05,.8,KIT_COL.white);D(at(J.pelvis,-.3+dB,0,tu(.78),KA),.024,.6,KIT_COL.red);}
+     if(CK.axe&&!CK.axeOut){const h=atP(J.pelvis,pb-po/2-.062,-.08,tu(.38),SNA);iceAxe(h[0],h[1],h[2],ux,uy,uz,lx,ly,lz,near);}
+     if(CK.crampons&&!CK.worn&&near){const c=atP(J.pelvis,pb,0,tu(1.02)+.035,SNB);boxI(c[0],c[1],c[2]-.035,.24,.15,.07,snowQ(lx,ly,lz,fx,fy,fz),CLIMB_COL.bag);}}}
+   if(!(SOLID&&packSolid(p,K,TRV.vest?TRV.vest.back:TRV.back,tl,fx,fy,fz,lx,ly,lz,ux,uy,uz,dn))){
+    /* (Marching order 7.386) a bergen from its foot to its top, its middle as far behind him as its own depth puts it */
+    if(K.packLo!=null){const pw=K.packW||.34,pbB=-((TRV.vest?TRV.vest.back:TRV.back)+(K.packOut||.24)-pw/2);
+     S(atP(J.pelvis,pbB,0,tu(K.packLo)+pw/2,KA),atP(J.pelvis,pbB,0,tu(K.packHi)-pw/2,KB),pw,1.2,K.pack);}
+    else S(atP(J.pelvis,pb,0,tu(.45),KA),atP(J.pelvis,pb,0,tu(1.02),KB),K.packW,1.2,K.pack);
+    if(K.role==='MEDIC'){D(atP(J.pelvis,-.29+dB,0,tu(.78),KA),.05,.8,KIT_COL.white);D(atP(J.pelvis,-.3+dB,0,tu(.78),KA),.024,.6,KIT_COL.red);}
    }
    if(K.role==='ENGINEER'&&!KO){
-    if(!(SOLID&&gearAt('spade','',at(J.pelvis,-.3+dB,-.09,tu(1.25)-.03,KA),GB,GL3,GD))){
-     S(at(J.pelvis,-.3+dB,-.09,tu(.4),KA),at(J.pelvis,-.3+dB,-.09,tu(1.25),KB),.024,.5,KIT_COL.wood);
-     S(at(J.pelvis,-.3+dB,-.09,tu(1.25),KA),at(J.pelvis,-.3+dB,-.09,tu(1.25)+.17,KB),.1,.6,KIT_COL.steel);}}
+    if(!(SOLID&&gearAt('spade','',atP(J.pelvis,-.3+dB,-.09,tu(1.25)-.03,KA),GB,GL3,GD))){
+     S(atP(J.pelvis,-.3+dB,-.09,tu(.4),KA),atP(J.pelvis,-.3+dB,-.09,tu(1.25),KB),.024,.5,KIT_COL.wood);
+     S(atP(J.pelvis,-.3+dB,-.09,tu(1.25),KA),atP(J.pelvis,-.3+dB,-.09,tu(1.25)+.17,KB),.1,.6,KIT_COL.steel);}}
   }
   /* The section commander's radio, and its whip. (Carriers 7.179) near to, the radio as it is, facing out from his back */
   if(K.lead&&K.role!=='VIP'&&!KO){
@@ -9628,17 +9735,32 @@ function headDrawn(HM     ,who     ,gear        ,ho     ){
   const bf=ho.bodyFwd||f,bd=bf[0]*U[0]+bf[1]*U[1]+bf[2]*U[2];let B=[bf[0]-U[0]*bd,bf[1]-U[1]*bd,bf[2]-U[2]*bd];const bl=Math.hypot(B[0],B[1],B[2])||1;B=[B[0]/bl,B[1]/bl,B[2]/bl];
   const BL=[U[1]*B[2]-U[2]*B[1],U[2]*B[0]-U[0]*B[2],U[0]*B[1]-U[1]*B[0]];
   const Wb=(v          )=>[B[0]*v[0]+BL[0]*v[1]+U[0]*v[2],B[1]*v[0]+BL[1]*v[1]+U[1]*v[2],B[2]*v[0]+BL[2]*v[1]+U[2]*v[2]];
-  const back=.09+(ho.hatBack||0),q=Wb([-back*k,0,-.3*k]),pc=-1.75;
-  HM.draw(API,Object.assign({},ho,{c:[c[0]+q[0],c[1]+q[1],c[2]+q[2]],fwd:Wb(T([1,0,0],pc,0,0)),up:Wb(T([0,0,1],pc,0,0)),
+  const back=.09+(ho.hatBack||0),pc=-1.75;
+  /* (Hung 7.383) on its cord from the knot at the back of his neck, a pendulum (kit-draw.ts hangBob): it lies down his back
+     where it rested before, swings off it and slaps back as he runs, and falls toward the ground as he lies; its own axes
+     turned with its cord */
+  const kn=Wb([-.06*k,0,-.12*k]),K0=[c[0]+kn[0],c[1]+kn[1],c[2]+kn[2]],rest=Wb([(-back+.06)*k,0,-.18*k]),KD=(window       ).CinderKitDraw;
+  const bob=KD&&KD.hangBob&&who?KD.hangBob(who,'cord',K0,rest,[-B[0],-B[1],-B[2]],hAt(K0[0],K0[1]),.03*k,[0,0,0],sim.time):rest;
+  const tn=(v          )=>KD&&KD.hangTurn?KD.hangTurn(rest,bob,v,[0,0,0]):v;
+  HM.draw(API,Object.assign({},ho,{c:[K0[0]+bob[0],K0[1]+bob[1],K0[2]+bob[2]],fwd:tn(Wb(T([1,0,0],pc,0,0))),up:tn(Wb(T([0,0,1],pc,0,0))),
    gearOnly:true,neckFrom:null,face:null,earpro:null,ears:false}));
-  if(ho.gearCol2!=null)for(const sd of [1,-1]){const a=Wb([(-back+.02)*k,sd*.1*k,-.27*k]),t=Wb([-.03*k,sd*.05*k,-.15*k]);
-   seg(c[0]+a[0],c[1]+a[1],c[2]+a[2],c[0]+t[0],c[1]+t[1],c[2]+t[2],.005*k,1,ho.gearCol2,SEG_ROUND);}
+  if(ho.gearCol2!=null)for(const sd of [1,-1]){const a=tn(Wb([(-back+.08)*k,sd*.1*k,-.15*k])),t=Wb([-.03*k,sd*.05*k,-.15*k]);
+   seg(K0[0]+a[0],K0[1]+a[1],K0[2]+a[2],c[0]+t[0],c[1]+t[1],c[2]+t[2],.005*k,1,ho.gearCol2,SEG_ROUND);}
   return true;
  }
- const o=hang?W([-.05*k,0,-.12*k]):[0,0,0];
- HM.draw(API,Object.assign({},ho,{c:[c[0]+o[0],c[1]+o[1],c[2]+o[2]],fwd:W(T([1,0,0],p,r,y)),up:W(T([0,0,1],p,r,y)),helmet:hang&&ho.helmet?recAs(ho.helmet,'none'):ho.helmet,
+ /* (Hung 7.383) hung by its strap it swings from the back of his neck (kit-draw.ts hangBob): down his nape where it rested
+    before as he stands, off it as he bends, knocking as he runs, toward the ground as he lies on his side; its own axes and
+    its strap's feet turned with it */
+ let o=[0,0,0],tn=(v          )=>v;
+ if(hang){
+  const kn=W([-.03*k,0,-.04*k]),K0=[c[0]+kn[0],c[1]+kn[1],c[2]+kn[2]],rest=W([-.02*k,0,-.08*k]),KD=(window       ).CinderKitDraw;
+  const bob=KD&&KD.hangBob&&who?KD.hangBob(who,'strap',K0,rest,[-F[0],-F[1],-F[2]],hAt(K0[0],K0[1]),.1*k,[0,0,0],sim.time):rest;
+  o=[kn[0]+bob[0],kn[1]+bob[1],kn[2]+bob[2]];
+  if(KD&&KD.hangTurn)tn=(v          )=>KD.hangTurn(rest,bob,v,[0,0,0]);
+ }
+ HM.draw(API,Object.assign({},ho,{c:[c[0]+o[0],c[1]+o[1],c[2]+o[2]],fwd:tn(W(T([1,0,0],p,r,y))),up:tn(W(T([0,0,1],p,r,y))),helmet:hang&&ho.helmet?recAs(ho.helmet,'none'):ho.helmet,
   gearOnly:true,neckFrom:null,face:null,earpro:null,ears:false}));
- if(hang&&ho.strap!=null)for(const sd of [1,-1]){const a=T([0,sd*.1,-.01],p,r,y),q=W([(a[0]-.05)*k,a[1]*k,(a[2]-.12)*k]),t=W([.03*k,sd*.03*k,-.12*k]);
+ if(hang&&ho.strap!=null)for(const sd of [1,-1]){const a=T([0,sd*.1,-.01],p,r,y),qa=tn(W([a[0]*k,a[1]*k,a[2]*k])),q=[o[0]+qa[0],o[1]+qa[1],o[2]+qa[2]],t=W([.03*k,sd*.03*k,-.12*k]);
   seg(c[0]+q[0],c[1]+q[1],c[2]+q[2],c[0]+t[0],c[1]+t[1],c[2]+t[2],.014*k,1,ho.strap,SEG_ROUND);}
  return true;
 }

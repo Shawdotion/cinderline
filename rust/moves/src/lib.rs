@@ -3,8 +3,10 @@
 //! moves-core.js, its layout moves-schema.js.
 //!
 //! The search is exact, the same row as costing every row would give, ties to the first, and it is cheap: the rows lie
-//! in boxes of 16 and boxes of 64, each with every feature's least and most, and a box that cannot hold a row nearer
-//! than the best found so far is passed over whole. Every number is made with + - * / alone, which IEEE 754 fixes to
+//! in slots laid by where they lie, the slots in boxes of 16 and boxes of 64, each with every feature's least and most,
+//! and a box that cannot hold a row nearer than the best found so far is passed over whole; the boxes of 64 are opened
+//! least bound first, and the features added most telling first (phases.rs); the store keeps what the search reads by
+//! slot, in the order it reads it (moves-schema.js). Every number is made with + - * / alone, which IEEE 754 fixes to
 //! the last bit, so this crate and its twin give the same row and the same cost on any machine.
 //!
 //! This file is the exports and the binding; the phases are in phases.rs, which allocates nothing (the lint checks).
@@ -13,15 +15,15 @@
 mod phases;
 
 zrow::store! {
-    "moves/1";
-    fixed { ctrl: f64 * 16, q: f64 * 31, res: f64 * 8, out: f64 * 45 }
-    db @ 4 { ft: f32 * 31, ok: u8, nx: i32, pose: f32 * 45 }
-    bx @ 5 { blo: f32 * 31, bhi: f32 * 31 }
-    bb @ 6 { slo: f32 * 31, shi: f32 * 31 }
+    "moves/3";
+    fixed { ctrl: f64 * 16, q: f64 * 31, res: f64 * 8, out: f64 * 45, fo: f64 * 31 }
+    db @ 4 { fs: f32 * 31, os: u8, ord: i32, so: i32, nx: i32, pose: f32 * 45 }
+    bx @ 5 { bl: f32 * 62 }
+    bb @ 6 { sl: f32 * 62, pb: f64, hp: u32 }
 }
 
 /// The core's revision: moves-schema.js's REV must be the same, or the loader refuses the core.
-pub const REV: u32 = 2;
+pub const REV: u32 = 4;
 
 // The control block (moves-schema.js CTRL): the row playing now, the place to sample, the gaits a row may be jumped to
 // for (a row's ok has those bits; 1 to 255, else every gait), the counts of the sections.
@@ -37,7 +39,7 @@ pub const NP: usize = 45;
 /// The rows in a small box and in a large one; a large box is four small ones in a row (moves-schema.js B16, B64).
 pub const B16: usize = 16; pub const B64: usize = 64; pub const PER: usize = 4;
 
-/// The bound store. The search needs no scratch of its own: what it carries from row to row is a few numbers.
+/// The bound store. The search's only scratch is its heap of boxes, pb and hp, columns of the store.
 pub struct Core {
     pub z: Store,
 }

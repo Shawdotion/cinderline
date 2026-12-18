@@ -44,7 +44,11 @@ const KU: any=S.kitUseModel={on:true,
  near:1.8,        // m: close enough to his pack lying to take it up (a step and a reach: a man sent to it stops short of the thing)
  fetchQuiet:1,    // the quiet he wants before he goes back for it: this many times the walk there and back
  walk:1.4,        // m/s: the walk he reckons it by (hands.ts HM.walk)
- stats:{settled:0,topUps:0,topMags:0,urgent:0,calls:0,refused:0,downs:0,fetches:0,ups:0,lost:0,refilled:0}};
+ /* (Marching order 7.386) a contact with bergens on: how lately a man of the section must have been shot at or missed for it
+    to be one (s), and the quiet round a man before he takes up a bergen he dropped in one (s, EST: the section has fought
+    it, reorganised and looked about it) */
+ contact:10,settle:90,
+ stats:{settled:0,topUps:0,topMags:0,urgent:0,calls:0,refused:0,downs:0,fetches:0,ups:0,lost:0,refilled:0,contactCalls:0}};
 {const L=S.livingSwitches||(S.livingSwitches=[]);if(!L.includes('kitUseModel'))L.push('kitUseModel');}
 const on=()=>KU.on===true&&KM.on===true&&HM.on===true;
 const clamp=(v: number,a: number,b: number)=>v<a?a:v>b?b:v;
@@ -133,7 +137,8 @@ function packDown(sim: any,u: any,why: string){
  if(u.packOff&&u.packOff.where==='ground')return null;
  const PK=S.packOf(u);if(!PK)return null;
  const kg=packKg(sim,u),a=(u.angle||0)+Math.PI/2,x=u.x+Math.cos(a)*.45,y=u.y+Math.sin(a)*.45;
- const t=sim.thingAdd?sim.thingAdd('pack',{x,y,yaw:(u.angle||0)},{l:PK.out+.03,w:PK.w,h:.5,m:kg,label:'Pack ('+nameOf(sim,u)+')'}):null;
+ /* (Marching order 7.386) as tall as his bag is (loads.ts: a bergen some 0.74 m) */
+ const t=sim.thingAdd?sim.thingAdd('pack',{x,y,yaw:(u.angle||0)},{l:PK.out+.03,w:PK.w,h:PK.h||.5,m:kg,label:(PK.bag==='bergen'?'Bergen (':'Pack (')+nameOf(sim,u)+')'}):null;
  /* put down for his section's attack: kept with it what that attack is (its kind and its objective), so that he goes back for
     it once that attack is over, not when the same attack is given again (a company re-issues a task as a new one) */
  const sec=sim.sectionAI&&sim.sectionAI[u.squad],tk=why==='assault'&&sec&&sec.task?sec.task:null;
@@ -179,6 +184,8 @@ function packPlan(sim: any,u: any,m: any,arg: any,A: any){
  const [r0,,gun]=A.lead(u,m,steps),g=[gun,gun];
  steps.push(A.kstep('kneel',A.bodyT(u,m,'kneel'),[r0,r0],['side','side'],g,{body:true,stoop0:0,stoop:1}));
  if(arg.off)steps.push(A.kstep('packOff',W[0],[r0,r0],['side','side'],g,{body:true,stoop0:1,stoop:1,fx:'packOff'}));
+ /* (Marching order 7.386) his coat off, his warm layer out of the pack and on, his coat on again (loads.ts LD.layer.change) */
+ if(arg.layer)steps.push(A.kstep('layer',S.loadsModel&&S.loadsModel.layer?S.loadsModel.layer.change:35,['side','side'],['side','side'],g,{body:true,stoop0:1,stoop:.3,fx:'layerOn'}));
  let r=arg.off?r0:'side';
  if(n>0){
   steps.push(A.kstep('open',KU.open,[r,'ground'],['side','ground'],g,{look:true,stoop0:1,stoop:1}));r='ground';
@@ -200,18 +207,21 @@ function packPlan(sim: any,u: any,m: any,arg: any,A: any){
 HM.registerAct('topUp',packPlan,'Topping up his pouches from his pack');
 HM.registerAct('packDown',packPlan,'Taking his pack off');
 HM.registerAct('packUp',packPlan,'Putting his pack back on');
-const PACK_ACTS: any={topUp:1,packDown:1,packUp:1};
+HM.registerAct('layerOn',packPlan,'Putting his warm layer on');
+const PACK_ACTS: any={topUp:1,packDown:1,packUp:1,layerOn:1};
 /* the acts' steps' ends: the pack down, a magazine from it into a pouch, the pack on again */
 const baseStepEnd=P.kitStepEnd;
 P.kitStepEnd=function(u: any,h: any,s: any){
  if(PACK_ACTS[h.act]){
-  if(s.fx==='packOff')packDown(this,u,h.act==='packDown'?'assault':'topUp');
+  /* (Marching order 7.386) put down for what the call was for: an assault, or a contact (h.arg.why) */
+  if(s.fx==='packOff')packDown(this,u,h.act==='packDown'?(h.arg&&h.arg.why)||'assault':'topUp');
   else if(s.fx==='topMag'){
    /* the fullest magazine in his pack into the pouch his hand has just stowed it in */
    const L=magsOf(u);let best: any=null;if(L)for(const q of L)if(q&&q.inPack&&q.rounds>0&&(!best||q.rounds>best.rounds))best=q;
    if(best){best.inPack=false;KU.stats.topMags++;h.moved=(h.moved||0)+1;}
   }
   else if(s.fx==='packOn')packUp(this,u);
+  else if(s.fx==='layerOn'&&S.layerPut)S.layerPut(u);
   return;
  }
  if(baseStepEnd)baseStepEnd.apply(this,arguments);
@@ -235,30 +245,55 @@ P.kitDone=function(u: any,h: any){
    keeps when he heard it and what it was for, and lets it lapse with its moment. */
 const callDue=(sec: any)=>sec&&sec.phase==='assemble';
 const callLate=(sec: any)=>sec&&(sec.phase==='assault'||sec.phase==='cross');
-function leaderCall(sim: any,sec: any){
+/* (Marching order 7.386) "DROP PACKS!": a section with bergens on (loads.ts, marching order) that comes into contact puts
+   them down where it is and fights without them, as its drill has it: some 20 kg on his back is not fought in. Its moment
+   is the contact itself, whatever the section was doing: a man of it with the enemy in sight, or shot at or missed close
+   within KU.contact seconds. */
+const bergenOn=(v: any)=>{const p=S.packOn(v);return !!(p&&p.bag==='bergen');};
+function contactDue(sim: any,sec: any){
+ const men=sim.sectionMembers?sim.sectionMembers(sec.key):[],t=sim.time;
+ let bergens=false,contact=false;
+ for(const v of men){
+  if(!v.alive||v.incapacitated)continue;
+  if(!bergens&&bergenOn(v))bergens=true;
+  if(!contact&&(v.seen&&v.seen.length||t-(v.shotAtAt??-1e9)<KU.contact||t-(v.nearMissAt??-1e9)<KU.contact))contact=true;
+  if(bergens&&contact)return true;
+ }
+ return false;
+}
+function leaderCall(sim: any,sec: any,why?: string){
  const u=sim.sectionLeader?sim.sectionLeader(sec.key):null;if(!u||!u.alive||u.incapacitated)return;
  const tr=trainingOf(sim,u);if(tr<KU.drill)return;
- const due=tr>=KU.lead?callDue(sec)||callLate(sec):callLate(sec);if(!due)return;
- const C=sim._packCall||(sim._packCall=new Map()),last=C.get(sec.key);
+ const contact=why==='contact';
+ const due=contact||(tr>=KU.lead?callDue(sec)||callLate(sec):callLate(sec));if(!due)return;
+ const C=sim._packCall||(sim._packCall=new Map()),key=contact?sec.key+':contact':sec.key,last=C.get(key);
  if(last!=null&&sim.time-last<KU.recall)return;
- /* nobody in the section with a pack on him: nothing to call */
+ /* nobody in the section with a pack on him (for a contact, a bergen): nothing to call */
  const men=sim.sectionMembers?sim.sectionMembers(sec.key):[];
- if(!men.some((v: any)=>v.alive&&!v.incapacitated&&S.packOn(v)))return;
- const said=sim.shout?sim.shout(sec,u,'PACKS OFF!','priority'):null;
+ if(!men.some((v: any)=>v.alive&&!v.incapacitated&&(contact?bergenOn(v):S.packOn(v))))return;
+ const said=sim.shout?sim.shout(sec,u,contact?'DROP PACKS!':'PACKS OFF!','priority'):null;
  if(!said){KU.stats.refused++;return;}
- C.set(sec.key,sim.time);KU.stats.calls++;
- if(sim.log)sim.log('KIT',(sim.squadCallsign?sim.squadCallsign(sec.key):sec.key)+': "Packs off!"');
+ C.set(key,sim.time);KU.stats.calls++;if(contact)KU.stats.contactCalls++;
+ if(sim.log)sim.log('KIT',(sim.squadCallsign?sim.squadCallsign(sec.key):sec.key)+(contact?': "Drop packs!"':': "Packs off!"'));
  const R=((S.netModel&&S.netModel.voice)||18)*2,t=sim.time;
  for(const v of men){
   if(v.team!==u.team||!v.alive)continue;
   if(v!==u&&Math.hypot(v.x-u.x,v.y-u.y)>R)continue;
   if(v.deafUntil&&t<v.deafUntil||v.broken)continue;
-  const r=recOf(sim,v);if(r.call==null||t-r.call>=KU.recall){r.call=t;r.callFor=sec.key;r.look=0;}
+  const r=recOf(sim,v);if(r.call==null||t-r.call>=KU.recall){r.call=t;r.callFor=sec.key;r.callWhy=contact?'contact':'assault';r.look=0;}
  }
 }
 
 /* ---- each man's look ---------------------------------------------------------------------------------------------------- */
 const quietOf=(sim: any,u: any)=>sim.time-Math.max(u._lastSeenAt??-1e9,u.shotAtAt??-1e9,u.nearMissAt??-1e9);
+/* (Marching order 7.386) his section's quiet: the least of its men's (a man who has seen nothing himself is still in his
+   section's fight), and never more than the time since he put it down */
+function sectionQuiet(sim: any,u: any,since: number){
+ let q=sim.time-since;
+ const men=sim.sectionMembers&&u.squad?sim.sectionMembers(u.squad):[u];
+ for(const v of men)if(v.alive&&!v.incapacitated){const qv=quietOf(sim,v);if(qv<q)q=qv;}
+ return q;
+}
 function look(sim: any,u: any){
  const t=sim.time,r=recOf(sim,u);
  if(t<r.look)return;
@@ -266,29 +301,39 @@ function look(sim: any,u: any){
  if(OM.packMags&&u.magazines)sim.kitSettleMags(u);
  const where=packAt(sim,u);if(!where)return;
  const c=count(u),seen=!!(u.seen&&u.seen.length),quiet=quietOf(sim,u);
- /* the call heard: his pack down where he is, topped up from it first */
+ /* the call heard: his pack down where he is, topped up from it first (for a contact, straight off: he has a fight on) */
  if(KU.packs&&r.call!=null){
-  const sec=sim.sectionAI&&sim.sectionAI[r.callFor];
-  if(!sec||!(callDue(sec)||callLate(sec))||t-r.call>KU.recall||trainingOf(sim,u)<KU.drill){r.call=null;r.callFor=null;}
+  const sec=sim.sectionAI&&sim.sectionAI[r.callFor],contact=r.callWhy==='contact';
+  if(!sec||!(contact||callDue(sec)||callLate(sec))||t-r.call>KU.recall||trainingOf(sim,u)<KU.drill){r.call=null;r.callFor=null;r.callWhy=null;}
   else if(where.on&&t>=r.call+KU.callLag[0]+KU.callLag[1]*(1-trainingOf(sim,u))){
-   const n=Math.min(c.room,c.pk);
-   if(sim.handsStart(u,'packDown',{n,off:true,on:false,own:c.pc,rounds:c.pr})>0){r.call=null;r.callFor=null;}
+   const n=contact?0:Math.min(c.room,c.pk);
+   if(sim.handsStart(u,'packDown',{n,off:true,on:false,own:c.pc,rounds:c.pr,why:contact?'contact':'assault'})>0){r.call=null;r.callFor=null;r.callWhy=null;}
    return;
   }
  }
+ /* (Marching order 7.386) cold at a long halt, nothing near his section, his warm layer in the pack on his back: on with it
+    (loads.ts S.layerDue), his pack off and on again round it */
+ if(where.on&&!seen&&S.layerDue&&S.layerDue(sim,u,sectionQuiet(sim,u,-1e9))){sim.handsStart(u,'layerOn',{n:0,off:true,on:true,layer:true});return;}
  /* his pack lying: back for it once the fight it was put down for is over, and on again, topped up from it first */
  if(KU.packs&&where.d!=null){
   /* (A mate's hands 7.251) a medic's, put down beside a casualty for his bag: not an assault's, so not his section's moment */
   const sec=sim.sectionAI&&sim.sectionAI[u.squad],o=u.packOff,aid=o.why==='aid';
+  /* (Marching order 7.386) a bergen at his post (loads.ts): lived out of where he holds, and not taken up again in this
+     fight; within his reach, a lull's top-up from it as from his own pack (below) */
+  const post=o.why==='post';
+  if(post&&where.d>KU.near)return;
+  if(!post){
   if(!aid&&sec&&(callDue(sec)||callLate(sec)))return;
   /* put down for an attack: not while that attack is still his section's task, short of its end (on the objective, failed,
      or gone firm) */
   const st=sec&&sec.task,same=!!(o.task&&st&&st.type===o.task.type&&st.at&&Math.hypot(st.at.x-o.task.x,st.at.y-o.task.y)<15);
   if(!aid&&same&&!/^(consolidate|hold|failed|done)$/.test(sec.phase||''))return;
-  if(where.d<=KU.near){if(!seen)sim.handsStart(u,'packUp',{n:Math.min(c.room,c.pk),off:false,on:true,own:c.pc,rounds:c.pr});return;}
+  /* (Marching order 7.386) dropped in a contact: not taken up again until his section's fight has been quiet a while */
+  const settled=o.why!=='contact'||sectionQuiet(sim,u,o.at)>=KU.settle;
+  if(where.d<=KU.near){if(!seen&&settled)sim.handsStart(u,'packUp',{n:Math.min(c.room,c.pk),off:false,on:true,own:c.pc,rounds:c.pr});return;}
   const there=2*where.d/KU.walk;
   /* not over anything else he has been sent to do (a casualty, ammunition, a post) */
-  if(!seen&&quiet>=KU.fetchQuiet*there&&!u.errand&&u.treating==null&&!u.dragging&&u.carryingFor==null&&!u.mounted){
+  if(!seen&&settled&&quiet>=KU.fetchQuiet*there&&!u.errand&&u.treating==null&&!u.dragging&&u.carryingFor==null&&!u.mounted){
    /* to his side of it, a step off (the pack is a thing on the ground: a way to its middle ends short of it) */
    const dx=u.x-where.x,dy=u.y-where.y,l=Math.hypot(dx,dy)||1,at={x:where.x+dx/l*.6,y:where.y+dy/l*.6};
    u.commitUntil=0;u.path=sim.pathTo?sim.pathTo(u,at):[];
@@ -296,6 +341,7 @@ function look(sim: any,u: any){
    KU.stats.fetches++;
   }
   return;
+  }
  }
  /* a lull: an empty pouch and a magazine in his pack */
  if(!KU.topUp||!(c.room>0&&c.pk>0)||seen)return;
@@ -318,7 +364,8 @@ function look(sim: any,u: any){
 /* ---- on the step frame ---------------------------------------------------------------------------------------------------- */
 function run(sim: any){
  if(!on())return;
- if(KU.packs&&sim.sectionAI)for(const k in sim.sectionAI){const sec=sim.sectionAI[k];if(sec&&(callDue(sec)||callLate(sec)))leaderCall(sim,sec);}
+ if(KU.packs&&sim.sectionAI)for(const k in sim.sectionAI){const sec=sim.sectionAI[k];if(!sec)continue;
+  if(callDue(sec)||callLate(sec))leaderCall(sim,sec);else if(contactDue(sim,sec))leaderCall(sim,sec,'contact');}
  const U=sim.units;
  for(let i=0;i<U.length;i++){
   const u=U[i];

@@ -50,7 +50,7 @@ const FM: any=S.fleshModel={on:true,version:1,
  jaw:300,          // N teeth closed on cloth or flesh hold against a pull. EST: an incisal bite is 150 to 300 N, the molars more
  pull:[.6,.4],     // a push or a pull on a man is taken at his chest and his hips in these shares. EST: a sleeve, a collar, a shoulder
  tripKeep:.25,     // what is left of his feet's speed when they are caught (a trip). EST
- crouch:.55,       // the body height a man is handed back to his plan at (locomotion.ts: crouching)
+ crouch:.55,       // the least body height a man is handed back to his plan at (locomotion.ts: crouching)
  living:true,      // a man with no plan for his body starts from the living figure's pose (livingInto, below)
  infected:true,    // the infected's falls are their bodies' too (zbody.ts zFall -> fleshZFall)
  stats:{bodies:0,held:0,free:0,falls:0,lands:0,rises:0,crawls:0,pins:0,dropped:0,steps:0,rest:0}};
@@ -341,7 +341,7 @@ function free(sim: any,r: any,dir: any,why: any){
   for(let j=0;j<N3;j++)r.W[j]=r.W0[j]=r.T[j];r.fresh=false;
  }
  const a=u.angle||0;
- b.dt=sim.stepSeconds||1/60;
+ b.dt=sim._bodyDt||sim.stepSeconds||1/60;     // the step the battle is taking (body-clock.ts), which made his plan's last move
  FL.release(b,[D.cos(a*.5),0,0,D.sin(a*.5)]);
  /* a body made at this moment was nobody's a step ago: it has the speed he was walking at */
  if(made&&u._vx!=null&&(u._vx||u._vy))for(let i=0;i<NP;i++){b.v[i*3]+=u._vx;b.v[i*3+1]+=u._vy;}
@@ -407,6 +407,11 @@ P.fleshZFall=function(u: any,dir: any,why: any){
 };
 /* Whether his body is free now (falling, lying or getting up): zbody.ts waits on it. */
 P.fleshFree=function(u: any){const r=u?REC.get(u):null;return !!(r&&r.b.mode===2);};
+/* He has been set down somewhere afresh, standing, by a hand outside the battle's own (an editor, a test bed): the body
+   he had is let go of, and made again where he stands when one is next wanted. Left, a body lying where he had fallen
+   took him back to its hips at the next step (decided 2026-12-17: a man stood up again 0.5 m away was put back on the
+   spot he had fallen on, a step on). */
+P.fleshForget=function(u: any){const r=u?REC.get(u):null;if(r)drop(this,r);};
 /* What pushed him this step (men-balance.ts resolve): J an impulse (N s), F a force (N), both along the ground. A
    blow's own impulse reaches his body at the joint it met (hits(), below), so it is not given a second time here. */
 P.fleshPushed=function(u: any,J: any,F: any){
@@ -414,7 +419,7 @@ P.fleshPushed=function(u: any,J: any,F: any){
  const r=REC.get(u);if(!r||!r.b.mode)return;
  const b=r.b;
  if(J&&J.why!=='blow'&&(J.x||J.y))FL.impulse(b,JJ.CHE,J.x,J.y,0);
- if(F&&(F.x||F.y)){const dt=this.stepSeconds||1/60;
+ if(F&&(F.x||F.y)){const dt=this._bodyDt||this.stepSeconds||1/60;
   FL.impulse(b,JJ.CHE,F.x*dt*FM.pull[0],F.y*dt*FM.pull[0],0);FL.impulse(b,JJ.PEL,F.x*dt*FM.pull[1],F.y*dt*FM.pull[1],0);}
 };
 /* Whether a man lying can start to get up (men-balance.ts asks before it lets him try). */
@@ -499,9 +504,9 @@ function drop(sim: any,r: any){
 const CAP={lArm:1,rArm:1,lLeg:1,rLeg:1};
 function optsOf(sim: any,r: any,limp: any){
  const u=r.u,o=r.o2||(r.o2={t:0,dt:0,dir:[1,0],why:'out',conscious:true,kind:'man',cap:{lArm:1,rArm:1,lLeg:1,rLeg:1},facing:[1,0],
-  stand:r.Ts,mass:r.own,load:r.load,strength:1,pace:1,world:null as any});
+  stand:r.Ts,mass:r.own,load:r.load,strength:1,pace:1,liftW:0,world:null as any});
  const D=DM(),a=u.angle||0,fa=r.fall;
- o.t=sim.time;o.dt=sim.stepSeconds||1/60;o.conscious=!limp;o.kind=r.inf?'infected':'man';
+ o.t=sim.time;o.dt=sim._bodyDt||sim.stepSeconds||1/60;o.conscious=!limp;o.kind=r.inf?'infected':'man';
  o.facing[0]=D.cos(a);o.facing[1]=D.sin(a);
  if(fa&&fa.dir){o.dir[0]=fa.dir.x;o.dir[1]=fa.dir.y;}else{o.dir[0]=o.facing[0];o.dir[1]=o.facing[1];}
  o.why=fa?fa.why:'out';
@@ -524,6 +529,9 @@ function optsOf(sim: any,r: any,limp: any){
      quickest 1.0 s). flesh-moves.ts rise() takes it as o.pace. */
   const E=S.locomotionModel&&S.locomotionModel.post&&S.locomotionModel.post.ease;
   o.pace=E&&E.on!==false&&S.paceOver?Math.max(1,S.paceOver(sim,u,1,E.up[1])):1;
+  /* the power of his legs as the battle has it (locomotion.ts caps: his fitness, his wounds, how tired he is), so that
+     his body gets up in the time the battle's own law gives him (flesh-moves.ts durOf) */
+  const lc=u._lcap;o.liftW=lc&&lc.liftW>1?lc.liftW:0;
  }
  o.world=WORLD;
  return o;
@@ -567,7 +575,11 @@ function freeStep(sim: any,r: any,dt: any,limp: any){
  if(r.mode==='down'){
   if(limp){if(!r.st.limp){b.sk.fill(0);b.ga=0;b.gk.fill(0);r.st={limp:true};}return;}
   if(r.st.limp){r.st={};FL.wake(b);}                      // he has come round
-  if(mode==='rising'){r.mode='rising';r.st.riseAt=t;r.act=null;FL.wake(b);}
+  if(mode==='rising'){
+   r.mode='rising';r.st.riseAt=t;r.act=null;FL.wake(b);
+   /* he gets up facing the way he lies (flesh-moves.ts heading), so the pose his plan has for him is made that way */
+   const h=M&&M.heading?M.heading(b):null;if(h&&(h[0]||h[1]))u.angle=DM().atan2(h[1],h[0]);
+  }
   else if(r.inf&&mode==='crawl'){
    /* it crawls (zbody.ts zOnGround: its legs are gone, its arms are not): it moves by its own mover from here, so its
       body goes back to its plan, which crawls, facing the way it lies (hips to head) */
@@ -595,6 +607,9 @@ function freeStep(sim: any,r: any,dt: any,limp: any){
   if(!planInto(sim,r,FM.crouch)){taken(sim,r);return;}
   toWorld(u,r.Jp,r.Ts,r.g);
   const o=optsOf(sim,r,false);
+  /* the movement's clock runs by the step his body is stepped by (decided 2026-12-17: by the battle's usual step, a
+     battle stepped at a 30th of a second ran it at half speed, and getting up took twice the law's time) */
+  o.dt=dt;
   const res=M&&M.rise?M.rise(b,r.st,o):{done:true,cannot:null};
   if(res&&res.cannot){
    /* he cannot (weight on him, no legs for it): he lies, and asks again in a moment */
@@ -603,8 +618,22 @@ function freeStep(sim: any,r: any,dt: any,limp: any){
    return;
   }
   if(res&&res.done){
-   taken(sim,r);
-   if(!r.inf){u._ph=FM.crouch;}
+   /* where he has come up: the movement set his plan's pose on his planted foot (turned by res.turn about res.about and
+      moved by res.dx, res.dy), so his place and facing in the battle go with it */
+   if(res.turn){
+    const c=res.turn[0],s=res.turn[1],ax=res.about[0],ay=res.about[1],x=u.x-ax,y=u.y-ay;
+    u.x=ax+c*x-s*y+res.dx;u.y=ay+s*x+c*y+res.dy;if(sim.menMoved&&!u.isRow)sim.menMoved(u);
+    if(c!==1||s!==0)u.angle=(u.angle||0)+DM().atan2(s,c);
+   }
+   /* handed back at the height his body has come up to (a crouch's at the least), his plan made at that height: handed
+      back at a crouch's whatever his height, a man up off his knee was taken back down to kneel, his head 31 cm in two
+      steps, and stood up again over a second by his plan's own pace (decided 2026-12-17) */
+   if(!r.inf){
+    const hb=clamp(u._ph||0,FM.crouch,1);
+    r.g=ground(sim,u.x,u.y);
+    if(planInto(sim,r,hb))toWorld(u,r.Jp,r.Ts,r.g);
+    taken(sim,r);u._ph=hb;
+   }else taken(sim,r);
   }
  }
 }
@@ -726,7 +755,13 @@ function stepAll(sim: any,dt: any){
     }else r.unw=0;
    }
    else if(c&&c.J&&!mine){r.Jp.set(c.J);has=true;}
-   if(has){
+   /* Killed or put out, he is let go from where he is, at the speed his last step gave him: no plan is asked where he
+      goes next. Held for the step he died in to its plan, one of the infected was laid down by it at once (the plan
+      lays one with nothing in its legs on the ground) and let go with the speed of getting there: its head came down
+      half a metre in a thirtieth of a second (decided 2026-12-17: five of seventeen watched going down in an overrun).
+      One with no body yet has it made as it is drawn (free). */
+   if(limp){/* let go below, as he is */}
+   else if(has){
     toWorld(u,r.Jp,r.T,r.g);
     if(b.mode===0){FL.hold(b,r.T);u._solid=1;r.fresh=true;}else FL.plan(b,r.T);
     r.idle=0;
@@ -784,7 +819,13 @@ function stepAll(sim: any,dt: any){
       arms, or the two would write over each other */
    if(r.inf){const w=u.zcrawl?'prone':u._ph>=.78?'stand':u._ph>=.34?'crouch':'prone';if(u.posture!==w)u.posture=w;}
    if(u.path&&u.path.length)u.path=[];
-  }else held++;
+  }else{
+   held++;
+   /* the same word once its body is held: a crawl begun while it still lay free was written as the class of its height
+      (locomotion.ts takes the body's height for one off its feet), and nothing wrote it again (decided 2026-12-17: one
+      with both legs shot away crawled as 'crouch', at a crouching man's pace and in his hit box) */
+   if(r.inf&&u.zcrawl&&u.posture!=='prone')u.posture='prone';
+  }
   if(b.mode===2&&b.asleep&&r.restPub>=2&&u.cqc===r.cq){r.cq.t=t;FM.stats.rest++;continue;}
   publish(sim,r,t);
   r.restPub=b.mode===2&&b.asleep?(r.restPub||0)+1:0;

@@ -30,13 +30,15 @@
      frame     a hand (or both) against the point he is given, the arm braced: the heel of the hand on it, or, when it
                is too close for the arm, the forearm across it.
      seize     a hand reaches for the point (a wrist) at a reach's speed and stays on it; the battle makes the grip.
-     strike    the fist is drawn back by his chin and driven at the point with the arm alone: no legs or hips under it.
-               It meets what it meets, comes back and goes again while the act holds.
+     strike    the fist is drawn back (the elbow down on the ground by his side, the forearm up) and driven at the
+               point with the arm alone: no legs or hips under it. It meets what it meets, comes back and goes again
+               while the act holds; it has landed only if it met the point still going towards it.
      kick      the knee is drawn up to his chest and the heel driven at the point along the line from his hip.
      buck      heels set by his seat, then his hips driven up and over to the side of dir (a bridge), and down again.
                Face down: knees under him and up off his hands and knees.
      roll      over onto his side and on, towards dir: the far arm and knee go across, the near arm up past his head,
-               his head leads, he turns over the shoulder and hip on that side; he goes on rolling while the act holds.
+               his head leads, he turns over the shoulder and hip on that side, then on as a log rolls, arms up past
+               his head; face down he pushes his far side up off his far hand. He goes on rolling while the act holds.
      scramble  away along dir without getting up: turned so his head leads, on his back he sets his heels and hands and
                drives his seat off them; face down he pulls himself along on his elbows and knees, a side at a time.
 
@@ -59,7 +61,7 @@ const FL=root.CinderFlesh,MV=root.CinderFleshMoves;if(!FL||!MV||!MV.K)return;
 const MK=MV.K,sqrt=Math.sqrt,abs=Math.abs,sq=(x     )=>x*x;
 const NJ=16,JJ=FL.joints,CC=FL.parts,CAPS=FL.CAP;
 const PEL=JJ.PEL,CHE=JJ.CHE,NEC=JJ.NEC,HEA=JJ.HEA,LSH=JJ.LSH,LEL=JJ.LEL,LWR=JJ.LWR,RSH=JJ.RSH,REL=JJ.REL,RWR=JJ.RWR,
- LHI=JJ.LHI,LKN=JJ.LKN,LAN=JJ.LAN,RHI=JJ.RHI,RKN=JJ.RKN,RAN=JJ.RAN,BEL=JJ.BEL;
+ LHI=JJ.LHI,LKN=JJ.LKN,LAN=JJ.LAN,RHI=JJ.RHI,RKN=JJ.RKN,RAN=JJ.RAN,BEL=JJ.BEL,STN=JJ.STN;
 /* the eleven directions flesh-moves.ts commands: his chest's up and right (in his hips' frame), his head, each upper
    arm and forearm (in his chest's frame), each thigh and shin (in his hips' frame) */
 const ND=11,D3=33,TU=0,TR=1,HD=2,LU=3,LF=4,RU=5,RF=6,LT=7,LS=8,RT=9,RS=10;
@@ -77,10 +79,15 @@ const K     ={
  strikeAcc:350,strikeVel:18,   // rad/s2, rad/s
  kickAcc:160,kickVel:13,       // rad/s2, rad/s. EST: a thigh and shin driven straight from the chest, a heel at 5 to 7 m/s
  through:.10,      // m: a blow is aimed this far past the point it goes for
- chamber:.06,      // m: drawn back to within this of its place, the blow goes again
+ chamber:.06,      // m: a kick's heel drawn back to within 1.5 times this of its place, the kick goes again
  spent:.96,        // of the limb's length: out this far and nothing met, the blow is spent and comes back
  stall:.4,         // m/s: a blow under way that has slowed below this towards its point has been stopped
- fistBy:[.14,.11,.30],   // m, his chest's frame (forward, out, up his spine): a fist drawn back by his chin
+ /* a fist drawn back, lying on his back: the elbow down on the ground out by his side and the forearm up from it, the
+    fist over his shoulder (his chest's frame: forward, out to that side, up his spine). Decided 2026-12-17: the fist
+    by the chin with the elbow down by the ribs, as it was, is not a place a man's arm can reach (upper arm 0.33 m,
+    forearm 0.25 m): the elbow went up in the air and the fist stayed 13 cm off it, so no blow was ever thrown */
+ upperBy:[-.15,.55,-.82],foreBy:[.9,-.2,.38],
+ drawn:.35,        // of a unit direction: the upper arm and the forearm each within this of the drawn-back pose, it is drawn
  kneeIn:.24,       // m: a kick drawn back: his heel this far from his hip, his knee to his chest
  /* the buck */
  bridge:.24,       // m: how high a bridge lifts his hips off his heels and shoulders. EST: a shin's length less the
@@ -95,16 +102,26 @@ const K     ={
  crawlV:.55,       // m/s: pulled along on an elbow and knee. EST: slower than crawling on hands and knees, which adults
                    //   do at 0.28 to 0.69 m/s (Ma et al. 2017), a stroke of about 0.25 m
  reachOut:.80,     // of a leg's length: a foot further than this from its hip, his heels are set again
- elbowFwd:.26,     // m: on his front, an elbow is put down this far ahead of its shoulder. EST
  /* what he reaches with */
  hand:.035,        // m, half a hand's thickness on what it holds or presses (flesh-men.ts FM.hand)
  touch:.012,       // m: a hand, a forearm or a heel this near the other's part is on it (the solver keeps 3 mm between)
  near:.12,         // m: a heel or a hand within this of where it is going is there
+ /* how his trunk is turned over and along the ground. flesh-moves.ts had near (here ease), turnW and reachF for the
+    getting up it had until 2026-12-17 and has them no more; the acts turn him the same way, so they are kept here with
+    the values they had */
+ ease:.25,         // s: a part of his trunk slows as it nears its place, going there at (how far) / ease. EST
+ turnW:3,          // rad/s: the most his trunk turns over: from his back to his front in about a second. EST
+ hipsUp:.03,       // m: turning on his back, his hips are carried this far off the ground. EST
+ reachF:.3,        // of an arm's bearing force, what it moves with while it only reaches and swings. EST
+ press:.05,        // m: crawling face down, his chest held this far up off where it lay, its weight on the forearm. EST
+ rollGain:2,       // how much more closely than in getting up (flesh-moves K.upGain) his trunk keeps to the speed a roll
+                   //   means: within about 1 / (2 x 12 x 2) = 20 ms. Rolled at getting up's own, the turn lagged its speed
+                   //   until his limbs' weight held it at his side (decided 2026-12-17)
  stats:{calls:0,acts:0,blows:0,landed:0,pivots:0}
 };
 
 /* ---- the body's own muscles: copied from flesh-moves.ts (frameOf, dirOf, senseOf, sense, build, slew, within, toneOf,
-   drive, aim, twoBone, rates, hold, armAt, legAt, aimW, quatOf, frameTo, want, block, onG, handDown), which keeps them
+   drive, aim, twoBone, rates, hold, armAt, legAt, aimW, want, onG, handDown), which keeps them
    to itself. They are the same arithmetic; drive() here also takes, for each direction, how much his muscles resist
    their own speed (DMP: 1 as there, 0 for a limb that is thrown). One body, one way of moving it: when flesh-moves.ts
    hands these out, this file should take them from there. ------------------------------------------------------------ */
@@ -251,44 +268,9 @@ function legAt(b     ,k     ,x     ,y     ,z     ,px     ,py     ,pz     ){
  return d;
 }
 function aimW(i     ,M     ,x     ,y     ,z     ){aim(i,x*M[0]+y*M[1]+z*M[2],x*M[3]+y*M[4]+z*M[5],x*M[6]+y*M[7]+z*M[8]);}
-function quatOf(M     ,q     ){
- const m00=M[0],m10=M[1],m20=M[2],m01=M[3],m11=M[4],m21=M[5],m02=M[6],m12=M[7],m22=M[8],tr=m00+m11+m22;
- if(tr>0){const s=sqrt(tr+1)*2;q[0]=.25*s;q[1]=(m21-m12)/s;q[2]=(m02-m20)/s;q[3]=(m10-m01)/s;}
- else if(m00>m11&&m00>m22){const s=sqrt(1+m00-m11-m22)*2;q[0]=(m21-m12)/s;q[1]=.25*s;q[2]=(m01+m10)/s;q[3]=(m02+m20)/s;}
- else if(m11>m22){const s=sqrt(1+m11-m00-m22)*2;q[0]=(m02-m20)/s;q[1]=(m01+m10)/s;q[2]=.25*s;q[3]=(m12+m21)/s;}
- else{const s=sqrt(1+m22-m00-m11)*2;q[0]=(m10-m01)/s;q[1]=(m02+m20)/s;q[2]=(m12+m21)/s;q[3]=.25*s;}
-}
-function frameTo(F     ,ux     ,uy     ,uz     ,fx     ,fy     ,fz     ){
- let n=sqrt(ux*ux+uy*uy+uz*uz)||1;ux/=n;uy/=n;uz/=n;
- const d=fx*ux+fy*uy+fz*uz;fx-=d*ux;fy-=d*uy;fz-=d*uz;n=sqrt(fx*fx+fy*fy+fz*fz);
- if(n<1e-6){fx=-uz;fy=0;fz=ux;n=sqrt(fx*fx+fz*fz)||1;}
- fx/=n;fy/=n;fz/=n;
- F[0]=fx;F[1]=fy;F[2]=fz;F[3]=uy*fz-uz*fy;F[4]=uz*fx-ux*fz;F[5]=ux*fy-uy*fx;F[6]=ux;F[7]=uy;F[8]=uz;
-}
 function want(b     ,i     ,vx     ,vy     ,vz     ,k     ){
  const o=i*3,p=b.p,f=2/k;
  b.goal[o]=p[o]+vx*f;b.goal[o+1]=p[o+1]+vy*f;b.goal[o+2]=p[o+2]+vz*f;b.gk[i]=k;
-}
-const QC=new Float64Array(4),QT=new Float64Array(4);
-function block(b     ,base     ,j1     ,j2     ,M     ,T     ,tx     ,ty     ,tz     ,vUp     ,vSide     ,wMax     ,pivot      ){
- const p=b.p,k=MK.upGain,pv=pivot!=null&&pivot>=0?pivot:base,o=pv*3;
- quatOf(M,QC);quatOf(T,QT);
- const aw=QT[0],ax=QT[1],ay=QT[2],az=QT[3],cw=QC[0],cx=-QC[1],cy=-QC[2],cz=-QC[3];
- let rw=aw*cw-ax*cx-ay*cy-az*cz,rx=aw*cx+ax*cw+ay*cz-az*cy,ry=aw*cy-ax*cz+ay*cw+az*cx,rz=aw*cz+ax*cy-ay*cx+az*cw;
- if(rw<0){rw=-rw;rx=-rx;ry=-ry;rz=-rz;}
- const vn=sqrt(rx*rx+ry*ry+rz*rz);let wx=0,wy=0,wz=0;
- if(vn>1e-6){let w=2*vn/MK.near;if(w>wMax)w=wMax;wx=rx/vn*w;wy=ry/vn*w;wz=rz/vn*w;}
- let vx=0,vy=0,vz=0;
- if(pv===base&&tx!=null){
-  const bo=base*3;vx=(tx-p[bo])/MK.near;vy=(ty-p[bo+1])/MK.near;vz=(tz-p[bo+2])/MK.near;
-  const h=sqrt(vx*vx+vy*vy);if(h>vSide){vx*=vSide/h;vy*=vSide/h;}
-  if(vz>vUp)vz=vUp;else if(vz<-vSide)vz=-vSide;
- }else{vx=b.v[o];vy=b.v[o+1];vz=b.v[o+2];}
- for(const j of [base,j1,j2]){
-  if(j===pv&&pv!==base)continue;
-  const q=j*3,rx2=p[q]-p[o],ry2=p[q+1]-p[o+1],rz2=p[q+2]-p[o+2];
-  want(b,j,vx+wy*rz2-wz*ry2,vy+wz*rx2-wx*rz2,vz+wx*ry2-wy*rx2,k);
- }
 }
 const onG=(b     ,i     )=>b.sup[i]===1||(b.touch[i]&3)!==0||b.p[i*3+2]-b.gz[i]-b.rj[i]<MK.bear;
 function handDown(b     ,k     ){
@@ -300,8 +282,8 @@ function handDown(b     ,k     ){
 /* An effort along the ground: a joint worked towards the speed (vx, vy, vz) as want() works it, but with its weight left
    on what it lies on (the solver's effort holds a joint's weight up; its goal set lower by g / k^2 takes that back), so
    it slides against the ground's friction rather than floating over it. */
-function slide(b     ,i     ,vx     ,vy     ,vz     ){
- const k=MK.upGain;want(b,i,vx,vy,vz,k);b.goal[i*3+2]-=FL.K.g/(k*k);
+function slide(b     ,i     ,vx     ,vy     ,vz     ,kk      ){
+ const k=kk>0?kk:MK.upGain;want(b,i,vx,vy,vz,k);b.goal[i*3+2]-=FL.K.g/(k*k);
 }
 /* cos and sin of a small angle (under a radian), by their series: no engine's sine is asked */
 const CS=new Float64Array(2);
@@ -320,7 +302,7 @@ function armIn(b     ,k     ,x     ,y     ,z     ,px     ,py     ,pz     ){
 }
 /* a world direction into his chest's frame (into o) */
 function toChest(x     ,y     ,z     ,o     ){o[0]=x*MC[0]+y*MC[1]+z*MC[2];o[1]=x*MC[3]+y*MC[4]+z*MC[5];o[2]=x*MC[6]+y*MC[7]+z*MC[8];return o;}
-const V3=new Float64Array(3),P3=new Float64Array(3),Q3=new Float64Array(3),FC=new Float64Array(9),FH=new Float64Array(9);
+const V3=new Float64Array(3),P3=new Float64Array(3);
 /* which way he lies along the ground: from his hips to his neck (made unit, into o); sitting up, the way his chest faces */
 function headingOf(b     ,o     ){
  const p=b.p;let x=p[NEC*3]-p[PEL*3],y=p[NEC*3+1]-p[PEL*3+1],n=sqrt(x*x+y*y);
@@ -342,7 +324,7 @@ function bearing(b     ,bw     ,cap     ){
  return F;
 }
 const backDown=(b     )=>onG(b,LSH)||onG(b,RSH)||onG(b,LHI)||onG(b,RHI)||onG(b,CHE)||onG(b,PEL);
-const TRUNKJ=[PEL,CHE,NEC,LSH,RSH,LHI,RHI];
+const TRUNKJ=[PEL,CHE,NEC,LSH,RSH,LHI,RHI],UPPER=[CHE,LSH,RSH,NEC];
 /* What he pushes off takes the push back (flesh.ts react, decided 2026-12-15: the effort's force goes the other way into
    what bears it, so a heel he drives off is pressed into the ground and holds by its friction). Of the joints listed,
    each on the ground is given a share as large as what it can push with; one that is off the ground has none. */
@@ -385,20 +367,27 @@ function pick(b     ,hand     ,i0     ,i1     ,T     ,c0     ,c1     ){
 }
 
 /* ---- turning where he lies ----------------------------------------------------------------------------------------- */
-/* He turns on the ground about the middle of his trunk, towards lying along (hx, hy): each joint of his trunk worked
-   towards where the turn puts it, at the speed that gets it there in flesh-moves' K.near, the turn taken no further than
-   w x K.near at once, so that he turns at w and slows as he comes round. His weight stays on the ground (slide()).
-   Returns how far round he still has to go: the cosine of it. */
-function pivot(b     ,ex     ,ey     ,hx     ,hy     ,w     ){
- const p=b.p,lim=w*MK.near;
+/* He turns on the ground about his upper back, towards lying along (hx, hy): his shoulders turn where they are and his
+   hips are swung round, each joint of his trunk worked towards where the turn puts it, at the speed that gets it there
+   in K.ease, the turn taken no further than w x K.ease at once, so that he turns at w and slows as he comes round. His
+   upper back keeps its weight on the ground (slide()); his hips are carried round just off it by the muscles of his
+   belly (as in a reverse crunch), the push of that going down into his shoulders (bearOn), so that they are swung and
+   not dragged. (Decided 2026-12-17: turned about the middle of his trunk with all of it dragged along the ground, the
+   friction of his whole back held him at 12 degrees of a quarter turn.) Returns how far round he still has to go: the
+   cosine of it. The effort keeps as closely to its speed as a roll's (K.rollGain): at getting up's own it pushed his
+   hips at 17 m/s2 against their friction on the ground and they did not move. */
+function pivot(b     ,ex     ,ey     ,hx     ,hy     ,w     ,bw     ,cap     ){
+ const p=b.p,lim=w*K.ease;
  let c=ex*hx+ey*hy,s=ex*hy-ey*hx;const c0=c;
  const cl=cosSin(lim);
  if(c<cl[0]){c=cl[0];s=s<0?-cl[1]:cl[1];}
- const ox=(p[PEL*3]+p[CHE*3])*.5,oy=(p[PEL*3+1]+p[CHE*3+1])*.5;
+ const ox=p[CHE*3],oy=p[CHE*3+1];
  for(const j of TRUNKJ){
-  const o=j*3,rx=p[o]-ox,ry=p[o+1]-oy,tx=ox+c*rx-s*ry,ty=oy+s*rx+c*ry;
-  slide(b,j,(tx-p[o])/MK.near,(ty-p[o+1])/MK.near,0);
+  const o=j*3,rx=p[o]-ox,ry=p[o+1]-oy,tx=ox+c*rx-s*ry,ty=oy+s*rx+c*ry,vx=(tx-p[o])/K.ease,vy=(ty-p[o+1])/K.ease;
+  if(j===PEL||j===LHI||j===RHI)want(b,j,vx,vy,(b.gz[j]+b.rj[j]+K.hipsUp-p[o+2])/K.ease,MK.upGain*K.rollGain);
+  else slide(b,j,vx,vy,0,MK.upGain*K.rollGain);
  }
+ bearOn(b,bw,cap,UPPER);
  K.stats.pivots++;
  return c0;
 }
@@ -446,7 +435,7 @@ function guard(b     ,st     ,a     ,bw     ,cap     ,pw     ,slow     ){
   /* his feet towards it: he wants to lie with his head away from it */
   c=ex*-dx+ey*-dy;
   const turn=c<cosSin(K.pivotIn)[0];
-  if(turn){c=pivot(b,ex,ey,-dx,-dy,K.pivotW*slow);F=backDown(b)?MK.turnF*bw:0;st.ph='turn';}else st.ph='guard';
+  if(turn){c=pivot(b,ex,ey,-dx,-dy,K.pivotW*slow,bw,cap);F=backDown(b)?MK.turnF*bw:0;st.ph='turn';}else st.ph='guard';
  }
  /* a turn far round: the foot on the side he turns towards comes down to turn on (his heel and his shoulders walk him
     round); squared up, both feet are up to it */
@@ -454,9 +443,16 @@ function guard(b     ,st     ,a     ,bw     ,cap     ,pw     ,slow     ){
  for(let k=0;k<2;k++){
   const h=(k?RHI:LHI)*3,s=k?1:-1,L=b.L,reach=(L[k?13:11]+L[k?14:12]);
   if(far&&k===sideOf){
-   /* the posting foot: on the ground beside his knee, out to its side */
-   const gx=p[h]-ex*.45+rx*s*.22,gy=p[h+1]-ey*.45+ry*s*.22;
-   legAt(b,k,gx,gy,b.gz[k?RAN:LAN]+b.rj[LAN],MP[0]+MP[6],MP[1]+MP[7],MP[2]+MP[8]);
+   /* the posting foot: put down on the ground beside his knee, out to its side, and kept where it went down while
+      it pushes his hips round, which is what turns him (decided 2026-12-17: placed again beside his knee every step
+      it was dragged round with his hips, and its friction held the turn at 8 degrees); put down again when his leg
+      has opened or closed past what it can push with, lifted clear of the ground on its way */
+   const aj=k?RAN:LAN,an=aj*3;
+   let gx=p[h]-ex*.45+rx*s*.22,gy=p[h+1]-ey*.45+ry*s*.22;
+   if(st.post){const dd=sqrt(sq(st.post[0]-p[h])+sq(st.post[1]-p[h+1]));if(dd>reach*.92||dd<.3)st.post=null;else{gx=st.post[0];gy=st.post[1];}}
+   const off=sqrt(sq(p[an]-gx)+sq(p[an+1]-gy));
+   legAt(b,k,gx,gy,b.gz[aj]+b.rj[aj]+(!st.post&&off>.1?.07:0),MP[0]+MP[6],MP[1]+MP[7],MP[2]+MP[8]);
+   if(!st.post&&off<.08&&onG(b,aj))st.post=[p[an],p[an+1]];
    continue;
   }
   /* the foot to its surface along the line from his hip, a little out to its own side, no further than his leg reaches */
@@ -471,7 +467,7 @@ function guard(b     ,st     ,a     ,bw     ,cap     ,pw     ,slow     ){
  aim(TU,.15,0,1);aim(TR,0,1,0);
  hold(MK.neckF*bw,MK.armF*bw*.6,MK.legF*bw*pw,cap);
  TRUNK=MK.trunkTone;
- if(far){F+=bearing(b,bw,cap);bearOn(b,bw,cap,ENDS4);}
+ if(far){F+=bearing(b,bw,cap);bearOn(b,bw,cap,ENDS4);}else st.post=null;
  return F;
 }
 
@@ -570,17 +566,19 @@ function strike(b     ,st     ,a     ,bw     ,cap     ,pw     ,o     ,R     ){
  let nx=T[0]-p[sh],ny=T[1]-p[sh+1],nz=T[2]-p[sh+2];const d=sqrt(nx*nx+ny*ny+nz*nz)||1;nx/=d;ny/=d;nz/=d;
  if(!st.ph||st.ph==='cover')st.ph='back';
  if(st.ph==='drive'){
-  /* what it met in the last step: the fist on the other's part */
-  if(R.near<=K.touch&&a.other){R.landed={t:o.t,joint:k?'rWr':'lWr',v:st.vr||0,m:st.mb||0};K.stats.landed++;st.ph='back';}
+  /* what it met in the last step: the fist on the other's part. Met going towards it faster than a stalled blow, it is
+     a blow that landed; met slower (on it already as the blow set out), it is only a touch, and the fist comes back */
+  if(R.near<=K.touch&&a.other){if((st.vr||0)>K.stall){R.landed={t:o.t,joint:k?'rWr':'lWr',v:st.vr,m:st.mb||0};K.stats.landed++;}st.ph='back';}
   else{
    const ext=sqrt(sq(P3[0]-p[sh])+sq(P3[1]-p[sh+1])+sq(P3[2]-p[sh+2]))/(l1+l2*(1+b.he*.5));
    if(ext>=K.spent||o.t-st.pt>.12&&(st.vr||0)<K.stall)st.ph='back';
   }
   if(st.ph==='back')st.pt=o.t;
  }else if(st.ph==='back'){
-  inWorld(b,K.fistBy[0],s*K.fistBy[1],K.fistBy[2],V3);
-  const dd=sqrt(sq(p[wr]-V3[0])+sq(p[wr+1]-V3[1])+sq(p[wr+2]-V3[2]));
-  if(dd<K.chamber){st.ph='drive';st.pt=o.t;K.stats.blows++;}
+  /* drawn back: each part of the arm near the drawn-back pose (and not still on its way back from the last blow) */
+  const u=K.upperBy,f=K.foreBy,nu=sqrt(u[0]*u[0]+u[1]*u[1]+u[2]*u[2]),nf=sqrt(f[0]*f[0]+f[1]*f[1]+f[2]*f[2]),o3=U*3;
+  const du=sqrt(sq(A[o3]-u[0]/nu)+sq(A[o3+1]-s*u[1]/nu)+sq(A[o3+2]-u[2]/nu)),df=sqrt(sq(A[o3+3]-f[0]/nf)+sq(A[o3+4]-s*f[1]/nf)+sq(A[o3+5]-f[2]/nf));
+  if(du<K.drawn&&df<K.drawn&&o.t-st.pt>.1){st.ph='drive';st.pt=o.t;K.stats.blows++;}
  }
  if(st.ph==='drive'){
   /* thrown: driven at the point and a little past it, as fast as the arm goes, nothing braking it */
@@ -588,8 +586,8 @@ function strike(b     ,st     ,a     ,bw     ,cap     ,pw     ,o     ,R     ){
   armAt(b,k,T[0]+nx*(th-hm),T[1]+ny*(th-hm),T[2]+nz*(th-hm),MC[3]*s-MC[0],MC[4]*s-MC[1],MC[5]*s-MC[2]);
   ACC[U]=ACC[U+1]=K.strikeAcc*pw;VEL[U]=VEL[U+1]=K.strikeVel*sqrt(pw);DMP[U]=DMP[U+1]=0;
  }else{
-  /* drawn back: the fist by his chin, the elbow down by his ribs */
-  armIn(b,k,K.fistBy[0],s*K.fistBy[1],K.fistBy[2],-.3,s*.5,-.8);
+  /* drawn back: the elbow down by his side, the forearm up, the fist over his shoulder */
+  aim(U,K.upperBy[0],s*K.upperBy[1],K.upperBy[2]);aim(U+1,K.foreBy[0],s*K.foreBy[1],K.foreBy[2]);
  }
  /* the fist's speed towards the point against the point's own, and the mass behind it, for when it meets */
  {
@@ -616,7 +614,7 @@ function kick(b     ,st     ,a     ,bw     ,cap     ,pw     ,o     ,R     ){
  const kx=MP[0]+MP[6]*.6+MP[3]*s*.25,ky=MP[1]+MP[7]*.6+MP[4]*s*.25,kz=MP[2]+MP[8]*.6+MP[5]*s*.25;
  if(!st.ph||st.ph==='cover')st.ph='back';
  if(st.ph==='drive'){
-  if(R.near<=K.touch&&a.other){R.landed={t:o.t,joint:k?'rAn':'lAn',v:st.vr||0,m:st.mb||0};K.stats.landed++;st.ph='back';}
+  if(R.near<=K.touch&&a.other){if((st.vr||0)>K.stall){R.landed={t:o.t,joint:k?'rAn':'lAn',v:st.vr,m:st.mb||0};K.stats.landed++;}st.ph='back';}
   else{
    const ext=sqrt(sq(p[an]-p[h])+sq(p[an+1]-p[h+1])+sq(p[an+2]-p[h+2]))/(l1+l2);
    if(ext>=K.spent||o.t-st.pt>.15&&(st.vr||0)<K.stall)st.ph='back';
@@ -691,7 +689,7 @@ function buck(b     ,st     ,a     ,bw     ,cap     ,pw     ,o     ){
    const up=p[PEL*3+2]-st.z0,left=K.bridge-up;
    if(left<=0||o.t-st.pt>.15&&b.v[PEL*3+2]<.05){st.ph='drop';st.pt=o.t;}
    else{
-    const vz=Math.min(vUp,left/MK.near+.2),vs=vz*.45;
+    const vz=Math.min(vUp,left/K.ease+.2),vs=vz*.45;
     /* the hips rise and go over: the side towards which he throws it goes up less than the other */
     for(const j of [PEL,LHI,RHI]){
      const q=j*3,lat=(p[q]-p[PEL*3])*rx+(p[q+1]-p[PEL*3+1])*ry;
@@ -737,48 +735,84 @@ function buck(b     ,st     ,a     ,bw     ,cap     ,pw     ,o     ){
  return F;
 }
 
-/* Over towards a side of him (s: 1 his right, -1 his left), as flesh-moves.ts rise() turns him, but on round: the chest
-   and the hips turned over the shoulder and the hip on that side (the lower of the two towards it), the far arm and knee
-   across, the near arm up past his head, his head leading. back: stop once he is on his back. */
+/* Over towards a side of him (s: 1 his right, -1 his left), and on round while the act holds: his trunk turned about
+   its own length, over the edge of it that is on the ground on that side (his shoulder and his hip there), as a log is
+   rolled: what is on the ground at that edge stays where it is and the rest goes up and over it. The far arm and knee
+   go across, the near arm up past his head, his head leads (Richter et al. 1989). back: towards his back, and stop
+   there.
+   (Decided 2026-12-17: the turn is worked as a speed about a line along the ground, not as a turn of each block of his
+   trunk towards a frame a quarter turn on about its own spine, as the getting up of flesh-moves.ts once did. That way,
+   once he crunched a little, his spine pointed up off the ground, the quarter turn about it lifted him, and with more
+   strength behind it he was lifted onto his feet; with the strength he has he got no further than his side in 1.5 s.) */
 function rollOn(b     ,st     ,s     ,bw     ,cap     ,pw     ,slow     ,back      ){
  const p=b.p,e=headingOf(b,EH),ex=e[0],ey=e[1];
- /* the way along the ground he rolls towards: his right (or left) as he lies now, along the ground */
- let wx=MC[3]*s,wy=MC[4]*s;{const n=sqrt(wx*wx+wy*wy);if(n>.2){wx/=n;wy/=n;}else{wx=-ey*s;wy=ex*s;}}
+ /* the way along the ground he rolls towards: square to the way he lies, to his right (or left) as he lies now; once
+    set it stays, so he rolls on over his front and his other side the same way */
+ let wx=ey*s,wy=-ex*s;
+ if(MC[2]<0){wx=-wx;wy=-wy;}
  if(st.wx==null||back){st.wx=wx;st.wy=wy;}
  wx=st.wx;wy=st.wy;
- /* the turn: his chest's forward taken a quarter turn on about his spine, towards that way */
- const ax=-wy,ay=wx;   // the axis that takes up towards (wx, wy): up x (wx, wy) in the map's components
- let fx=ay*MC[2]-0*MC[1],fy=0*MC[0]-ax*MC[2],fz=ax*MC[1]-ay*MC[0];
- if(back){fx=0;fy=0;fz=1;}
- frameTo(FC,MC[6],MC[7],MC[8],fx,fy,fz);
- let hx=ay*MP[2],hy=-ax*MP[2],hz=ax*MP[1]-ay*MP[0];
- if(back){hx=0;hy=0;hz=1;}
- frameTo(FH,MP[6],MP[7],MP[8],hx,hy,hz);
- /* the shoulder and the hip he turns over: of each two, the one further his way, unless it is well off the ground */
- const lowSide=(i     ,j     )=>{const di=p[i*3]*wx+p[i*3+1]*wy-2*(p[i*3+2]-b.gz[i]),dj=p[j*3]*wx+p[j*3+1]*wy-2*(p[j*3+2]-b.gz[j]);return di>=dj?i:j;};
- const ps=lowSide(LSH,RSH),ph=lowSide(LHI,RHI),near=ps===RSH?1:0,far=1-near;
- const wMax=MK.turnW*slow;
- block(b,CHE,LSH,RSH,MC,FC,null,null,null,1,MK.shift*slow,wMax,ps);
- block(b,PEL,LHI,RHI,MP,FH,null,null,null,1,MK.shift*slow,wMax*MK.hipsLag,ph);
- /* the near arm up past his head along the ground, out of the roll's way; the far one across his chest and over */
+ /* the turn: about the line along the ground he lies on, the sense that takes his top over towards (wx, wy) (up x w),
+    at most turnW, slowing as he comes onto his back when that is where he is going */
+ let om=K.turnW*slow*pw;
+ if(back){const left=1-MC[2];if(left<.5)om*=left*2;}
+ const Ox=-wy*om,Oy=wx*om;            // (0, 0, 1) x (wx, wy, 0), times om; no part along the ground's up
+ /* the edge he turns over, for his chest and for his hips: of his two shoulders and his breastbone (his two hips and his
+    belly), what is further his way and on the ground or nearest it (face down his breastbone and belly are what he lies
+    on, his shoulders well off the ground). Each joint of that block is worked at the speed the turn about where that
+    edge meets the ground gives it: O x (joint - edge). What goes up is lifted (its weight carried by the effort, as in
+    getting up); what does not keeps its weight on the ground (slide()), so that the edge he turns on has his weight on
+    it, and the push of the rest (bearOn, below), and is held by its friction. (With all his weight carried nothing held
+    the edge: he went onto his side and then slid along the ground on it.)
+    Face down he begins by pushing his far side up off his far hand, so that it is his near shoulder and hip he turns
+    over, not the breastbone and belly he lies on: turned about those, under the middle of him, only his light shoulders
+    and hips were lifted, and he did not go over at all. */
+ const push=!back&&MC[2]<-.3;
+ const edge=(i     ,j     ,m     )=>{let w=-9,e=i;for(const q of push?[i,j]:[i,j,m]){const d=p[q*3]*wx+p[q*3+1]*wy-2*(p[q*3+2]-b.gz[q]-b.rj[q]);if(d>w){w=d;e=q;}}return e;};
+ const ps=edge(LSH,RSH,STN),ph=edge(LHI,RHI,BEL);
+ /* the near side: the shoulder on his way */
+ const near=(p[RSH*3]-p[LSH*3])*wx+(p[RSH*3+1]-p[LSH*3+1])*wy>0?1:0,far=1-near;
+ const k=MK.upGain*K.rollGain;
+ for(const [jj,eg] of [[CHE,ps],[NEC,ps],[LSH,ps],[RSH,ps],[PEL,ph],[LHI,ph],[RHI,ph]]){
+  if(jj===eg)continue;
+  const o=jj*3,c=eg*3,rx=p[o]-p[c],ry=p[o+1]-p[c+1],rz=p[o+2]-b.gz[eg];
+  /* O x r, with O = (Ox, Oy, 0) */
+  /* along the ground only while the edge is on it: turned about a point in the air he is pushed along, not over */
+  const vz=Ox*ry-Oy*rx,on=onG(b,eg),vx=on?Oy*rz:b.v[o],vy=on?-Ox*rz:b.v[o+1];
+  if(vz>0)want(b,jj,vx,vy,vz,k);else slide(b,jj,vx,vy,vz,k);
+ }
+ /* Setting out from his back, the far arm and knee go across and over, the near arm up past his head along the
+    ground (the adults' roll in Richter et al. 1989). Once he is over onto his side he rolls as a log is rolled: his
+    arms straight up past his head and his legs straight, all along the line he turns about, so that nothing of him
+    props him (the far knee forward on the ground and the far hand in front of him are the recovery position, which
+    holds a man on his side: kept so, he stayed on it; arms folded on his chest, he lay on them on his front, up on his
+    forearms, and slid along the ground) and his limbs roll under him where they are rather than being dragged round. */
  const sh=(near?RSH:LSH)*3,fsh=(far?RSH:LSH)*3,arm=(b.L[5]+b.L[6]+b.L[7]+b.L[8])*.5,na=MK.armReach*arm*.85;
- armAt(b,near,p[sh]+ex*na+wx*.1,p[sh+1]+ey*na+wy*.1,b.gz[near?RWR:LWR]+b.rj[LWR],0,0,1);
- if(MC[2]>-.1)armAt(b,far,p[CHE*3]+ex*.15+wx*.35,p[CHE*3+1]+ey*.15+wy*.35,p[CHE*3+2]+.22,-ex,-ey,0);
- else armAt(b,far,p[fsh]+ex*.06+wx*.08,p[fsh+1]+ey*.06+wy*.08,b.gz[far?RWR:LWR]+b.rj[LWR],-ex,-ey,.6);
- /* the far knee drawn up and across, the near leg bent under the roll */
- const nl=ph===RHI?1:0;
+ const first=!back&&MC[2]>.45;
+ if(first){
+  armAt(b,near,p[sh]+ex*na+wx*.1,p[sh+1]+ey*na+wy*.1,b.gz[near?RWR:LWR]+b.rj[LWR],0,0,1);
+  armAt(b,far,p[CHE*3]+ex*.15+wx*.35,p[CHE*3+1]+ey*.15+wy*.35,p[CHE*3+2]+.22,-ex,-ey,0);
+ }else if(push){
+  /* face down: the near arm in along his side, out of the way; the far hand on the ground by his far shoulder,
+     pushing that side up */
+  const ns=near?1:-1;armIn(b,near,-.02,ns*.2,-.42,-.3,ns,0);
+  armAt(b,far,p[fsh]-wx*.08+ex*.02,p[fsh+1]-wy*.08+ey*.02,b.gz[far?RWR:LWR]+b.rj[LWR],-ex,-ey,.6);
+ }else for(let k=0;k<2;k++){const sg=k?1:-1;armIn(b,k,0,sg*.12,.72,0,sg,0);}
+ const nl=near;
  for(let k=0;k<2;k++){
   const T=k?RT:LT,sg=k?1:-1;
-  if(k!==nl){aim(T,.8,-sg*.35,-.45);aim(T+1,-.4,-sg*.1,-.9);}
-  else{aim(T,.45,sg*.05,-.9);aim(T+1,-.45,0,-.9);}
+  if(first&&k!==nl){aim(T,.8,-sg*.35,-.45);aim(T+1,-.4,-sg*.1,-.9);}
+  else{aim(T,.06,sg*.04,-1);aim(T+1,-.06,0,-1);}
  }
- aim(HD,.35,0,.94);aim(TU,.15,0,1);aim(TR,0,1,0);
- hold(MK.neckF*bw,MK.armF*bw*MK.reachF,MK.legF*bw,cap);
+ /* his head leads, turned the way he goes; his trunk straight, not crunched */
+ const hs=near?1:-1;
+ aim(HD,.3,hs*.35,.89);aim(TU,0,0,1);aim(TR,0,1,0);
+ hold(MK.neckF*bw,MK.armF*bw*K.reachF,MK.legF*bw,cap);
  TRUNK=MK.trunkTone;
  let F=bearing(b,bw,cap)*.5;
  if(onG(b,ps)||onG(b,ph))F+=MK.turnF*bw;
  bearOn(b,bw,cap,[ps,ph,LWR,RWR,LAN,RAN,LKN,RKN,near?LEL:REL]);
- return F*pw;
+ return F;
 }
 function roll(b     ,st     ,a     ,bw     ,cap     ,pw     ,slow     ){
  let rx=MC[3],ry=MC[4];const n=sqrt(rx*rx+ry*ry);
@@ -794,10 +828,12 @@ function scramble(b     ,st     ,a     ,bw     ,cap     ,pw     ,o     ,slow    
  let dx=a.dir[0],dy=a.dir[1];{const n=sqrt(dx*dx+dy*dy)||1;dx/=n;dy/=n;}
  let rx=MC[3],ry=MC[4];{const n=sqrt(rx*rx+ry*ry)||1;rx/=n;ry/=n;}
  let F=0;
- /* first he lies with his head the way he goes */
+ /* first, on his back, he lies with his head the way he goes. Face down he does not turn where he lies: each elbow is
+    put down towards the way he goes, and the crawl comes round to it (turned on the spot, as on his back, he was
+    rolled over onto it) */
  const c=ex*dx+ey*dy;
- if(c<cosSin(K.post)[0]){
-  pivot(b,ex,ey,dx,dy,K.pivotW*slow);F=(backDown(b)?MK.turnF*bw:0)+bearing(b,bw,cap);bearOn(b,bw,cap,ENDS4);
+ if(face>=0&&c<cosSin(K.post)[0]){
+  pivot(b,ex,ey,dx,dy,K.pivotW*slow,bw,cap);F=(backDown(b)?MK.turnF*bw:0)+bearing(b,bw,cap);bearOn(b,bw,cap,ENDS4);
   if(face>=0){hooks(0);hooks(1);handsUp(b,0);handsUp(b,1);}
   else for(let k=0;k<2;k++){const s=k?1:-1,sh=(k?RSH:LSH)*3;armAt(b,k,p[sh]+ex*.12+rx*s*.1,p[sh+1]+ey*.12+ry*s*.1,b.gz[k?RWR:LWR]+b.rj[LWR],-ex,-ey,.6);}
   st.ph='turn';
@@ -836,30 +872,56 @@ function scramble(b     ,st     ,a     ,bw     ,cap     ,pw     ,o     ,slow    
   }
   aim(HD,.4,0,.92);aim(TU,.3,0,.95);aim(TR,0,1,0);
  }else{
-  /* face down: an elbow put down ahead of its shoulder and the knee on that side drawn up, then pulled along off
-     them; then the other side */
-  if(st.ph!=='reach'&&st.ph!=='pull'){st.ph='reach';st.side=1;}
-  const k=st.side>0?1:0,s=k?1:-1,sh=(k?RSH:LSH)*3,el=(k?REL:LEL)*3;
-  const gx=p[sh]+dx*K.elbowFwd+rx*s*.08,gy=p[sh+1]+dy*K.elbowFwd+ry*s*.08;
+  /* Face down, a low crawl: a forearm put down flat on the ground ahead, its elbow an upper arm's length ahead of the
+     shoulder, and the knee on that side drawn up along the ground out to its side; then he presses down on that
+     forearm and knee and pulls and pushes himself up to them, and the other side. The press is the point of it: the
+     upper trunk's weight is carried off the ground (want(), not slide()), so that its weight goes down through the
+     forearm and knee, whose friction then holds them while his body slides on its belly. (Decided 2026-12-17: with
+     his chest's weight left on the ground, a forearm had only its own weight on it, some 20 N of grip against some
+     300 N of a chest sliding, and he went backwards, -0.07 m/s; the elbow aimed at a place on the ground, a hand
+     short of it, stood him up on it, a press-up.) As he goes, his trunk is turned towards the way he goes, which
+     steers the crawl. */
+  if(st.ph!=='reach'&&st.ph!=='pull'){st.ph='reach';st.side=1;st.pt=o.t;}
+  const k=st.side>0?1:0,s=k?1:-1,sh=(k?RSH:LSH)*3,ej=k?REL:LEL,el=ej*3,U=k?RU:LU,l1=b.L[k?7:5];
+  const ez=b.gz[ej]+b.rj[ej];
+  /* steering: the trunk turned about his pelvis towards the way he goes, at most turnW */
+  let om=(ex*dy-ey*dx)*4;if(om>K.turnW)om=K.turnW;if(om<-K.turnW)om=-K.turnW;
+  const P0=PEL*3;
   if(st.ph==='reach'){
-   /* the forearm laid flat on the ground ahead, the elbow on it */
-   armAt(b,k,gx+dx*.22,gy+dy*.22,b.gz[k?RWR:LWR]+b.rj[LWR],0,0,-1);
+   /* where the elbow goes down: ahead of the shoulder and a little out, on the ground, the upper arm's length away */
+   const h=p[sh+2]-ez,rh=h<l1?sqrt(l1*l1-h*h):0;
+   const gx=p[sh]+(dx*.99+rx*s*.12)*rh,gy=p[sh+1]+(dy*.99+ry*s*.12)*rh;
+   aimW(U,MC,gx-p[sh],gy-p[sh+1],ez-p[sh+2]);aimW(U+1,MC,dx-rx*s*.4,dy-ry*s*.4,0);
    const off=sqrt(sq(p[el]-gx)+sq(p[el+1]-gy));
-   if(off<K.near&&onG(b,k?REL:LEL)){st.ph='pull';st.f=[p[el],p[el+1]];st.pt=o.t;}
+   if(off<K.near&&onG(b,ej)&&o.t-st.pt>.1){
+    st.ph='pull';st.f=[p[el],p[el+1],ez];st.pt=o.t;
+    st.z=[p[CHE*3+2]-b.gz[CHE],p[NEC*3+2]-b.gz[NEC],p[LSH*3+2]-b.gz[LSH],p[RSH*3+2]-b.gz[RSH]];
+   }
+   if(o.t-st.pt>.8){st.side=-st.side;st.pt=o.t;}
+   /* the knee drawn up out to its side and pressed down onto the ground (his chest's forward is the ground's way) */
+   aim(k?RT:LT,.15,s*.8,-.6);aim(k?RS:LS,-.05,-s*.1,-1);
+   for(const j of TRUNKJ){const o3=j*3;slide(b,j,-om*(p[o3+1]-p[P0+1]),om*(p[o3]-p[P0]),0);}
   }else{
-   armAt(b,k,st.f[0]+dx*.22,st.f[1]+dy*.22,b.gz[k?RWR:LWR]+b.rj[LWR],0,0,-1);
-   /* pulled up to it: his shoulder over the elbow, then the other side */
-   if((p[sh]-st.f[0])*dx+(p[sh+1]-st.f[1])*dy>-.04||o.t-st.pt>.8){st.ph='reach';st.side=-st.side;}
-   for(const j of TRUNKJ)slide(b,j,dx*vMax,dy*vMax,0);
+   /* the upper arm kept on the elbow where it went down, the forearm flat: he is pulled up to it */
+   aimW(U,MC,st.f[0]-p[sh],st.f[1]-p[sh+1],st.f[2]-p[sh+2]);aimW(U+1,MC,dx-rx*s*.4,dy-ry*s*.4,0);
+   if((p[sh]-st.f[0])*dx+(p[sh+1]-st.f[1])*dy>-.04||o.t-st.pt>.8){st.ph='reach';st.side=-st.side;st.pt=o.t;}
+   let i=0;
+   for(const j of TRUNKJ){
+    const o3=j*3,vx=dx*vMax-om*(p[o3+1]-p[P0+1]),vy=dy*vMax+om*(p[o3]-p[P0]);
+    if(j===CHE||j===NEC||j===LSH||j===RSH){want(b,j,vx,vy,(b.gz[j]+st.z[i]+K.press-p[o3+2])/K.ease,MK.upGain*K.rollGain);i++;}
+    else slide(b,j,vx,vy,0,MK.upGain*K.rollGain);
+   }
    F=bearing(b,bw,cap);
-   bearOn(b,bw,cap,[k?REL:LEL,k?RWR:LWR,k?RKN:LKN]);
+   bearOn(b,bw,cap,[ej,k?RWR:LWR,k?RKN:LKN,k?RAN:LAN]);
+   /* the drawn-up leg straightens as it pushes */
+   aim(k?RT:LT,0,s*.3,-.95);aim(k?RS:LS,0,0,-1);
   }
-  /* the other forearm flat by his head; the knee on the reaching side drawn up, the other leg straight */
-  const ok=1-k,os=ok?1:-1,osh=(ok?RSH:LSH)*3;
-  armAt(b,ok,p[osh]+dx*.18+rx*os*.12,p[osh+1]+dy*.18+ry*os*.12,b.gz[ok?RWR:LWR]+b.rj[LWR],0,0,-1);
-  aim(k?RT:LT,.55,s*.55,-.63);aim(k?RS:LS,-.2,s*.3,-.93);
+  /* the other forearm flat on the ground by his head, the other leg straight */
+  const ok=1-k,os=ok?1:-1,oU=ok?RU:LU;
+  aim(oU,-.25,os*.45,.86);aim(oU+1,.2,-os*.7,.68);
   aim(ok?RT:LT,0,os*.08,-1);aim(ok?RS:LS,0,0,-1);
-  aim(HD,.15,0,.99);aim(TU,0,0,1);aim(TR,0,1,0);
+  /* his head up off the ground, looking the way he goes */
+  aim(HD,-.2,0,.98);aim(TU,0,0,1);aim(TR,0,1,0);
  }
  hold(MK.neckF*bw,MK.armF*bw*pw,MK.legF*bw*pw,cap);
  TRUNK=MK.trunkTone;
@@ -931,7 +993,7 @@ function act(b     ,st     ,o     ){
  if(o.conscious===false){if(!st.limp){b.sk.fill(0);b.gk.fill(0);b.ga=0;st.limp=true;}R.stage='limp';return R;}
  const a=o.act||NONE,dt=o.dt>0?o.dt:1/60,cap=o.cap||ONE,inf=o.kind==='infected',slow=inf?MK.infRate:1;
  if(!begin(b,st,o))sense(b);
- if(st.kind!==a.kind){st.kind=a.kind;st.ph='';st.pt=o.t;st.k=null;st.side=0;st.wx=null;st.f=null;K.stats.acts++;}
+ if(st.kind!==a.kind){st.kind=a.kind;st.ph='';st.pt=o.t;st.k=null;st.side=0;st.wx=null;st.f=null;st.post=null;K.stats.acts++;}
  b.gk.fill(0);b.ga=0;
  const own=o.mass>0?o.mass:b.mass,bw=own*FL.K.g*(o.strength>0?o.strength:1)*(inf?MK.infHold:1);
  const pw=a.power>=0&&a.power<=1?a.power:1;
@@ -969,6 +1031,14 @@ function act(b     ,st     ,o     ){
    const working=a.kind==='frame'?(a.hand==='both'||k===used):a.kind==='cover'||k===used;
    if(working&&R.gap[k]<=K.touch){R.touching=true;if(a.other)R.F+=armPush(k);}
   }
+ }
+ /* What he presses on the other with is no more than the two bodies pushed each other with in the last step (flesh.ts
+    keeps it in b.push, kg m over the step: over dt h it is the mean force). His arm's or leg's strength is what he can
+    press with; what he does press with is what the other gives him to press on (decided 2026-12-17: across him, a limp
+    man's weight, about 300 N, was reported as the arm's whole 549 N) */
+ if(a.other&&a.kind!=='buck'&&R.F>0){
+  const pf=sqrt(sq(b.push[0])+sq(b.push[1])+sq(b.push[2]))/(dt*FL.K.h);
+  if(R.F>pf)R.F=pf;
  }
  return R;
 }

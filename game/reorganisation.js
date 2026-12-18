@@ -250,6 +250,10 @@ P.checkBreakOff=function(){
  if(this.aiAuthoredScene?.())return;
  /* (The arena 7.189) nor is a round in the hall: the officer running it calls it, when one side is down or time is up */
  if(this.scenario==='arena')return;
+ /* Nor a duel: it is decided when every man on one side is down. A side of the infected has no men to count, so it
+    read as wholly lost from the start and "broke off" once the rule's time had run (decided 2026-12-17: a swordsman's
+    fight with three walkers that took over a minute and a half was ended as a victory with all three on their feet) */
+ if(this.scenario==='duel')return;
  if(this.time<REORG.breakOffMinutes*60)return;
  if(!this.startingStrength){
   this.startingStrength=[0,1].map(t=>this.units.filter((u     )=>u.team===t&&!u.zombie&&!u.droneCrew).length);

@@ -88,6 +88,9 @@ const inWay=(sim     ,a     ,b     ,v     )=>ASK.on===true?sim.losBlocked(a,b,v)
 
 /* (the tracks 7.28) A crew's sense with its hull: the dodge below, and what the tracks file keeps of the rest. */
 const SENSE=S.tankSenseModel={on:true,dodgeAhead:16,dodgeAstern:12,fan:.5};
+/* (Nobody at the wheel 7.390) a vehicle that cannot move makes no plan with nobody able aboard, and searches no way
+   home with a crew (planVehicle) */
+const STILL=S.stillVehicleModel||(S.stillVehicleModel={on:true});
 /* A rocket in the air: the hull is driven off the rocket's line along its own, ahead or reversing, a little to either
    side, whichever takes it furthest from the line the rocket is flying (and, with its front to the man who fired, back
    rather than on towards him: the front plate stays to him and the smoke goes up between). The choice is kept for that
@@ -921,12 +924,21 @@ P.planVehicle=function(v     ){
  if(this.time<(v.playerOrderedUntil||0))return;
  if(v.lift||this.time<(v.nextPlan||0))return;
  v.nextPlan=this.time+CONDUCT.think;
+ /* A vehicle that cannot move, with nobody able aboard (the base's parked vehicles, a hull its crew has left), has
+    nothing to plan for: no ground it can reach, no eyes to point and no gun to hold. Asked all the same, the base's
+    thirteen parked vehicles each searched 345 m back to the start line at every look, all thirteen in the one step:
+    half a second of that step every three seconds (Nobody at the wheel 7.390). It looks again at its next look, and
+    plans then if a crew is in it. One that cannot move with a crew aboard (a track off, its driver down) still plans:
+    its task is where its crew watches and whether it holds its fire. S.stillVehicleModel.on = false plans as before. */
+ const still=STILL.on===true&&!!this.vehicleMobility&&this.vehicleMobility(v)<=0;
+ if(still&&!(v.crew||[]).some((c     )=>this.crewAble(c)))return;
  /* Men on their way to it to get in: it waits for them. A transport that went off to a better place to
     wait while two men were walking round it to its door left one of them standing in the field. */
  if(this.units.some((w     )=>w.alive&&w.mountTarget===v.id&&!w.mounted)){v.path=[];v.intent='Waiting for men to get in';return;}
  if(v.hp<180||v.vehicleClass!=='utility'&&this.vehicleFirepower&&this.vehicleFirepower(v)<=0){
   const home=this.rallyPoint(v.team,v);
-  if(v.job!=='WITHDRAW'||!v.path||!v.path.length)v.path=this.pathTo(v,home,true);
+  /* (7.390) one that cannot move is given no way home: the orders clear it in this same call */
+  if(v.job!=='WITHDRAW'||!v.path||!v.path.length)v.path=still?[]:this.pathTo(v,home,true);
   v.job='WITHDRAW';v.task={type:'WITHDRAW',anchor:home,look:home,key:'damaged'};v.faceTo=null;v.fireHold=0;
   v.intent='Damaged: back to the start line';return;
  }

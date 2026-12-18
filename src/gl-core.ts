@@ -1299,6 +1299,15 @@ void main(){
     blend at the end of this) */
  bool glassy=cloth&&pat>10.5&&pat<11.5;vec3 glassTint=vec3(1.);
  if(glassy){glassTint=mix(vec3(1.),base/max(max(base.r,max(base.g,base.b)),.02),.85);base*=0.;}
+ /* (Cold steel 7.392) a blade's bare steel (the flags' number 14). A metal gives back the light it takes rather than
+    scattering it: what shows on it is what its faces mirror (the sky on a face turned up, the ground's dark on one turned
+    down), tinted by the steel's own colour (vColor over 0.75: a plain steel's #b9c0c6 gives back about all of it, a
+    bright ground edge more, a fuller's shadowed groove less), and only a little is scattered, by the scratches of its
+    finish (more for a satin finish than a mirror polish). Square on it gives back vMat.y of the light (iron and steel
+    about 0.55, EST from the metals' optical constants as recalled), all of it at a grazing look; its polish is how sharp
+    the sun's highlight is, vMat.z times 4 (a mirror polish 600, a satin finish 60) */
+ bool steel=cloth&&pat>13.5&&pat<14.5;float stG=clamp(vMat.z*1020.,8.,900.);
+ if(steel){glassTint=base/.75;base*=mix(.16,.04,clamp(stG/600.,0.,1.));}
  if(web){
   float wr=fract(vUV.y/.0508),tape=smoothstep(.03,.09,wr)*(1.-smoothstep(.47,.53,wr));
   float wt=abs(fract(vUV.x/.0381)-.5)*2.,tack=1.-smoothstep(.86,.95,wt);
@@ -1530,23 +1539,31 @@ void main(){
     zenith's overhead) or, under the horizon, a share of the ground's light (a man's own body and his cockpit are what is
     mirrored there, darker than open ground). Both by Schlick's share: f0 square on, rising to all of it at a grazing
     look. So a visor shows the sky in its upper half, a horizon across it and the dark below, as a real one does. */
- if(cloth&&pat>9.5&&pat<12.5){
+ if(cloth&&(pat>9.5&&pat<12.5||steel)){
   vec3 V=dot(uHaze.xyz,uHaze.xyz)>0.?normalize(uHaze.xyz-vPos):uView;
-  float f0=pat<10.5?.05:pat<11.5?max(.04,vMat.y):.028,gl=pat<10.5?90.:pat<11.5?600.:24.,ke=pat<10.5?.8:pat<11.5?1.:.3;
+  float f0=steel?max(.04,vMat.y):pat<10.5?.05:pat<11.5?max(.04,vMat.y):.028,gl=steel?stG:pat<10.5?90.:pat<11.5?600.:24.;
+  float ke=steel?1.:pat<10.5?.8:pat<11.5?1.:.3;
   float F=f0+(1.-f0)*pow(1.-clamp(dot(n,V),0.,1.),5.);
   vec3 R=reflect(-V,n);
+  /* (Cold steel 7.392) where the mirrored sky gives way to the ground: a sharp line in glass and polished steel, blurred
+     over the spread of a rougher finish's lobe (about 2/sqrt(polish) of a radian: a satin blade's face, a few degrees off
+     upright, gives back the horizon's mix of both, not the one or the other) */
+  float hz=steel?clamp(2./sqrt(gl),.04,.4):.05,hzs=smoothstep(-hz,hz*.6,R.z);
+  /* and what lies below it: a visor mirrors the man's own body and his cockpit there (0.3 of the ground's light thrown
+     back up); a blade held out from him mirrors the open ground itself */
+  float gk=steel?1.:.3;
   /* (In his hands 7.370) a visor in a cockpit gives back the cockpit first (the probe: her panel and its displays, the
      HUD, her canopy's bows), and the sky past them; the sun only where none of those is in the way */
   vec4 pm=glassy?probeTrace(vPos,R):vec4(0.);
   if(uLook.w>0.){
    vec3 S=uLookSun.xyz;float vis=dot(n,S)>0.?lookShadow(vPos,n)*cloudSunT(vPos):0.;
    vec3 hor=uLookFx.x>.5?mix(uLookHorA,uLookHorS,.5+.5*dot(R.xy/max(length(R.xy),1e-4),uLookAz.xy)):uLookHor;
-   vec3 env=mix(mix(uLookDown*.3,mix(hor,uLookZen,sqrt(clamp(R.z,0.,1.))),smoothstep(-.05,.03,R.z)),pm.rgb,pm.a);
+   vec3 env=mix(mix(uLookDown*gk,mix(hor,uLookZen,sqrt(clamp(R.z,0.,1.))),hzs),pm.rgb,pm.a);
    vec3 add=(uLookSunCol*(F*pow(max(dot(n,normalize(S+V)),0.),gl)*(gl+8.)/8.*vis*(1.-pm.a))+env*F*ke)*glassTint;
    if(uLookFx.x>.5)gLookAdd+=add;else lit+=add;
   }else{
    vec3 S=bodySunOn()?uBodySun.xyz:normalize(vec3(.25,.5,.83));float sun=bodySunOn()?clamp(uBodySun.w,0.,1.):1.;
-   lit+=(vec3(.5*sun*step(0.,dot(n,S))*F*pow(max(dot(n,normalize(S+V)),0.),gl)*(gl+8.)/8.*(1.-pm.a))+mix(mix(uSky*.25,uSky,smoothstep(-.05,.03,R.z)),pm.rgb,pm.a)*F*ke)*glassTint;
+   lit+=(vec3(.5*sun*step(0.,dot(n,S))*F*pow(max(dot(n,normalize(S+V)),0.),gl)*(gl+8.)/8.*(1.-pm.a))+mix(mix(uSky*(.25+.2*(gk-.3)/.7),uSky,hzs),pm.rgb,pm.a)*F*ke)*glassTint;
   }
  }
  /* cloth and a solid head take a man's light at night (bodyLux), as the limbs under them do, not a wall's */
@@ -1554,6 +1571,11 @@ void main(){
  /* (The hall floor) cloth in pattern 9 is metal (the Lab's harness: its helmet's shell, its carrier's plates): its shine, as the
     suit's limbs have it in SEG_FS */
  if(cloth&&abs(pat-9.)<.5)E+=metalLux(vPos,n,48.);
+ /* (Cold steel 7.392) a lamp's highlight on bare steel, as the sun's above (in the film's light it is light of its own: the
+    steel scatters too little for the lamp's light on it to show through its colour); a black-coated blade (the flags' 13)
+    has the sheen a gun's flat parts have, as 13 gives a gun's round parts in SEG_FS */
+ if(steel){vec3 mg=metalLux(vPos,n,stG)*glassTint;if(uLookFx.x>.5&&uLook.w>0.)gLookAdd+=mg*uLookLux;else E+=mg;}
+ if(cloth&&abs(pat-13.)<.5)lit+=gunSheen(vPos,n);
  /* (The hall floor) the hall's steel shines as the Lab's suit does: each light mirrored in it in its own colour, an arc's
     violet-white among them */
  if(mat>6.5&&mat<7.5){float ak7=floor(vMat.z*255.+.5);if(ak7>9.5&&ak7<10.5)E+=metalLux(vPos,n,32.);}

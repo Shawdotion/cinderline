@@ -7,10 +7,13 @@
 
    THE BINDING
      CinderMoves.put(db)              the recording into the core's store. db = {rows N, ft Float32Array(N*31), ok
-                                      Uint8Array(N), nx Int32Array(N), pose Float32Array(N*45), blo, bhi
-                                      Float32Array(ceil(N/16)*31), slo, shi Float32Array(ceil(N/64)*31)}. The store is
-                                      made larger when the recording needs it. A db not of that shape, or whose boxes
-                                      do not hold their rows (the search would not be exact), is refused with the reason
+                                      Uint8Array(N), nx Int32Array(N), pose Float32Array(N*45), ord Int32Array(N) (the
+                                      row in each slot; without it the rows in their order), fo (the order the features
+                                      are added in; without it their own), blo, bhi Float32Array(ceil(N/16)*31) (each
+                                      run of 16 slots), slo, shi Float32Array(ceil(N/64)*31)}. The store is made larger
+                                      when the recording needs it. A db not of that shape, whose ord is not an order of
+                                      the rows, or whose boxes do not hold their slots' rows (the search would not be
+                                      exact), is refused with the reason
      r = CinderMoves.search(q, cur)   the row nearest the query q (31 numbers, made as moves-db.js makes a row's) that
                                       beats the row playing now, cur (-1 or null: none): r = {best (-1: none beats it),
                                       cost (-1: none), curCost (-1: no row playing), costed (rows costed), skip16, skip64
@@ -50,17 +53,39 @@ function reset(){E=null;DB=null;PR=null;LOADING=null;MEN=new WeakMap();}
 /* The search's bound is a bound only if each box holds its rows: every feature of every row between the box's least
    and most. Checked once, when the recording is put (some 400,000 comparisons for the whole of it), as the store will
    hold the numbers (32 bits). Null when they hold, else where they do not. */
-function boxesHold(ft              ,N        ,per        ,count        ,lo              ,hi              ){
+function boxesHold(ft              ,ord            ,N        ,per        ,count        ,lo              ,hi              ){
  for(let b=0;b<count;b++){
-  const r1=Math.min(N,b*per+per);
-  for(let r=b*per;r<r1;r++)for(let d=0;d<NF;d++){
-   const f=ft[r*NF+d],l=lo[b*NF+d],h=hi[b*NF+d];
-   if(!(l<=f&&f<=h))return 'box of '+per+' number '+b+' does not hold row '+r+' in feature '+d+' ('+f+' is not in ['+l+', '+h+'])';
+  const i1=Math.min(N,b*per+per);
+  for(let i=b*per;i<i1;i++){
+   const r=ord[i];
+   for(let d=0;d<NF;d++){
+    const f=ft[r*NF+d],l=lo[b*NF+d],h=hi[b*NF+d];
+    if(!(l<=f&&f<=h))return 'box of '+per+' number '+b+' does not hold row '+r+' (slot '+i+') in feature '+d+' ('+f+' is not in ['+l+', '+h+'])';
+   }
   }
  }
  return null;
 }
 const KINDS     ={ft:Float32Array,ok:Uint8Array,nx:Int32Array,pose:Float32Array,blo:Float32Array,bhi:Float32Array,slo:Float32Array,shi:Float32Array};
+/* The order the features are added in: db.fo when it is a permutation of 0 to 30, else their own (the core's own rule,
+   moves-core.js order(), so the store is laid in the order the core reads it in). */
+function orderOf(fo     ){
+ const o=new Int32Array(NF);let seen=0,good=fo!=null&&fo.length===NF;
+ for(let k=0;good&&k<NF;k++){
+  const v=fo[k];
+  if(!(v>=0&&v<NF)||Math.floor(v)!==v||((seen>>>v)&1)!==0){good=false;break;}
+  seen=seen|(1<<v);o[k]=v;
+ }
+ if(!good)for(let k=0;k<NF;k++)o[k]=k;
+ return o;
+}
+/* (Laid as read) a box's least and most of each feature, side by side, in the order the features are added */
+function lay(to              ,lo              ,hi              ,count        ,FO            ){
+ for(let b=0;b<count;b++){
+  const o=b*NF*2,ob=b*NF;
+  for(let k=0;k<NF;k++){to[o+2*k]=lo[ob+FO[k]];to[o+2*k+1]=hi[ob+FO[k]];}
+ }
+}
 function put(db     ){
  const e=core();
  if(!e)return false;
@@ -72,7 +97,16 @@ function put(db     ){
   if(!(a instanceof KINDS[k]))throw new Error('CinderMoves.put: db.'+k+' must be a '+KINDS[k].name);
   if(a.length<need[k])throw new Error('CinderMoves.put: db.'+k+' holds '+a.length+' numbers, and '+N+' rows need '+need[k]);
  }
- const bad=boxesHold(db.ft,N,B16,nb,db.blo,db.bhi)||boxesHold(db.ft,N,B64,ns,db.slo,db.shi);
+ /* the slots: an order of the rows, each row in one slot, or the search would leave a row out or cost one twice */
+ let ord            ;
+ if(db.ord==null){ord=new Int32Array(N);for(let i=0;i<N;i++)ord[i]=i;}
+ else{
+  ord=db.ord;
+  if(!(ord instanceof Int32Array)||ord.length<N)throw new Error('CinderMoves.put: db.ord must be an Int32Array of '+N);
+  const seen=new Uint8Array(N);
+  for(let i=0;i<N;i++){const r=ord[i];if(!(r>=0&&r<N)||seen[r])throw new Error('CinderMoves.put: db.ord is not an order of the rows (slot '+i+' holds '+r+')');seen[r]=1;}
+ }
+ const bad=boxesHold(db.ft,ord,N,B16,nb,db.blo,db.bhi)||boxesHold(db.ft,ord,N,B64,ns,db.slo,db.shi);
  if(bad)throw new Error('CinderMoves.put: the '+bad+': the search would not be exact');
  /* A step boundary (barrier: the twin's store handed to the core once the core is ready), then room: a re-layout,
     between calls, when the recording is past three quarters of the store (the engine's own rule, so that no later
@@ -80,7 +114,22 @@ function put(db     ){
  e.barrier();
  e.ensure({db:N,bx:nb,bb:ns});
  const v=e.views();
- for(const k in need){const a=db[k],n=need[k];v[k].set(a.length===n?a:a.subarray(0,n));}
+ /* by row, what sample reads */
+ v.nx.set(db.nx.length===N?db.nx:db.nx.subarray(0,N));
+ v.pose.set(db.pose.length===N*NP?db.pose:db.pose.subarray(0,N*NP));
+ /* (Laid as read, 2026-12-17) by slot, what the search reads, in the order it reads it: a box's rows side by side,
+    each row's features in the order they are added, each box's least and most of a feature side by side. The search
+    then reads the store in runs, as the memory brings it in, 64 bytes at a time, where it read a row here and a row
+    there (UPDATE-LAIDASREAD-7389.md) */
+ const FO=orderOf(db.fo),ft=db.ft,ok=db.ok,fs=v.fs,os=v.os,so=v.so;
+ for(let k=0;k<NF;k++)v.fo[k]=FO[k];
+ for(let s=0;s<N;s++){
+  const r=ord[s],o=s*NF,ro=r*NF;
+  so[r]=s;os[s]=ok[r];
+  for(let k=0;k<NF;k++)fs[o+k]=ft[ro+FO[k]];
+ }
+ v.ord.set(ord.length===N?ord:ord.subarray(0,N));
+ lay(v.bl,db.blo,db.bhi,nb,FO);lay(v.sl,db.slo,db.shi,ns,FO);
  v.ctrl[ci.rows]=N;v.ctrl[ci.boxes16]=nb;v.ctrl[ci.boxes64]=ns;v.ctrl[ci.cur]=-1;v.ctrl[ci.t]=0;
  DB=db;ST.puts++;
  return true;
@@ -635,6 +684,8 @@ function drive(u     ,A     ,now        ){
   query(st,u,A,legs,sp,hasPath,path);
   const cur=i0;
   let us=0;const t0=T&&root.performance?root.performance.now():0;
+  /* (a tool's) the search as it is asked, for tools/moves/searchbench.cjs to replay against the core alone */
+  if(api.onSearch)api.onSearch(QN,cur,gm);
   const r=search(QN,cur,gm);
   if(T&&root.performance)us=(root.performance.now()-t0)*1000;
   st.sAt=now;
@@ -664,7 +715,7 @@ function drive(u     ,A     ,now        ){
  if(!going&&st.t>=pr.end[i]&&db.clips[db.take[i]].restEnd){st.rest=true;if(T)T.push({k:'rest',id:u.id,t:now});}
  return st.out;
 }
-const api     ={put,search,sample,searchAll,reset,engine:core,boxesHold,ready,prepare,drive,K,trace:null,loadError:null,
+const api     ={onSearch:null,put,search,sample,searchAll,reset,engine:core,boxesHold,ready,prepare,drive,K,trace:null,loadError:null,
  manOf:(u     )=>MEN.get(u)||null,
  get prepared(){return PR;},
  get kind(){return E?E.kind:null;},get db(){return DB;},get views(){return E?E.views():null;},

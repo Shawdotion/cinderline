@@ -149,9 +149,11 @@ P.playerTaskFor=function(spec     ,kind     ,key     ,at     ,c     ,team     ,t
    if(kind==='flank'){
     const dx=at.x-c.x,dy=at.y-c.y,l=Math.hypot(dx,dy)||1;
     const sides=[1,-1].map(s=>this.standable({x:at.x-dy/l*28*s-dx/l*18,y:at.y+dx/l*28*s-dy/l*18}));
+    /* (Word of command 7.380) "left flanking", "right flanking": the side he named (+1 is the right of the way in) */
+    const named=at.side==='right'?sides[0]:at.side==='left'?sides[1]:null;
     const look=threat||at;
     sides.sort((a,b)=>this.routeExposure(c,a,look)-this.routeExposure(c,b,look));
-    via=sides[0];
+    via=named||sides[0];
    }
    return newTask('ATTACK',this.standable(at),{by:'player',via,label:'the ordered objective',reason:'Ordered: '+spec.says});
   }

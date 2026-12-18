@@ -574,15 +574,21 @@ P.adminAirBack=function(air     ,units       ){
 };
 /* A LOOSE THING, in any battle (the Lab's own tool, things.ts thingAdd): a sandbag, a crate, a heavy crate, a drum, or
    a shape made at random; `count` of them in a row a metre apart across the way they face; from `height` metres over
-   the ground they are let fall. spec: { thing, x, y, count, rotation (degrees), height } */
+   the ground they are let fall. spec: { thing, x, y, count, rotation (degrees), height }
+   (Each hand) and the shapes to be held at any point and thrown (solids.ts): a regular solid by name (tetra, cube, octa,
+   dodeca, icosa) or one of the five ('solid'), a Kepler star (ssd, gsd, or 'star' for either), a stick or a branch. Each
+   draws its size, wood and twigs from the battle's own seed and how many have been put down; spec.size (m, the farthest
+   corner from its middle) and spec.mat ('wood', 'stone', 'steel') say them instead. */
 P.adminThing=function(spec     ){
  spec=spec||{};
  if(this.inStep)return{error:'Only between steps.'};
  const cant=this.adminCan('thing');if(cant)return{error:cant};
  const k=String(spec.thing||'crate'),x=+spec.x,y=+spec.y,n=clampA(Math.round(+spec.count||1),1,20),yaw=(+spec.rotation||0)*Math.PI/180,h=Math.max(0,+spec.height||0);
  if(!Number.isFinite(x)||!Number.isFinite(y)||x<2||y<2||x>this.map.w-2||y>this.map.h-2)return{error:'Outside the map.'};
- if(k!=='shape'&&!['sandbag','crate','chest','drum'].includes(k))return{error:'No such loose thing. A sandbag, a crate, a chest, a drum or a shape.'};
- const things       =[],TD=S.thingsModel.density||{},gap=k==='shape'?2.5:1;
+ const SOL=['tetra','cube','octa','dodeca','icosa'],STAR=['ssd','gsd'],shaped=k==='solid'||k==='star'||k==='stick'||k==='branch'||SOL.includes(k)||STAR.includes(k);
+ if(k!=='shape'&&!shaped&&!['sandbag','crate','chest','drum'].includes(k))return{error:'No such loose thing. A sandbag, a crate, a chest, a drum, a shape, a regular solid (a tetrahedron, cube, octahedron, dodecahedron or icosahedron), a Kepler star, a stick or a branch.'};
+ if(shaped&&(!this.solidAdd||!S.solidsModel||!S.solidsModel.on))return{error:'No shapes to hold in this battle.'};
+ const things       =[],TD=S.thingsModel.density||{},gap=k==='shape'?2.5:k==='branch'?2:1;
  for(let i=0;i<n;i++){
   const o=(i-(n-1)/2)*gap,px=x-CinderDMath.sin(yaw)*o,py=y+CinderDMath.cos(yaw)*o,at     ={x:px,y:py,yaw};
   if(h>0)at.z=(this.heightAt?this.heightAt(px,py)||0:0)+h;
@@ -592,12 +598,28 @@ P.adminThing=function(spec     ){
    this.shapesPlaced=(this.shapesPlaced||0)+1;
    const sh=S.shapeRandom(((this.operationSeed||1)*7919+this.shapesPlaced*104729)>>>0);
    t=this.thingAdd('hull',at,{parts:sh.parts,density:TD[sh.mat],mat:sh.mat,label:sh.label});
+  }else if(shaped){
+   /* each its own draw from the battle's seed and how many shapes have been put down before it (a hash, not the battle's
+      dice: what is put down by hand takes nothing from the battle's own sequence) */
+   this.heldShapesPlaced=(this.heldShapesPlaced||0)+1;
+   const seed=((this.operationSeed||1)*7919+this.heldShapesPlaced*104729)>>>0;
+   const rnd=(j        )=>{let q=(seed^Math.imul(j+1,0x9E3779B1))>>>0;q=Math.imul(q^(q>>>16),0x85ebca6b)>>>0;q=Math.imul(q^(q>>>13),0xc2b2ae35)>>>0;return((q^(q>>>16))>>>0)/4294967296;};
+   if(k==='stick')t=this.stickAdd(seed,at,{len:.4+rnd(2)*.8,r:.01+rnd(3)*.015,twigs:rnd(4)<.4?1:0,green:rnd(5)<.3});
+   else if(k==='branch')t=this.stickAdd(seed,at,{len:1.2+rnd(2)*1.4,r:.02+rnd(3)*.02,twigs:2+Math.floor(rnd(4)*3),green:rnd(5)<.6});
+   else{
+    const nm=k==='solid'?SOL[Math.floor(rnd(1)*5)]:k==='star'?STAR[Math.floor(rnd(1)*2)]:k,m=rnd(3);
+    const size=+spec.size>0?clampA(+spec.size,.02,.5):STAR.includes(nm)?.07+rnd(2)*.08:.05+rnd(2)*.1;
+    t=this.solidAdd(nm,at,{size,mat:spec.mat||(m<.7?'wood':m<.9?'stone':'steel')});
+   }
   }else t=this.thingAdd(k,at);
   if(t)things.push(t);
  }
  if(!things.length)return{error:'No room for it there.'};
- const name=k==='shape'?'shape':k==='chest'?'heavy crate':k;
- return{ok:true,made:[],things,said:(things.length>1?things.length+' '+name+'s':'A '+name)+(h>0?', let fall from '+Math.round(h)+' m.':', there.')};
+ const WORD     ={tetra:['tetrahedron','tetrahedra'],cube:['cube','cubes'],octa:['octahedron','octahedra'],dodeca:['dodecahedron','dodecahedra'],icosa:['icosahedron','icosahedra'],
+  ssd:['small stellated dodecahedron','small stellated dodecahedra'],gsd:['great stellated dodecahedron','great stellated dodecahedra'],solid:['regular solid','regular solids'],
+  star:['Kepler star','Kepler stars'],stick:['stick','sticks'],branch:['branch','branches'],chest:['heavy crate','heavy crates']};
+ const w=WORD[k]||[k,k+'s'],one=w[0],an=/^[aeiou]/i.test(one)?'An ':'A ';
+ return{ok:true,made:[],things,said:(things.length>1?things.length+' '+w[1]:an+one)+(h>0?', let fall from '+Math.round(h)+' m.':', there.')};
 };
 /* (At a word 7.373) A FIRE MISSION, by hand: the battle's own call for fire (fire-support.ts callForFire) on the point
    said, with its battery and its ranges, its observer and his radio, its ranging rounds and its time of flight; or one

@@ -145,9 +145,137 @@ function whipSwing(u     ,base     ){
  s.t=t;s.x=base[0];s.y=base[1];s.vx=vx;s.vy=vy;
  return s;
 }
+/* (Hung 7.383) WHAT HANGS ON HIM SAGS AND SWINGS. The whip is a rod standing on the radio; two more things hang on a man by
+   something that gives, and moved with nothing but him they had hung as if nailed to him:
+   - HIS PACK ON ITS STRAPS. What is under the straps gives under it as a spring does: the pads' foam and the flesh of his
+     shoulders come down about a centimetre and a half under a 12 kg pack (EST), so k = 118 N / 0.015 m, about 8 kN/m (the
+     webbing's own stretch under that is a tenth of a millimetre). x (m) how far it has come down his back from where it
+     would ride empty, along his trunk's axis U (up his back):
+       x'' = g U_z + a.U - (k/m) x - 2 zeta w x'          w = sqrt(k/m), zeta 0.35 (EST: foam, and cloth sliding on cloth)
+     a the acceleration of his back where it hangs. Standing, it settles at m g / k: a 6 kg assault pack 0.7 cm, a 12 kg
+     pack 1.5, a 30 kg ruck 3.7. His stride works it: at a run his back as drawn rises and falls 13 cm from top to bottom
+     (about 2 g either way, 2.7 times a second), which a 12 kg pack (its own 4.1 Hz) follows late by about 4 cm either way;
+     a ruck of 20 kg and more, its own nearer the stride's, slams (the ruck's bounce loaded men know). The straps hold it
+     both ways: each is a loop from the pack's top over his shoulder and under his arm to its bottom corner, so a pack
+     thrown up is pulled down by the loop's lower half against his armpit as one sagging is held by its upper half on his
+     shoulder (EST: the same give). Thrown farther than the loops allow (4 cm up, 14 down) it stops. Lying on his back (U
+     level) it does not sag along him at all.
+   - A THING ON A CORD: a bush hat round the back of his neck (headgear.ts 'cord', Hats on 7.381). A pendulum from the
+     knot, its middle L from it: in the frame of the knot it falls along g - a, its cord holding it to L (a cord pulls
+     and does not push: it may come in nearer, and does at the top of a bounce), damped (zeta 0.15, EST: cloth in air),
+     so it swings at sqrt(g/L) (0.18 m: 1.2 Hz). It cannot go into his back or his pack (the plane through where it rests
+     on them, n their outward normal: it comes off it at a fifth of the speed it hit it) nor under the ground, and where it
+     lies on either it grips as cloth on cloth does (mu 0.5, EST; the seat's own slide law, headgear.ts: each knock takes
+     mu times its push from its speed along the surface). Without the grip his stride's sway, 1.3 times a second from
+     side to side and its own swing near that, rocked it 15 cm across his back. Standing it
+     lies down his back; running, each footfall throws it up and it slaps down; lying on his side it falls to the ground
+     behind him, and on his front it lies on his back.
+   - A HELMET ON ITS STRAP (On his head 7.379: knocked off his head, held by the strap round his throat): the same, from the
+     back of his neck, the strap keeping it within 8 cm of there and his nape behind it; heavier and snug, so damped more
+     (zeta 0.3, off his nape at a tenth of the speed: EST). It rides his nape standing, swings off it as he bends forward,
+     knocks as he runs, and falls toward the ground as he lies on his side.
+   Drawing only, as the whip is: kept by the man and the thing (no field on him), on the battle's clock the drawing gives
+   it (paused, it holds where it was; slowed, it swings as slowly) or else the frame's own, worked in 4 ms steps (semi-implicit Euler, stable at any frame rate); placed elsewhere or after a long frame it
+   starts again at rest where it would lie. */
+const HANG     ={on:true,g:9.81,sub:.004,amax:40,jump:.6,gap:.25,
+ pack:{k:8000,zeta:.35,lo:-.04,hi:.14},
+ cord:{zeta:.15,e:.2,mu:.5},strap:{zeta:.3,e:.1,mu:.4}};
+if(S)S.hangModel=HANG;
+const HUNG=new WeakMap();
+/* its anchor's state: where it was drawn the last frames, from which its speed and its acceleration (as the whip's foot) */
+function hungOf(u     ,key        ,p     ,t        ){
+ let M=HUNG.get(u);if(!M){M={};HUNG.set(u,M);}
+ let s=M[key];
+ if(!s){s=M[key]={t,p:[p[0],p[1],p[2]],v:[0,0,0],a:[0,0,0],dt:0,fresh:true};return s;}
+ const dt=t-s.t;s.dt=0;s.fresh=false;
+ if(!(dt>1e-4))return s;
+ if(Math.hypot(p[0]-s.p[0],p[1]-s.p[1],p[2]-s.p[2])>HANG.jump||dt>HANG.gap){
+  s.t=t;s.p[0]=p[0];s.p[1]=p[1];s.p[2]=p[2];s.v[0]=s.v[1]=s.v[2]=0;s.a[0]=s.a[1]=s.a[2]=0;s.fresh=true;return s;}
+ const vx=(p[0]-s.p[0])/dt,vy=(p[1]-s.p[1])/dt,vz=(p[2]-s.p[2])/dt;
+ let ax=(vx-s.v[0])/dt,ay=(vy-s.v[1])/dt,az=(vz-s.v[2])/dt;
+ const am=Math.hypot(ax,ay,az);if(am>HANG.amax){const q=HANG.amax/am;ax*=q;ay*=q;az*=q;}
+ s.a[0]=ax;s.a[1]=ay;s.a[2]=az;s.v[0]=vx;s.v[1]=vy;s.v[2]=vz;s.p[0]=p[0];s.p[1]=p[1];s.p[2]=p[2];s.t=t;s.dt=dt;
+ return s;
+}
+/* his pack's x this frame (m down his back from where it rides empty): p where it hangs on his back (world), U his trunk's
+   axis up his back (unit, world), kg what it weighs, t the clock (s) */
+function hangPack(u     ,p     ,U     ,kg        ,t         ){
+ if(!HANG.on||!u||!(kg>0))return 0;
+ const P=HANG.pack,w2=P.k/kg,w=Math.sqrt(w2),g=HANG.g,s=hungOf(u,'pack',p,t!=null?t:now());
+ s.U0=U[0];s.U1=U[1];s.U2=U[2];s.kg=kg;
+ if(s.fresh){s.x=Math.max(0,g*U[2]/w2);s.xv=0;return s.x;}
+ if(!(s.dt>0))return s.x;
+ const drive=g*U[2]+s.a[0]*U[0]+s.a[1]*U[1]+s.a[2]*U[2],n=Math.max(1,Math.ceil(s.dt/HANG.sub)),h=s.dt/n;
+ for(let i=0;i<n;i++){
+  s.xv+=h*(drive-w2*s.x-2*P.zeta*w*s.xv);s.x+=h*s.xv;
+  if(s.x<P.lo){s.x=P.lo;if(s.xv<0)s.xv=0;}else if(s.x>P.hi){s.x=P.hi;if(s.xv>0)s.xv=0;}
+ }
+ return s.x;
+}
+/* the pack's x as last worked (the whip on its lid rides it), 0 if none or the model is off */
+function packNow(u     ){if(!HANG.on)return 0;const M=u&&HUNG.get(u),s=M&&M.pack;return s&&s.x!=null?s.x:0;}
+/* what a hung thing was doing when last drawn (the gallery's and the tests' reading: x and xv for the pack; b, bv, and the
+   rest and normal it was given, for a thing on a cord or strap), or null */
+function hungState(u     ,key        ){const M=u&&HUNG.get(u);return M&&M[key]||null;}
+/* a thing on a cord or strap this frame (key 'cord' or 'strap', its own constants): its middle's place from the knot into
+   out (world, m). k the knot (world), rest where it
+   lies on him standing still (from the knot; its length is the cord's to the thing's middle), n his back's outward normal
+   (unit, world: rest.n is how far off his back or pack it is held), gz the ground's height under it, r how far its middle
+   stays over the ground, t the clock (s) */
+/* its steps: m of h seconds, falling along (fx, fy, fz) in the knot's frame, damped by c (1/s) */
+function bobRun(b     ,v     ,k     ,n     ,off        ,gz        ,r        ,L        ,c        ,fx        ,fy        ,fz        ,m        ,h        ,e        ,mu        ){
+ for(let i=0;i<m;i++){
+  v[0]+=h*(fx-c*v[0]);v[1]+=h*(fy-c*v[1]);v[2]+=h*(fz-c*v[2]);
+  b[0]+=h*v[0];b[1]+=h*v[1];b[2]+=h*v[2];
+  /* its cord: no farther than L from the knot, and nothing of its speed out along the cord there */
+  const l=Math.hypot(b[0],b[1],b[2]);
+  if(l>L){const q=L/l;b[0]*=q;b[1]*=q;b[2]*=q;const vr=(v[0]*b[0]+v[1]*b[1]+v[2]*b[2])/(L*L);if(vr>0){v[0]-=vr*b[0];v[1]-=vr*b[1];v[2]-=vr*b[2];}}
+  /* not into his back or his pack: back onto the plane it rests on, off it at a fraction of the speed it hit it */
+  const d=b[0]*n[0]+b[1]*n[1]+b[2]*n[2];
+  if(d<off){const o=off-d;b[0]+=n[0]*o;b[1]+=n[1]*o;b[2]+=n[2]*o;
+   const vn=v[0]*n[0]+v[1]*n[1]+v[2]*n[2];if(vn<0){const q=(1+e)*vn;v[0]-=q*n[0];v[1]-=q*n[1];v[2]-=q*n[2];grip(v,n,-mu*q);}}
+  /* nor under the ground */
+  const z=k[2]+b[2];if(z<gz+r){b[2]+=gz+r-z;if(v[2]<0){const q=-(1+e)*v[2];v[2]=-v[2]*e;grip(v,UPZ,mu*q);}}
+ }
+}
+const UPZ=[0,0,1];
+/* the slide law: its speed along the surface (normal n) less dv, never past stopping */
+function grip(v     ,n     ,dv        ){
+ const vn=v[0]*n[0]+v[1]*n[1]+v[2]*n[2],tx=v[0]-n[0]*vn,ty=v[1]-n[1]*vn,tz=v[2]-n[2]*vn,t=Math.hypot(tx,ty,tz);
+ if(!(t>0))return;const q=t>dv?dv/t:1;v[0]-=tx*q;v[1]-=ty*q;v[2]-=tz*q;
+}
+function hangBob(u     ,key        ,k     ,rest     ,n     ,gz        ,r        ,out     ,t         ){
+ const L=Math.hypot(rest[0],rest[1],rest[2]);
+ if(!HANG.on||!u||!(L>.01)){out[0]=rest[0];out[1]=rest[1];out[2]=rest[2];return out;}
+ const C=HANG[key]&&HANG[key].e!=null?HANG[key]:HANG.cord,g=HANG.g,s=hungOf(u,key,k,t!=null?t:now());
+ const off=rest[0]*n[0]+rest[1]*n[1]+rest[2]*n[2],w=Math.sqrt(g/L);
+ s.rest=rest;s.n=n;
+ if(s.fresh||!s.b){
+  /* first seen (or seen again): where it would have come to rest by now, a second of it hanging from a still knot damped
+     hard, so a man found lying still has it on the ground and not standing out from his back until the battle moves */
+  s.b=[rest[0],rest[1],rest[2]];s.bv=[0,0,0];
+  bobRun(s.b,s.bv,k,n,off,gz,r,L,2*w,0,0,-g,250,.004,C.e,C.mu);s.bv[0]=s.bv[1]=s.bv[2]=0;
+ }
+ else if(s.dt>0){const m=Math.max(1,Math.ceil(s.dt/HANG.sub));bobRun(s.b,s.bv,k,n,off,gz,r,L,2*C.zeta*w,-s.a[0],-s.a[1],-g-s.a[2],m,s.dt/m,C.e,C.mu);}
+ out[0]=s.b[0];out[1]=s.b[1];out[2]=s.b[2];return out;
+}
+/* v turned the way that takes the direction a to the direction b (both from the knot), into out: a hung thing's own axes
+   follow its cord (Rodrigues: about a x b by the angle between them) */
+function hangTurn(a     ,b     ,v     ,out     ){
+ const la=Math.hypot(a[0],a[1],a[2])||1,lb=Math.hypot(b[0],b[1],b[2])||1;
+ const ax=a[0]/la,ay=a[1]/la,az=a[2]/la,bx=b[0]/lb,by=b[1]/lb,bz=b[2]/lb;
+ let kx=ay*bz-az*by,ky=az*bx-ax*bz,kz=ax*by-ay*bx;const sn=Math.hypot(kx,ky,kz),cs=ax*bx+ay*by+az*bz;
+ if(sn<1e-6){out[0]=v[0];out[1]=v[1];out[2]=v[2];return out;}
+ kx/=sn;ky/=sn;kz/=sn;
+ const kv=kx*v[0]+ky*v[1]+kz*v[2],cx=ky*v[2]-kz*v[1],cy=kz*v[0]-kx*v[2],cz=kx*v[1]-ky*v[0];
+ out[0]=v[0]*cs+cx*sn+kx*kv*(1-cs);out[1]=v[1]*cs+cy*sn+ky*kv*(1-cs);out[2]=v[2]*cs+cz*sn+kz*kv*(1-cs);
+ return out;
+}
 function whipAndCord(u     ,R     ,pl     ,put     ,px     ){
  const w=pl.whip;if(!w)return 0;
- trunkPt(R,w[0],w[1],w[2],TP);trunkPt(R,w[0]-.028,w[1]+.01,w[2]+.26,TQ);trunkPt(R,w[0]-.07,w[1]+.022,w[2]+.5,TW);
+ /* (Hung 7.383) a radio in his pack: its whip out of the lid rides the pack down his back as it sags and bounces */
+ const dn=pl.hide?packNow(u):0;
+ trunkPt(R,w[0],w[1],w[2]-dn,TP);trunkPt(R,w[0]-.028,w[1]+.01,w[2]+.26-dn,TQ);trunkPt(R,w[0]-.07,w[1]+.022,w[2]+.5-dn,TW);
  /* its swing: the tip out along the angle, the middle a quarter as far (a rod bending from its foot) */
  const sw=whipSwing(u,TP);
  if(sw&&(sw.wx||sw.wy)){const dx=Math.sin(sw.wx)*WHIP.len,dy=Math.sin(sw.wy)*WHIP.len;TW[0]+=dx;TW[1]+=dy;TQ[0]+=dx*.27;TQ[1]+=dy*.27;
@@ -165,7 +293,7 @@ function whipAndCord(u     ,R     ,pl     ,put     ,px     ){
  trunkPt(R,-.03,.1,(top>0?top:R.tl+.1)+.012,TX);
  /* from the radio's connector (2 cm under the whip's foot), lying back over his back to his shoulder, and sagging forward
     down to the handset */
- trunkPt(R,w[0],w[1],w[2]-.02,TP);
+ trunkPt(R,w[0],w[1],w[2]-.02-dn,TP);
  const A=mid3(TP,TX,TQ);for(let k=0;k<3;k++)A[k]-=R.F[k]*.02;
  put.seg(TP,A,.011,'black',1);put.seg(A,TX,.011,'black',1);
  const B=mid3(TX,TY,TW);for(let k=0;k<3;k++)B[k]+=R.F[k]*.035-R.U[k]*.03;
@@ -511,7 +639,7 @@ function drawAct(u     ,p     ,M     ,put     ,ai     ,bare     ){
 }
 
 /* ---- a hand to the ground, or into another man's pouch -------------------------------------------------------------- */
-const isWorld=(n     )=>n==='ground'||typeof n==='string'&&(n.startsWith('body:')||n.startsWith('door:'));
+const isWorld=(n     )=>n==='ground'||typeof n==='string'&&(n.startsWith('body:')||n.startsWith('door:')||n.startsWith('at:'));
 /* Two bones from the shoulder to the target, his own lengths kept, the elbow out and down (EST); past his reach, the hand
    goes as far as the arm does along the line. Writes the elbow and hand of p. */
 function reachArm(p     ,M     ,side     ,T     ,R     ){
@@ -538,6 +666,26 @@ function worldSite(n     ,side     ,p     ,M     ,R     ,ctx     ,out     ){
   /* (Right-handed) (-s, c) is his right in this world (y runs south): the left hand's side is the other */
   const c=Math.cos(ctx.f),s=Math.sin(ctx.f),sd=side==='L'?-1:1,x=ctx.x+c*.36-s*sd*.12,y=ctx.y+s*.36+c*sd*.12;
   out[0]=x;out[1]=y;out[2]=ctx.hAt(x,y)+.04;return out;
+ }
+ /* (Quick word) a place pointed at ('at:x,y,z', word-of-command.ts): the hand at the length of his arm as it is drawn,
+    so the reach out to it is a reach and the arm ends straight; (Each hand) aimed so that his fingertip (15 cm past the
+    hand's joint) is over the place as his eye sees it, the eye 8 cm before his head's joint (pov-control.ts pointAt: a
+    man pointing puts his fingertip on the line from his eye to the place). No such point: the line from his shoulder. */
+ if(typeof n==='string'&&n.startsWith('at:')){
+  const q=n.slice(3).split(','),si=(side==='L'?M.shL:M.shR)*3,ei=(side==='L'?M.elL:M.elR)*3,hi=(side==='L'?M.hL:M.hR)*3;
+  const L=(Math.hypot(p[ei]-p[si],p[ei+1]-p[si+1],p[ei+2]-p[si+2])+Math.hypot(p[hi]-p[ei],p[hi+1]-p[ei+1],p[hi+2]-p[ei+2]))*.97;
+  if(M.head!=null&&R&&R.F&&L>0){
+   const hj=M.head*3,E0=p[hj]+R.F[0]*.08,E1=p[hj+1]+R.F[1]*.08,E2=p[hj+2]+R.F[2]*.08,Lf=L+.15;
+   let ex=+q[0]-E0,ey=+q[1]-E1,ez=+q[2]-E2;const D=Math.hypot(ex,ey,ez);
+   if(D>1e-3){ex/=D;ey/=D;ez/=D;
+    const wx=E0-p[si],wy=E1-p[si+1],wz=E2-p[si+2],bb=ex*wx+ey*wy+ez*wz,cc=wx*wx+wy*wy+wz*wz-Lf*Lf,disc=bb*bb-cc;
+    if(disc>=0){const t=Math.min(D,-bb+Math.sqrt(disc));
+     if(t>0){const ax=E0+ex*t-p[si],ay=E1+ey*t-p[si+1],az=E2+ez*t-p[si+2],al=Math.hypot(ax,ay,az);
+      if(al>.16){const k=Math.min(L,al-.15)/al;out[0]=p[si]+ax*k;out[1]=p[si+1]+ay*k;out[2]=p[si+2]+az*k;return out;}}}}
+  }
+  const dx=+q[0]-p[si],dy=+q[1]-p[si+1],dz=+q[2]-p[si+2],d=Math.hypot(dx,dy,dz);
+  if(!(d>1e-3)||!(L>0))return null;
+  out[0]=p[si]+dx/d*L;out[1]=p[si+1]+dy/d*L;out[2]=p[si+2]+dz/d*L;return out;
  }
  /* (By hand 7.37.9) a door's handle, where the leaf has it now (breach.js leafHandle) */
  if(typeof n==='string'&&n.startsWith('door:')){const q=n.split(':'),hd=ctx.door&&ctx.door(+q[1]);if(!hd)return null;out[0]=hd.x;out[1]=hd.y;out[2]=hd.z;return out;}
@@ -569,15 +717,19 @@ function moved(id     ,ctx     ,out     ,b     ){
 }
 /* Each hand whose step goes to or from the ground or another man is put there on the drawn (stooped) body. */
 function reachWorld(u     ,p     ,M     ,H     ,ctx     ){
- if(!H)return 0;
+ const G=u&&u.ownHands;
+ if(!H&&!G)return 0;
  let n=0;const R=frameOf(p,M,RF);RF.G=ctx&&ctx.fit||null;
- for(const side of ['R','L']){
+ if(H)for(const side of ['R','L']){
   const pr=H[side];if(!Array.isArray(pr)||!(isWorld(pr[0])||isWorld(pr[1])))continue;
   const a=worldSite(pr[0],side,p,M,R,ctx,WA),b=a&&worldSite(pr[1],side,p,M,R,ctx,WB);if(!a||!b)continue;
   const s=H.s!=null?H.s:1,arc=.04*Math.sin(Math.PI*(H.k!=null?H.k:s));
   WT[0]=a[0]+(b[0]-a[0])*s;WT[1]=a[1]+(b[1]-a[1])*s;WT[2]=a[2]+(b[2]-a[2])*s+arc;
   if(reachArm(p,M,side,WT,R))n++;
  }
+ /* (Each hand) his hands his own (grips.ts): a hand that holds, or reaches to take hold, drawn where the battle has it
+    (seen from outside him: over his shoulder, or by anyone else's eye) */
+ if(G)for(const side of ['R','L']){const X=side==='L'?G.L:G.R;if(X&&X.p&&(X.t||X.want)&&reachArm(p,M,side,X.p,R))n++;}
  stats.reaches+=n;
  return n;
 }
@@ -705,6 +857,6 @@ function drawPov(ai     ,cam     ,lift     ,put     ,at     ){
  return 1+parts(IN[ai.item.kind],O,F,Lf,Up,put,0);
 }
 
-root.CinderKitDraw={version:1,on,SITES,siteOf,PAL,ON,IN,SIZE,stats,jointsRD,jointsMF,frameOf,siteOn,placeFrame,whipSwing,WHIP,drawMan,drawAct,actItem,itemHand,
+root.CinderKitDraw={version:1,on,SITES,siteOf,PAL,ON,IN,SIZE,stats,jointsRD,jointsMF,frameOf,siteOn,placeFrame,whipSwing,WHIP,HANG,hangPack,hangBob,hangTurn,packNow,hungState,drawMan,drawAct,actItem,itemHand,
  stoopOf,reachWorld,reachArm,worldSite,bodyIds,drawGround,drawPov,fallbackKitOf,stepOf};
 })(typeof globalThis!=='undefined'?globalThis:this);

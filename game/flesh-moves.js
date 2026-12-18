@@ -105,41 +105,61 @@ const K     ={
                    //   takes upBase + M g com / P s, below the kneel `push` s more; P = (8 + 5 fitness) W per kg of him
  fit:.6,           // the standard man's fitness (locomotion.ts capsFor, without a heart to ask)
  upGain:12,        // 1/s: the effort's own spring: a part is brought to the speed wanted in about 1/(2 x 12) s. EST
- near:.25,         // s: a block of his trunk slows as it nears its place, going there at (how far) / near. EST
- turnW:3,          // rad/s: the most his trunk turns over: from his back to his front in about a second. EST
- hipsLag:.8,       // his hips turn over a little behind his shoulders: the shoulders lead a roll. EST
  bear:.02,         // m: a hand, a knee or a foot this near the ground bears on it (the solver's touch is of one step only)
- hookT:[.75,.35,-.55],hookS:[-.75,.1,-.65],   // his thigh and shin as he rolls, in his hips' frame (forward, right
-                   //   towards the way he rolls, up): knees up and bent, the far one across. EST
- turnF:.5,         // of his weight, what his trunk turns over with while his shoulder or hip it turns on is on the ground. EST
- footSlip:.05,     // m: his forward foot pushed further than this from its place is put back to it. EST
- overFeet:.08,     // m: his centre of mass this far behind his forward foot, his weight is over his feet and knee and
-                   //   his hands can leave the ground. EST
- hipsOver:.35,     // his hips facing further down than this (of straight down): they are over onto his front. EST
- reachF:.3,        // of an arm's bearing force, what it moves with while it only reaches and swings. EST
- over:.1,          // his chest facing no more up than this (of straight up): he is past his side, his far hand goes down. EST
- shift:.8,         // m/s: the most his trunk moves along the ground while he gets up. EST
+ turnF:.5,         // of his weight, what the shoulder and the hip he rolls over on push with while they are down. EST
  kneeF:.6,         // of a leg's push, what a knee on the ground pushes with (his hip's muscles, not his knee's). EST
  weight:.25,       // of his own weight: another body pressing on him harder than this, he cannot get up until it is off. EST
  held:1,           // of his own weight: held harder than this, he cannot get up against it. EST
  legMin:.15,       // a leg with less than this left cannot bear him: with neither, he cannot get up. EST
- doneMax:.12,doneArm:.3,doneMean:.08,doneV:.5,   // m, m, m and m/s: his trunk, head and legs within doneMax of the
-                   //   pose he ends in, his arms within doneArm, on average within doneMean, his centre slower than
-                   //   doneV: he is up, and the solver's take() is a small step. EST
- stageMax:2.5,     // s: a stage that has not ended in this long is begun again from wherever he is. EST
- stall:.7,stallBy:.02,   // s and (its measure: rad, m) a stage that has got no further than this in this long is begun
-                   //   again from wherever he is, the same way or (rolling) the other. EST
- rearUp:.75,       // his hips this much of the way up to where the pose has them, and his weight over his forward foot:
-                   //   the other foot comes through. EST
- footAhead:.12,    // m: a foot this far ahead of its hip (the way he faces) and its knee off the ground: it is forward. EST
- fours:.75,        // his chest three-quarters of an arm's length up and his hips three-quarters of a thigh: on hands and knees
- handFwd:.06,handNear2:.12,  // m: his hands go a little ahead of his shoulders, and are there within this. EST
- kneeBack:.12,     // m: a knee further than this behind his hip's place: his hips are not lifted until it is under. EST
- stepFwd:.46,stepOut:.06,stepUp:.12,   // m: the forward foot comes through to the ground under his chest, a little out,
-                   //   lifted this much to clear it. EST
- kneelH:.92,       // on his hands and knees his hips are this much of a thigh over the knee (the thigh a little off upright)
+ rollT:1,          // s: from his back to his front, hurried: onto his side and on over. EST (a fit adult log-rolls on a
+                   //   mat in about half a second to a second)
+ plant:.1,         // m/s: a hand, knee or foot the movement moves slower than this along the ground is planted. EST
+ grip:.6,          // of g: the most his trunk is sped up or slowed along the ground (his hands' and knees' grip). EST
+ ground:2,         // of his weight, what the ground under his lying trunk gives him to push against: what his trunk presses
+                   //   into it with, a little more than his two arms (decided 2026-12-17: taken as his weight alone, a man
+                   //   on his back with his hands and feet off the ground could move his parts at 1.5 g, half a g over
+                   //   holding them up, fell behind bringing his arms down to roll, and lay so for seconds). EST
+ phase:{place:.15,push:.45,over:.6,sit:.35,foot:.4,half:.25,up:.15},   // the shares of the law's time from lying to his knee (the battle's
+                   //   crouch, the pose he ends in) taken by his hands going under his shoulders, pressing up onto his
+                   //   hands and knees (from his side the two are one: he turns over onto them), and his forward foot
+                   //   coming through as he comes up onto it; coming up from a knee he is already on (begun again
+                   //   there) takes the last. EST (Schwickert et al. 2016 timed taking the weight on the hands and lifting
+                   //   as the longest parts of a rise)
+ riseTone:.4,      // how hard his muscles hold the shape the movement has (the solver's tone, 0 to 1). EST
+ act:.06,          // s: the time a muscle's hold takes to come on or let go: it is never thrown on or off in a step (Zajac
+                   //   1989, Crit Rev Biomed Eng 17:359: activation and deactivation take some tens of milliseconds)
+ lag:[.06,.2],     // m: his trunk no further than the first behind the movement and its clock runs as it should; as far
+                   //   as the second, it waits for him. EST
+ stuck:1,          // s: the clock held back this long, he begins again from where he is. EST
+ tries:3,          // he begins again this many times, then lies a moment and the battle asks again. EST
+ doneMax:.12,doneArm:.3,doneV:.5,   // m, m and m/s: his trunk, head and legs within doneMax of the pose he ends in, his
+                   //   arms within doneArm, his hips slower than doneV: he is up, and the solver's take() is a small
+                   //   step. EST
+ doneOver:.5,      // s: this long after the movement has run out, twice doneMax is near enough. EST
+ handFwd:.06,      // m: his hands go down a little ahead of his shoulders. EST
+ sitUp:.55,        // the sine of his trunk's slope (33 degrees) above which, his hips on the ground, he is sitting, not
+                   //   lying: fallen back onto his seat, propped on his hands. EST
+ sitOut:.3,        // m: sitting, how far out to the side he goes his shoulders lean over his hands before he presses up. EST
+ stepFwd:.46,stepOut:.08,stepUp:.12,   // m: without a pose to end in, his forward foot comes through to the ground under
+                   //   his chest, a little out to clear his trunk; lifted this much to clear the ground. EST
  infRate:.6,       // the infected's limbs and trunk move at this share of a man's speed: no practised order to it. EST
- stats:{falls:0,lies:0,rises:0,retries:0,calls:0}
+ swing:.88,        // the cosine of the turn (about 28 degrees) past which a limb that has fallen behind the movement is
+                   //   swung round its joint rather than drawn straight to its place. EST (swing())
+ swingW:16,        // rad/s: how fast an arm left behind is swung round, at most (about 900 degrees a second, 15 a step
+                   //   at 60 Hz: a quick arm. EST between two measures, 2026-12-17: at 8 his arms came over too slowly
+                   //   to roll him from his back and he never got up; at 28 degrees a step a hand flew 23 cm a step)
+ swingLegW:30,     // rad/s: how fast a leg left behind is thrown round (28 degrees a step at 60 Hz, as it always was:
+                   //   thrown slower, his far knee fell behind the roll and he did not get up from his back, 2026-12-17)
+ clear:.02,        // m: a hand or an elbow the movement takes past his own trunk goes round it this far off its skin. EST
+ bone:4,           // the most times its muscles' push a straight limb bears on its bones (lever()). EST: 15 degrees short of straight
+ keep:.2,          // m: a hand he lies on and pushes himself up on stays where it is if it is this near where it would go
+                   //   under his shoulder: his arm reaches it slanting. EST
+ still:.1,         // m/s: his hips slower than this, he has come as near the end of a phase as he will. EST
+ kneelH:.2,        // m: the pose he ends in kneels if its kneeling knee is this near the ground. EST
+ near:.04,         // m: a hand, a knee or a foot this near resting on the ground is down enough to go on from. EST: its thickness
+ replace:.06,lift:.05,   // m: a hand, a knee or a foot on the ground further than this from where the movement has it,
+                   //   its own part of the phase over, is picked up and put there, lifted this much clear (replace()). EST
+ stats:{falls:0,lies:0,rises:0,retries:0,calls:0,swings:0,replaced:0}
 };
 
 /* ---- scratch (one body at a time) ------------------------------------------------------------------------------------ */
@@ -474,117 +494,1135 @@ function rest(b     ,st     ,bw     ,cap     ){
    2016 split the rise of 24 adults into the same few things done in order (lying, starting, getting into position,
    taking the weight on the hands, lifting, steadying) and timed it at their own pace: a median of 3.7 s for the
    younger, 5.7 s for the older. A soldier with kit on his back does not sit up over it: he turns to his front. So here a
-   man gets up as most people and every loaded soldier do:
-     turn   from his back or his side he rolls towards his front: the far arm reaches across, his knees come up and go
-            over with his hips, his head leads;
-     push   his hands under his shoulders, he presses his chest up and draws his knees under his hips: his hands and
-            knees;
-     step   one foot (the one his plan has forward) comes through to the ground under his chest: a half-kneel;
-     up     off that foot and the other knee he rises into the pose his plan has for him.
-   Each ends when his body has done it, not on a clock. A stage that has not ended in K.stageMax is begun again from
-   wherever he is, so a man knocked back, or left some other way by what he was doing, gets up from there.
-   What lifts and turns him is an effort against the ground (the solver's b.goal, b.gk, b.ga) on the two blocks of his
-   trunk (his pelvis with his hips, his chest with his shoulders), and only while something of his that can push is on
-   the ground: a hand, a foot, a knee. How hard (b.ga) is what those can push with, over the mass they move; how fast his
-   trunk comes up is the battle's own law for getting up (locomotion.ts, below). His limbs are put where each stage
-   wants them by his muscles (the shape), from his own bones. */
+   man gets up as most people and every loaded soldier do, as one movement he plans and his body carries out (decided
+   2026-12-15: the stages before it each ended when his body had done what it was for, and he was left on his back with
+   his knees up, or hunched over his knee, about as often as he got up):
+     roll1  from his back onto his side, towards the side he already leans to (or so that his stronger arm is the one that
+            reaches over): his head and far arm lead, his far knee comes up and across, his shoulders go before his hips;
+     over   from his side on over onto his hands and knees in one: his far hand across to the ground, the hand he lay
+            on left where it is if it is near its place (he pushes himself up on it), his knees under his hips;
+     place  lying on his front: his hands go under his shoulders and his head comes up;
+     push   he presses up and draws his knees under his hips, the second following the first: on his hands and knees;
+     foot   his forward foot comes through to the ground as his trunk comes up off his hands, and he comes up onto it into
+            the pose his plan has for him, set on that foot where it lands (upTarget) where that pose kneels; where it
+            does not, the foot comes through to a half-kneel, and
+     up     off that foot and the other knee into the pose. A kneeling knee still up as the foot phase begins goes
+            down first.
+   Each phase begins from where his body is, measured, and goes to a place made from his own bones (his limbs laid out by
+   their own lengths, a reach of two bones from the shoulder and the hip; the two blocks of his trunk as the solver holds
+   them) and from where his hands, knees and feet really are: a hand that came down 5 cm from where it was sent is where
+   he presses from. Within a phase each part of him moves in its own part of it, in order, each along the smoothest way
+   from rest to rest, the one with the least change of acceleration (Flash and Hogan 1985, J Neurosci 5:1688: s = 10u^3 -
+   15u^4 + 6u^5), lifted clear of the ground where it leaves it.
+   His body carries it out: his muscles hold the shape the movement has now (the solver's shape and tone), and an effort
+   from what bears him (the hands, knees and feet he has down, and rolling, the shoulder and hip he turns on) moves the
+   rest of him along it, no harder than those can push (b.ga), the push going back into them (flesh.ts react), so that a
+   planted hand or knee holds by its friction. The movement's clock is the battle's law for getting up at his mass, load,
+   power and pace, and it waits while his body is behind (weight on him, a push, a hand on him): he does not get anywhere
+   because a clock says so. Held back long enough, he begins again from wherever he is.
+   What sets the clock (decided 2026-12-17): each phase takes its share of the law's time (durOf) or, if longer, the
+   least a part of him needs (leastT): the middle of his mass under gravity and his grip, each limb by the angle it
+   swings about its own shoulder or hip at the speeds a quick reach is measured at (DeGoede et al. 2001), timed as a
+   move half speeding up and half slowing down. The clock runs by the step his body is stepped by (o.dt), at full speed
+   while his trunk is within K.lag[0] of the movement and stopping by K.lag[1]; a limb is waited for only once its own
+   part is over and the movement has it on the ground, judged where his own shape has it (onHim), and in a phase that
+   hands on to another his trunk is judged by its shape wherever on the ground he is and whichever way he faces (flat()).
+   A phase hands on when what he presses with next is down (within K.near, or out of reach of where his trunk holds it:
+   hangs()) and he is near its end, or as near as he comes (his hips all but still). A hand, knee or foot left out of
+   place on the ground is picked up and put down again (replace), one at a time, from where it lies on him. A hand
+   bears by its end, which the solver stands 11 cm beyond the wrist (handOn, planG), a straight limb bears on its bones
+   (lever), and the end of the last phase is judged against the pose as his own bones lay it, the held body letting go
+   of what is left smoothly (flesh.ts take()). His muscles' hold comes from what it was lying to what the movement asks
+   over K.act. Should a stage keep failing (K.tries beginnings again), he lies a moment and the battle asks again
+   (cannot 'stuck'); a healthy man's every stage ends, because the clock cannot run ahead of him, a limb that cannot get
+   to its place is put there by hand or found out of reach, and a phase that cannot end exactly ends where he settles. */
 const RES     ={done:false,stage:'',k:0,cannot:null,dx:0,dy:0,turn:[1,0],about:[0,0]};
-const MPS=new Float64Array(9),MCS=new Float64Array(9),AS=new Float64Array(D3),HS=new Float64Array(6),SS=new Float64Array(6);
-const QC=new Float64Array(4),QT=new Float64Array(4),FH=new Float64Array(9),FC=new Float64Array(9),W3=new Float64Array(3);
+const CP=FL.parts,C_ABD=CP.C_ABD,C_THO=CP.C_THO,C_SHO=CP.C_SHO,C_HIP=CP.C_HIP;
 /* a joint that bears on the ground (or a box): touching it in the last step, or within K.bear of it */
-const onG=(b     ,i     )=>b.sup[i]===1||(b.touch[i]&3)!==0||b.p[i*3+2]-b.gz[i]-b.rj[i]<K.bear;
+/* a wrist is on the ground when its hand is (handDown: the hand runs on past it, and with the forearm steep the hand
+   stands on the ground with the wrist a few cm over it) */
+const onG=(b     ,i     )=>i===LWR||i===RWR?handDown(b,i===RWR?1:0):b.sup[i]===1||(b.touch[i]&3)!==0||b.p[i*3+2]-b.gz[i]-b.rj[i]<K.bear;
+/* all but on it: within K.near of resting there (a hand by its end) */
+const nearG=(b     ,i     )=>{if(onG(b,i))return true;const p=b.p,o=i*3;
+ if(i===LWR||i===RWR){const k=i===RWR?1:0,e=(k?REL:LEL)*3;return p[o+2]+(p[o+2]-p[e+2])*b.he-b.gz[FL.NP+k]-.03<K.near;}
+ return p[o+2]-b.gz[i]-b.rj[i]<K.near;};
+/* a limb whose place the movement has for it is out of its reach from where his trunk holds its shoulder or hip (further
+   than the limb is long, less K.near) is as near it as his trunk lets it go: it waits for his trunk, which is judged for
+   itself (decided 2026-12-17: a hand 6 cm over the ground at the end of its arm from a shoulder 4 cm high, and a knee 7
+   cm up under a hip as high, were waited for, and the phase began again) */
+const hangs=(b     ,q     ,j     )=>{const p=b.p,r=(q===0?LSH:q===1?RSH:q===2?LHI:RHI)*3,o=j*3,L=b.L,arm=q<2,s=q&1;
+ const l=j===LMID[q]?L[arm?(s?7:5):(s?13:11)]:arm?L[s?7:5]+L[s?8:6]:L[s?13:11]+L[s?14:12];
+ const dx=QR[o]-p[r],dy=QR[o+1]-p[r+1],dz=QR[o+2]-p[r+2];return sqrt(dx*dx+dy*dy+dz*dz)>l-K.near;};
 /* touching it now, which is what the effort's push back goes into: one still a little above it would be thrown down */
-const touching=(b     ,i     )=>b.sup[i]===1||(b.touch[i]&3)!==0;
-/* a joint he pushes on, and with what (N): the solver pushes the effort back into it by that share (flesh.ts react) */
-function bearOn(b     ,i     ,F     ){if(F>0&&b.bear&&touching(b,i)){b.bear[i]+=F;b.bears=true;}}
-/* a frame's rows (forward, right, up: world vectors) as the quaternion (w, x, y, z) that turns its axes into the world */
-function quatOf(M     ,q     ){
- const m00=M[0],m10=M[1],m20=M[2],m01=M[3],m11=M[4],m21=M[5],m02=M[6],m12=M[7],m22=M[8],tr=m00+m11+m22;
- if(tr>0){const s=sqrt(tr+1)*2;q[0]=.25*s;q[1]=(m21-m12)/s;q[2]=(m02-m20)/s;q[3]=(m10-m01)/s;}
- else if(m00>m11&&m00>m22){const s=sqrt(1+m00-m11-m22)*2;q[0]=(m21-m12)/s;q[1]=.25*s;q[2]=(m01+m10)/s;q[3]=(m02+m20)/s;}
- else if(m11>m22){const s=sqrt(1+m11-m00-m22)*2;q[0]=(m02-m20)/s;q[1]=(m01+m10)/s;q[2]=.25*s;q[3]=(m12+m21)/s;}
- else{const s=sqrt(1+m22-m00-m11)*2;q[0]=(m10-m01)/s;q[1]=(m02+m20)/s;q[2]=(m12+m21)/s;q[3]=.25*s;}
+const touching=(b     ,i     )=>b.sup[i]===1||(b.touch[i]&3)!==0||(i===LWR||i===RWR)&&handDown(b,i===RWR?1:0);
+/* A key of the movement: his pelvis's place and its two axes (up, his left), his shoulders' two axes, the way his head
+   lies from his neck, and for each arm its wrist and where its elbow goes, for each leg its ankle and where its knee goes
+   (all in the world). Between two keys each part goes its own way in its own time; a pose is made from a key by his own
+   bones (pose(), below). */
+const KN=42,KP=0,KU=3,KL=6,KUC=9,KLC=12,KH=15,KW=[18,24],KE=[21,27],KA=[30,36],KK=[33,39];
+/* the parts that move each in their own time: his pelvis (and the hips and chest it carries), his shoulders, his head,
+   each arm, each leg */
+const PT_PEL=0,PT_SHO=1,PT_HEAD=2,PT_ARM=[3,4],PT_LEG=[5,6];
+const v3=(a     ,i     ,x     ,y     ,z     )=>{a[i]=x;a[i+1]=y;a[i+2]=z;};
+function unit(a     ,i     ){const x=a[i],y=a[i+1],z=a[i+2],n=sqrt(x*x+y*y+z*z);if(n>1e-9){a[i]=x/n;a[i+1]=y/n;a[i+2]=z/n;}else{a[i]=1;a[i+1]=0;a[i+2]=0;}}
+/* a[i] with what of it lies along the unit u[j] taken out, made unit (or the guess g, squared the same way) */
+function square(a     ,i     ,u     ,j     ,gx     ,gy     ,gz     ){
+ let x=a[i],y=a[i+1],z=a[i+2];const d=x*u[j]+y*u[j+1]+z*u[j+2];x-=d*u[j];y-=d*u[j+1];z-=d*u[j+2];
+ let n=sqrt(x*x+y*y+z*z);
+ if(n<1e-6){x=gx;y=gy;z=gz;const e=x*u[j]+y*u[j+1]+z*u[j+2];x-=e*u[j];y-=e*u[j+1];z-=e*u[j+2];n=sqrt(x*x+y*y+z*z)||1;}
+ a[i]=x/n;a[i+1]=y/n;a[i+2]=z/n;
 }
-/* A frame (into F: rows forward, right, up) with its up along (ux, uy, uz) and its forward as near (fx, fy, fz) as that
-   allows: right = up x forward, as frameOf has them. */
-function frameTo(F     ,ux     ,uy     ,uz     ,fx     ,fy     ,fz     ){
- let n=sqrt(ux*ux+uy*uy+uz*uz)||1;ux/=n;uy/=n;uz/=n;
- const d=fx*ux+fy*uy+fz*uz;fx-=d*ux;fy-=d*uy;fz-=d*uz;n=sqrt(fx*fx+fy*fy+fz*fz);
- if(n<1e-6){fx=-uz;fy=0;fz=ux;n=sqrt(fx*fx+fz*fz)||1;}
- fx/=n;fy/=n;fz/=n;
- F[0]=fx;F[1]=fy;F[2]=fz;F[3]=uy*fz-uz*fy;F[4]=uz*fx-ux*fz;F[5]=ux*fy-uy*fx;F[6]=ux;F[7]=uy;F[8]=uz;
-}
-/* The effort on one joint as a speed it is worked towards: the solver's goal for it is where that speed would take it in
-   2/k, so that what it then does (k^2 (goal - p) - 2 k v + g) is 2 k (want - v) + g: the joint is brought to the speed
-   wanted, and held up against its weight, as hard as b.ga lets it. */
-function want(b     ,i     ,vx     ,vy     ,vz     ,k     ){
- const o=i*3,p=b.p,f=2/k;
- b.goal[o]=p[o]+vx*f;b.goal[o+1]=p[o+1]+vy*f;b.goal[o+2]=p[o+2]+vz*f;b.gk[i]=k;
-}
-/* One block of his trunk (base and two joints: his pelvis and hips, or his chest and shoulders) worked towards a place
-   (tx, ty, tz) and a turn (the frame T), from where it is (the frame M). It goes at a speed that falls as it nears
-   (K.near seconds from it), no faster than vUp upwards and vSide any other way, and turns no faster than wMax.
-   pivot: a joint of the block it turns over (the shoulder and the hip he rolls onto), which is left to the ground; the
-   block's place is then not worked at, only its turn. Otherwise it turns about its base. */
-function block(b     ,base     ,j1     ,j2     ,M     ,T     ,tx     ,ty     ,tz     ,vUp     ,vSide     ,wMax     ,pivot      ){
- const p=b.p,k=K.upGain,pv=pivot!=null&&pivot>=0?pivot:base,o=pv*3;
- quatOf(M,QC);quatOf(T,QT);
- /* the turn from where it is to where it is wanted: r = qT conj(qC), the shorter way round */
- const aw=QT[0],ax=QT[1],ay=QT[2],az=QT[3],cw=QC[0],cx=-QC[1],cy=-QC[2],cz=-QC[3];
- let rw=aw*cw-ax*cx-ay*cy-az*cz,rx=aw*cx+ax*cw+ay*cz-az*cy,ry=aw*cy-ax*cz+ay*cw+az*cx,rz=aw*cz+ax*cy-ay*cx+az*cw;
- if(rw<0){rw=-rw;rx=-rx;ry=-ry;rz=-rz;}
- /* its speed of turning: about the turn's own axis, 2 sin(angle/2) / K.near (the angle over K.near when it is small) */
- const vn=sqrt(rx*rx+ry*ry+rz*rz);let wx=0,wy=0,wz=0;
- if(vn>1e-6){let w=2*vn/K.near;if(w>wMax)w=wMax;wx=rx/vn*w;wy=ry/vn*w;wz=rz/vn*w;}
- /* turned over a joint on the ground, the block turns about that joint and goes nowhere else: it rolls (taking the
-    pivot's own speed for the block's was a lift that fed itself, his hips rising 0.3 m off the ground as he rolled) */
- let vx=0,vy=0,vz=0;
- if(pv===base&&tx!=null){
-  const bo=base*3;vx=(tx-p[bo])/K.near;vy=(ty-p[bo+1])/K.near;vz=(tz-p[bo+2])/K.near;
-  const h=sqrt(vx*vx+vy*vy);if(h>vSide){vx*=vSide/h;vy*=vSide/h;}
-  if(vz>vUp)vz=vUp;else if(vz<-vSide)vz=-vSide;
+const TMP=new Float64Array(KN),LY=new Float64Array(12);
+/* the key a pose is in (sixteen joints, the world) */
+function keyOf(p     ,k     ){
+ v3(k,KP,p[PEL*3],p[PEL*3+1],p[PEL*3+2]);
+ v3(k,KU,p[CHE*3]-p[PEL*3],p[CHE*3+1]-p[PEL*3+1],p[CHE*3+2]-p[PEL*3+2]);unit(k,KU);
+ v3(k,KL,p[LHI*3]-p[RHI*3],p[LHI*3+1]-p[RHI*3+1],p[LHI*3+2]-p[RHI*3+2]);square(k,KL,k,KU,0,0,1);
+ v3(k,KUC,p[NEC*3]-p[CHE*3],p[NEC*3+1]-p[CHE*3+1],p[NEC*3+2]-p[CHE*3+2]);unit(k,KUC);
+ v3(k,KLC,p[LSH*3]-p[RSH*3],p[LSH*3+1]-p[RSH*3+1],p[LSH*3+2]-p[RSH*3+2]);square(k,KLC,k,KUC,k[KL],k[KL+1],k[KL+2]);
+ v3(k,KH,p[HEA*3]-p[NEC*3],p[HEA*3+1]-p[NEC*3+1],p[HEA*3+2]-p[NEC*3+2]);unit(k,KH);
+ for(let s=0;s<2;s++){
+  const w=(s?RWR:LWR)*3,e=(s?REL:LEL)*3,a=(s?RAN:LAN)*3,n=(s?RKN:LKN)*3;
+  v3(k,KW[s],p[w],p[w+1],p[w+2]);v3(k,KE[s],p[e],p[e+1],p[e+2]);v3(k,KA[s],p[a],p[a+1],p[a+2]);v3(k,KK[s],p[n],p[n+1],p[n+2]);
  }
- for(const j of [base,j1,j2]){
-  if(j===pv&&pv!==base)continue;
-  const q=j*3,rx2=p[q]-p[o],ry2=p[q+1]-p[o+1],rz2=p[q+2]-p[o+2];
-  want(b,j,vx+wy*rz2-wz*ry2,vy+wz*rx2-wx*rz2,vz+wx*ry2-wy*rx2,k);
+ return k;
+}
+/* His trunk's own layout, measured from his body (its two blocks are rigid in the solver: flesh.ts BONE kind 1): each
+   hip from his pelvis and each shoulder from his chest, along that block's up, his left and his front, the two sides
+   taken as one mirrored (a pose made from them is his, not a lopsided copy of how he lies); and the lengths pelvis to
+   chest, chest to neck and neck to head. */
+function layOf(b     ,st     ){
+ const p=b.p,Y=st.lay||(st.lay=new Float64Array(9)),F=keyOf(p,TMP);
+ const along=(o     ,j     ,u     ,l     ,k     )=>{
+  /* front = up x left (the world's handedness: flesh.ts frameOf) */
+  const fx=F[u+1]*F[l+2]-F[u+2]*F[l+1],fy=F[u+2]*F[l]-F[u]*F[l+2],fz=F[u]*F[l+1]-F[u+1]*F[l];
+  const dx=p[j*3]-p[o*3],dy=p[j*3+1]-p[o*3+1],dz=p[j*3+2]-p[o*3+2];
+  LY[k]=dx*F[u]+dy*F[u+1]+dz*F[u+2];LY[k+1]=dx*F[l]+dy*F[l+1]+dz*F[l+2];LY[k+2]=dx*fx+dy*fy+dz*fz;
+ };
+ along(PEL,LHI,KU,KL,0);along(PEL,RHI,KU,KL,3);along(CHE,LSH,KUC,KLC,6);along(CHE,RSH,KUC,KLC,9);
+ Y[0]=(LY[0]+LY[3])*.5;Y[1]=(LY[1]-LY[4])*.5;Y[2]=(LY[2]+LY[5])*.5;
+ Y[3]=(LY[6]+LY[9])*.5;Y[4]=(LY[7]-LY[10])*.5;Y[5]=(LY[8]+LY[11])*.5;
+ Y[6]=b.L[0];Y[7]=b.L[1];Y[8]=b.L[2];
+ return Y;
+}
+/* A reach of two bones (l1, l2) from the joint a, already placed in Q, towards the place t[ti], its middle joint m bent
+   towards h[hi], its end e: at t if the bones reach it, else as far towards it as they go (only square roots). */
+function reach(Q     ,a     ,m     ,e     ,t     ,ti     ,h     ,hi     ,l1     ,l2     ){
+ const ax=Q[a*3],ay=Q[a*3+1],az=Q[a*3+2];
+ let dx=t[ti]-ax,dy=t[ti+1]-ay,dz=t[ti+2]-az,d=sqrt(dx*dx+dy*dy+dz*dz);
+ if(d<1e-6){dx=0;dy=0;dz=-1;d=1e-6;}else{dx/=d;dy/=d;dz/=d;}
+ const lo=abs(l1-l2)+1e-3,hi2=(l1+l2)*.999;if(d<lo)d=lo;else if(d>hi2)d=hi2;
+ const x=(l1*l1-l2*l2+d*d)/(2*d),y=sqrt(Math.max(0,l1*l1-x*x));
+ let nx=h[hi]-ax,ny=h[hi+1]-ay,nz=h[hi+2]-az;const q=nx*dx+ny*dy+nz*dz;nx-=q*dx;ny-=q*dy;nz-=q*dz;
+ let n=sqrt(nx*nx+ny*ny+nz*nz);
+ if(n<1e-6){nx=-dz*dx;ny=-dz*dy;nz=1-dz*dz;n=sqrt(nx*nx+ny*ny+nz*nz);if(n<1e-6){nx=1;ny=0;nz=0;n=1;}}
+ nx/=n;ny/=n;nz/=n;
+ Q[m*3]=ax+dx*x+nx*y;Q[m*3+1]=ay+dy*x+ny*y;Q[m*3+2]=az+dz*x+nz*y;
+ Q[e*3]=ax+dx*d;Q[e*3+1]=ay+dy*d;Q[e*3+2]=az+dz*d;
+}
+/* His hand. Its solid runs on past his wrist along his forearm (flesh.ts K.hand), so a hand put down rests on its end
+   and his wrist is as high over the ground as the slope of his forearm lifts it: the movement puts the end on the
+   ground, and the wrist where that puts it (decided 2026-12-17: with the wrist itself put on the ground, a hand that bore
+   him stood on its end with the wrist 10 cm up and the arm over it straight, so all of him above it was 10 cm higher
+   than the movement had him, and the movement waited for him). With the elbow where it is, the end z + (z - e) he is
+   on the ground at z = (g + e he) / (1 + he); the arm is reached again to there, twice, as the elbow moves with it. */
+const HT=new Float64Array(3);
+function handOn(b     ,Q     ,k     ,s     ,l1     ,l2     ){
+ const w=(s?RWR:LWR)*3,e=(s?REL:LEL)*3,g=b.gz[FL.NP+s]+.03,he=b.he;
+ for(let it=0;it<2;it++){
+  if(Q[w+2]+(Q[w+2]-Q[e+2])*he>=g-1e-4)return;
+  HT[0]=Q[w];HT[1]=Q[w+1];HT[2]=(g+Q[e+2]*he)/(1+he);
+  reach(Q,s?RSH:LSH,s?REL:LEL,s?RWR:LWR,HT,0,k,KE[s],l1,l2);
  }
 }
-/* A joint worked straight towards its place in the pose he ends in (T: sixteen joints in the world), at a speed that
-   falls as it nears, no faster than vUp upwards and vSide any other way. */
-function toward(b     ,i     ,T     ,vUp     ,vSide     ){
- const o=i*3,p=b.p;
- let vx=(T[o]-p[o])/K.near,vy=(T[o+1]-p[o+1])/K.near,vz=(T[o+2]-p[o+2])/K.near;
- const n=sqrt(vx*vx+vy*vy+vz*vz),c=vz>0?vUp:vSide;
- if(n>c){vx*=c/n;vy*=c/n;vz*=c/n;}
- want(b,i,vx,vy,vz,K.upGain);
+/* where the movement Q has a joint: on the ground (a hand by its end, within 3 cm) */
+const planG=(b     ,Q     ,j     )=>j===LWR||j===RWR?Q[j*3+2]+(Q[j*3+2]-Q[(j===LWR?LEL:REL)*3+2])*b.he-b.gz[FL.NP+(j===RWR?1:0)]<.06:
+ Q[j*3+2]-b.gz[j]-b.rj[j]<.03;
+/* The pose of a key, by his own bones, into Q (sixteen joints, the world); with clamp, none under the ground. */
+function pose(b     ,st     ,k     ,Q     ,clamp      ){
+ const L=b.L;
+ trunkOf(st,k,Q);
+ reach(Q,LSH,LEL,LWR,k,KW[0],k,KE[0],L[5],L[6]);reach(Q,RSH,REL,RWR,k,KW[1],k,KE[1],L[7],L[8]);
+ if(clamp!==false){handOn(b,Q,k,0,L[5],L[6]);handOn(b,Q,k,1,L[7],L[8]);}
+ for(let s=0;s<2;s++){
+  const hi=s?RHI:LHI,kn=s?RKN:LKN,an=s?RAN:LAN,l1=L[s?13:11],l2=L[s?14:12];
+  if(st.kn&&st.kn[s])kneelLeg(b,Q,hi,kn,an,k,KK[s],KA[s],l1,l2);else reach(Q,hi,kn,an,k,KA[s],k,KK[s],l1,l2);
+ }
+ if(clamp!==false)for(let i=0;i<NJ;i++){const lo=b.gz[i]+b.rj[i];if(Q[i*3+2]<lo)Q[i*3+2]=lo;}
+ return Q;
 }
-/* An arm (k: 0 left, 1 right) aimed from its shoulder at a place in the world, its elbow towards the world direction
-   (px, py, pz); or a leg from its hip, its knee that way. Into G, in the frames he has now. */
-function armAt(b     ,k     ,x     ,y     ,z     ,px     ,py     ,pz     ,reach      ){
- const p=b.p,s=(k?RSH:LSH)*3,L=b.L,l1=L[k?7:5],l2=L[k?8:6];
- let ax=x-p[s],ay=y-p[s+1],az=z-p[s+2];const d=sqrt(ax*ax+ay*ay+az*az)||1e-6;ax/=d;ay/=d;az/=d;
- const M=MC,U=k?RU:LU;
- twoBone(U,U+1,ax*M[0]+ay*M[1]+az*M[2],ax*M[3]+ay*M[4]+az*M[5],ax*M[6]+ay*M[7]+az*M[8],reach>0&&reach<d?reach:d,l1,l2,
-  px*M[0]+py*M[1]+pz*M[2],px*M[3]+py*M[4]+pz*M[5],px*M[6]+py*M[7]+pz*M[8]);
- return d;
+/* his trunk and head of a key into Q (its axes made unit and square first) */
+function trunkOf(st     ,k     ,Q     ){
+ const Y=st.lay;
+ unit(k,KU);square(k,KL,k,KU,0,0,1);unit(k,KUC);square(k,KLC,k,KUC,k[KL],k[KL+1],k[KL+2]);unit(k,KH);
+ const ux=k[KU],uy=k[KU+1],uz=k[KU+2],lx=k[KL],ly=k[KL+1],lz=k[KL+2];
+ const fx=uy*lz-uz*ly,fy=uz*lx-ux*lz,fz=ux*ly-uy*lx,px=k[KP],py=k[KP+1],pz=k[KP+2];
+ v3(Q,PEL*3,px,py,pz);
+ v3(Q,CHE*3,px+ux*Y[6],py+uy*Y[6],pz+uz*Y[6]);
+ for(let s=0;s<2;s++){const g=s?-1:1,j=(s?RHI:LHI)*3;
+  v3(Q,j,px+ux*Y[0]+lx*Y[1]*g+fx*Y[2],py+uy*Y[0]+ly*Y[1]*g+fy*Y[2],pz+uz*Y[0]+lz*Y[1]*g+fz*Y[2]);}
+ const cx=Q[CHE*3],cy=Q[CHE*3+1],cz=Q[CHE*3+2],vx=k[KUC],vy=k[KUC+1],vz=k[KUC+2],mx=k[KLC],my=k[KLC+1],mz=k[KLC+2];
+ const gx=vy*mz-vz*my,gy=vz*mx-vx*mz,gz=vx*my-vy*mx;
+ v3(Q,NEC*3,cx+vx*Y[7],cy+vy*Y[7],cz+vz*Y[7]);
+ for(let s=0;s<2;s++){const g=s?-1:1,j=(s?RSH:LSH)*3;
+  v3(Q,j,cx+vx*Y[3]+mx*Y[4]*g+gx*Y[5],cy+vy*Y[3]+my*Y[4]*g+gy*Y[5],cz+vz*Y[3]+mz*Y[4]*g+gz*Y[5]);}
+ v3(Q,HEA*3,Q[NEC*3]+k[KH]*Y[8],Q[NEC*3+1]+k[KH+1]*Y[8],Q[NEC*3+2]+k[KH+2]*Y[8]);
 }
-function legAt(b     ,k     ,x     ,y     ,z     ,px     ,py     ,pz     ){
- const p=b.p,h=(k?RHI:LHI)*3,L=b.L,l1=L[k?13:11],l2=L[k?14:12];
- let ax=x-p[h],ay=y-p[h+1],az=z-p[h+2];const d=sqrt(ax*ax+ay*ay+az*az)||1e-6;ax/=d;ay/=d;az/=d;
- const M=MP,T=k?RT:LT;
- twoBone(T,T+1,ax*M[0]+ay*M[1]+az*M[2],ax*M[3]+ay*M[4]+az*M[5],ax*M[6]+ay*M[7]+az*M[8],d,l1,l2,
-  px*M[0]+py*M[1]+pz*M[2],px*M[3]+py*M[4]+pz*M[5],px*M[6]+py*M[7]+pz*M[8]);
- return d;
+/* Each arm's wrist and elbow, and each leg's ankle and knee, as they lie from its shoulder or hip in that block's own
+   frame (up, left, front), into RL at off: a limb that moves goes from where it was to where it goes in these, with
+   his trunk, as a limb swings, and not along the straight line between in the world, which runs through him when he
+   turns over (the arm that reaches across him, the leg that comes up over the other). */
+function relOf(k     ,Q     ,RL     ,off     ){
+ for(let q=0;q<4;q++){
+  const arm=q<2,s=q&1,r=(arm?(s?RSH:LSH):(s?RHI:LHI))*3,ui=arm?KUC:KU,li=arm?KLC:KL;
+  const ux=k[ui],uy=k[ui+1],uz=k[ui+2],lx=k[li],ly=k[li+1],lz=k[li+2],fx=uy*lz-uz*ly,fy=uz*lx-ux*lz,fz=ux*ly-uy*lx;
+  const e=arm?KW[s]:KA[s],h=arm?KE[s]:KK[s];
+  for(let t=0;t<2;t++){const i=t?h:e,dx=k[i]-Q[r],dy=k[i+1]-Q[r+1],dz=k[i+2]-Q[r+2],o=off+q*6+t*3;
+   RL[o]=dx*ux+dy*uy+dz*uz;RL[o+1]=dx*lx+dy*ly+dz*lz;RL[o+2]=dx*fx+dy*fy+dz*fz;}
+ }
 }
-/* a direction given in the world, into G at i in the frame M */
-function aimW(i     ,M     ,x     ,y     ,z     ){aim(i,x*M[0]+y*M[1]+z*M[2],x*M[3]+y*M[4]+z*M[5],x*M[6]+y*M[7]+z*M[8]);}
-/* A knee on the ground: the thigh from his hip to the place it is on (kx, ky), the shin lying back from it (bx, by). */
-function kneelAt(b     ,k     ,kx     ,ky     ,bx     ,by     ){
- const p=b.p,h=(k?RHI:LHI)*3,T=k?RT:LT,kz=b.gz[k?RKN:LKN]+b.rj[k?RKN:LKN];
- aimW(T,MP,kx-p[h],ky-p[h+1],kz-p[h+2]);aimW(T+1,MP,bx,by,-.12);
+/* A kneeling leg, knee first: the knee down at the height its place in the key has (the ground, or lifted off it), as
+   near that place as the thigh from his hip lets it be (straight down under the hip if the hip is more than a thigh
+   over it), and the shin from the knee towards the ankle's place. So a knee on the ground is drawn in under him as his
+   hips rise, and a leg is never pulled out straight off the ground behind him. */
+function kneelLeg(b     ,Q     ,hi     ,kn     ,an     ,k     ,ki     ,ai     ,l1     ,l2     ){
+ /* the knee no higher than his hip (a knee he kneels on is under it; with the thigh flat it is level), so the thigh
+    goes from flat to hanging without a jump (decided 2026-12-15: a knee put straight under the hip as soon as its place
+    rose above it went 0.4 m in a step) */
+ const lo=b.gz[kn]+b.rj[kn],hx=Q[hi*3],hy=Q[hi*3+1],hz=Q[hi*3+2],kz=Math.max(lo,Math.min(k[ki+2],hz)),dz=kz-hz,R2=l1*l1-dz*dz;
+ if(R2<=0){Q[kn*3]=hx;Q[kn*3+1]=hy;Q[kn*3+2]=hz-l1;}
+ else{
+  let dx=k[ki]-hx,dy=k[ki+1]-hy,n=sqrt(dx*dx+dy*dy);
+  if(n<1e-3){dx=hx-k[ai];dy=hy-k[ai+1];n=sqrt(dx*dx+dy*dy);dx=-dx;dy=-dy;}
+  if(n<1e-6){dx=1;dy=0;n=1;}
+  const R=sqrt(R2);Q[kn*3]=hx+dx/n*R;Q[kn*3+1]=hy+dy/n*R;Q[kn*3+2]=kz;
+ }
+ /* the shin the way the key has it, from its knee to its ankle: both move smoothly with the movement, where the knee
+    put here and the ankle's place can pass each other and turn the shin round in a step (decided 2026-12-15: in the
+    battle the ankle's place jumped 0.42 m in a 30th of a second, and the effort that asked for it threw him) */
+ let sx=k[ai]-k[ki],sy=k[ai+1]-k[ki+1],sz=k[ai+2]-k[ki+2],m=sqrt(sx*sx+sy*sy+sz*sz);
+ if(m<.05){sx=k[ai]-Q[kn*3];sy=k[ai+1]-Q[kn*3+1];sz=k[ai+2]-Q[kn*3+2];m=sqrt(sx*sx+sy*sy+sz*sz);}
+ if(m<1e-6){sx=0;sy=0;sz=-1;m=1;}
+ Q[an*3]=Q[kn*3]+sx/m*l2;Q[an*3+1]=Q[kn*3+1]+sy/m*l2;Q[an*3+2]=Q[kn*3+2]+sz/m*l2;
 }
-
+/* The trunk of a key turned about the line through (cx, cy, cz) along the unit a, by the turn whose cosine is c and
+   sine s (Rodrigues: v c + (a x v) s + a (a.v)(1 - c)). */
+function turnKey(k     ,ax     ,ay     ,az     ,cx     ,cy     ,cz     ,c     ,s     ){
+ const one=(i     ,pt     )=>{
+  let x=k[i],y=k[i+1],z=k[i+2];if(pt){x-=cx;y-=cy;z-=cz;}
+  const d=(ax*x+ay*y+az*z)*(1-c),wx=ay*z-az*y,wy=az*x-ax*z,wz=ax*y-ay*x;
+  let X=x*c+wx*s+ax*d,Y=y*c+wy*s+ay*d,Z=z*c+wz*s+az*d;if(pt){X+=cx;Y+=cy;Z+=cz;}
+  k[i]=X;k[i+1]=Y;k[i+2]=Z;
+ };
+ one(KP,true);one(KU,false);one(KL,false);one(KUC,false);one(KLC,false);one(KH,false);
+}
+/* his trunk in the key set down onto the ground: raised or lowered until the lowest of it (its parts' own thickness:
+   belly, chest, shoulders and hips) just touches */
+function setDown(b     ,st     ,B     ){
+ const Q=pose(b,st,B,QR,false),gz=b.gz,cr=b.cr;let need=-9;
+ const at=(j     ,r     )=>{const d=gz[j]+r-Q[j*3+2];if(d>need)need=d;};
+ at(PEL,cr[C_ABD*2]);at(CHE,Math.max(cr[C_ABD*2+1],cr[C_THO*2]));at(NEC,cr[C_THO*2+1]);
+ at(LSH,cr[C_SHO*2]);at(RSH,cr[C_SHO*2+1]);at(LHI,cr[C_HIP*2]);at(RHI,cr[C_HIP*2+1]);
+ B[KP+2]+=need;
+}
+/* the smoothest way from rest to rest (Flash and Hogan 1985) */
+const mj=(u     )=>u<=0?0:u>=1?1:u*u*u*(10+u*(-15+6*u));
+/* A direction of the key, s of the way from A's to B's (k is made unit again by pose()). No more than a right angle
+   apart, straight across. Further apart, by way of the direction halfway between them (their sum made unit; all but
+   opposite, the way up made square to A's): a straight line between two directions more than a right angle apart
+   passes near nothing, and what is made unit of it there turns half round in a step. Each half is a right angle at
+   most, so it turns evenly. (Decided 2026-12-17: one of the infected that began to come up onto its foot with its head
+   hanging back had the movement's head swing 42 cm in a 30th of a second, and the muscles that hold the movement's
+   shape threw it two metres.) */
+function turnDir(A     ,B     ,i     ,s     ,k     ){
+ const ax=A[i],ay=A[i+1],az=A[i+2],bx=B[i],by=B[i+1],bz=B[i+2];
+ if(ax*bx+ay*by+az*bz>=0){k[i]=ax+(bx-ax)*s;k[i+1]=ay+(by-ay)*s;k[i+2]=az+(bz-az)*s;return;}
+ const la=sqrt(ax*ax+ay*ay+az*az)||1,lb=sqrt(bx*bx+by*by+bz*bz)||1;
+ let mx=ax/la+bx/lb,my=ay/la+by/lb,mz=az/la+bz/lb,m=sqrt(mx*mx+my*my+mz*mz);
+ if(m<.2){const ux=az*az>.8*la*la?1:0,uz=1-ux,t=(ux*ax+uz*az)/(la*la);mx=ux-t*ax;my=-t*ay;mz=uz-t*az;m=sqrt(mx*mx+my*my+mz*mz)||1;}
+ mx/=m;my/=m;mz/=m;
+ if(s<.5){const t=2*s;k[i]=ax/la+(mx-ax/la)*t;k[i+1]=ay/la+(my-ay/la)*t;k[i+2]=az/la+(mz-az/la)*t;}
+ else{const t=2*s-1;k[i]=mx+(bx/lb-mx)*t;k[i+1]=my+(by/lb-my)*t;k[i+2]=mz+(bz/lb-mz)*t;}
+}
+/* The key at u (0 to 1 of the phase) into k: each part between where it was (A) and where it goes (B) in its own
+   window of the phase (W: a start and an end for each of the seven parts), lifted clear of the ground by up to
+   lift[part] (m) while it moves. Directions turn by turnDir. */
+const TQ=new Float64Array(N3);
+function between(st     ,A     ,B     ,W     ,lift     ,u     ,k     ,ahead      ){
+ const at=(pt     )=>{const a=W[pt*2],z=W[pt*2+1];return z>a?Math.max(0,Math.min(1,(u-a)/(z-a))):0;};
+ const go=(i     ,n     ,s     )=>{for(let j=i;j<i+n;j++)k[j]=A[j]+(B[j]-A[j])*s;};
+ const sp=mj(at(PT_PEL)),ss=mj(at(PT_SHO));
+ go(KP,3,sp);turnDir(A,B,KU,sp,k);turnDir(A,B,KL,sp,k);turnDir(A,B,KUC,ss,k);turnDir(A,B,KLC,ss,k);turnDir(A,B,KH,mj(at(PT_HEAD)),k);
+ /* off the line by via at the middle of the hips' window, by a bump that starts and ends at rest, 64 (s(1-s))^3, as
+    the line itself does (mj). (Decided 2026-12-17: by 4 s(1-s), whose slope is 4 where it starts, the plan set his hips
+    going at 0.7 m/s from rest as he came up off his knee, and stopped them so at the end) */
+ if(st.via){const w=at(PT_PEL),q=w*(1-w),c=64*q*q*q;k[KP]+=st.via[0]*c;k[KP+1]+=st.via[1]*c;}
+ trunkOf(st,k,TQ);
+ const RL=st.rel,use=st.use,BU=st.bul;
+ for(let q=0;q<4;q++){
+  const arm=q<2,s=q&1,pt=arm?PT_ARM[s]:PT_LEG[s],e=arm?KW[s]:KA[s],h=arm?KE[s]:KK[s],w=at(pt),m=mj(w);
+  if(use&&use[q]){
+   const r=(arm?(s?RSH:LSH):(s?RHI:LHI))*3,ui=arm?KUC:KU,li=arm?KLC:KL;
+   const ux=k[ui],uy=k[ui+1],uz=k[ui+2],lx=k[li],ly=k[li+1],lz=k[li+2],fx=uy*lz-uz*ly,fy=uz*lx-ux*lz,fz=ux*ly-uy*lx;
+   /* round his trunk, not through it (bulge()): the way bows out by BU at its middle */
+   const bw=BU?4*m*(1-m):0;
+   for(let t=0;t<2;t++){
+    const o=q*6+t*3,i=t?h:e,a=RL[o]+(RL[24+o]-RL[o])*m,c=RL[o+1]+(RL[25+o]-RL[o+1])*m+(bw?BU[o+1]*bw:0),d=RL[o+2]+(RL[26+o]-RL[o+2])*m+(bw?BU[o+2]*bw:0);
+    k[i]=TQ[r]+ux*a+lx*c+fx*d;k[i+1]=TQ[r+1]+uy*a+ly*c+fy*d;k[i+2]=TQ[r+2]+uz*a+lz*c+fz*d;
+   }
+  }else{go(e,3,m);go(h,3,m);}
+  const lf=lift[pt]*4*w*(1-w);k[e+2]+=lf;k[h+2]+=lf;
+  /* a hand, a knee or a foot being put where it should be (replace()): from where it was picked up to its place now,
+     lifted clear, by its own clock (ahead: seconds on from it) */
+  const rT=st.rpT;
+  if(rT&&rT[q]>0){
+   const v=(st.rpt[q]+(ahead||0))/rT[q],x=v>1?1:v<0?0:v,mm=mj(x),up=K.lift*4*x*(1-x),E=st.rpe,o=q*6,pv=st.rpk&&st.rpk[q];
+   for(let c=0;c<3;c++){k[e+c]=E[o+c]+(k[e+c]-E[o+c])*mm;if(!pv)k[h+c]=E[o+3+c]+(k[h+c]-E[o+3+c])*mm;}
+   k[e+2]+=up;if(!pv)k[h+2]+=up;
+  }
+ }
+ return k;
+}
+/* The phases: for each of the seven parts (pelvis, shoulders, head, two arms, two legs) its window of the phase and
+   how far it is lifted clear. Rolling, the arms and the legs are given as (far, near) to the side he rolls onto; the
+   rest as (lead, rear) for the legs, the forward one and the kneeling one. EST, from the order a roll and a rise are
+   done in (VanSant 1988: the head and the reaching arm lead a roll; Schwickert 2016: the hands take the weight before
+   the hips lift). */
+/* 'over' is from his side onto his hands and knees in one: his upper hand goes down in front of his chest first and
+   takes his weight, his shoulders turn and come up off the ground before his hips, and only then does the arm he lay on
+   come out from under him (decided 2026-12-17: turned flat onto his front first, he rolled onto that arm and lay on it:
+   the elbow held 14 to 17 cm under its place, the upper shoulder 15 cm high, and the phase stalled twice). Physical
+   therapists teach the same order from side-lying: the upper hand down, push, the knees drawn under. And a hand, knee
+   or foot that bears him moves while the others bear him, one at a time as far as it can be, as a man on all fours
+   moves: on his hands and knees each knee comes forward in turn, and from there his forward foot comes through to the
+   ground while his hands and his other knee still bear him, before his trunk comes up off his hands (decided
+   2026-12-17: with both knees off the ground at once, or his hands lifted before his foot was down, a man carrying 50
+   kg had his own weight on one knee and sank). A part whose window is empty does not move in that phase: its place
+   there is where the phase began (between()). */
+const PH     ={
+ roll1:{W:[.25,1, .1,.85, 0,.45, 0,.7, 0,.5, 0,.65, .2,1],lift:[0,0,0,.15,.05,.12,0]},
+ over:{W:[.15,1, .1,.75, 0,.6, 0,.42, .3,.85, .3,.85, .45,1],lift:[0,0,0,.08,.06,.05,0]},
+ /* from sitting: his knees drawn up and his trunk turned and leant over to the side he goes, the near hand down first
+    and the far one reaching across after it as his shoulders come round, his seat still down (EST). The arms are given
+    as (far, near), as rolling */
+ sit:{W:[0,.7, 0,.6, 0,.5, .15,.7, 0,.45, 0,.5, 0,.5],lift:[0,0,0,.05,.05,0,0]},
+ place:{W:[0,0, 0,0, 0,.6, 0,.8, .2,1, 0,0, 0,0],lift:[0,0,0,.08,.08,0,0]},
+ /* pressing up, his second knee begins as his first is a third of its way (decided 2026-12-17: one strictly after the
+    other, the press took 1.1 s at the speed a leg can be swung, twice the law's share) */
+ push:{W:[.3,1, 0,.6, 0,.7, 0,.5, 0,.5, .2,.75, .4,.95],lift:[0,0,0,0,0,.05,.05]},
+ foot:{W:[.2,1, .3,1, .3,.9, .45,1, .45,1, 0,.65, .6,1],lift:[0,0,0,.04,.04,K.stepUp,.04]},
+ /* the forward foot through to a half-kneel, where the pose he ends in does not kneel: up off it is a phase of its own */
+ half:{W:[.2,1, .3,1, .3,.9, .5,1, .5,1, 0,.8, 0,0],lift:[0,0,0,.04,.04,K.stepUp,0]},
+ up:{W:[0,1, 0,.85, 0,.7, 0,.9, 0,.9, 0,1, .5,1],lift:[0,0,0,.03,.03,0,.06]}
+};
+const KNOW=new Float64Array(KN),KNEXT=new Float64Array(KN),QR=new Float64Array(N3),QN=new Float64Array(N3),SP=new Float64Array(N3);
+const rolling=(ph     )=>ph==='roll1'||ph==='over';
+/* the phase's windows and lifts with its limbs on their sides, and what may bear him in it */
+function windows(st     ){
+ const d=PH[st.ph==='foot'&&!st.kneel?'half':st.ph],W=st.W||(st.W=new Float64Array(14)),Lf=st.lf||(st.lf=new Float64Array(7)),BRS=st.brs||(st.brs=[]);for(let i=0;i<14;i++)W[i]=d.W[i];for(let i=0;i<7;i++)Lf[i]=d.lift[i];
+ const roll=rolling(st.ph),near=st.sd>0?1:0,far=1-near;
+ /* the table has (far, near) or (lead, rear) in the places of (left, right) */
+ const swapArms=(roll||st.ph==='sit')&&near===0,swapLegs=roll?near===0:st.lead===1;
+ if(swapArms){let t=W[6];W[6]=W[8];W[8]=t;t=W[7];W[7]=W[9];W[9]=t;t=Lf[3];Lf[3]=Lf[4];Lf[4]=t;}
+ if(swapLegs){let t=W[10];W[10]=W[12];W[12]=t;t=W[11];W[11]=W[13];W[13]=t;t=Lf[5];Lf[5]=Lf[6];Lf[6]=t;}
+ BRS.length=0;
+ const nSH=near?RSH:LSH,nHI=near?RHI:LHI;
+ if(st.ph==='roll1')BRS.push(nSH,nHI,near?RKN:LKN,near?RAN:LAN,far?RAN:LAN,LWR,RWR);
+ else if(st.ph==='over')BRS.push(nSH,nHI,LKN,RKN,LAN,RAN,LWR,RWR);
+ else if(st.ph==='place')BRS.push(PEL,CHE,LSH,RSH,LHI,RHI,LKN,RKN,LAN,RAN);
+ else if(st.ph==='sit')BRS.push(PEL,LHI,RHI,LWR,RWR,LAN,RAN);
+ else BRS.push(LWR,RWR,LKN,RKN,LAN,RAN);
+}
+/* how he lies now: 'sit' (his hips down, his trunk up), 'back', 'side', 'front' (low), 'fours' (his hips up off his
+   knees) or 'kneel' (a foot forward and down, its knee up) */
+function lyingOf(b     ,st     ){
+ const p=b.p,k=keyOf(p,TMP),gz=b.gz;
+ const fz=k[KU]*k[KL+1]-k[KU+1]*k[KL];      // his front's height: (up x left).z
+ /* sitting: his hips on the ground and his trunk well up off it, his front not to the ground (fallen back onto his seat,
+    propped on his hands). Taken for lying on his back, he was rolled as from there, about the line of a trunk that was
+    upright: he drew himself into a ball and never got up (decided 2026-12-17) */
+ if(k[KU+2]>K.sitUp&&p[PEL*3+2]-gz[PEL]<.3&&fz>-.4)return'sit';
+ if(fz>.4)return'back';
+ if(fz>-.4)return'side';
+ const hp=p[PEL*3+2]-gz[PEL];
+ for(let s=0;s<2;s++){
+  const a=s?RAN:LAN,h=s?RHI:LHI,n=s?RKN:LKN,ahead=(p[a*3]-p[h*3])*st.ex+(p[a*3+1]-p[h*3+1])*st.ey;
+  if(onG(b,a)&&ahead>.12&&hp>.3&&p[n*3+2]-gz[n]>.25)return'kneel';
+ }
+ return hp>.3?'fours':'front';
+}
+/* the phase his body is in now, and with it which way he will roll */
+function phaseFor(b     ,st     ,o     ){
+ const how=lyingOf(b,st),lz=TMP[KL+2],cap=o&&o.cap||ONE;
+ if(how==='sit'){
+  /* sitting, he turns to one side onto his hands and knees: the way his trunk already leans, or towards his stronger
+     arm, which goes down first; and the other way from last time, if that did not go. He will face that side. */
+  let lx=TMP[KL],ly=TMP[KL+1];const n=sqrt(lx*lx+ly*ly)||1;lx/=n;ly/=n;     // his left, along the ground
+  const lean=TMP[KU]*lx+TMP[KU+1]*ly;                                     // his trunk over to his left (+) or right (-)
+  let sd=lean>.1?-1:lean<-.1?1:(cap.rArm>=cap.lArm?1:-1);                  // 1: to his right
+  if(st.flip)sd=-sd;
+  st.sd=sd;st.ex=-lx*sd;st.ey=-ly*sd;
+  return'sit';
+ }
+ if(how==='back'){
+  /* rolling to his right his left comes up; so roll the way he already leans, or so that his stronger arm reaches
+     over; and the other way from last time, if that did not go */
+  let sd=lz>.15?1:lz<-.15?-1:(cap.lArm>=cap.rArm?1:-1);
+  if(st.flip)sd=-sd;
+  st.sd=sd;return'roll1';
+ }
+ /* on his side, or face down but turned more than 30 degrees onto one side (his hips' left more than half up or down):
+    he turns over onto his hands and knees ('over'); his hands cannot both reach the ground from there, and a trunk so
+    turned is not one he presses straight up (decided 2026-12-15: tackled men lay at about 45 degrees and pressed on one
+    hand) */
+ if(how==='side'||how==='front'&&abs(lz)>.5){st.sd=lz>0?1:-1;return'over';}
+ if(how==='front'){
+  /* his hands already under his shoulders: he presses up from there */
+  const P=pose(b,st,keyOf(b.p,KNOW),SP);let under=0;
+  for(let s=0;s<2;s++){const w=(s?RWR:LWR)*3,sh=(s?RSH:LSH)*3,dx=b.p[w]-P[sh],dy=b.p[w+1]-P[sh+1];
+   if(onG(b,s?RWR:LWR)&&dx*dx+dy*dy<.04)under++;}
+  return under===2?'push':'place';
+ }
+ return how==='fours'?'foot':'up';
+}
+/* Begin a phase from where his body is: A his body as it is, B made here from his own bones and where his hands, knees
+   and feet are. */
+function phaseBegin(b     ,st     ,o     ,ph     ){
+ const p=b.p,gz=b.gz,L=b.L,Y=st.lay,A=st.A||(st.A=new Float64Array(KN)),B=st.B||(st.B=new Float64Array(KN));
+ st.ph=ph;st.tau=0;st.held=0;st.over=0;if(st.rpT)st.rpT.fill(0);
+ /* whether the pose he ends in kneels (its kneeling knee within K.kneelH of the ground): then he comes up onto his forward
+    foot straight into it; if not, through a half-kneel, and up off it */
+ {const S=o&&o.stand,rk=st.lead?LKN:RKN;st.kneel=!!S&&S[rk*3+2]-b.gz[rk]<K.kneelH;}
+ /* the legs he kneels on are laid out knee first (kneelLeg) */
+ const kn=st.kn||(st.kn=[0,0]);kn[0]=kn[1]=0;
+ if(ph==='push'||ph==='over')kn[0]=kn[1]=1;else if(ph==='foot'||ph==='up')kn[1-st.lead]=1;
+ keyOf(p,A);for(let i=0;i<KN;i++)B[i]=A[i];
+ const ex=st.ex,ey=st.ey,lwx=ey,lwy=-ex;     // the way he will face, along the ground, and his left when he does
+ const arm=[L[5]+L[6],L[7]+L[8]],thigh=[L[11],L[13]],shin=[L[12],L[14]];
+ if(rolling(ph)){
+  /* rolling towards n (his right as he lies on his back for sd 1, his left for -1): his trunk is turned over the side
+     he lies on, about the ground under his near shoulder and hip, until his front faces n (roll1) or the ground
+     (over), and set down */
+  const nx=lwx*st.sd,ny=lwy*st.sd,near=st.sd>0?1:0,far=1-near,two=ph==='over';
+  const ax=-ny,ay=nx,ns=(near?RSH:LSH)*3,nh=(near?RHI:LHI)*3;
+  const cx=(p[ns]+p[nh])*.5,cy=(p[ns+1]+p[nh+1])*.5,cz=(gz[near?RSH:LSH]+gz[near?RHI:LHI])*.5;
+  let fx=A[KU+1]*A[KL+2]-A[KU+2]*A[KL+1],fy=A[KU+2]*A[KL]-A[KU]*A[KL+2],fz=A[KU]*A[KL+1]-A[KU+1]*A[KL];
+  const fa=fx*ax+fy*ay;fx-=fa*ax;fy-=fa*ay;const fn=sqrt(fx*fx+fy*fy+fz*fz)||1;fx/=fn;fy/=fn;fz/=fn;
+  const tx=two?0:nx,ty=two?0:ny,tz=two?-1:0;
+  const c=fx*tx+fy*ty+fz*tz,s=((fy*tz-fz*ty)*ax+(fz*tx-fx*tz)*ay);
+  turnKey(B,ax,ay,0,cx,cy,cz,c,s);
+  /* his head kept up off the ground, the way he faces: along his trunk and lifted */
+  v3(B,KH,B[KU]*.8+(two?0:nx*.2),B[KU+1]*.8+(two?0:ny*.2),B[KU+2]*.8+(two?.5:.3));
+  setDown(b,st,B);
+  const Q=pose(b,st,B,QR);
+  if(!two){
+   /* the near arm up past his head along the ground, out of the way of the roll; the far one across his chest to the
+      ground in front of him, where it will push */
+   const nsh=(near?RSH:LSH)*3,fsh=(far?RSH:LSH)*3,nw=near?RWR:LWR,fw=far?RWR:LWR;
+   v3(B,KW[near],Q[nsh]+ex*arm[near]*.75+nx*.05,Q[nsh+1]+ey*arm[near]*.75+ny*.05,gz[nw]+b.rj[nw]);
+   v3(B,KE[near],Q[nsh]+ex*.3,Q[nsh+1]+ey*.3,Q[nsh+2]+.05);
+   v3(B,KW[far],Q[CHE*3]+nx*.35+ex*.12,Q[CHE*3+1]+ny*.35+ey*.12,gz[fw]+b.rj[fw]);
+   v3(B,KE[far],Q[fsh]+nx*.12,Q[fsh+1]+ny*.12,Q[fsh+2]+.25);
+   /* the near leg along the ground; the far one comes over it, its knee down on the ground in front of him (as a man
+      lies who is put on his side), its foot back over the near leg's calf and clear of it: there is no ground for it
+      there (decided 2026-12-17: sent to the ground just in front of the near leg it came down on that leg's knee, lay
+      5 cm up, and the roll waited for it to be down) */
+   const nhi=(near?RHI:LHI)*3,fhi=(far?RHI:LHI)*3,na=near?RAN:LAN,fk=far?RKN:LKN,nl=(thigh[near]+shin[near])*.95;
+   v3(B,KA[near],Q[nhi]-ex*nl+nx*.04,Q[nhi+1]-ey*nl+ny*.04,gz[na]+b.rj[na]);
+   v3(B,KK[near],Q[nhi]-ex*thigh[near]+nx*.12,Q[nhi+1]-ey*thigh[near]+ny*.12,Q[nhi+2]);
+   const kz=gz[fk]+b.rj[fk],dk=Q[fhi+2]-kz,kr=sqrt(Math.max(.01,thigh[far]*thigh[far]*.9-dk*dk));
+   v3(B,KK[far],Q[fhi]-ex*.1+nx*kr,Q[fhi+1]-ey*.1+ny*kr,kz);
+   v3(B,KA[far],B[KK[far]]-ex*shin[far]*.85-nx*.12,B[KK[far]+1]-ey*shin[far]*.85-ny*.12,kz+.12);
+  }else{
+   /* where his hands would go were he lying on his front, and from there his hands and knees. The hand on the side he
+      lies on stays where it is if it is down and near its place: he pushes himself up on it, and a hand bearing his
+      weight is not moved until it bears none (decided 2026-12-17: sent under his shoulder while he pressed on it, it
+      stayed, his trunk turned as much as 30 degrees round it, and he waited for it) */
+   handsUnder(b,B,Q,ex,ey);
+   const nw=(near?RWR:LWR)*3,kw=KW[near];
+   if(handDown(b,near)){const dx=p[nw]-B[kw],dy=p[nw+1]-B[kw+1];if(dx*dx+dy*dy<K.keep*K.keep){B[kw]=p[nw];B[kw+1]=p[nw+1];}}
+   fours(b,st,B);
+  }
+ }else if(ph==='sit'){
+  /* from sitting: his knees drawn up, his trunk leant over to the side he goes and his shoulders turned square to it,
+     both hands down under them there, his seat still on the ground; from there he presses up onto his hands and knees
+     ('push'). A man sat on the ground turns, puts both hands down to one side and comes up onto his knees (VanSant
+     1988; the side-sit of the physical therapists). His shoulders K.sitOut out over the ground beside him, his hands
+     under them, as high as his trunk then holds them over his seat (decided 2026-12-17: leant only as far as an arm's
+     length over his hands, his shoulders stood nearly over his hips and the far hand's place lay on his own near thigh) */
+  const th=[L[11],L[13]],sh=[L[12],L[14]],tl=Y[6]+Y[3]-Y[0];
+  const d=Math.min(K.sitOut,tl*.9),rise=sqrt(Math.max(.01,tl*tl-d*d));
+  v3(B,KU,ex*d,ey*d,rise);unit(B,KU);
+  /* his pelvis keeps its own left (tipped onto the near hip by the lean); his chest turns its whole way */
+  const l0x=-st.sd*ex,l0y=-st.sd*ey;
+  v3(B,KL,l0x,l0y,0);square(B,KL,B,KU,l0x,l0y,0);
+  for(let i=0;i<3;i++)B[KUC+i]=B[KU+i];
+  v3(B,KLC,lwx,lwy,0);square(B,KLC,B,KUC,lwx,lwy,0);
+  v3(B,KH,B[KUC]*.8+ex*.25,B[KUC+1]*.8+ey*.25,B[KUC+2]*.8+.2);unit(B,KH);
+  setDown(b,st,B);
+  const Q=pose(b,st,B,QR);
+  for(let s=0;s<2;s++){
+   const shj=(s?RSH:LSH)*3,g=s?-1:1,w=s?RWR:LWR;
+   v3(B,KW[s],Q[shj]+ex*.05,Q[shj+1]+ey*.05,gz[w]+b.rj[w]);
+   v3(B,KE[s],(Q[shj]+B[KW[s]])*.5+lwx*g*.1,(Q[shj+1]+B[KW[s]+1])*.5+lwy*g*.1,(Q[shj+2]+B[KW[s]+2])*.5);
+  }
+  /* his legs folded down to the side away from his hands (a side-sit): his thighs along the ground forward and away, his
+     shins back from his knees, so that his hands have the ground beside him clear (decided 2026-12-17: with his knees
+     drawn up in front of him, the far hand's place, under its shoulder turned square to the way he goes, was where his
+     near knee stood, and he waited for it for three seconds) */
+  let fx=B[KU+1]*B[KL+2]-B[KU+2]*B[KL+1],fy=B[KU+2]*B[KL]-B[KU]*B[KL+2];const fn=sqrt(fx*fx+fy*fy)||1;fx/=fn;fy/=fn;
+  let tx=fx-ex,ty=fy-ey;const tn=sqrt(tx*tx+ty*ty)||1;tx/=tn;ty/=tn;
+  let sx=-fx*.6-ex*.8,sy=-fy*.6-ey*.8;const sn=sqrt(sx*sx+sy*sy)||1;sx/=sn;sy/=sn;
+  for(let s=0;s<2;s++){
+   const h=(s?RHI:LHI)*3,kj=s?RKN:LKN,an=s?RAN:LAN,kz=gz[kj]+b.rj[kj],dz=Q[h+2]-kz,r=sqrt(Math.max(.01,th[s]*th[s]-dz*dz));
+   v3(B,KK[s],Q[h]+tx*r,Q[h+1]+ty*r,kz);
+   v3(B,KA[s],B[KK[s]]+sx*sh[s]*.95,B[KK[s]+1]+sy*sh[s]*.95,gz[an]+b.rj[an]);
+  }
+ }else if(ph==='place'){
+  /* his hands under his shoulders and his head up off the ground, as he lies */
+  v3(B,KH,ex,ey,.5);unit(B,KH);
+  handsUnder(b,B,pose(b,st,A,SP),ex,ey);
+ }else if(ph==='push'){
+  /* his hands stay where they are, on the ground; from there, his hands and knees */
+  for(let s=0;s<2;s++){const w=s?RWR:LWR;B[KW[s]+2]=gz[w]+b.rj[w];}
+  fours(b,st,B);
+ }else if(ph==='foot'&&!st.kneel){
+  /* his trunk comes up off his hands over his knees (his hips a little back and over the kneeling one), his hands to
+     his forward knee and his other thigh, and his forward foot comes through, a little out to clear his trunk, to the
+     ground where the pose he ends in has it from his kneeling knee (or, without one, under his chest) */
+  const ld=st.lead,rr=1-ld,P=pose(b,st,A,SP),og=ld?-1:1;     // og: the forward leg's side, as his left (1) or right (-1)
+  const hmx=(P[LHI*3]+P[RHI*3])*.5,hmy=(P[LHI*3+1]+P[RHI*3+1])*.5,rk=(rr?RKN:LKN)*3;
+  const zH=gz[PEL]+b.rj[LKN]+(thigh[0]+thigh[1])*.5*.97;
+  v3(B,KU,ex*.57,ey*.57,.82);unit(B,KU);v3(B,KL,lwx,lwy,0);
+  hipsAt(B,Y,hmx-ex*.04+(p[rk]-hmx)*.25,hmy-ey*.04+(p[rk+1]-hmy)*.25,zH);
+  v3(B,KUC,ex*.4,ey*.4,.92);unit(B,KUC);v3(B,KLC,lwx,lwy,0);
+  v3(B,KH,ex*.3,ey*.3,1);unit(B,KH);
+  const f=footFrom(b,st,o,P,ex,ey,og);
+  const la=ld?RAN:LAN;
+  v3(B,KA[ld],f[0],f[1],gz[la]+b.rj[la]);
+  v3(B,KK[ld],f[0]+ex*.1+lwx*og*.04,f[1]+ey*.1+lwy*og*.04,gz[la]+b.rj[la]+shin[ld]);
+  const Q=pose(b,st,B,QR);
+  /* his hands: the forward one to the top of that knee, the other to the front of his other thigh */
+  v3(B,KW[ld],B[KK[ld]]-ex*.04,B[KK[ld]+1]-ey*.04,B[KK[ld]+2]+.08);
+  const rh=(rr?RHI:LHI)*3;
+  v3(B,KW[rr],Q[rh]+ex*.22-lwx*og*.04,Q[rh+1]+ey*.22-lwy*og*.04,Q[rh+2]-.12);
+  for(let s=0;s<2;s++){const sh=(s?RSH:LSH)*3,g=s?-1:1;v3(B,KE[s],Q[sh]+lwx*g*.15,Q[sh+1]+lwy*g*.15,Q[sh+2]-.2);}
+ }else if(ph==='foot'){
+  /* his forward foot comes through to the ground where the pose he ends in has it from his kneeling knee (footFrom), a
+     little out to clear his trunk, and he comes up onto it as it goes down: his trunk off his hands and upright, his
+     hands off the ground once the foot is nearly down, into the pose he ends in, set on that foot (upTarget). In one,
+     as a man gets up: he does not stop on his knee with his hands on it first (decided 2026-12-17: in two, a hurried
+     man with 50 kg on him took 0.9 s from his hands and knees to the pose he ends in, where the battle's law gives him
+     0.5) */
+  const ld=st.lead,P=pose(b,st,A,SP),og=ld?-1:1;     // og: the forward leg's side, as his left (1) or right (-1)
+  const f=footFrom(b,st,o,P,ex,ey,og);st.fa[0]=f[0];st.fa[1]=f[1];
+  upTarget(b,st,o,B);
+ }else if(ph==='up'){
+  const la=(st.lead?RAN:LAN)*3;st.fa[0]=p[la];st.fa[1]=p[la+1];
+  upTarget(b,st,o,B);
+ }
+ windows(st);
+ /* coming up onto his forward foot with the knee he is to kneel on still up (his trunk high on that side as he came over
+    onto his hands and knees), that knee goes down first, and the forward foot comes through once it bears: his hands
+    leave the ground after (decided 2026-12-17: the foot brought through over a knee 7 cm up, a man with 50 kg on him at
+    his own pace had nothing under him but his hands, fell forward over them, and began again) */
+ if(ph==='foot'&&!nearG(b,st.lead?LKN:RKN)){
+  const W=st.W,r=10+2*(1-st.lead),l=10+2*st.lead;
+  W[r]=0;W[r+1]=.35;W[l]=.3;W[l+1]=.9;for(let i=6;i<10;i+=2){W[i]=.65;W[i+1]=1;}
+ }
+ /* which limbs swing with his trunk (their way from where they are to where they go is the shorter in its frame: the
+    arm he reaches across himself with as he turns over) and which go by the world (shorter there: a hand he keeps on
+    the ground, a knee he kneels on, which his trunk turning over them must not carry round) */
+ const RL=st.rel||(st.rel=new Float64Array(48)),use=st.use||(st.use=[0,0,0,0]);
+ trunkOf(st,A,SP);relOf(A,SP,RL,0);trunkOf(st,B,QR);relOf(B,QR,RL,24);
+ for(let q=0;q<4;q++){
+  const e=q<2?KW[q&1]:KA[q&1],dx=B[e]-A[e],dy=B[e+1]-A[e+1],dz=B[e+2]-A[e+2],o=q*6;
+  const rx=RL[24+o]-RL[o],ry=RL[25+o]-RL[o+1],rz=RL[26+o]-RL[o+2],dw=dx*dx+dy*dy+dz*dz;
+  use[q]=dw>.0025&&dw>rx*rx+ry*ry+rz*rz&&!(q>=2&&kn[q&1])?1:0;
+ }
+ bulge(b,st);
+ st.T=Math.max(durOf(b,st,o,ph),leastT(b,st));
+}
+/* A hand or an elbow carried round with his trunk (use[]) goes from where it is to where it goes along a straight line in
+   his trunk's frame. Where that line passes through his trunk (an arm laid across his chest, or brought from his side to
+   the ground in front of him), its way is bowed out round it: where it passes nearest the middle of his chest and belly,
+   K.clear off their skin (their thickness and its own), in the frame's left and front, on the side the line already
+   passes (round his front if it passes through his middle). Into st.bul, as the most it is off the line at the middle
+   (between() bows it by 4 m (1 - m) of that). Decided 2026-12-17: drawn straight, the arm he reached across himself with
+   was held 15 to 25 degrees short by his own chest, and the clock waited for it. */
+function bulge(b     ,st     ){
+ const BU=st.bul||(st.bul=new Float64Array(24)),RL=st.rel,Y=st.lay,cr=b.cr,use=st.use;BU.fill(0);
+ const R0=Math.max(cr[C_THO*2],cr[C_THO*2+1],cr[C_ABD*2],cr[C_ABD*2+1])+K.clear,lo=-Y[3]-Y[6],hi=-Y[3]+Y[7];
+ for(let q=0;q<2;q++){
+  if(!use[q])continue;
+  /* his chest's middle from this shoulder, in its frame (up, left, front) */
+  const cl=-(q?-1:1)*Y[4],cf=-Y[5];
+  for(let t=0;t<2;t++){
+   const o=q*6+t*3,R=R0+b.rj[t?(q?REL:LEL):(q?RWR:LWR)];
+   const a0=RL[o],l0=RL[o+1]-cl,f0=RL[o+2]-cf,dl=RL[25+o]-RL[o+1],df=RL[26+o]-RL[o+2],dd=dl*dl+df*df;
+   /* the nearest the line comes to the middle, seen down his spine; kept off the ends, which are where they are */
+   let s=dd>1e-9?-(l0*dl+f0*df)/dd:.5;if(s<.15)s=.15;else if(s>.85)s=.85;
+   const up=a0+(RL[24+o]-a0)*s;if(up<lo||up>hi)continue;
+   const pl=l0+dl*s,pf=f0+df*s,r=sqrt(pl*pl+pf*pf);if(r>=R)continue;
+   let nl=0,nf=1;if(r>1e-3){nl=pl/r;nf=pf/r;}
+   const need=(R-r)/(4*s*(1-s));BU[o+1]=nl*need;BU[o+2]=nf*need;
+  }
+ }
+}
+/* The least time a phase can take, whatever the law and his hurry: the middle of his mass is not asked to stop rising
+   faster than gravity stops it (he can only push, never pull himself down), nor to speed up or slow along the ground
+   faster than his grip lets him (K.grip of g). The smoothest move over d in a window of T peaks at 5.77 d / T^2 (Flash and
+   Hogan 1985: (d / T^2)(60u - 180u^2 + 120u^3) at u = 0.21 and 0.79), so the window needs T of at least
+   sqrt(5.77 d / a). */
+const QA=new Float64Array(N3),QB=new Float64Array(N3);
+function leastT(b     ,st     ){
+ const W=st.W,g=FL.K.g;pose(b,st,st.A,QA);pose(b,st,st.B,QB);let t=0;
+ const LW=st.ltw||(st.ltw=new Float64Array(7));LW.fill(0);     // each part's least time (s), for a look at what sets it
+ /* what gravity and his grip act on is the middle of his mass (his joints' masses, his belly's and chest's inner masses
+    with his pelvis and chest); his trunk turning about it is his muscles' doing (decided 2026-12-17: counted joint by
+    joint, his chest coming up off his hands over his hips was taken for a slide along the ground, and the half-kneel
+    took four times the law's time) */
+ {const w=W[PT_PEL*2+1]-W[PT_PEL*2];
+  if(w>0){
+   const m=b.m;let ax=0,ay=0,az=0,bx=0,by=0,bz=0,M=0;
+   for(let i=0;i<NJ;i++){const mi=m[i]+(i===PEL?m[16]:i===CHE?m[17]:0),o=i*3;
+    ax+=QA[o]*mi;ay+=QA[o+1]*mi;az+=QA[o+2]*mi;bx+=QB[o]*mi;by+=QB[o+1]*mi;bz+=QB[o+2]*mi;M+=mi;}
+   const dx=(bx-ax)/M,dy=(by-ay)/M,dz=(bz-az)/M,dh=sqrt(dx*dx+dy*dy);
+   const a=Math.max(dz>0?dz/g:0,dh/(K.grip*g)),tw=sqrt(5.77*a)/w;LW[0]=tw;if(tw>t)t=tw;
+  }}
+ /* hips that go by a point off the line (overFoot): along the ground no faster than his grip allows on the path the plan
+    lays (between(): D along the line by mj, whose second derivative is 60s - 180s^2 + 120s^3, and V off it by
+    64 (s(1-s))^3, whose second derivative is 384 s(1-s)(1 - 5s + 5s^2)), the most of their sum found at 33 points of the
+    window. (Decided 2026-12-17: timed as if his hips stopped at the point, half their window each way, a man coming up
+    off his knee onto his front foot was given 1.4 s where the path asks 1.0) */
+ const V=st.via,w=W[PT_PEL*2+1]-W[PT_PEL*2];
+ if(V&&(V[0]||V[1])&&w>0){
+  const Dx=QB[PEL*3]-QA[PEL*3],Dy=QB[PEL*3+1]-QA[PEL*3+1];let am=0;
+  for(let j=0;j<=32;j++){const s=j/32,e=s*(60+s*(-180+120*s)),q=s*(1-s),c=384*q*(1+s*(-5+5*s)),ax=Dx*e+V[0]*c,ay=Dy*e+V[1]*c,a2=ax*ax+ay*ay;if(a2>am)am=a2;}
+  const tw=sqrt(sqrt(am)/(K.grip*g))/w;
+  if(tw>t)t=tw;
+ }
+ /* and no limb, nor his head, swung faster than it can be (K.armAcc and armVel, legAcc and legVel, headAcc and headVel;
+    the infected's at K.infRate): the way its end and its middle go from the joint it hangs from, as an angle about that
+    joint (the way over the length from there; where his trunk carries the joint is his trunk's doing, not the limb's), in no less time than the reach K's figures come from takes over the same angle: those
+    are what a move half speeding up and half slowing down asks (4 times the angle over its time squared, twice it over
+    its time: DeGoede et al. 2001's hand, 1.1 rad in 0.279 s), so a move of the same speed takes 2 sqrt(angle / acc), or
+    2 angle / vel (decided 2026-12-17: a phase timed by the law alone sent his hands 18 cm a step under his shoulders and
+    a far arm 24 cm a step over him; the body followed. Timed by the smoothest move's own peaks, 5.77 and 1.875, every
+    limb was a fifth slower than the reach measured, and a hurried man took twice the law's time to his knee) */
+ const RL=st.rel,use=st.use,L=b.L,rate=st.inf?K.infRate:1;
+ const swung=(pt     ,th     ,acc     ,vel     )=>{
+  const w=W[pt*2+1]-W[pt*2];if(!(w>0)||!(th>0))return;
+  const tw=Math.max(2*sqrt(th/(acc*rate)),2*th/(vel*rate))/w;if(tw>LW[pt])LW[pt]=tw;if(tw>t)t=tw;
+ };
+ for(let q=0;q<4;q++){
+  const arm=q<2,s=q&1,l1=L[arm?(s?7:5):(s?13:11)],l2=L[arm?(s?8:6):(s?14:12)];
+  let th=0;
+  for(let jt=0;jt<2;jt++){
+   const o=q*6+jt*3;let d=0;
+   if(use&&use[q]){const dx=RL[24+o]-RL[o],dy=RL[25+o]-RL[o+1],dz=RL[26+o]-RL[o+2];d=sqrt(dx*dx+dy*dy+dz*dz);}
+   else{const j=(jt?(arm?(s?REL:LEL):(s?RKN:LKN)):(arm?(s?RWR:LWR):(s?RAN:LAN)))*3,r=(arm?(s?RSH:LSH):(s?RHI:LHI))*3;
+    const dx=QB[j]-QB[r]-QA[j]+QA[r],dy=QB[j+1]-QB[r+1]-QA[j+1]+QA[r+1],dz=QB[j+2]-QB[r+2]-QA[j+2]+QA[r+2];d=sqrt(dx*dx+dy*dy+dz*dz);}
+   const a=d/(jt?l1:l1+l2);if(a>th)th=a;
+  }
+  swung(arm?PT_ARM[s]:PT_LEG[s],th,arm?K.armAcc:K.legAcc,arm?K.armVel:K.legVel);
+ }
+ {const A=st.A,B=st.B,dx=B[KH]-A[KH],dy=B[KH+1]-A[KH+1],dz=B[KH+2]-A[KH+2];swung(PT_HEAD,sqrt(dx*dx+dy*dy+dz*dz),K.headAcc,K.headVel);}
+ return t;
+}
+/* To take his rear foot off the ground his weight must be over the front one: the middle of his mass passes over its
+   ankle at the middle of his hips' window (before the rear foot goes), and not along the straight line between. Where
+   that middle would be on the straight line is found from the pose there, and his hips are put off the line by what
+   it lacks. The time the phase takes is then at least what the leg to there asks (leastT). Ending on his knee (the pose
+   he ends in kneels: its rear knee within 0.2 m of the ground), his rear foot stays down and his hips go straight up. */
+function overFoot(b     ,st     ,o     ){
+ const V=st.via||(st.via=new Float64Array(2)),W=st.W,m=b.m,a=(st.lead?RAN:LAN)*3;V[0]=V[1]=0;
+ const S=o&&o.stand,rk=st.lead?LKN:RKN;if(S&&S[rk*3+2]-b.gz[rk]<.2)return;
+ between(st,st.A,st.B,W,st.lf,W[PT_PEL*2]+(W[PT_PEL*2+1]-W[PT_PEL*2])*.5,KNOW);pose(b,st,KNOW,QR);
+ let mx=0,my=0,M=0;
+ for(let i=0;i<NJ;i++){const w=m[i]+(i===PEL?m[16]:i===CHE?m[17]:0);mx+=QR[i*3]*w;my+=QR[i*3+1]*w;M+=w;}
+ V[0]=b.p[a]-mx/M;V[1]=b.p[a+1]-my/M;
+ st.T=Math.max(st.T,leastT(b,st));
+}
+/* the pelvis of a key put so that the middle of his hips is at (x, y, z), its axes as they are in the key */
+function hipsAt(B     ,Y     ,x     ,y     ,z     ){
+ const ux=B[KU],uy=B[KU+1],uz=B[KU+2],lx=B[KL],ly=B[KL+1],lz=B[KL+2];
+ const fx=uy*lz-uz*ly,fy=uz*lx-ux*lz,fz=ux*ly-uy*lx;
+ v3(B,KP,x-ux*Y[0]-fx*Y[2],y-uy*Y[0]-fy*Y[2],z-uz*Y[0]-fz*Y[2]);
+}
+/* His hands to the ground under his shoulders, a little ahead and out, his elbows up and back: where he presses from. */
+function handsUnder(b     ,B     ,Q     ,ex     ,ey     ){
+ const lwx=ey,lwy=-ex;
+ for(let s=0;s<2;s++){
+  const sh=(s?RSH:LSH)*3,g=s?-1:1,w=s?RWR:LWR;
+  v3(B,KW[s],Q[sh]+ex*K.handFwd+lwx*g*.05,Q[sh+1]+ey*K.handFwd+lwy*g*.05,b.gz[w]+b.rj[w]);
+  v3(B,KE[s],Q[sh]-ex*.12+lwx*g*.12,Q[sh+1]-ey*.12+lwy*g*.12,Q[sh+2]+.2);
+ }
+}
+/* On his hands and knees, from where his hands are in B (on the ground): his shoulders over them at nearly an arm's
+   length (and his hand's own solid under his wrist: handOn), his hips over his knees a thigh over the ground, his knees
+   under his hips, his shins flat behind them, his elbows a little out and back. */
+function fours(b     ,st     ,B     ){
+ const gz=b.gz,L=b.L,Y=st.lay,ex=st.ex,ey=st.ey,lwx=ey,lwy=-ex;
+ const arm=(L[5]+L[6]+L[7]+L[8])*.5,thigh=(L[11]+L[13])*.5,shin=[L[12],L[14]];
+ const hx=(B[KW[0]]+B[KW[1]])*.5,hy=(B[KW[0]+1]+B[KW[1]+1])*.5;
+ const zS=gz[LWR]+.03+b.he*(L[6]+L[8])*.5+arm*.95,zH=gz[PEL]+b.rj[LKN]+thigh*.95;
+ const dt=Y[6]+Y[3]-Y[0],dz=zS-zH,run=sqrt(Math.max(.01,dt*dt-dz*dz));
+ const sx=hx-ex*.03,sy=hy-ey*.03;
+ v3(B,KU,ex*run,ey*run,dz);unit(B,KU);v3(B,KL,lwx,lwy,0);
+ hipsAt(B,Y,sx-ex*run,sy-ey*run,zH);
+ for(let i=0;i<3;i++){B[KUC+i]=B[KU+i];B[KLC+i]=B[KL+i];}
+ v3(B,KH,B[KU],B[KU+1],B[KU+2]-.15);unit(B,KH);
+ const Q=pose(b,st,B,QR);
+ for(let s=0;s<2;s++){
+  const sh=(s?RSH:LSH)*3,g=s?-1:1,h=(s?RHI:LHI)*3,kn=s?RKN:LKN,an=s?RAN:LAN;
+  v3(B,KE[s],Q[sh]-ex*.05+lwx*g*.12,Q[sh+1]-ey*.05+lwy*g*.12,Q[sh+2]-.1);
+  v3(B,KK[s],Q[h]-ex*.05,Q[h+1]-ey*.05,gz[kn]+b.rj[kn]);
+  v3(B,KA[s],Q[h]-ex*(shin[s]+.05),Q[h+1]-ey*(shin[s]+.05),gz[an]+b.rj[an]);
+ }
+}
+/* Where his forward foot goes down: from his kneeling knee, where the pose he ends in has its forward foot from its
+   kneeling knee, turned to the way he faces; without such a pose (or one not kneeling), under his chest, a little out. */
+const FOOT=[0,0];
+function footFrom(b     ,st     ,o     ,P     ,ex     ,ey     ,og     ){
+ const S=o&&o.stand,ld=st.lead,rr=1-ld,lwx=ey,lwy=-ex,rk=(rr?RKN:LKN)*3;
+ if(S&&S[rk+2]-b.gz[rr?RKN:LKN]<.2){
+  const k=keyOf(S,TMP);let fx=k[KU+1]*k[KL+2]-k[KU+2]*k[KL+1],fy=k[KU+2]*k[KL]-k[KU]*k[KL+2];
+  const n=sqrt(fx*fx+fy*fy);
+  if(n>.2){
+   fx/=n;fy/=n;
+   const la=(ld?RAN:LAN)*3,dx=S[la]-S[rk],dy=S[la+1]-S[rk+1];
+   const fwd=dx*fx+dy*fy,side=dx*fy-dy*fx;     // ahead along its facing, and along its left ((fy, -fx))
+   FOOT[0]=b.p[rk]+ex*fwd+lwx*side;FOOT[1]=b.p[rk+1]+ey*fwd+lwy*side;
+   return FOOT;
+  }
+ }
+ const h=(ld?RHI:LHI)*3;
+ FOOT[0]=P[h]+ex*K.stepFwd+lwx*og*K.stepOut;FOOT[1]=P[h+1]+ey*K.stepFwd+lwy*og*K.stepOut;
+ return FOOT;
+}
+/* The end of the movement: the pose his plan has for him (o.stand), turned about its forward ankle and set with that
+   ankle on his planted foot, so that its kneeling knee lies the way his does from that foot (or, not kneeling, so that
+   it faces the way he does); into o.stand in place, its key into B, and the turn and the shift into RES. Without a pose
+   from his plan, a half-kneel of his own, upright. */
+function upTarget(b     ,st     ,o     ,B     ){
+ const S=o&&o.stand,ld=st.lead,rr=1-ld,ex=st.ex,ey=st.ey,fa=st.fa,p=b.p;
+ if(S){
+  const a=(ld?RAN:LAN)*3,rk=(rr?RKN:LKN)*3,ax=S[a],ay=S[a+1];
+  let sx=S[rk]-ax,sy=S[rk+1]-ay,hx=p[rk]-fa[0],hy=p[rk+1]-fa[1];
+  let ns=sqrt(sx*sx+sy*sy),nh=sqrt(hx*hx+hy*hy);
+  if(!(S[rk+2]-b.gz[rr?RKN:LKN]<.2&&ns>.1&&nh>.1)){
+   /* not kneeling: its front to the way he faces */
+   const k=keyOf(S,TMP);sx=k[KU+1]*k[KL+2]-k[KU+2]*k[KL+1];sy=k[KU+2]*k[KL]-k[KU]*k[KL+2];hx=ex;hy=ey;
+   ns=sqrt(sx*sx+sy*sy);nh=1;
+  }
+  let c=1,s=0;if(ns>1e-6){sx/=ns;sy/=ns;hx/=nh;hy/=nh;c=sx*hx+sy*hy;s=sx*hy-sy*hx;}
+  const dx=fa[0]-ax,dy=fa[1]-ay;
+  for(let i=0;i<NJ;i++){const x=S[i*3]-ax,y=S[i*3+1]-ay;S[i*3]=ax+c*x-s*y+dx;S[i*3+1]=ay+s*x+c*y+dy;}
+  RES.about[0]=ax;RES.about[1]=ay;RES.turn[0]=c;RES.turn[1]=s;RES.dx=dx;RES.dy=dy;
+  keyOf(S,B);
+  return;
+ }
+ /* a half-kneel of his own: his kneeling knee where it is, his hips over it, his trunk upright, his hands at his sides */
+ const L=b.L,lwx=ey,lwy=-ex,rk=(rr?RKN:LKN)*3,zH=b.gz[PEL]+b.rj[LKN]+L[11]*.97,Y=st.lay;
+ v3(B,KU,0,0,1);v3(B,KL,lwx,lwy,0);v3(B,KUC,0,0,1);v3(B,KLC,lwx,lwy,0);v3(B,KH,ex*.1,ey*.1,1);unit(B,KH);
+ hipsAt(B,Y,(p[rk]+fa[0])*.5,(p[rk+1]+fa[1])*.5,zH);
+ const Q=pose(b,st,B,QR);
+ for(let s=0;s<2;s++){const sh=(s?RSH:LSH)*3,g=s?-1:1;
+  v3(B,KW[s],Q[sh]+ex*.1+lwx*g*.05,Q[sh+1]+ey*.1+lwy*g*.05,Q[sh+2]-(L[5]+L[6])*.9);
+  v3(B,KE[s],Q[sh]-ex*.05+lwx*g*.05,Q[sh+1]-ey*.05+lwy*g*.05,Q[sh+2]-L[5]);}
+ const la=ld?RAN:LAN,ka=rr?RAN:LAN;
+ v3(B,KA[ld],fa[0],fa[1],b.gz[la]+b.rj[la]);v3(B,KK[ld],fa[0]+ex*.1,fa[1]+ey*.1,b.gz[la]+b.rj[la]+L[12]);
+ v3(B,KK[rr],p[rk],p[rk+1],b.gz[rr?RKN:LKN]+b.rj[LKN]);
+ v3(B,KA[rr],p[rk]-ex*L[14]*.98,p[rk+1]-ey*L[14]*.98,b.gz[ka]+b.rj[ka]);
+}
+/* How long a phase takes. The battle's law for getting up (locomotion.ts LOCO.post): a unit of his height takes
+   upBase + (M + load) g com / P seconds, and below the kneel K.push more; lying to his knee is 0.43 of a unit (the prone
+   height 0.12 to the kneel's 0.55), shared among his phases by K.phase. The pose he ends in is the battle's crouch
+   (flesh-men.ts FM.crouch, 0.55), so that is all of it (decided 2026-12-17: his hips' rise into that pose counted again
+   at the law's rate on top took half a second more than the law gives). A roll from his back to his front is K.rollT.
+   All of it his pace times longer in his own time, and the infected's at K.infRate. */
+function durOf(b     ,st     ,o     ,ph     ){
+ const own=o&&o.mass>0?o.mass:b.mass,load=o&&o.load>0?o.load:0,cap=o&&o.cap||ONE;
+ const legs=Math.max(.08,(cap.lLeg+cap.rLeg)*.5),str=o&&o.strength>0?o.strength:1;
+ const P=o&&o.liftW>0?o.liftW:(K.upP[0]+K.upP[1]*K.fit)*own*str*legs;
+ const per=K.upBase+(own+load)*FL.K.g*K.com/P,low=(per+K.push)*.43;
+ const slow=(o&&o.pace>1?o.pace:1)/(o&&o.kind==='infected'?K.infRate:1);
+ let t=ph==='roll1'?K.rollT*.5:K.phase[ph==='foot'&&!st.kneel?'half':ph]*low;
+ return Math.max(.05,t)*slow;
+}
+const NEXT     ={roll1:'over',over:'foot',sit:'push',place:'push',push:'foot',foot:null,up:null};
+/* how far through getting up each phase begins, and how much of it it is (for res.k) */
+const ORD     ={roll1:0,over:1,sit:1,place:1,push:2,foot:3,up:4},SPAN     ={over:2,foot:2};
+/* Once every step of the battle while he gets up. o adds to fall()'s: stand (the pose he ends in, sixteen joints in the
+   world: his plan's, built with his own bones), mass, load (kg), strength, pace (how many times his quickest he takes
+   over it: 1 hurried, more in his own time, locomotion.ts S.paceOver), and optionally liftW (W: his legs' power, the
+   battle's own, locomotion.ts caps) and held (N). The pose is his to end in, but where and which way are his: it is
+   turned about its forward foot (res.turn, a cosine and a sine, about res.about) and moved along the ground (res.dx,
+   res.dy) so that that foot is where his is, for the caller to turn and move his place by when he is done, so that his
+   plan, made again where he now is, is the pose he is in. */
+function rise(b     ,st     ,o     ){
+ const R=RES;R.done=false;R.stage='';R.k=0;R.cannot=null;R.dx=0;R.dy=0;R.turn[0]=1;R.turn[1]=0;R.about[0]=0;R.about[1]=0;
+ if(!b||b.mode!==2){R.done=true;R.stage='held';R.k=1;return R;}
+ K.stats.calls++;
+ const why=canRise(b,st,o);
+ if(why){quiet(b);R.cannot=why;R.stage=st&&st.ph||'lying';return R;}
+ const dt=o.dt>0?o.dt:1/60,cap=o.cap||ONE,p=b.p;
+ /* a man getting up is never still long enough for the solver to let him sleep */
+ FL.wake(b);
+ if(st.mode!=='rise'){
+  st.mode='rise';st.tries=0;st.flip=0;st.done=null;st.ph=null;st.fa=st.fa||[0,0];K.stats.rises++;
+  layOf(b,st);
+  /* his muscles' hold as it is now, lying: it comes to what the movement asks over K.act (carry()) */
+  const tn=st.tn||(st.tn=new Float64Array(NJ));for(let i=0;i<NJ;i++)tn[i]=b.sk[i];
+  /* the way he will face: his head from his hips along the ground, as he lies; his forward leg the one his plan has
+     forward, or the better of his two if that one cannot take him */
+  const h=heading(b);st.ex=h[0];st.ey=h[1];
+  let lead=cap.rLeg>cap.lLeg?1:0;const S=o.stand;
+  if(S){const k=keyOf(S,TMP),fx=k[KU+1]*k[KL+2]-k[KU+2]*k[KL+1],fy=k[KU+2]*k[KL]-k[KU]*k[KL+2];
+   lead=(S[LAN*3]-S[RAN*3])*fx+(S[LAN*3+1]-S[RAN*3+1])*fy>=0?0:1;}
+  const cl=lead?cap.rLeg:cap.lLeg,co=lead?cap.lLeg:cap.rLeg;if(cl<.5&&co>cl)lead=1-lead;
+  st.lead=lead;
+ }
+ st.inf=o.kind==='infected';
+ if(!st.ph)phaseBegin(b,st,o,phaseFor(b,st,o));
+ if(st.ph==='up'||st.ph==='foot'&&st.kneel){
+  /* coming up onto his forward foot, the pose he ends in is set on that foot where it is once it is down, not where
+     it was sent (decided 2026-12-17: set where it was sent, a foot put down 15 cm short left his hips and his other
+     leg 12 to 15 cm from that pose, and he waited half a second to be taken) */
+  if(st.ph==='foot'){const la=st.lead?RAN:LAN,w0=st.W[PT_LEG[st.lead]*2],w1=st.W[PT_LEG[st.lead]*2+1];
+   if(st.T>0&&st.tau/st.T>=w0+(w1-w0)*.8&&onG(b,la)){st.fa[0]=p[la*3];st.fa[1]=p[la*3+1];}}
+  upTarget(b,st,o,st.B);trunkOf(st,st.B,QR);relOf(st.B,QR,st.rel,24);bulge(b,st);
+  if(st.tau===0)overFoot(b,st,o);
+ }else if(st.via)st.via[0]=st.via[1]=0;
+ /* the clock: on by the step, as far as his body keeps up with the movement */
+ between(st,st.A,st.B,st.W,st.lf,st.T>0?st.tau/st.T:1,KNOW);pose(b,st,KNOW,QR);
+ /* how far behind: his trunk; and a hand, a knee or a foot only once its own part of the phase is over and the phase
+    has it on the ground, at half (it is what he is about to bear on, and it swings wider and is placed by what it
+    meets), judged where his own shape has it (onHim). One still swinging is not waited for (decided 2026-12-17: waited
+    for all the while, at half, a limb his own trunk or the ground held back stopped the clock, and he began again from
+    where he was) */
+ const uu=st.T>0?st.tau/st.T:1,W=st.W;
+ frames(b);
+ /* in a phase that hands on to another, his trunk is judged by his shape, wherever on the ground he is and whichever way
+    he faces there: fitted with what the movement has planted by a turn about the upright and a shift along the ground
+    to the movement's (flat()), as the next phase begins from where he is. The last is judged in the world: it ends in
+    the pose the battle gives him (decided 2026-12-17: judged in the world, a man on his hands and knees in the
+    movement's shape but turned 30 degrees from its way waited three seconds on them) */
+ const fit=!!NEXT[st.ph]||st.ph==='foot'&&!st.kneel;if(fit)flat(b);
+ let lag=0;for(let i=0;i<NJ;i++){const w=LAGW[i];if(!w)continue;
+  if(w<1&&(uu<W[PART_OF[i]*2+1]||!planG(b,QR,i)||st.rpT&&st.rpT[Q_OF[i]]>0))continue;
+  const o3=i*3;let d;
+  if(w<1){const r=onHim(b,i);d=r*r*w;}
+  else if(fit){const x=p[o3]-FIT[2],y=p[o3+1]-FIT[3],dx=FIT[0]*x-FIT[1]*y+FIT[4]-QR[o3],dy=FIT[1]*x+FIT[0]*y+FIT[5]-QR[o3+1],dz=p[o3+2]-QR[o3+2];d=(dx*dx+dy*dy+dz*dz)*w;}
+  else{const dx=p[o3]-QR[o3],dy=p[o3+1]-QR[o3+1],dz=p[o3+2]-QR[o3+2];d=(dx*dx+dy*dy+dz*dz)*w;}
+  if(d>lag)lag=d;}
+ lag=sqrt(lag);st.lag=lag;REF0.set(QR);
+ replace(b,st,o,dt,uu);
+ const gate=lag<=K.lag[0]?1:lag>=K.lag[1]?0:(K.lag[1]-lag)/(K.lag[1]-K.lag[0]);
+ st.tau=Math.min(st.T,st.tau+dt*gate);st.gate=gate;
+ /* a hand or a foot the phase puts on the ground is on it before he goes on: what he presses with next has to be
+    down, and near is not down (decided 2026-12-15: hands counted at half their distance passed as placed 18 cm up,
+    and a man half on his side pressed on nothing). For a leg he kneels on, its knee: that is what bears, and the foot
+    behind it may lie on his other calf (decided 2026-12-17: a foot 3 cm up on it held him a second on all fours). And
+    down is within K.near of resting on it: no more than its own thickness (decided 2026-12-17: on all fours a little
+    rolled to one side, that side's hand, knee and foot 3 cm up held him a second before he began again) */
+ let down=true;
+ if(st.tau>=st.T)for(let q=0;q<4;q++){const j=q>1&&st.kn&&st.kn[q&1]?LMID[q]:LEND[q];if(planG(b,QR,j)&&!nearG(b,j)&&!hangs(b,q,j)){down=false;break;}}
+ /* there: near where the phase ends; or, in one that hands on, as near as he comes: the clock run out, his body within
+    the distance at which it would still run, and his hips all but still (decided 2026-12-17: on his hands and knees
+    with 50 kg on him, his near arm bent under the load and that shoulder 7 cm low, he waited three seconds for it to
+    straighten, as a man does not: he goes on from there, and the next phase begins from where he is) */
+ const pv=b.v,hs=sqrt(pv[0]*pv[0]+pv[1]*pv[1]+pv[2]*pv[2]);
+ const there=down&&(lag<K.lag[0]*1.5||fit&&st.tau>=st.T&&lag<K.lag[1]&&hs<K.still);
+ /* held: the clock all but stopped, or run out with his body still too far from where the phase ends */
+ /* and in the last, still too far from the pose he ends in well after the movement ran out: that too is held */
+ if(gate<.25||st.tau>=st.T&&(!there||!fit&&st.over>2*K.doneOver*(o.pace>1?o.pace:1)))st.held+=dt;else st.held=Math.max(0,st.held-dt);
+ const slow=(o.pace>1?o.pace:1)/(o.kind==='infected'?K.infRate:1);
+ if(st.tau>=st.T&&there){
+  const nx=st.ph==='foot'&&!st.kneel?'up':NEXT[st.ph];
+  if(nx)phaseBegin(b,st,o,nx);
+  else{
+   /* up: near enough the pose he ends in that the solver's take() is one small step of his own. The foot behind the
+      knee he kneels on is counted with his arms: it lies where his shin puts it, bears little, and the held body brings
+      it the rest of the way (decided 2026-12-17: counted with his trunk, a rear foot 15 cm round from the pose's held
+      him half a second more) */
+   /* judged against that pose as his own bones lay it (the movement's end, QR now): the battle's pose may give his legs
+      other lengths than his own (decided 2026-12-17: its kneeling thigh was 51 cm to his 39, so from its hips his knee
+      could not come within 11 cm of its knee, and he waited for it), and what is left between the two the held body
+      lets go of smoothly (flesh.ts take()) */
+   const S=o.stand?QR:null,rf=st.kn&&st.kn[1-st.lead]?(st.lead?LAN:RAN):-1;let mx=0,ma=0;
+   if(S)for(let i=0;i<NJ;i++){const o3=i*3,dx=p[o3]-S[o3],dy=p[o3+1]-S[o3+1],dz=p[o3+2]-S[o3+2],d=sqrt(dx*dx+dy*dy+dz*dz);
+    if(i===LEL||i===LWR||i===REL||i===RWR||i===rf){if(d>ma)ma=d;}else if(d>mx)mx=d;}
+   const v=b.v,sp=sqrt(v[0]*v[0]+v[1]*v[1]+v[2]*v[2]);
+   if(mx<=K.doneMax&&ma<=K.doneArm&&sp<K.doneV||st.over>K.doneOver*slow&&mx<=K.doneMax*2){
+    R.done=true;R.k=1;R.stage='up';st.done=o.t;quiet(b);return R;}
+   st.over+=dt;
+  }
+ }
+ /* held back too long: begun again from wherever he is (rolling, the other way); too many times, and he lies a
+    moment and the battle asks again */
+ if(st.held>K.stuck/(o.kind==='infected'?K.infRate:1)){
+  st.tries++;K.stats.retries++;
+  if(rolling(st.ph))st.flip^=1;
+  if(st.tries>K.tries){quiet(b);R.cannot='stuck';R.stage=st.ph;st.mode=null;st.ph=null;return R;}
+  phaseBegin(b,st,o,phaseFor(b,st,o));
+ }
+ R.stage=st.ph;R.k=(ORD[st.ph]+(st.T>0?st.tau/st.T:1)*(SPAN[st.ph]||1))/5;
+ carry(b,st,o,dt);
+ return R;
+}
+/* A HAND, A KNEE OR A FOOT LEFT OUT OF PLACE IS PICKED UP AND PUT DOWN AGAIN. One the movement has on the ground, its own
+   part of the phase over, that lies on the ground further than K.replace from where the movement has it cannot get
+   there by being pushed: the weight on it holds it by its friction. So he lifts it and puts it there, one at a time,
+   the rest of him bearing him meanwhile: from where it is to its place, lifted K.lift clear, in the time its limb takes
+   to swing so far (as leastT reckons it), in his own time if he takes it. For the leg he kneels on, its knee (decided
+   2026-12-17: counted as planted where it lay, the hand he had lain on stayed 30 cm from under his shoulder, propped him
+   crooked, and the phase waited a second and began again). */
+const LEND=[LWR,RWR,LAN,RAN],LMID=[LEL,REL,LKN,RKN];
+/* Where the movement has a hand, a knee or a foot ON HIM: as it lies from its shoulder or hip in the movement's chest's or
+   hips' frame, put on his own shoulder or hip in his own frame. His muscles hold the shape of him, so that is where they
+   take it; with his trunk a little behind or turned from the movement's, the place in the world is somewhere they do not
+   (decided 2026-12-17: judged in the world, a hand held where his shape had it was taken for out of place, picked up and
+   put down again five times over, and the phase waited for it). frames() takes both frames for the step; onHim() is the
+   distance (m) of joint j from there. */
+const FRB=new Float64Array(18),FRP=new Float64Array(18),TK2=new Float64Array(KN);
+function frames(b     ){
+ const F=keyOf(b.p,TK2);unit(F,KU);square(F,KL,F,KU,0,0,1);unit(F,KUC);square(F,KLC,F,KUC,F[KL],F[KL+1],F[KL+2]);
+ const put=(D     ,k     ,o     ,ui     ,li     )=>{const ux=k[ui],uy=k[ui+1],uz=k[ui+2],lx=k[li],ly=k[li+1],lz=k[li+2];
+  D[o]=ux;D[o+1]=uy;D[o+2]=uz;D[o+3]=lx;D[o+4]=ly;D[o+5]=lz;D[o+6]=uy*lz-uz*ly;D[o+7]=uz*lx-ux*lz;D[o+8]=ux*ly-uy*lx;};
+ put(FRB,F,0,KU,KL);put(FRB,F,9,KUC,KLC);put(FRP,KNOW,0,KU,KL);put(FRP,KNOW,9,KUC,KLC);
+}
+/* the turn about the upright (cos, sin) and the shift along the ground that best lay his trunk, and the hands, knees and
+   feet the movement has planted and that are down, on the movement's: FIT = [cos, sin, his middle x, y, the movement's
+   middle x, y]. A point of his at (x, y) is then at (cos (x - mx) - sin (y - my) + qx, sin (x - mx) + cos (y - my) + qy)
+   in the movement's frame (the least-squares turn between two sets of points on a plane) */
+const FIT=new Float64Array(6);
+function flat(b     ){
+ const p=b.p;let n=0,ax=0,ay=0,qx=0,qy=0;
+ const use=(i     )=>LAGW[i]===1||LAGW[i]>0&&planG(b,QR,i)&&onG(b,i);
+ for(let i=0;i<NJ;i++)if(use(i)){ax+=p[i*3];ay+=p[i*3+1];qx+=QR[i*3];qy+=QR[i*3+1];n++;}
+ ax/=n;ay/=n;qx/=n;qy/=n;let C=0,S=0;
+ for(let i=0;i<NJ;i++)if(use(i)){const x=p[i*3]-ax,y=p[i*3+1]-ay,u=QR[i*3]-qx,v=QR[i*3+1]-qy;C+=x*u+y*v;S+=x*v-y*u;}
+ const r=sqrt(C*C+S*S);
+ FIT[0]=r>1e-9?C/r:1;FIT[1]=r>1e-9?S/r:0;FIT[2]=ax;FIT[3]=ay;FIT[4]=qx;FIT[5]=qy;
+}
+const ROOT=new Int8Array(NJ).fill(-1);ROOT[LWR]=ROOT[LEL]=LSH;ROOT[RWR]=ROOT[REL]=RSH;ROOT[LKN]=ROOT[LAN]=LHI;ROOT[RKN]=ROOT[RAN]=RHI;
+function onHim(b     ,j     ){
+ const r=ROOT[j]*3,o=j*3,p=b.p,f=j===LWR||j===RWR||j===LEL||j===REL?9:0;
+ const dx=QR[o]-QR[r],dy=QR[o+1]-QR[r+1],dz=QR[o+2]-QR[r+2];
+ const a=dx*FRP[f]+dy*FRP[f+1]+dz*FRP[f+2],c=dx*FRP[f+3]+dy*FRP[f+4]+dz*FRP[f+5],e=dx*FRP[f+6]+dy*FRP[f+7]+dz*FRP[f+8];
+ const x=p[r]+a*FRB[f]+c*FRB[f+3]+e*FRB[f+6]-p[o],y=p[r+1]+a*FRB[f+1]+c*FRB[f+4]+e*FRB[f+7]-p[o+1],z=p[r+2]+a*FRB[f+2]+c*FRB[f+5]+e*FRB[f+8]-p[o+2];
+ return sqrt(x*x+y*y+z*z);
+}
+/* A LIMB THAT BEARS STRAIGHT BEARS ON ITS BONES. What a hand, a foot or a knee can push with (K.armF, legF, kneeF) is
+   what its muscles can do at a working bend; the straighter the limb under the load, the less of the load its muscles
+   answer for (a lever: the torque at the joint is the load times how far it acts off the line of the bones), so it bears
+   that many times more: an arm or a leg by how far its end is short of its full length (the sine of half its bend), a
+   knee he kneels on by how far it is from under its hip; at most K.bone times (decided 2026-12-17: counted at the
+   muscles' working push alone, a man with 50 kg of kit on him on his hands and knees could not hold his own weight, and
+   sank whenever a knee or a hand moved) */
+function lever(b     ,j     ){
+ const p=b.p,L=b.L;let r=1,q=1;
+ const at=(a     ,c     ,l     )=>{const dx=p[c*3]-p[a*3],dy=p[c*3+1]-p[a*3+1],dz=p[c*3+2]-p[a*3+2],s=sqrt(dx*dx+dy*dy+dz*dz)/l;return s>=1?0:sqrt(1-s*s);};
+ if(j===LWR)q=at(LSH,LWR,L[5]+L[6]);else if(j===RWR)q=at(RSH,RWR,L[7]+L[8]);
+ else if(j===LAN)q=at(LHI,LAN,L[11]+L[12]);else if(j===RAN)q=at(RHI,RAN,L[13]+L[14]);
+ else if(j===LKN||j===RKN){const h=(j===LKN?LHI:RHI)*3,k=j*3,dx=p[k]-p[h],dy=p[k+1]-p[h+1];q=sqrt(dx*dx+dy*dy)/L[j===LKN?11:13];if(p[h+2]<p[k+2])q=1;}
+ else return 1;
+ r=1/Math.max(1/K.bone,q);
+ return r;
+}
+function replace(b     ,st     ,o     ,dt     ,uu     ){
+ const rT=st.rpT||(st.rpT=new Float64Array(4)),rt=st.rpt||(st.rpt=new Float64Array(4)),E=st.rpe||(st.rpe=new Float64Array(24));
+ let busy=false;
+ for(let q=0;q<4;q++)if(rT[q]>0){rt[q]+=dt;if(rt[q]>=rT[q])rT[q]=0;else busy=true;}
+ if(busy)return;
+ const p=b.p,W=st.W,kn=st.kn,L=b.L;
+ for(let q=0;q<4;q++){
+  const arm=q<2,s=q&1,pt=arm?PT_ARM[s]:PT_LEG[s];
+  if(uu<W[pt*2+1])continue;
+  let j=!arm&&kn&&kn[s]?LMID[q]:LEND[q],pv=0;
+  if(!planG(b,QR,j))continue;
+  let d=onG(b,j)?onHim(b,j):0;
+  /* a leg he kneels on with its knee in place (or just over the ground): its foot alone, turned about the knee */
+  if(d<=K.replace&&j===LMID[q]){const a=LEND[q];if(planG(b,QR,a)&&onG(b,a)){const da=onHim(b,a);if(da>K.replace){j=a;d=da;pv=1;}}}
+  if(d<=K.replace)continue;
+  const th=d/(pv?L[s?14:12]:arm?L[s?7:5]+L[s?8:6]:L[s?13:11]+L[s?14:12]),rate=st.inf?K.infRate:1;
+  const PV=st.rpk||(st.rpk=new Uint8Array(4));PV[q]=pv;
+  const acc=(arm?K.armAcc:K.legAcc)*rate,vel=(arm?K.armVel:K.legVel)*rate;
+  rT[q]=Math.max(.15,2*sqrt(th/acc),2*th/vel)*(o.pace>1?o.pace:1);rt[q]=0;
+  /* from where it is on him: as it lies from its shoulder or hip in his chest's or hips' frame, put in the movement's
+     frame there. His muscles hold the shape of him, so a place for it that his trunk being behind or turned away from
+     the movement's puts somewhere else on him is a place they fling it to (decided 2026-12-17: taken from where it lay
+     in the world, a hand let go from the ground was 21 cm from its place in his shape, and flew 32 cm in a 30th of a
+     second) */
+  const oo=q*6,r=(arm?(s?RSH:LSH):(s?RHI:LHI))*3,F=keyOf(p,TMP),ui=arm?KUC:KU,li=arm?KLC:KL;
+  unit(F,KU);square(F,KL,F,KU,0,0,1);unit(F,KUC);square(F,KLC,F,KUC,F[KL],F[KL+1],F[KL+2]);
+  const ux=F[ui],uy=F[ui+1],uz=F[ui+2],lx=F[li],ly=F[li+1],lz=F[li+2],fx=uy*lz-uz*ly,fy=uz*lx-ux*lz,fz=ux*ly-uy*lx;
+  const Ux=KNOW[ui],Uy=KNOW[ui+1],Uz=KNOW[ui+2],Lx=KNOW[li],Ly=KNOW[li+1],Lz=KNOW[li+2],Fx=Uy*Lz-Uz*Ly,Fy=Uz*Lx-Ux*Lz,Fz=Ux*Ly-Uy*Lx;
+  for(let t=0;t<2;t++){
+   const j=(t?LMID[q]:LEND[q])*3,dx=p[j]-p[r],dy=p[j+1]-p[r+1],dz=p[j+2]-p[r+2];
+   const a=dx*ux+dy*uy+dz*uz,c=dx*lx+dy*ly+dz*lz,d=dx*fx+dy*fy+dz*fz,o=oo+t*3;
+   E[o]=QR[r]+a*Ux+c*Lx+d*Fx;E[o+1]=QR[r+1]+a*Uy+c*Ly+d*Fy;E[o+2]=QR[r+2]+a*Uz+c*Lz+d*Fz;
+  }
+  K.stats.replaced++;
+  return;
+ }
+}
+/* His body carried along the movement this step: his muscles hold its shape now; an effort from what bears him moves
+   the rest of him towards where it has him now and at the speed it is going (2/k ahead: the solver's k^2 (goal - p) -
+   2 k v + g is then k^2 (place - p) + 2 k (speed - v) + g), as hard as what bears him lets him. The inner masses of his
+   belly and chest hang from his pelvis and chest, so those carry their weight too. */
+const ISB=new Uint8Array(NJ),LAGW=new Float64Array(NJ),SHR=new Float64Array(N3),ENDS=[LWR,RWR,LAN,RAN],TNR=new Float64Array(18);
+const TRUNK_G=[PEL,CHE,JJ.BEL,JJ.STN,LSH,RSH,LHI,RHI];     // the points of his trunk that lie on the ground
+for(const i of [PEL,CHE,LSH,RSH,LHI,RHI])LAGW[i]=1;
+for(const i of [LWR,RWR,LKN,RKN,LAN,RAN])LAGW[i]=.25;     // half the distance: a quarter of its square
+const Q_OF=new Int8Array(NJ).fill(-1);Q_OF[LWR]=Q_OF[LEL]=0;Q_OF[RWR]=Q_OF[REL]=1;Q_OF[LKN]=Q_OF[LAN]=2;Q_OF[RKN]=Q_OF[RAN]=3;
+const PART_OF=new Uint8Array(NJ);PART_OF[LWR]=PT_ARM[0];PART_OF[RWR]=PT_ARM[1];PART_OF[LKN]=PART_OF[LAN]=PT_LEG[0];PART_OF[RKN]=PART_OF[RAN]=PT_LEG[1];
+function carry(b     ,st     ,o     ,dt     ){
+ const m=b.m,gr=FL.K.g,cap=o.cap||ONE,inf=o.kind==='infected';
+ const own=o.mass>0?o.mass:b.mass,bw=own*gr*(o.strength>0?o.strength:1)*(inf?K.infHold:1);
+ /* where the movement has him now, and a step on by its own clock (which waits with him: were it to run on, the
+    speed it asks for would carry him on past where his support lets him go) */
+ const u=st.T>0?st.tau/st.T:1,un=st.T>0?Math.min(1,(st.tau+dt*st.gate)/st.T):1;
+ between(st,st.A,st.B,st.W,st.lf,u,KNOW);pose(b,st,KNOW,QR);
+ between(st,st.A,st.B,st.W,st.lf,un,KNEXT,dt);pose(b,st,KNEXT,QN);
+ /* a hand or a foot the movement has down and he has not: let down (its muscles' shape lets go of it, and its weight
+    and its effort put it there). Held by the shape it stays where the rest of him is, and his kit lies him higher than
+    the movement has him (decided 2026-12-15: a laden man's hands hung 5 cm over the ground and he slept so). Its elbow or
+    knee with it, so that the limb hangs from his shoulder or hip and reaches the ground as far as it is long (decided
+    2026-12-17: with the elbow held, a hand on a side of him that stood a little high hung 6 cm up for a second, and the
+    phase, which waits for it, began again). Not one he is putting down elsewhere: that one he carries. For a leg he
+    kneels on, its knee, as the phase's end waits for (decided 2026-12-17: judged by its foot, a knee 7 cm up over a
+    foot that lay down was held there by its muscles and the phase began again) */
+ for(let i=0;i<NJ;i++)TNR[i]=K.riseTone;
+ for(let q=0;q<4;q++){const j=q>1&&st.kn&&st.kn[q&1]?LMID[q]:LEND[q];if(planG(b,QR,j)&&!onG(b,j)&&!(st.rpT&&st.rpT[q]>0)){TNR[LEND[q]]=0;TNR[LMID[q]]=0;}}
+ /* a muscle's hold comes on and lets go over K.act, never in a step (decided 2026-12-17: let go and taken up again from
+    one step to the next, a hand was let fall and snatched back 12 to 24 cm in a step) */
+ {const tn=st.tn,dk=K.riseTone*dt/K.act;
+  if(tn)for(let i=0;i<NJ;i++){const d=TNR[i]-tn[i];tn[i]+=d>dk?dk:d<-dk?-dk:d;TNR[i]=tn[i];}}
+ /* what bears him: of what this phase may push with, what is on the ground now (or within K.bear of it: the solver's
+    touch is of one step only), each with what it can push (N). Of those, the ones on the ground that the movement keeps
+    where they are are planted: they are not moved by the effort, and the push goes back into the ones touching (one it
+    lifts off, or slides along the ground, still bears his weight while it is down, but is moved). One a little over the
+    ground is not planted: it is let down, and its effort puts it where the movement has it (decided 2026-12-17: counted
+    as planted it had no effort, its muscles let go of it, it hung 2 to 4 cm up and 11 cm from its place, and the phase,
+    which waits for it to be down, waited a second for the retry) */
+ ISB.fill(0);let F=0;const still=K.plant*dt;
+ for(const j of st.brs){
+  const o3=j*3,qj=Q_OF[j];
+  if(qj>=0&&st.rpT&&st.rpT[qj]>0&&!(st.rpk&&st.rpk[qj]&&j===LMID[qj]))continue;   // being put down elsewhere: lifted, it bears nothing (a knee its foot turns about still does)
+  if(b.p[o3+2]-b.gz[j]-b.rj[j]>2*K.bear&&!onG(b,j))continue;
+  const s=j===RWR||j===RAN||j===RKN?1:0;
+  const f=(j===LWR||j===RWR?K.armF*bw*(s?cap.rArm:cap.lArm):j===LAN||j===RAN?K.legF*bw*(s?cap.rLeg:cap.lLeg):
+   j===LKN||j===RKN?K.kneeF*K.legF*bw*(s?cap.rLeg:cap.lLeg):K.turnF*bw)*lever(b,j);
+  if(f<.05*bw)continue;
+  F+=f;
+  const mx=QN[o3]-QR[o3],my=QN[o3+1]-QR[o3+1];
+  if(!onG(b,j)||!planG(b,QN,j)||mx*mx+my*my>still*still)continue;
+  ISB[j]=1;if(touching(b,j)){b.bear[j]+=f;b.bears=true;}
+ }
+ /* a limb left behind is swung round about its joint, not drawn through him (swing), as far as its speed goes in dt */
+ SWDT=dt;
+ for(let q=0;q<4;q++)swing(b,q);
+ /* his muscles: the shape the movement has now, given as every caller gives it, in his hips' own frame (forward, right,
+    up his spine), so that the solver's search for the turn between the shape and him goes on from the one it found
+    the step before (given in the world, it began a quarter or half a turn away, found a wrong one, and threw him) */
+ {const ux=KNOW[KU],uy=KNOW[KU+1],uz=KNOW[KU+2],lx=KNOW[KL],ly=KNOW[KL+1],lz=KNOW[KL+2];
+  const fx=uy*lz-uz*ly,fy=uz*lx-ux*lz,fz=ux*ly-uy*lx,px=QR[PEL*3],py=QR[PEL*3+1],pz=QR[PEL*3+2];
+  for(let i=0;i<NJ;i++){const o=i*3,dx=QR[o]-px,dy=QR[o+1]-py,dz=QR[o+2]-pz;
+   SHR[o]=dx*fx+dy*fy+dz*fz;SHR[o+1]=-(dx*lx+dy*ly+dz*lz);SHR[o+2]=dx*ux+dy*uy+dz*uz;}}
+ FL.shape(b,SHR,TNR);
+ FL.wake(b);       // a body he moves is not one at rest, however still it is for a moment
+ /* lying, the ground under his trunk holds what lies on it, and gives him that to push against. Any part of his trunk
+    on it counts: face down or on his side it is his belly, his breast, a shoulder or a hip that lies on the ground, and
+    his pelvis and chest joints are then 3 to 4 cm over their own radius (the capsules are thicker: flesh.ts BEL and STN)
+    (decided 2026-12-17: counted by those two joints alone, the ground was missed as soon as he turned, what pushed him
+    fell under his weight and a roll took two seconds) */
+ if(st.ph==='roll1'||st.ph==='over'||st.ph==='sit'||st.ph==='place'||st.ph==='push')for(const j of TRUNK_G)if(onG(b,j)){F+=K.ground*bw;break;}
+ const k=K.upGain,f2=2/k,inv=1/dt;let md=0;
+ for(let i=0;i<NJ;i++){
+  if(ISB[i]){b.gk[i]=0;continue;}
+  const o3=i*3;
+  b.goal[o3]=QR[o3]+(QN[o3]-QR[o3])*inv*f2;b.goal[o3+1]=QR[o3+1]+(QN[o3+1]-QR[o3+1])*inv*f2;b.goal[o3+2]=QR[o3+2]+(QN[o3+2]-QR[o3+2])*inv*f2;
+  b.gk[i]=k;md+=m[i];
+ }
+ if(b.gk[PEL]>0){b.goal[PEL*3+2]+=gr*m[16]/m[PEL]/(k*k);md+=m[16];}
+ if(b.gk[CHE]>0){b.goal[CHE*3+2]+=gr*m[17]/m[CHE]/(k*k);md+=m[17];}
+ b.ga=md>0&&F>0?F/md:0;
+ if(b.ga<gr*.5)b.ga=0;
+}
+/* A LIMB IS SWUNG ROUND ITS JOINT. His muscles and the effort draw each joint in a straight line to where the movement
+   has it, which is right while he keeps up. A limb that has fallen well behind is another matter: an arm left pointing
+   up behind him as he turned onto his front had its place on the ground in front of him, and the straight line there
+   ran through his own chest, so it was pressed into him and stayed (decided 2026-12-17: the far elbow 30 to 39 cm from
+   its place for three seconds, and the roll waited for it). A joint turns a limb about itself: the elbow goes round the
+   shoulder at the upper arm's length, the hand round the elbow. So each bone of a limb more than a turn of K.swing from
+   the way the movement has it is sent the way it points now turned towards that by K.swing (about the line square to
+   both: the shortest way round, which for a limb behind him going to in front of him is out past his side), and it is
+   sent there with no speed of its own asked for: its muscles' spring takes it, and the next step sends it on. When the
+   two are all but opposite, there is no shortest way: it goes round his front (an arm out at his side sent across him
+   goes over his chest, as a man reaches across himself, and a leg forward, as a knee is drawn up), or, pointing to his
+   front already, out past his side (decided 2026-12-17: out past his side alone, an arm already out was sent straight
+   through him). A hand, a knee or a foot that bears him is not swung. */
+const LIMB=[[LSH,LEL,LWR,5,6,CHE],[RSH,REL,RWR,7,8,CHE],[LHI,LKN,LAN,11,12,PEL],[RHI,RKN,RAN,13,14,PEL]];
+const SW=[0,0,0];
+let CS=K.swing,SWS=sqrt(1-K.swing*K.swing),SWC=K.swing,SWDT=1/60;   // the cosine past which a limb is swung; the lead's sine and cosine; the step
+function swingTo(ax     ,ay     ,az     ,gx     ,gy     ,gz     ,ox     ,oy     ,oz     ,qx     ,qy     ,qz     ){
+ const c=ax*gx+ay*gy+az*gz;
+ if(c>=CS){SW[0]=gx;SW[1]=gy;SW[2]=gz;return false;}
+ let wx=gx-c*ax,wy=gy-c*ay,wz=gz-c*az,n=sqrt(wx*wx+wy*wy+wz*wz);
+ if(n<.2){let d=qx*ax+qy*ay+qz*az;wx=qx-d*ax;wy=qy-d*ay;wz=qz-d*az;n=sqrt(wx*wx+wy*wy+wz*wz);
+  if(n<.2){d=ox*ax+oy*ay+oz*az;wx=ox-d*ax;wy=oy-d*ay;wz=oz-d*az;n=sqrt(wx*wx+wy*wy+wz*wz);}}
+ if(n<1e-6){SW[0]=gx;SW[1]=gy;SW[2]=gz;return false;}
+ wx/=n;wy/=n;wz/=n;
+ SW[0]=ax*SWC+wx*SWS;SW[1]=ay*SWC+wy*SWS;SW[2]=az*SWC+wz*SWS;
+ return true;
+}
+function swing(b     ,q     ){
+ const Lq=LIMB[q],r=Lq[0]*3,m=Lq[1]*3,e=Lq[2]*3,c=Lq[5]*3,l1=b.L[Lq[3]],l2=b.L[Lq[4]],p=b.p;
+ if(ISB[Lq[1]]||ISB[Lq[2]])return;
+ const nrm=(x     ,y     ,z     ,o     )=>{const n=sqrt(x*x+y*y+z*z)||1;o[0]=x/n;o[1]=y/n;o[2]=z/n;return o;};
+ const O=nrm(QR[r]-QR[c],QR[r+1]-QR[c+1],QR[r+2]-QR[c+2],V1),A=nrm(p[m]-p[r],p[m+1]-p[r+1],p[m+2]-p[r+2],V2),
+  G=nrm(QR[m]-QR[r],QR[m+1]-QR[r+1],QR[m+2]-QR[r+2],V3),H=nrm(p[e]-p[m],p[e+1]-p[m+1],p[e+2]-p[m+2],V4),
+  F=nrm(QR[e]-QR[m],QR[e+1]-QR[m+1],QR[e+2]-QR[m+2],V5);
+ /* his front where the movement has him: his chest's for an arm, his hips' for a leg (up x left) */
+ const ui=q<2?KUC:KU,li=q<2?KLC:KL,k=KNOW,arm=q<2;CS=K.swing;
+ const qx=k[ui+1]*k[li+2]-k[ui+2]*k[li+1],qy=k[ui+2]*k[li]-k[ui]*k[li+2],qz=k[ui]*k[li+1]-k[ui+1]*k[li];
+ /* An arm is taken as it lies on him: the way it points now is read in his chest's frame and set in the movement's, for
+    that is the frame his muscles hold it in (the shape is fitted to him as he lies). Read in the world, an arm on a man
+    who lagged his roll was turned back by all he lagged, every step, and spun round (decided 2026-12-17: his trunk 30
+    degrees behind the roll, a forearm went 30 to 40 degrees a step away from its place and its hand flew 20 to 45 cm a
+    step). A leg is read in the world, as it always was: sent on from the way it points in the world, the same lag turns
+    it on across him, and its weight brings his hips round after it, which is what rolls him; a leg weighs enough to take
+    his hips with it, where an arm only spins (tested 2026-12-17: read in his hips' frame, or with the way it was sent
+    turned into the movement's, his far knee stood up over hips that never turned and he never got up from his back) */
+ if(arm&&frameOf(p,CHE,NEC,LSH,RSH,FA)){
+  reframe(A,qx,qy,qz,-k[li],-k[li+1],-k[li+2],k[ui],k[ui+1],k[ui+2]);
+  reframe(H,qx,qy,qz,-k[li],-k[li+1],-k[li+2],k[ui],k[ui+1],k[ui+2]);
+ }
+ /* the lead this step: the angle its speed turns in dt (its sine by the series to the cube, near enough under half a
+    radian), and never more than the turn past which a limb is swung */
+ {const l=Math.min((arm?K.swingW:K.swingLegW)*SWDT,.5),s0=sqrt(1-K.swing*K.swing);SWS=Math.min(s0,l-l*l*l/6);SWC=sqrt(1-SWS*SWS);}
+ const t1=swingTo(A[0],A[1],A[2],G[0],G[1],G[2],O[0],O[1],O[2],qx,qy,qz),ux=SW[0],uy=SW[1],uz=SW[2];
+ /* an upper arm swung, the forearm goes for the place the movement has its hand from where the elbow now is: the way
+    it had from the movement's own elbow is no way at all from this one. A hand moved past its shoulder turns the line
+    the movement bends its elbow off, and the elbow it gives can go round a quarter turn in a step (decided 2026-12-17:
+    sitting up, a forearm sent the way it had from such an elbow, but from another, threw the hand 26 cm in a step) */
+ if(t1&&arm)nrm(QR[e]-QR[r]-ux*l1,QR[e+1]-QR[r+1]-uy*l1,QR[e+2]-QR[r+2]-uz*l1,F);
+ const t2=swingTo(H[0],H[1],H[2],F[0],F[1],F[2],O[0],O[1],O[2],qx,qy,qz);
+ if(!t1&&!t2)return;
+ QR[m]=QR[r]+ux*l1;QR[m+1]=QR[r+1]+uy*l1;QR[m+2]=QR[r+2]+uz*l1;
+ QR[e]=QR[m]+SW[0]*l2;QR[e+1]=QR[m+1]+SW[1]*l2;QR[e+2]=QR[m+2]+SW[2]*l2;
+ for(let i=0;i<3;i++){QN[m+i]=QR[m+i];QN[e+i]=QR[e+i];}
+ K.stats.swings++;
+}
+const V1=[0,0,0],V2=[0,0,0],V3=[0,0,0],V4=[0,0,0],V5=[0,0,0],FA=new Float64Array(9);
+/* a direction d as it lies in the frame FA (forward, right, up) set in the frame (f, r, u) instead */
+function reframe(d     ,fx     ,fy     ,fz     ,rx     ,ry     ,rz     ,ux     ,uy     ,uz     ){
+ const a=d[0]*FA[0]+d[1]*FA[1]+d[2]*FA[2],c=d[0]*FA[3]+d[1]*FA[4]+d[2]*FA[5],e=d[0]*FA[6]+d[1]*FA[7]+d[2]*FA[8];
+ d[0]=a*fx+c*rx+e*ux;d[1]=a*fy+c*ry+e*uy;d[2]=a*fz+c*rz+e*uz;
+}
 /* How much more than his weight presses on him from other bodies (N), downward, from what the solver pushed this
    last step (b.push: kg m over the step, which over (dt h) is a force); and where: true if on his legs. */
 function weightOn(b     ){
@@ -618,268 +1656,9 @@ function heading(b     ){
  return HEAD;
 }
 
-/* Once every step of the battle while he gets up. o adds to fall()'s: stand (the pose he ends in, sixteen joints in the
-   world: his plan's, built with his own bones), mass, load (kg), strength, pace (how many times his quickest he takes
-   over it: 1 hurried, more in his own time, locomotion.ts S.paceOver), and optionally liftW (W: his legs' power, the
-   battle's own, locomotion.ts caps) and held (N). The pose is his to end in, but where and which way is where he is: it
-   is turned about its forward foot to the way he faces and moved along the ground so that that foot is where his is
-   (res.turn, a cosine and a sine, about res.about; then res.dx, res.dy), for the caller to turn and move his place with
-   it when he is done, so that his plan, made again where he now is, is the pose he is in. */
-function rise(b     ,st     ,o     ){
- const R=RES;R.done=false;R.stage='';R.k=0;R.cannot=null;R.dx=0;R.dy=0;R.turn[0]=1;R.turn[1]=0;R.about[0]=0;R.about[1]=0;
- if(!b||b.mode!==2){R.done=true;R.stage='held';R.k=1;return R;}
- K.stats.calls++;
- const why=canRise(b,st,o);
- if(why){quiet(b);R.cannot=why;R.stage=st&&st.rs||'lying';return R;}
- const dt=o.dt>0?o.dt:1/60,cap=o.cap||ONE,inf=o.kind==='infected',S=o.stand;
- /* a man getting up is never still long enough for the solver to let him sleep (a slow moment, pressing up off his
-    hands, would otherwise freeze him where he is) */
- FL.wake(b);
- if(!begin(b,st,o))sense(b);
- if(st.mode!=='rise'){st.mode='rise';st.r0=o.t;st.rs=null;st.rt=o.t;st.tries=0;st.lead=-1;st.side=0;st.flip=0;st.done=null;K.stats.rises++;}
- quiet(b);
- const p=b.p,gz=b.gz,L=b.L,m=b.m,gr=FL.K.g;
- /* his strength, and the battle's law for how fast his legs lift him (locomotion.ts LOCO.post): a unit of body height
-    takes upBase + M g com / P seconds, and below the kneel `push` more, P = (8 + 5 fitness) x his weight in kg (W) */
- const own=o.mass>0?o.mass:b.mass,load=o.load>0?o.load:0,str=(o.strength>0?o.strength:1)*(inf?K.infHold:1),bw=own*gr*str;
- const legs=Math.max(.08,(cap.lLeg+cap.rLeg)*.5);
- const P=o.liftW>0?o.liftW:(K.upP[0]+K.upP[1]*K.fit)*own*str*legs,lift=(own+load)*gr*K.com/P;
- /* in his own time every speed of it is his pace times slower, and every acceleration the square of that (the same
-    movement drawn out); the infected's at K.infRate of a man's */
- const pace=o.pace>1?o.pace:1,slow=(inf?K.infRate:1)/pace;
- const vLow=K.com/(K.upBase+K.push+lift)*slow,vHigh=K.com/(K.upBase+lift)*slow,vSide=K.shift*slow,wMax=K.turnW*slow;
- rates();
- for(let i=0;i<ND;i++){ACC[i]*=slow*slow;VEL[i]*=slow;}
- TRUNK=K.trunkTone*(inf?K.infHold:1);
- hold(K.neckF*bw,K.armF*bw,K.legF*bw,cap);
- const arm=(L[5]+L[6]+L[7]+L[8])*.5,thigh=(L[11]+L[13])*.5,fz=MC[2],sz=MP[8];
- const hc=p[CHE*3+2]-gz[CHE],hp=p[PEL*3+2]-gz[PEL];
- /* the forward foot: the one his plan has forward (or the better leg) */
- if(st.lead<0){
-  let lead=0;
-  if(S){senseOf(S,MPS,MCS,AS,HS,SS);const fx=MPS[0],fy=MPS[1];lead=(S[LAN*3]-S[RAN*3])*fx+(S[LAN*3+1]-S[RAN*3+1])*fy>=0?0:1;}
-  const cl=lead?cap.rLeg:cap.lLeg,co=lead?cap.lLeg:cap.rLeg;if(cl<.5&&co>cl)lead=1-lead;
-  st.lead=lead;
- }
- const lead=st.lead,LA=lead?RAN:LAN,LH=lead?RHI:LHI,LK=lead?RKN:LKN,OK=lead?LKN:RKN,OA=lead?LAN:RAN;
- /* the way he faces along the ground as he now lies: from his hips to his neck, or the way his chest faces when his
-    trunk is upright. Each stage keeps the way it began with, so that what he does is not turned by his own movement. */
- let ex=p[NEC*3]-p[PEL*3],ey=p[NEC*3+1]-p[PEL*3+1];
- {let n=sqrt(ex*ex+ey*ey);if(n<.08||sz>.6){ex=MC[0];ey=MC[1];n=sqrt(ex*ex+ey*ey);}if(n>1e-6){ex/=n;ey/=n;}else{ex=1;ey=0;}}
- const hipsDown=MP[2]<-K.hipsOver;          // his hips face the ground
- /* the stage: ended by what he has done, begun again from wherever he is when it takes too long or he has stopped
-    getting anywhere with it (K.stall) */
- let rs=st.rs;
- const fa=(p[LA*3]-p[LH*3])*ex+(p[LA*3+1]-p[LH*3+1])*ey;
- const footFwd=onG(b,LA)&&fa>K.footAhead&&p[LK*3+2]-gz[LK]>b.rj[LK]+.06;
- const fours=fz<-.5&&hipsDown&&hc>K.fours*arm&&hp>K.fours*thigh;
- const stuck=!!rs&&o.t-st.pt>K.stall/slow,over=!!rs&&(o.t-st.rt>K.stageMax/slow||stuck);
- if(!rs||over){
-  const was=rs;
-  rs=footFwd&&hp>.3&&(hipsDown||MP[8]>.5)||MP[8]>.6&&hp>.4?'up':fours?'step':fz<-.45&&hipsDown?'push':'turn';
-  if(over){st.tries++;K.stats.retries++;if(rs==='turn'&&was==='turn')st.flip^=1;}
- }else if(rs==='turn'&&fz<-.55&&hipsDown)rs='push';
- else if(rs==='push'&&fours&&(onG(b,LKN)||onG(b,RKN)))rs='step';
- else if(rs==='step'&&footFwd)rs='up';
- else if((rs==='push'||rs==='step')&&fz>-.1&&hc<.3)rs='turn';
- if(rs!==st.rs||over){
-  st.rs=rs;st.rt=o.t;st.hx=ex;st.hy=ey;st.fx=p[LA*3];st.fy=p[LA*3+1];   // and where his forward foot is
-  st.pg=-1e9;st.pt=o.t;st.off=null;st.offMean=null;st.rear=0;
-  if(rs==='turn')st.side=0;
- }
- ex=st.hx;ey=st.hy;
- const nx=-ey,ny=ex;                       // his right when he is on his front
- R.stage=rs;
- /* how far on he is with what this stage is for, one number that grows as he does it: rolled over, up off the ground,
-    his forward foot through, near the pose he ends in */
- {const q=rs==='turn'?-fz-MP[2]*.5:rs==='push'?hc+hp:rs==='step'?fa:-(st.offMean!=null?st.offMean:9);
-  if(q>st.pg+K.stallBy){st.pg=q;st.pt=o.t;}}
- /* which way he rolls: the side he already leans to; flat, the side of his weaker arm, so the stronger one is the arm
-    that reaches over and pushes; and the other way if that way would not go */
- if(rs==='turn'&&!st.side){
-  const r=MC[5];let sd=r<-.15?1:r>.15?-1:cap.rArm<cap.lArm?1:-1;
-  if(st.flip)sd=-sd;
-  st.side=sd;
-  /* the way along the ground he rolls towards: his right (or left) as he lies when he starts */
-  let wx=MC[3]*sd,wy=MC[4]*sd;const n=sqrt(wx*wx+wy*wy)||1;st.wx=wx/n;st.wy=wy/n;
- }
- /* what of his pushes on the ground now, and with what (N), told to the solver too, which pushes the effort back into
-    each by its share (flesh.ts react). Rolling, he turns on the shoulder and the hip he rolls onto: his hands and feet
-    swing and are not pushed off. On his hands and knees, his hands and knees; from the step, his feet as well. */
- let F=0;
- if(rs==='turn'){
-  const ns=st.side>0?1:0;
-  for(const i of [ns?RSH:LSH,ns?RHI:LHI])if(onG(b,i)){F+=K.turnF*bw;bearOn(b,i,K.turnF*bw);}
- }else{
-  for(let k=0;k<2;k++){
-   const ca=k?cap.rArm:cap.lArm,cl=k?cap.rLeg:cap.lLeg,wr=k?RWR:LWR,el=k?REL:LEL,an=k?RAN:LAN,kn=k?RKN:LKN;
-   if(handDown(b,k)||onG(b,el)){const f=K.armF*bw*ca;F+=f;bearOn(b,touching(b,wr)||!touching(b,el)?wr:el,f);}
-   if(rs!=='push'&&onG(b,an)){const f=K.legF*bw*cl;F+=f;bearOn(b,an,f);}
-   if(onG(b,kn)){const f=K.kneeF*K.legF*bw*cl;F+=f;bearOn(b,kn,f);}
-  }
-  /* his hips turning over onto his front: on the hip he lies on */
-  if(rs==='push'&&!hipsDown)for(const i of [LHI,RHI])if(onG(b,i)){F+=K.turnF*bw;bearOn(b,i,K.turnF*bw);break;}
- }
- if(rs==='turn'){
-  R.k=.1;
-  const s=st.side,wx=st.wx,wy=st.wy;
-  /* his arms only reach and swing while he turns: held with the bearing force of a press-up they would push him up
-     onto them (sitting up on one hand) rather than let him go over */
-  hold(K.neckF*bw,K.armF*bw*K.reachF,K.legF*bw,cap);
-  /* the frame he turns to: on his front, his head where it is; while more on his back than his front, three-quarters
-     over (so that he goes over the side he chose) */
-  if(fz>-.2)frameTo(FC,ex,ey,0,wx,wy,-1);else frameTo(FC,ex,ey,0,0,0,-1);
-  for(let j=0;j<9;j++)FH[j]=FC[j];
-  /* he goes over his near shoulder and his near hip, which stay on the ground */
-  const ns=s>0?1:0,fs=1-ns,sh=(ns?RSH:LSH)*3,ch=CHE*3;
-  block(b,CHE,LSH,RSH,MC,FC,null,null,null,vHigh,vSide,wMax,ns?RSH:LSH);
-  block(b,PEL,LHI,RHI,MP,FH,null,null,null,vHigh,vSide,wMax*K.hipsLag,ns?RHI:LHI);
-  /* the near arm (the side he rolls to) goes up past his head along the ground, out of the way of the roll: kept by
-     his side or bent under him it would prop him up on it or be rolled onto. The far one swings across his chest and
-     over (its weight goes with the roll), and only once he is past his side comes down to the ground under its
-     shoulder, where it will push: a hand put down in front of him while he is still on his side would push him back. */
-  const na=K.armReach*arm*.85,fsh=(fs?RSH:LSH)*3;
-  armAt(b,ns,p[sh]+ex*na+wx*.1,p[sh+1]+ey*na+wy*.1,gz[ns?RWR:LWR]+b.rj[LWR],0,0,1);
-  if(fz>K.over)armAt(b,fs,p[ch]+ex*.15+wx*.35,p[ch+1]+ey*.15+wy*.35,p[ch+2]+.25,-ex,-ey,0);
-  else armAt(b,fs,p[fsh]+ex*K.handFwd+wx*.08,p[fsh+1]+ey*K.handFwd+wy*.08,gz[fs?RWR:LWR]+b.rj[LWR],-ex,-ey,.6);
-  /* his knees drawn up and bent, held so in his hips' own frame so that they go over with his hips; the far knee falls
-     across the way he goes. (Reaching for a place on the ground instead, his legs would straighten as his hips lift
-     and push them up into a bridge.) */
-  for(let k=0;k<2;k++){
-   const far=k!==ns?1:0,T=k?RT:LT;
-   aim(T,K.hookT[0],s*(far?K.hookT[1]:0),K.hookT[2]);aim(T+1,K.hookS[0],s*(far?K.hookS[1]:0),K.hookS[2]);
-  }
-  /* his head lifts off the ground with the roll (bent to the side it would be pushed into the ground and hold him); his
-     trunk straight, a little twisted the way he goes (curled forward, it sat him up instead of turning him over) */
-  aim(HD,.3,0,.95);
-  aim(TU,0,0,1);aim(TR,-s*.3,.95,0);
- }else if(rs==='push'){
-  R.k=.35;
-  /* his hands under his shoulders, a little ahead and out; then he presses up and draws his knees under his hips */
-  let ready=0;
-  for(let k=0;k<2;k++){
-   const sh=(k?RSH:LSH)*3,sg=k?1:-1,wr=(k?RWR:LWR)*3;
-   const hx=p[sh]+ex*K.handFwd+nx*sg*.04,hy=p[sh+1]+ey*K.handFwd+ny*sg*.04,hz=gz[k?RWR:LWR]+b.rj[LWR];
-   const off=sqrt((p[wr]-hx)*(p[wr]-hx)+(p[wr+1]-hy)*(p[wr+1]-hy));
-   if(handDown(b,k)&&off<K.handNear2)ready+=(k?cap.rArm:cap.lArm)>.3?1:0;
-   armAt(b,k,hx,hy,hz,-ex,-ey,.6);
-  }
-  /* the place of his chest on hands and knees: over his hands at an arm's length; his hips behind it over his knees */
-  const cz=gz[CHE]+b.rj[LWR]+K.armReach*arm-.02,hz=gz[PEL]+b.rj[LKN]+thigh*K.kneelH,shB=(SL[2]+SL[5])*.5+K.handFwd;
-  const hsx=(p[LWR*3]+p[RWR*3])*.5-ex*shB,hsy=(p[LWR*3+1]+p[RWR*3+1])*.5-ey*shB;
-  const dzs=cz-hz,run=sqrt(Math.max(.01,L[0]*L[0]-dzs*dzs));
-  const pxT=hsx-ex*run,pyT=hsy-ey*run;
-  /* the knees: under the hips' place; until both are within reach of it, the hips are not lifted */
-  let kneesIn=true;
-  for(let k=0;k<2;k++){
-   const h=(k?RHI:LHI)*3,kn=(k?RKN:LKN)*3,hx=pxT+(p[h]-p[PEL*3]),hy=pyT+(p[h+1]-p[PEL*3+1]);
-   if((p[kn]-hx)*ex+(p[kn+1]-hy)*ey<-K.kneeBack)kneesIn=false;
-   kneelAt(b,k,hx,hy,-ex,-ey);
-  }
-  frameTo(FC,ex,ey,dzs/run*.6,0,0,-1);frameTo(FH,ex,ey,dzs/run,0,0,-1);
-  if(ready>=1)block(b,CHE,LSH,RSH,MC,FC,hsx,hsy,cz,vLow,vSide,wMax);
-  /* his hips: lifted over his knees once those are under them; until then only turned to face the ground with his
-     chest, about the hip he lies on */
-  if(ready>=1&&kneesIn)block(b,PEL,LHI,RHI,MP,FH,pxT,pyT,hz,vLow,vSide,wMax);
-  else if(MP[2]>-.8)block(b,PEL,LHI,RHI,MP,FH,null,null,null,vLow,vSide,wMax,MP[5]<0?RHI:LHI);
-  aim(HD,-.25,0,.97);aim(TU,0,0,1);aim(TR,0,1,0);   // his head up off the ground, looking ahead
- }else if(rs==='step'){
-  R.k=.6;
-  /* hands and the other knee stay; his forward foot comes through to the ground under his chest */
-  for(let k=0;k<2;k++){const wr=(k?RWR:LWR)*3;armAt(b,k,p[wr],p[wr+1],gz[k?RWR:LWR]+b.rj[LWR],-ex,-ey,.6);}
-  const ok=OK*3,lh=LH*3,sg=lead?1:-1;
-  kneelAt(b,lead?0:1,p[ok],p[ok+1],-ex,-ey);
-  const tx=p[lh]+ex*K.stepFwd+nx*sg*K.stepOut,ty=p[lh+1]+ey*K.stepFwd+ny*sg*K.stepOut;
-  const behind=(p[LA*3]-p[LH*3])*ex+(p[LA*3+1]-p[LH*3+1])*ey<.1;
-  legAt(b,lead,tx,ty,gz[LA]+b.rj[LAN]+(behind?K.stepUp:0),ex,ey,1.2);
-  /* his trunk held where it is on his hands and knees, his hips a little higher to let the foot through */
-  const cz=gz[CHE]+b.rj[LWR]+K.armReach*arm-.02,hz=gz[PEL]+b.rj[LKN]+thigh*K.kneelH;
-  const dzs=cz-hz,run=sqrt(Math.max(.01,L[0]*L[0]-dzs*dzs));
-  frameTo(FC,ex,ey,dzs/run*.6,0,0,-1);frameTo(FH,ex,ey,dzs/run,0,0,-1);
-  block(b,CHE,LSH,RSH,MC,FC,p[CHE*3],p[CHE*3+1],cz,vLow,vSide,wMax);
-  block(b,PEL,LHI,RHI,MP,FH,p[PEL*3],p[PEL*3+1],hz,vLow,vSide,wMax);
-  aim(HD,-.25,0,.97);aim(TU,0,0,1);aim(TR,0,1,0);   // his head up off the ground, looking ahead
- }else{
-  R.k=.8;
-  if(!S){R.done=true;R.k=1;}
-  else{
-   /* up into the pose he ends in, turned about its forward foot to the way he faces and moved along the ground to put
-      that foot where his is (a man who has rolled over gets up facing the way his rolling left him, not the way he
-      faced when he fell) */
-   senseOf(S,MPS,MCS,AS,HS,SS);
-   {let fx=MPS[0],fy=MPS[1];const fn=sqrt(fx*fx+fy*fy);let c=1,sn=0;
-    if(fn>1e-6){fx/=fn;fy/=fn;c=fx*ex+fy*ey;sn=fx*ey-fy*ex;}
-    const ax=S[LA*3],ay=S[LA*3+1],dx=st.fx-ax,dy=st.fy-ay;
-    for(let i=0;i<NJ;i++){const x=S[i*3]-ax,y=S[i*3+1]-ay;S[i*3]=ax+c*x-sn*y+dx;S[i*3+1]=ay+sn*x+c*y+dy;}
-    R.dx=dx;R.dy=dy;R.turn[0]=c;R.turn[1]=sn;R.about[0]=ax;R.about[1]=ay;}
-   senseOf(S,MPS,MCS,AS,HS,SS);
-   for(let j=0;j<D3;j++)G[j]=AS[j];
-   /* where his weight is over his forward foot (ahead of it, positive) */
-   const cv0=FL.centre(b,CEN),back=(cv0.x-st.fx)*ex+(cv0.y-st.fy)*ey,Ph=S[PEL*3+2]-gz[PEL];
-   /* his trunk: his hips and his chest, each a block, to their places and their turn in the pose */
-   block(b,PEL,LHI,RHI,MP,MPS,S[PEL*3],S[PEL*3+1],S[PEL*3+2],vHigh,vSide,wMax);
-   block(b,CHE,LSH,RSH,MC,MCS,S[CHE*3],S[CHE*3+1],S[CHE*3+2],vHigh,vSide,wMax);
-   /* his forward foot stays where it is planted: the leg from his hip to it, its knee forward and the pose's way */
-   const sa=LA*3,sk=LK*3,sh=LH*3;
-   legAt(b,lead,st.fx,st.fy,gz[LA]+b.rj[LAN],ex+S[sk]-(S[sh]+S[sa])*.5,ey+S[sk+1]-(S[sh+1]+S[sa+1])*.5,S[sk+2]-(S[sh+2]+S[sa+2])*.5);
-   /* the other leg: kneeling where it knelt while his hips are low; once he is most of the way up with his weight
-      over his forward foot, it comes through to where the pose has its foot, lifted clear, and stands there */
-   const ok=OK*3,oa=OA*3,oh=(lead?LHI:RHI)*3,ot=lead?LT:RT,ol=lead?0:1;
-   if(!st.rear&&hp>Ph*K.rearUp&&back>-K.overFeet)st.rear=o.t;
-   if(st.rear){
-    const gx=S[oa],gy=S[oa+1],d=sqrt((p[oa]-gx)*(p[oa]-gx)+(p[oa+1]-gy)*(p[oa+1]-gy));
-    const ox=S[ok]-(S[oh]+S[oa])*.5,oy=S[ok+1]-(S[oh+1]+S[oa+1])*.5,oz=S[ok+2]-(S[oh+2]+S[oa+2])*.5;
-    legAt(b,ol,gx,gy,gz[OA]+b.rj[OA]+(d>K.footSlip?K.stepUp*Math.min(1,d/.3):0),ex+ox,ey+oy,oz);
-   }else if(onG(b,OK))kneelAt(b,ol,p[ok],p[ok+1],-ex,-ey);
-   else if(!onG(b,OA)){aimW(ot,MP,S[ok]-p[oh],S[ok+1]-p[oh+1],S[ok+2]-p[oh+2]);aimW(ot+1,MP,S[oa]-S[ok],S[oa+1]-S[ok+1],S[oa+2]-S[ok+2]);}
-   /* His hands stay down and push him back and up until his weight is back over his feet (his centre of mass behind
-      his forward foot): let go sooner and he pitches forward onto his face. A hand kept down past the length of its
-      arm would hold him down, so it lets go then too. Then they take the pose's own hold, against his chest. */
-   for(let k=0;k<2;k++){
-    const wr=(k?RWR:LWR)*3,sh2=(k?RSH:LSH)*3;
-    const d=sqrt((p[wr]-p[sh2])*(p[wr]-p[sh2])+(p[wr+1]-p[sh2+1])*(p[wr+1]-p[sh2+1])+(p[wr+2]-p[sh2+2])*(p[wr+2]-p[sh2+2]));
-    if(back>-K.overFeet&&handDown(b,k)&&d<K.armReach*arm*.95)armAt(b,k,p[wr],p[wr+1],p[wr+2],-ex,-ey,.6);
-   }
-   /* how near he is to it: what bears and carries him (his trunk, head and legs) within doneMax, his arms (light, and
-      put in place by the held body's own springs in a few hundredths of a second) within doneArm */
-   let mx=0,ma=0,sum=0;
-   for(let i=0;i<NJ;i++){
-    const o3=i*3,d=sqrt((p[o3]-S[o3])*(p[o3]-S[o3])+(p[o3+1]-S[o3+1])*(p[o3+1]-S[o3+1])+(p[o3+2]-S[o3+2])*(p[o3+2]-S[o3+2]));
-    if(i===LEL||i===LWR||i===REL||i===RWR){if(d>ma)ma=d;}else if(d>mx)mx=d;
-    sum+=d;
-   }
-   const mean=sum/NJ;st.off=mx>ma?mx:ma;st.offMean=mean;
-   R.k=.8+.2*Math.max(0,Math.min(1,1-(mx-K.doneMax)/.5));
-   const cv=FL.centre(b,CEN),sp=sqrt(cv.vx*cv.vx+cv.vy*cv.vy+cv.vz*cv.vz);
-   if(mx<=K.doneMax&&ma<=K.doneArm&&mean<=K.doneMean&&sp<K.doneV){R.done=true;R.k=1;st.done=o.t;}
-  }
- }
- /* What the effort works on carries more than itself: his head, his arms, the inner masses of his trunk hang from the
-    parts it moves, and the solver's effort holds up only each part's own weight. So the weight of what hangs from
-    them (off the ground, not worked on) is shared out over the parts worked on as a lift of its own; without it a
-    man rising off his knee would be held bent over by the weight of his own head and arms, and one pressing up off
-    his hands would rise at a fraction of his pace. As hard as all that, at most, as what bears him on the ground lets
-    him: b.ga. Rolling over he lies on the ground, and what hangs off his trunk lies there too. */
- let md=0;CAR.fill(0);
- for(let i=0;i<FL.NP;i++){
-  if(i<NJ&&b.gk[i]>0){md+=m[i];continue;}
-  if(b.p[i*3+2]-b.gz[i]-b.rj[i]<K.bear*2||b.sup[i]===1)continue;     // on the ground: it bears itself
-  let c=HANG[i];while(c>=0&&!(b.gk[c]>0))c=HANG[c];                  // the nearest worked part it hangs from
-  if(c>=0)CAR[c]+=m[i];
- }
- if(rs!=='turn')for(let i=0;i<NJ;i++)if(b.gk[i]>0&&CAR[i]>0)b.goal[i*3+2]+=gr*CAR[i]/m[i]/(K.upGain*K.upGain);
- b.ga=md>0?F/md:0;
- if(b.ga<gr*.5)b.ga=0;
- drive(b,st,dt);
- if(R.done)quiet(b);
- return R;
-}
-const CEN     ={},TRUNKJ=[PEL,CHE,NEC,LSH,RSH,LHI,RHI];
-/* what each part hangs from, towards his pelvis (-1: not carried); the last two are the inner masses of his belly and
-   chest. His legs are not carried: a leg off the ground is one he is putting down, and holding its weight up as well
-   would lift his hips and the knee he means to kneel on off the ground. */
-const HANG=[-1,PEL,CHE,NEC,CHE,LSH,LEL,CHE,RSH,REL,PEL,-1,-1,PEL,-1,-1,PEL,CHE],CAR=new Float64Array(NJ);
-
-root.CinderFleshMoves={version:1,K,fall,lie,rise,canRise,heading,weightOn};
+/* ref: where the movement has the last man to get up this step (sixteen joints, the world), for drawing over him, his
+   limbs swung round where they had fallen behind (swing()); ref0: the same before they were */
+const REF0=new Float64Array(N3);
+root.CinderFleshMoves={version:1,K,fall,lie,rise,canRise,heading,weightOn,ref:QR,ref0:REF0};
 if(typeof module!=='undefined'&&module.exports)module.exports=root.CinderFleshMoves;
 })(typeof globalThis!=='undefined'?globalThis:this);

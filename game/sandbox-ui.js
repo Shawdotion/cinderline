@@ -55,7 +55,7 @@ const TOOLS       =[
   '<label>Men <input id="sfStick" type="number" min="1" max="64" value="8"></label><label>from <input id="sfHeight" type="number" min="20" max="7600" placeholder="its own"> m up</label>'+
   '<label>Vehicle <select id="sfDropVeh">'+(AIRM&&AIRM.heavy?AIRM.heavy.classes:[]).map((c     )=>'<option value="'+c+'">'+className(c)+'</option>').join('')+'</select></label>'+
   '<label>By hand <select id="sfHandWay"><option value="line">on static lines</option><option value="halo">in free fall</option><option value="haho">opening high</option></select></label>'],
- ['LOOSE THINGS','thg',[['thing:sandbag','Sandbag'],['thing:crate','Crate'],['thing:chest','Heavy crate'],['thing:drum','Drum'],['thing:shape','A shape']],
+ ['LOOSE THINGS','thg',[['thing:sandbag','Sandbag'],['thing:crate','Crate'],['thing:chest','Heavy crate'],['thing:drum','Drum'],['thing:shape','A shape'],['thing:solid','A regular solid'],['thing:star','A Kepler star'],['thing:stick','A stick'],['thing:branch','A branch']],
   '<label>How many <input id="sfThings" type="number" min="1" max="20" value="1"></label><label>let fall from <input id="sfFall" type="number" min="0" max="500" value="0"> m</label>'],
  /* the battle's own call for fire on the point clicked (sandbox.ts adminFire): its battery, its observer, its time of flight */
  ['FIRE SUPPORT','fire',[['fire:mortar','Mortars'],['fire:gun','Guns'],['fire:air','Air strike'],['fire:illum','Illumination']],'<label><input id="sfClose" type="checkbox"> danger close</label>'],

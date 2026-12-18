@@ -7,23 +7,38 @@
    will face over the next second, the step's phase), each made comparable with the rest (moves-db.js). A query is the
    same 29 numbers for the man in the battle, now. The search finds the row whose features are nearest:
 
-       cost(r) = sum over d of (q[d] - ft[r][d])^2          (in 64 bits, d in order)
+       cost(r) = sum over d of (q[d] - f[r][d])^2           (in 64 bits, d in order; f[r] the row's features)
 
    and the man is drawn from that row on, if it beats the row he is playing (the continuation).
 
-   EXACT, AND CHEAP. Costing all 13,608 rows is 400,000 subtractions a man a tenth of a second. The rows lie in boxes:
-   each run of 16 rows has, for each feature, its least and its most, and so has each run of 64. The nearest a row in a
-   box could possibly be is the box's BOUND, the sum of the squared gaps from the query to each feature's [least, most]
-   (nought where the query lies inside). Rows close in a take are close in features, so a box is tight, and a box whose
-   bound is no better than the best row found so far is passed over without a row of it being looked at. Nothing is
-   guessed: the answer is the row costing every row gives, the same row and the same bits (tests/test-instep-core.cjs
-   holds it to that loop).
-   - Why the bound holds to the last bit: phases.rs bound.
+   EXACT, AND CHEAP. Costing all 23,480 rows is 730,000 subtractions a search. The rows lie in SLOTS, laid by where
+   they lie (moves-db.js: near rows in one box), and each run of 16 slots has, for each feature, its least and its
+   most over the rows in them, and so has each run of 64. The nearest a row in a box could possibly be is the box's
+   BOUND, the sum of the squared gaps from the query to each feature's [least, most] (nought where the query lies
+   inside). A box whose bound is over the best row found so far is passed over without a row of it being looked at.
+   Nothing is guessed: the answer is the row costing every row gives, the same row and the same bits
+   (tests/test-instep-core.cjs holds it to that loop).
+   - Cheaper (In step, 2026-12-17; tools/moves/searchbench.cjs measures it). Each box of 64 is first bounded over the
+     five most telling features alone (fo: the order the features are added in), which is a bound too, and the boxes
+     are opened least first (a heap); the best found in the first is nearly the answer, and once the least box left is
+     over it, so is every box after it, and the search ends. Every sum, a box's or a row's, adds the features most
+     telling first, so it is over the best, and stopped, sooner.
+   - Laid as read (2026-12-17). The store keeps what the search reads by slot, in the order it is read
+     (moves-schema.js): a box's rows side by side, each row's features in the order they are added, each box's least
+     and most of a feature side by side. Laid by row, a box's 16 rows were 16 places in 2.9 MB of features, and in the
+     battle, where other work has the memory between one search and the next, the search waited on each. The sums are
+     the same sums in the same order: the same answer, rows costed and boxes passed over.
+   - Why that order changes no answer: a sum stopped early is only ever stopped over LIM = best x (1 + 2^-40). Each
+     difference, square and addition rounds once, so a sum of 31 squares, added in any order, is within 33 x 2^-53 of
+     its exact value (none of them is negative), and a gap is no more than the difference it bounds: so a part of a
+     box's bound over LIM puts every row in it, its cost added in the features' own order, over the best. 2^-40 is
+     8,192 x 2^-53, more than a hundred times the 67 x 2^-53 that the two sums' roundings and LIM's can make together.
+     A row not stopped is costed whole in the features' own order (THE COST), and that cost alone decides.
    - Why the continuation is the bar: a jump costs a join in the drawing, so it is taken only to a row strictly nearer
      than the one playing on; and with that cost as the best from the start, most boxes are passed over at once.
-   - Why ties go to the first: a row replaces the best only when it is strictly under it, and the rows are met in
-     their order. Two rows the same (a man standing still, a frame and its neighbour) give the earlier one; the
-     continuation keeps its place against a row that only equals it.
+   - Why ties go to the first: the boxes are met in any order, so a row replaces the best when it costs less, or the
+     same and comes first in the recording. Two rows the same (a man standing still, a frame and its neighbour) give
+     the earlier one; the continuation keeps its place against a row that only equals it.
 
    THE SAMPLE. The pose between row i and the next in its take, a of the way on: pose[i] + (pose[j] - pose[i]) * a.
 
@@ -39,63 +54,115 @@ const R_BEST=ri.best,R_COST=ri.cost,R_CUR=ri.curCost,R_COSTED=ri.costed,R_SKIP16
 const countOf=(x: any)=>x>0?Math.floor(x):0;
 
 function twin(z: any,L: any){
- /* THE COST of row r against the query: every feature, in order. Taken whole for the row playing now (the bar). */
- function cost(q: any,ft: any,r: number){
-  const o=r*NF;let s=0;
-  for(let d=0;d<NF;d++){const e=q[d]-ft[o+d];s=s+e*e;}
-  return s;
+ /* THE COST of the row in slot s against the query: every feature, in its own order, d = 0 to 30, read where the slot
+    keeps it (POS[d]). Taken whole for the row playing now (the bar) and for a row not stopped. */
+ function cost(q: any,fs: any,s: number){
+  const o=s*NF;let t=0;
+  for(let d=0;d<NF;d++){const e=q[d]-fs[o+POS[d]];t=t+e*e;}
+  return t;
  }
- /* THE BOUND of box b: the sum, in the same order, of the squared gap from the query to each feature's [least, most],
-    nought inside; stopped once it is not under the best (the sum only grows: the box is passed over all the same). No
-    row of the box costs less, as the machine computes both (phases.rs says why). The gap is (a + |a|)/2 + (c + |c|)/2
-    of a = least - q and c = q - most: exactly the one of them that is over nought, or nought, where the least is no
-    more than the most, with no branch that goes one way or the other at random feature by feature (phases.rs has the
-    measure). */
- function bound(q: any,lo: any,hi: any,b: number,best: number){
-  const o=b*NF;let s=0;
-  for(let d=0;d<NF;d++){
-   const x=q[d],a=lo[o+d]-x,c=x-hi[o+d];
-   const g=(a+Math.abs(a))*0.5+(c+Math.abs(c))*0.5;
-   s=s+g*g;
-   if(!(s<best))break;
+ /* THE ORDER the features are added in: fo when it is a permutation of 0 to 30, else their own, read each search; POS
+    where each feature is in it. A broken order is never used, as it could add a feature twice and another not at all.
+    The query is put in it too (QO), so that a row's sum and a box's bound read their numbers one after another. */
+ const FO=new Int32Array(NF),POS=new Int32Array(NF),QO=new Float64Array(NF);
+ function order(){
+  const fo=z.fo;let seen=0,good=true;
+  for(let k=0;k<NF;k++){
+   const v=fo[k];
+   if(!(v>=0&&v<NF)||Math.floor(v)!==v){good=false;break;}
+   if(((seen>>>v)&1)!==0){good=false;break;}
+   seen=seen|(1<<v);FO[k]=v;
   }
-  return s;
+  if(!good)for(let k=0;k<NF;k++)FO[k]=k;
+  for(let k=0;k<NF;k++)POS[FO[k]]=k;
  }
- /* THE SEARCH: the bar, then the boxes of 64 in turn, each one's boxes of 16, each one's rows, all by index. A box
-    whose bound is not under the best is passed over whole; an ok row's cost is stopped once its partial sum is not
-    under the best (the sum only grows); a row strictly under the best is the best. Where the stops fall changes how
-    much is added up, never the answer: res is the same with them or without. */
+ /* THE GAP from x to [lo, hi], squared: (a + |a|)/2 + (c + |c|)/2 of a = lo - x and c = x - hi is exactly the one of
+    them over nought, or nought, where lo is no more than hi, with no branch that goes one way or the other at random
+    feature by feature (phases.rs has the measure). */
+ /* THE HEAP of boxes of 64 waiting, by their first bound pb, least first, the lower box first where two are the same. */
+ function down(i: number,m: number){
+  const pb=z.pb,hp=z.hp;
+  for(;;){
+   const l=2*i+1;
+   if(l>=m)return;
+   let c=l;
+   const r=l+1;
+   if(r<m&&(pb[hp[r]]<pb[hp[l]]||pb[hp[r]]===pb[hp[l]]&&hp[r]<hp[l]))c=r;
+   if(pb[hp[c]]<pb[hp[i]]||pb[hp[c]]===pb[hp[i]]&&hp[c]<hp[i]){const t=hp[i];hp[i]=hp[c];hp[c]=t;i=c;}
+   else return;
+  }
+ }
+ /* THE SEARCH: the bar; each box of 64 bounded over the first K0 features of the order; the boxes opened least first,
+    each one's bound finished, then its boxes of 16, then their rows, every sum stopped once it is over LIM. A row not
+    stopped is costed whole (THE COST), and it is the best when it costs less than the best, or the same and comes
+    first. Where the stops fall changes how much is added up, never the answer. */
+ /* MARG is 1 + 2^-40 written out (exact, as phases.rs has it) */
+ const K0=5,MARG=1.0000000000009094947017729282379150390625;
  function search(){
   const n=countOf(z.ctrl[T_ROWS]),nb=countOf(z.ctrl[T_B16]),ns=countOf(z.ctrl[T_B64]);
-  const q=z.q,ft=z.ft,ok=z.ok;
+  const q=z.q,fs=z.fs,os=z.os,ord=z.ord,so=z.so,sl=z.sl,bl=z.bl,pb=z.pb,hp=z.hp;
   /* the gaits a row may be jumped to for: a row is taken when its ok has one of these bits (1 to 255; else every gait) */
-  const m=z.ctrl[T_MASK],mask=m>=1&&m<=255?Math.floor(m):255;
+  const m0=z.ctrl[T_MASK],mask=m0>=1&&m0<=255?Math.floor(m0):255;
+  order();
+  for(let k=0;k<NF;k++)QO[k]=q[FO[k]];
   let best=Infinity,curCost=-1;
   const c=z.ctrl[T_CUR];
   if(c>=0&&c<n){
-   const r=Math.floor(c),k=cost(q,ft,r);
-   curCost=k;
-   if((ok[r]&mask)!==0)best=k;
+   const sc=so[Math.floor(c)];
+   if(sc>=0&&sc<n){
+    const k=cost(q,fs,sc);
+    curCost=k;
+    if((os[sc]&mask)!==0)best=k;
+   }
   }
-  let at=-1,costed=0,skip16=0,skip64=0;
+  let at=-1,costed=0,skip16=0,open64=0;
+  let lim=best*MARG;
+  /* the first bounds; a box that may hold a row not over LIM waits */
+  let m=0;
   for(let s=0;s<ns;s++){
-   if(!(bound(q,z.slo,z.shi,s,best)<best)){skip64++;continue;}
+   const o=s*NF*2;let v=0;
+   for(let k=0;k<K0;k++){
+    const x=QO[k],a=sl[o+2*k]-x,e=x-sl[o+2*k+1];
+    const g=(a+Math.abs(a))*0.5+(e+Math.abs(e))*0.5;
+    v=v+g*g;
+   }
+   if(!(v>lim)){pb[s]=v;hp[m]=s;m++;}
+  }
+  for(let i=(m>>1)-1;i>=0;i--)down(i,m);
+  while(m>0){
+   const s=hp[0];
+   m--;hp[0]=hp[m];down(0,m);
+   if(pb[s]>lim)break;
+   const o=s*NF*2;let v=pb[s];
+   for(let k=K0;k<NF;k++){
+    const x=QO[k],a=sl[o+2*k]-x,e=x-sl[o+2*k+1];
+    const g=(a+Math.abs(a))*0.5+(e+Math.abs(e))*0.5;
+    v=v+g*g;
+    if(v>lim)break;
+   }
+   if(v>lim)continue;
+   open64++;
    const b1=Math.min(s*PER+PER,nb);
    for(let b=s*PER;b<b1;b++){
-    if(!(bound(q,z.blo,z.bhi,b,best)<best)){skip16++;continue;}
-    const r1=Math.min(b*B16+B16,n);
-    for(let r=b*B16;r<r1;r++){
-     if((ok[r]&mask)!==0){
-      costed++;
-      const o=r*NF;
-      let sum=0;
-      for(let d=0;d<NF;d++){
-       const e=q[d]-ft[o+d];
-       sum=sum+e*e;
-       if(!(sum<best))break;
-      }
-      if(sum<best){best=sum;at=r;}
-     }
+    const ob=b*NF*2;let w=0;
+    for(let k=0;k<NF;k++){
+     const x=QO[k],a=bl[ob+2*k]-x,e=x-bl[ob+2*k+1];
+     const g=(a+Math.abs(a))*0.5+(e+Math.abs(e))*0.5;
+     w=w+g*g;
+     if(w>lim)break;
+    }
+    if(w>lim){skip16++;continue;}
+    const i1=Math.min(b*B16+B16,n);
+    for(let i=b*B16;i<i1;i++){
+     const r=ord[i];
+     if(!(r>=0&&r<n))continue;
+     if((os[i]&mask)===0)continue;
+     costed++;
+     const ro=i*NF;let sum=0,k=0;
+     for(;k<NF;k++){const e=QO[k]-fs[ro+k];sum=sum+e*e;if(sum>lim)break;}
+     if(k<NF)continue;
+     const full=cost(q,fs,i);
+     if(full<best||full===best&&at>=0&&r<at){best=full;at=r;lim=best*MARG;}
     }
    }
   }
@@ -105,7 +172,7 @@ function twin(z: any,L: any){
   res[R_CUR]=curCost;
   res[R_COSTED]=costed;
   res[R_SKIP16]=skip16;
-  res[R_SKIP64]=skip64;
+  res[R_SKIP64]=ns-open64;
  }
  /* THE SAMPLE: the pose at t, held within the rows; nothing written when there are none. Not over nought (nought, -0,
     NaN) is the first row, made +0, so that t - floor(t) is the same zero in both halves. */
@@ -141,6 +208,8 @@ function fuzz(seed: any){
  return{caps:{db:n+room,bx:nb+room,bb:ns+room},steps:3,init(v: any){
   const big=kind===3?1000:1,smooth=kind!==2;
   const x=new Float64Array(NF);
+  /* the rows' features and oks, by row (the store keeps them by slot: laid below as moves.js put lays them) */
+  const F=new Float32Array(n*NF),OK=new Uint8Array(n);
   let take=0;
   for(let r=0;r<n;r++){
    const id=100+r;
@@ -148,34 +217,58 @@ function fuzz(seed: any){
    take--;
    const same=r>0&&die(id,2)<.08;
    for(let d=0;d<NF;d++){
-    if(same){v.ft[r*NF+d]=v.ft[(r-1)*NF+d];continue;}
+    if(same){F[r*NF+d]=F[(r-1)*NF+d];continue;}
     if(smooth)x[d]+=(die(id,40+d)-.5)*.2*big;else x[d]=(die(id,40+d)-.5)*4*big;
-    v.ft[r*NF+d]=x[d];
+    F[r*NF+d]=x[d];
    }
-   v.ok[r]=kind===4?0:kind===5?1:die(id,3)<.9?1+Math.floor(die(id,5)*3):0;
+   OK[r]=kind===4?0:kind===5?1:die(id,3)<.9?1+Math.floor(die(id,5)*3):0;
    v.nx[r]=kind===6?Math.floor(die(id,4)*(n+8))-4:take>0&&r+1<n?r+1:-1;
    for(let k=0;k<NP;k++)v.pose[r*NP+k]=(die(id,80+k)-.5)*3;
   }
-  /* the boxes, each feature's least and most over its rows */
-  const make=(lo: any,hi: any,per: number,count: number)=>{
-   for(let b=0;b<count;b++)for(let d=0;d<NF;d++){
+  /* the slots: the rows in their order, shuffled (as moves-db.js lays them, by where they lie, any order will do), or
+     broken (rows past the end, before the first, one row twice: the search must still be its twin) */
+  for(let i=0;i<n;i++)v.ord[i]=i;
+  if(die(9,1)<.7)for(let i=n-1;i>0;i--){const j=Math.floor(die(9,10+i)*(i+1)),t=v.ord[i];v.ord[i]=v.ord[j];v.ord[j]=t;}
+  if(kind===11&&n>0)for(let k=0;k<3;k++)v.ord[Math.floor(die(9,5000+k)*n)]=[n+2,-3,0][k];
+  /* the order the features are added in: their own, a shuffle of them, or broken (a feature twice, one past the
+     last, a half) */
+  const fk=Math.floor(die(8,1)*5);
+  for(let k=0;k<NF;k++)v.fo[k]=k;
+  if(fk>=1)for(let k=NF-1;k>0;k--){const j=Math.floor(die(8,10+k)*(k+1)),t=v.fo[k];v.fo[k]=v.fo[j];v.fo[j]=t;}
+  if(fk===3)v.fo[Math.floor(die(8,2)*NF)]=v.fo[0];
+  if(fk===4)v.fo[Math.floor(die(8,2)*NF)]=[NF,2.5,-1][Math.floor(die(8,3)*3)];
+  /* laid as the search reads: the order put lays in (fo when it is one, else the features' own), a slot's row's
+     features in it and its ok, each row's slot (rows in no slot have none; kind 11 breaks one more), and the boxes,
+     each feature's least and most over the rows in their slots, side by side (slots with no row keep any numbers) */
+  const FO=new Int32Array(NF);let seen=0,good=true;
+  for(let k=0;k<NF;k++){const f=v.fo[k];if(!(f>=0&&f<NF)||Math.floor(f)!==f||((seen>>>f)&1)!==0){good=false;break;}seen=seen|(1<<f);FO[k]=f;}
+  if(!good)for(let k=0;k<NF;k++)FO[k]=k;
+  for(let r=0;r<n;r++)v.so[r]=-1;
+  for(let i=0;i<n;i++){
+   const r=v.ord[i];
+   if(r>=0&&r<n){v.so[r]=i;v.os[i]=OK[r];for(let k=0;k<NF;k++)v.fs[i*NF+k]=F[r*NF+FO[k]];}
+   else{v.os[i]=1;for(let k=0;k<NF;k++)v.fs[i*NF+k]=(die(9,7000+i*NF+k)-.5)*4;}
+  }
+  if(kind===11&&n>0)v.so[Math.floor(die(9,6000)*n)]=[n+5,-2,n][Math.floor(die(9,6001)*3)];
+  const make=(L: any,per: number,count: number)=>{
+   for(let b=0;b<count;b++)for(let k=0;k<NF;k++){
     let a=Infinity,c=-Infinity;
-    const r1=Math.min(n,b*per+per);
-    for(let r=b*per;r<r1;r++){const f=v.ft[r*NF+d];if(f<a)a=f;if(f>c)c=f;}
+    const i1=Math.min(n,b*per+per);
+    for(let i=b*per;i<i1;i++){const r=v.ord[i];if(!(r>=0&&r<n))continue;const f=v.fs[i*NF+k];if(f<a)a=f;if(f>c)c=f;}
     if(!(a<=c)){a=0;c=0;}
-    lo[b*NF+d]=a;hi[b*NF+d]=c;
+    L[b*NF*2+2*k]=a;L[b*NF*2+2*k+1]=c;
    }
   };
-  make(v.blo,v.bhi,B16,nb);make(v.slo,v.shi,B64,ns);
-  if(kind===7)for(let k=0;k<nb*NF;k++){v.blo[k]=(die(5,k)-.5)*6;v.bhi[k]=(die(6,k)-.5)*6;}
-  if(kind===8&&nb>0){const k=Math.floor(die(7,1)*nb*NF);v.blo[k]=v.bhi[k]+.25;}
+  make(v.bl,B16,nb);make(v.sl,B64,ns);
+  if(kind===7)for(let k=0;k<nb*NF;k++){v.bl[2*k]=(die(5,k)-.5)*6;v.bl[2*k+1]=(die(6,k)-.5)*6;}
+  if(kind===8&&nb>0){const k=Math.floor(die(7,1)*nb*NF);v.bl[2*k]=v.bl[2*k+1]+.25;}
   v.ctrl[T_ROWS]=n;
   v.ctrl[T_B16]=kind===9?Math.max(0,nb-1):nb;
   v.ctrl[T_B64]=kind===10?Math.max(0,ns-1):ns;
   /* the query */
   const qk=Math.floor(die(2,1)*4),near=n>0?Math.floor(die(2,2)*n):0;
   for(let d=0;d<NF;d++){
-   const at=qk<2&&n>0?v.ft[near*NF+d]:0;
+   const at=qk<2&&n>0?F[near*NF+d]:0;
    v.q[d]=qk===0?at+(die(2,10+d)-.5)*.05:qk===1?at:qk===2?(die(2,10+d)-.5)*6*big:d===5?1e200:(die(2,10+d)-.5)*6;
   }
   /* the row playing now, and the place to sample */
@@ -184,8 +277,10 @@ function fuzz(seed: any){
   v.ctrl[T_MASK]=[0,1,2,3,255,2.5,-1,300][Math.floor(die(3,4)*8)];
   const tk=Math.floor(die(4,1)*6);
   v.ctrl[T_T]=tk===0?-.5:tk===1?n+3:tk===2?-0:tk===3?Math.floor(die(4,2)*n):die(4,2)*(n-1);
-  /* what a phase leaves alone stays as it was: the answers start as something else than nought */
+  /* what a phase leaves alone stays as it was: the answers start as something else than nought, and so does the
+     search's heap (what a search leaves in it must be its twin's too) */
   for(let k=0;k<8;k++)v.res[k]=7;
+  for(let k=0;k<v.pb.length;k++){v.pb[k]=-2;v.hp[k]=9;}
   for(let k=0;k<NP;k++)v.out[k]=-3;
  }};
 }

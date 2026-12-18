@@ -225,6 +225,12 @@ P.findCover=function(u     ,threat     ,want     ,opts     ){
  for(const c of cands){
   if(c.x<3||c.y<3||c.x>this.map.w-3||c.y>this.map.h-3)continue;
   if(c.fine?this.blocked(c.x,c.y,.26):this.blocked(Math.round(c.x),Math.round(c.y),.3))continue;
+  /* Not in a doorway inside a house: a door frame is a place to fire from beside, not a post (Close Quarters' rule for
+     holding a building). Judged where he would be put: a spot by a jamb, put at the whole metre nearest, was the
+     doorway itself in a house whose doors are on whole metres (decided 2026-12-17: a defender whose leader fell was
+     posted in the doorway between two rooms) */
+  if(this.buildingAt){const px=c.fine?c.x:Math.round(c.x),py=c.fine?c.y:Math.round(c.y),bd=this.buildingAt(px,py);
+   if(bd&&bd.doors&&bd.doors.some((d     )=>(d.x-px)*(d.x-px)+(d.y-py)*(d.y-py)<.36))continue;}
   if(taken.some((t     )=>dist(t,c)<spacing))continue;
   /* `ahead` asks for a spot that gets him somewhere: at least `by` metres nearer `to` than he is. A
      bound that took the best cover near its next point took the corner the man was already lying at,
@@ -433,7 +439,9 @@ P.travelSlots=function(sec     ,men     ,to     ,opts     ){
   if(file){f=-i*s*.8;r=(i%2?.6:-.6);}
   /* staggered: two files either side of the axis, as the formation table lays one (ai-orders.ts formationSlots);
      extended line: abreast either side of the commander */
-  else if(shape==='stagger'){f=-Math.floor(i/2)*s*.9;r=(i%2?1:-1)*s*.55;}
+  else if(shape==='stagger'){f=-Math.floor(i/2)*s*.9;r=(i%2?1:-1)*s*.55;
+   /* (Quick word) through houses each file keeps to the wall on its side (word-of-command.ts P.wallOut) */
+   if(said&&said.walls&&this.wallOut){const sd=i%2?1:-1;r=sd*this.wallOut(T.x+fx*f,T.y+fy*f,rx*sd,ry*sd,Math.abs(r));}}
   else if(shape==='line'){const rank=Math.ceil(i/2),side=i%2?-1:1;f=0;r=i?side*rank*s:0;}
   else{const rank=Math.ceil(i/2),side=i%2?-1:1;f=-rank*s*.7;r=i?side*rank*s*.8:0;}
   f-=back;
@@ -846,7 +854,9 @@ P.holdDrill=function(sec     ,men     ,contact     ,why     ){
       of the next man: a burst that finds one of them should not find three. */
    let cov=idle?this.findCover(u,contact,u,{radius:8,taken,fire:true,spacing:HOLD_GAP}):this.findCover(u,contact,u,{radius:8,taken,fire:true});
    if(!cov&&idle)cov=this.findCover(u,contact,u,{radius:16,taken,fire:true,spacing:HOLD_GAP});
-   p=cov||(idle?this.spreadSpot(u,taken,HOLD_GAP):{x:Math.round(u.x),y:Math.round(u.y)});
+   /* flat where he is: there, not at the whole metre nearest (decided 2026-12-17: rounded, a defender in a room whose
+      leader fell was posted 0.8 m away on the far side of its wall, and would have gone out of the building to it) */
+   p=cov||(idle?this.spreadSpot(u,taken,HOLD_GAP):{x:u.x,y:u.y});
    if(!cov&&idle)until=this.time+8;
   }
   taken.push(p);

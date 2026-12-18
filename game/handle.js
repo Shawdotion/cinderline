@@ -648,6 +648,8 @@
     }
   }
   function holdForce(sim     , t     , h        )       {
+    /* (Each hand) held in his hands each its own, at the points they hold it (grips.ts): its forces are theirs */
+    if (t.gripped) return;
     /* (How to carry anything 7.220) a team's: each man's hands at his own place (grasp.ts) */
     if (t.team) { if (HB.teamHold) HB.teamHold(sim, t, h); return; }
     if (t.pair) { pairHold(sim, t, h); return; }
@@ -1538,7 +1540,8 @@
   /* What his hands would do with the thing he looks at, or why they cannot: {ok, words} (words for the player) */
   P.playerCanTake = function (           u     , t     )      {
     if (!HB.on || !TH.on || !u || !t) return { ok: false, words: '' };
-    const what = theOf(t.label) + ', ' + Math.round(t.m) + ' kg';
+    /* (Each hand) a thing under a kilo in grams: a 65 g ball read 0.0 kg */
+    const what = theOf(t.label) + ', ' + (t.m < 0.995 ? Math.round(t.m * 1000) + ' g' : (t.m < 9.95 ? t.m.toFixed(1) : Math.round(t.m)) + ' kg');
     /* (Heavy things) a sack in his hand and a sack before him: the second in his other hand */
     const two = !!u.carry && canLift2(this, u, t);
     if (u.carry && !two) return { ok: false, words: u.carry2 ? 'Both his hands are full' : 'His hands are full' };

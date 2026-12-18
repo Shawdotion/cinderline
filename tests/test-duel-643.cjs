@@ -43,13 +43,19 @@ test('One a side is the old duel: a list of one fights the same fight as a fight
 test('A side is beaten only when every man on it is down',()=>{
  let ended=0;
  for(const seed of [1,2,3]){
-  const s=fight({arena:'field',a:F('army','wiry','expert','katana','cold'),b:N(3,F('walker'))},seed,90);
+  /* stepped as the page steps it (stepSeconds), and given three minutes: with the infected's bodies (Flesh and bone) a
+     walker bites only where its mouth gets to, and a cut to the head ends one only through the hindbrain, so three
+     walkers against a swordsman take one to three minutes (48 to 86 s at a sixtieth, 2026-12-17). Stepped by a
+     thirtieth their holds slip open more often (a hand's slide at the end of a step grows with the step: the 90th
+     percentile 5.1 cm at a thirtieth, 1.5 at a sixtieth) and the fight runs longer still. */
+  const s=make({arena:'field',a:F('army','wiry','expert','katana','cold'),b:N(3,F('walker'))},seed);
+  const h=s.stepSeconds||1/60;for(let i=0;i<180/h&&!s.result;i++)s.step(h);
   if(!s.result)continue;ended++;
   const up=u=>u.alive&&!u.incapacitated,lost=s.result==='VICTORY'?1:0;
   assert.equal(s.units.filter(u=>u.team===lost&&up(u)).length,0,'seed '+seed+': '+s.result+' with men of the beaten side still up');
   assert(s.units.some(u=>u.team!==lost&&up(u)),'seed '+seed+': nobody of the winners is up');
  }
- assert(ended>=2,'decided in '+ended+' of 3 within 90 s');
+ assert(ended>=2,'decided in '+ended+' of 3 within three minutes');
 });
 
 test('A man with a knife, outnumbered, has not run out of ammunition',()=>{

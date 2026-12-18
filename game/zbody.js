@@ -144,7 +144,8 @@ P.zBody=function(u     ){
   arms:{l:{cap:1,broken:false,hand:true,palsy:false},r:{cap:1,broken:false,hand:true,palsy:false}},
   jaw:false,eyes:{l:true,r:true},cord:null,pelvis:false,collapsed:false,burn:0,
   dprime:kind==='runner'?ZB.runner.dprime:null,lockUntil:0,pending:null,lastPart:null,
-  skull:null};                                     // the head as structures (S.skullModel, below): made at its first hit
+  skull:null,                                      // the head as structures (S.skullModel, below): made at its first hit
+  cuts:null};                                      // (Cold steel 7.392) where blades went in (melee-contact.ts zStrike)
  if(!u.bal)u.bal={mode:'up',until:0,steps:0,fallDir:null,t0:0,solid:false,exAt:-1};
  if(kind==='runner')(this._zRunners||(this._zRunners=[])).push(u);
  return zb;
@@ -251,13 +252,19 @@ P.hitPart=function(u     ,p     ){
    file's body (the 5.3 rule): the whole box, every round in it. Null when nothing in the head stops it.
    (The head as structures, S.skullModel) the band is where this round, from in front of a sound head, ends one (skull.ts
    zone, by the round: w the weapon, its mass, calibre and pellets), over the ground under a head of the battle's size,
-   and aim the band's middle; a lying head as the battle lies it (wounds.ts's box, the head the right way up). */
+   and aim the band's middle; a lying head as the battle lies it (wounds.ts's box, the head the right way up).
+   The men weigh what they are given as a box their rounds fall evenly over (fire-modes.ts shareBand, zombies.ts
+   shareIn). The rounds that end one fill only a share of the band's box, and lie about its middle (the hindbrain's
+   outline, or the bursting middle of the head): so they are given the box of the stops' own area about the middle, the
+   band's shape kept, every round in it an end. From close, laid on the middle, every round ends one, as the tracks
+   do; from far, the same share of a wide spread as the band at its share gave. The band at its share capped the head
+   shot at the share from any range (0.76 for a rifle round, from a yard; decided 2026-12-17). band: the band itself. */
 P.headStopZone=function(posture     ,E     ,w      ){
  const K=CS();
  if(K){
   const Z=skullZone(K,E,w);if(!Z)return null;
-  const o=posture==='prone'?.315:(ZB.stature-K.G.href/2)*(posture==='crouch'?.7:1);
-  return{lo:o+Z.lo,hi:o+Z.hi,w:Z.w,share:Z.share,aim:o+(Z.lo+Z.hi)/2,across:Z.mid};
+  const o=posture==='prone'?.315:(ZB.stature-K.G.href/2)*(posture==='crouch'?.7:1),mid=o+(Z.lo+Z.hi)/2,k=Math.sqrt(Z.share),h=(Z.hi-Z.lo)*k;
+  return{lo:mid-h/2,hi:mid+h/2,w:Z.w*k,share:1,aim:mid,across:Z.mid,band:{lo:o+Z.lo,hi:o+Z.hi,w:Z.w,share:Z.share}};
  }
  const H=S.headModel||{w:.23,h:.29,skull:150},skull=ZB.on?ZB.skull:H.skull;
  if(!(E>=skull))return null;
@@ -382,8 +389,9 @@ P.zKill=function(u     ,reason     ,mode     ,from     ){
    (headStopZone). Off (S.skullModel.on=false), or with skull.js not loaded, the old head to the bit. */
 const SK     ={on:true,
  cblRun:.5,                   // with less of its cerebellum than this it cannot run (EST: running asks the timing walking spares)
- counted:{r:.12,tries:8},     // m (times its head's size): the disc across a counted fragment's line it is drawn on
- stats:{tracks:0,passed:0,contact:0,ends:{},cords:0,eyes:0,jaws:0,palsies:0,blows:0,stabs:0,zones:0}};
+ counted:{r:.146},            // m (times its head's size): the disc across a counted fragment's line it is drawn on, of the
+                              // head box's face (wounds.ts: 0.23 by 0.29 m, the area of a disc of this radius)
+ stats:{tracks:0,passed:0,contact:0,laid:0,toBody:0,lineless:0,ends:{},cords:0,eyes:0,jaws:0,palsies:0,blows:0,stabs:0,zones:0}};
 S.skullModel=SK;
 {const L=S.livingSwitches||(S.livingSwitches=[]);if(!L.includes('skullModel'))L.push('skullModel');}
 function CS(){return SK.on&&ZB.on?((globalThis       ).CinderSkull||null):null;}
@@ -407,6 +415,39 @@ P.zHead=function(u     ){
    A lying head lies the way its solid body's does when that body is down on the ground; else with its crown along its
    facing (as both boxes lie it), face down when it fell forward and up when it fell back (zbody.ts's own fall line). */
 const FR     ={o:[0,0,0],f:[1,0,0],l:[0,1,0],u:[0,0,1]};
+/* AT ARM'S LENGTH. The round leaves the muzzle of the weapon in his hands (muzzles.ts), and with one of them inside the
+   weapon's length the muzzle is inside its head box: the flight meets the box where the round starts, and is laid from
+   there on a point a few centimetres off, steeply up or down (stops.md: 30 rounds of 1549 J at 0.9 m did nothing). A
+   muzzle is not inside a head: the bore is pressed to it, and laid on what he aims at, so the round goes along the
+   line from his eye through the point it was laid on (fall-of-shot.ts keeps how far off that was, p.fos.d; the flown
+   line passes it there, his hold and the lay's own error in it). Without that point (a round not aimed), along his
+   bore as muzzles.ts holds it. The bore alone sent every round of a magazine through one hole, 5 cm off the middle of
+   the face, wherever he aimed (measured 2026-12-17: 30 rounds at 0.9 m through the same cheek). Null when the round did
+   not leave a muzzle inside the box; else {wx, wy, wz} its line, and, laid on a point, {x, y, z} that point. */
+const LAID     ={x:0,y:0,z:0,wx:0,wy:0,wz:0,laid:false},EYE     ={x:0,y:0,z:0};
+function laidAt(sim     ,p     ){
+ const sh=p.kind!=='fragment'&&p.owner!=null&&sim.entity?sim.entity(p.owner):null,mz=sh&&sh._muzzle;
+ if(!mz||mz.ax==null||!(mz.ax||mz.ay||mz.az))return null;
+ const dx=p.x-mz.x,dy=p.y-mz.y,dz=p.z-mz.z;if(dx*dx+dy*dy+dz*dz>=1e-4)return null;
+ LAID.wx=mz.ax;LAID.wy=mz.ay;LAID.wz=mz.az;LAID.laid=false;
+ const f=p.fos,vh=Math.hypot(p.vx||0,p.vy||0);
+ if(f&&f.d>0&&vh>0&&sim.eyeAt){
+  const ax=p.x+p.vx/vh*f.d,ay=p.y+p.vy/vh*f.d,az=p.z+(p.vz||0)/vh*f.d,ey=sim.eyeAt(sh,EYE);
+  const lx=ax-ey.x,ly=ay-ey.y,lz=az-ey.z,l=Math.hypot(lx,ly,lz);
+  if(l>.2){LAID.wx=lx/l;LAID.wy=ly/l;LAID.wz=lz/l;LAID.x=ax;LAID.y=ay;LAID.z=az;LAID.laid=true;}
+ }
+ return LAID;
+}
+/* Which of its boxes (wounds.ts bodyVolumes, the boxes a round meets, turned or not) holds a point; null when none. */
+function regionAt(sim     ,u     ,x     ,y     ,z     ){
+ const V=sim.bodyVolumes?sim.bodyVolumes(u):null;if(!V)return null;
+ for(const b of V){
+  if(b.parts||z<b.z||z>b.z+b.h)continue;
+  const dx=x-b.x,dy=y-b.y,c=b.yc!=null?b.yc:1,s=b.ys!=null?b.ys:0;
+  if(Math.abs(dx*c+dy*s)<=b.w/2&&Math.abs(-dx*s+dy*c)<=b.d/2)return b.region;
+ }
+ return null;
+}
 P.zHeadFrame=function(u     ,out      ,via      ){
  const F=out||{o:[0,0,0],f:[1,0,0],l:[0,1,0],u:[0,0,1]},K=CS();
  const a=u.angle||0,c=CinderDMath.cos(a),s=CinderDMath.sin(a),g=this.heightAt?this.heightAt(u.x,u.y)||0:0;
@@ -448,29 +489,34 @@ function roundOf(sim     ,p     ,E     ){
 /* The track a round makes through its head: {res (skull.ts track's), contact, dir (its line in the world)}, or null when
    its line passes the head by inside the box. Reads the head; skull.ts take writes it (zInjure). */
 P.zHeadRound=function(u     ,p     ,E      ){
- const K=CS();if(!K||!u||!p||p.x==null||p.z==null)return null;
+ const K=CS();if(!K||!u||!p)return null;
  const H=this.zHead(u),F=this.zHeadFrame(u,FR),s=H.s,e=E!=null?E:Math.max(0,p.energy||0);
- let wx=p.vx||0,wy=p.vy||0,wz=p.vz||0,contact=false;
- /* AT ARM'S LENGTH. The round leaves the muzzle of the weapon in his hands (muzzles.ts), and with one of them inside the
-    weapon's length the muzzle is inside its head box: the flight meets the box where the round starts, the same spot
-    every shot, and lays it at a point five centimetres off, at twice its speed and steeply up (stops.md: 30 rounds
-    of 1549 J at 0.9 m did nothing). A muzzle is not inside a head: the bore he laid it on is pressed to it or past it,
-    and the round goes in where the bore points. So a round that met the head box where it left his muzzle is taken
-    along his bore (muzzles.ts manMuzzle's), entering from his side. */
- const sh=p.kind!=='fragment'&&p.owner!=null&&this.entity?this.entity(p.owner):null,mz=sh&&sh._muzzle;
- if(mz&&mz.ax!=null){const dx=p.x-mz.x,dy=p.y-mz.y,dz=p.z-mz.z;if(dx*dx+dy*dy+dz*dz<1e-4&&(mz.ax||mz.ay||mz.az)){wx=mz.ax;wy=mz.ay;wz=mz.az;contact=true;}}
+ let wx=p.vx||0,wy=p.vy||0,wz=p.vz||0,contact=false,ox=p.x,oy=p.y,oz=p.z;
+ /* A round handed in with no line of its own (inseat.ts gives a seat's round its energy and region alone): it came from
+    its shooter's eye, or, with none, from in front of it, and met the box somewhere on its face, as a counted fragment
+    does (below). Nothing of it had been traced, and a round in the head box did nothing at all. */
+ const lineless=ox==null||oz==null||!(wx||wy||wz);
+ if(lineless){
+  const sh=p.owner!=null&&p.owner>=0&&this.entity?this.entity(p.owner):null,ey=sh&&sh!==u&&this.eyeAt?this.eyeAt(sh,EYE):null;
+  if(ey){wx=F.o[0]-ey.x;wy=F.o[1]-ey.y;wz=F.o[2]-ey.z;}
+  if(!(wx||wy||wz)){wx=-F.f[0];wy=-F.f[1];wz=-F.f[2];}
+  SK.stats.lineless++;
+ }
+ else{
+  const L=laidAt(this,p);
+  if(L){contact=true;wx=L.wx;wy=L.wy;wz=L.wz;if(L.laid){ox=L.x;oy=L.y;oz=L.z;SK.stats.laid++;}}
+ }
  const d=K.dirToHead(F,wx,wy,wz),R=roundOf(this,p,e),opt={now:this.time};
  let res     =null;
- if(!p.counted)res=K.track(H,K.toHead(F,p.x,p.y,p.z),d,R,opt);
+ if(!p.counted&&!lineless)res=K.track(H,K.toHead(F,ox,oy,oz),d,R,opt);
  else{
-  /* along its line from the burst, through a place on the disc the head shows that way, until one meets it */
+  /* along its line from the burst, through one place on a disc of the head box's own face (explosions.ts gave it the
+     box's patch, not the skull's), so that, as a flown round that met the box, it may pass the head by */
   const l=Math.hypot(d[0],d[1],d[2])||1,n=[d[0]/l,d[1]/l,d[2]/l];
   let ax=-n[1],ay=n[0],az=0;const al=Math.hypot(ax,ay);if(al<1e-6){ax=1;ay=0;}else{ax/=al;ay/=al;}
   const bx=n[1]*az-n[2]*ay,by=n[2]*ax-n[0]*az,bz=n[0]*ay-n[1]*ax;
-  for(let i=0;i<SK.counted.tries&&!(res&&res.touched);i++){
-   const r=Math.sqrt(this.zRand(u))*SK.counted.r*s,t=this.zRand(u)*2*Math.PI,ca=r*CinderDMath.cos(t),cb=r*CinderDMath.sin(t);
-   res=K.track(H,[ax*ca+bx*cb,ay*ca+by*cb,az*ca+bz*cb],d,R,opt);
-  }
+  const r=Math.sqrt(this.zRand(u))*SK.counted.r*s,t=this.zRand(u)*2*Math.PI,ca=r*CinderDMath.cos(t),cb=r*CinderDMath.sin(t);
+  res=K.track(H,[ax*ca+bx*cb,ay*ca+by*cb,az*ca+bz*cb],d,R,opt);
  }
  if(!res||!res.touched)return null;
  return{res,contact,dir:[wx,wy,wz]};
@@ -728,6 +774,12 @@ let reached     =null;
 P.zombieHealth=function(u     ){if(reached&&u===reached.u)reached.hit=true;return base.health.call(this,u);};
 P.applyProjectileHit=function(u     ,p     ){
  if(!ZB.on||!u||!u.zombie||u.dead||!p)return base.hit.call(this,u,p);
+ /* (S.skullModel) at arm's length, a round from a muzzle inside its head box laid on its body (laidAt, above) is a
+    round in its body, met where it was laid and going on along that line, not one in the head the muzzle is in */
+ if(p.hitRegion==='brain'&&CS()){
+  const L=laidAt(this,p),r=L&&L.laid?regionAt(this,u,L.x,L.y,L.z):null;
+  if(r&&r!=='brain'){const v=Math.hypot(p.vx||0,p.vy||0,p.vz||0);p.hitRegion=r;p.x=L.x;p.y=L.y;p.z=L.z;p.vx=L.wx*v;p.vy=L.wy*v;p.vz=L.wz*v;SK.stats.toBody++;}
+ }
  const E=Math.max(0,p.energy||0),stag=u.staggerUntil,was={zhp:u.zhp,hp:u.hp,zcrawl:u.zcrawl,zlegs:u.zlegs,posture:u.posture};
  const outer     =reached;reached={u,hit:false};
  p.energy=0;
@@ -803,8 +855,11 @@ P.addWound=function(u     ,region     ,severity     ,cause     ,energy     ,owne
    if(cause==='blunt'&&!u.dead&&o){const dl=Math.hypot(u.x-o.x,u.y-o.y)||1,J=sev*30;this.bodyImpulse(u,'com',{x:(u.x-o.x)/dl*J,y:(u.y-o.y)/dl*J},pt);}
    return;
   }
+  /* a blunt blow whose line meets the neck (zHeadStrike leaves it): the neck's column, by force, as melee-contact.ts
+     takes one; never the brain's share below, which would end it or stun it outside the head */
+  hp.region='chest';hp.part=pt;hp.side=part&&part.side==='r'?'r':'l';
  }
- hp.part=pickShare(this,u,ZB.shares[hp.region]||ZB.shares.chest);
+ if(!hp.part)hp.part=pickShare(this,u,ZB.shares[hp.region]||ZB.shares.chest);
  if(cause==='blade'){
   /* A blade into the head with force is through the orbit or the temple; otherwise it cuts what it reaches. */
   if(hp.region==='brain'&&sev>=.9){this.zKill(u,'blade to the brain','dropped',owner);return;}

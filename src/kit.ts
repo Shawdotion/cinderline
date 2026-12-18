@@ -172,6 +172,7 @@ S.packOn=function(u: any){
    sleeve about 9 cm round over the arm, its cuff 26 cm round at a 17.5 cm wrist):
      issue     combat trousers and coat, as every army's men wear them
      crew      a vehicle crewman's coverall: as issue, the leg not bloused but hanging over the boot
+     cold      issue with his warm layer on under the coat (Marching order 7.386, loads.ts)
      civil     a townsman's, a prisoner's or a guest's own clothes: closer fitting (jeans, a jacket)
      plate     the Hold's harness over its arming clothes (arming.ts): cuisses and greaves, vambraces (EST)
      rags      what the infected still wear
@@ -185,6 +186,9 @@ S.dressedModel={on:true,lit:true,   // lit: piece two, a man's cloth lit by the 
 KM.clothes={
  issue:{thigh:[.03,.038],shank:[.04,.051],upperArm:[.029,.029],forearm:[.024,.028],hips:.02,trunk:.015},
  crew:{thigh:[.03,.038],shank:[.04,.058],upperArm:[.029,.029],forearm:[.024,.028],hips:.02,trunk:.015},
+ /* (Marching order 7.386) issue with a warm layer under the coat (loads.ts): a fleece some 6 mm thick, so 1.2 cm more across
+    an arm and the trunk, the cuff a little fuller; the legs as issue (EST) */
+ cold:{thigh:[.03,.038],shank:[.04,.051],upperArm:[.041,.041],forearm:[.034,.036],hips:.024,trunk:.027},
  civil:{thigh:[.015,.02],shank:[.025,.035],upperArm:[.018,.018],forearm:[.014,.018],hips:.01,trunk:.012},
  plate:{thigh:[.05,.045],shank:[.045,.05],upperArm:[.045,.04],forearm:[.035,.03],hips:.04,trunk:.03},
  rags:{thigh:[.006,.006],shank:[.006,.006],upperArm:[.004,.004],forearm:[.004,.004],hips:.004,trunk:.004}};
@@ -550,6 +554,29 @@ P.kitLetGoGun=function(u: any,why: any){
 /* (In both hands 7.206) His long gun out of his hands for his hands' other acts (handle.ts weaponThrow: held as a thing,
    then thrown): onto the ground's list as a rifle let fall is, and he is without it until it is taken up. -> the item */
 P.kitLetGoLong=function(u: any,why: any){if(!on()||!u||u.vehicle||u.zombie||u.activeSlot==='secondary')return null;return dropLong(this,u,why||'thrown');};
+/* (Each hand) A gun his own hands hold (grips.ts: one he took out of his kit with V, or one he took off the ground with
+   his hands) back into his kit at once: it is in his hands already, so no stoop and no reach, only what taking up a
+   gun is (takeUp: its rounds, its magazines, his own put by if they do not fit). His long gun out of his kit, a long gun
+   or a pistol that is his only gun; his sidearm out, his own pistol back in its place. -> true, or false (not a gun, not
+   one his kit has room for: he has his own already) */
+P.kitTakeNow=function(u: any,it: any){
+ if(!on()||!u||!it||u.vehicle||u.zombie||!this.groundItems||!this.groundItems.includes(it))return false;
+ const K=this.kitInit(u);
+ if(it.kind==='pistol'&&K.pistolDown===it.id){
+  const side=u.activeSlot==='secondary'?u:u.sidearm;
+  if(!side||!takeItem(this,it))return false;
+  K.pistolDown=null;side.rounds=it.n|0;
+  const H=u._handsHeld;if(H&&u.activeSlot==='secondary')H.pistol='hand';
+  this.log&&this.log('KIT',nameOf(this,u)+' has his pistol back in his hand.');
+  return true;
+ }
+ if((it.kind!=='long'&&it.kind!=='tube'&&it.kind!=='pistol')||K.longDown==null)return false;
+ const h: any={arg:{item:it,why:'his hands'},T1:this.time||0};
+ takeUp(this,u,h);
+ if(h.failed)return false;
+ const H=u._handsHeld;if(H&&u.activeSlot!=='secondary')H.long='hand';
+ return true;
+};
 
 /* ---- the step: a rifle let go in a fight lies where it fell --------------------------------------------------------- */
 /* melee-contact.js marks what leaves a man's hands (u._mfDrop: snapped, or the tendons cut); his rifle (its butt or

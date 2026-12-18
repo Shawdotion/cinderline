@@ -124,7 +124,25 @@ const BM     =S.bodyMotor={
     mass (Winter 2009: .028 + .016 + .006). armShare .75 of it moves; two hands 1.6×; a lunge puts .12 of his body
     behind it and reaches .35 m further (scaled by his legs). two: two hands push 1.7× one. */
  thrust:{F0:460,v0:10.25,armMass:.05,armShare:.75,couple:[.4,.85],two:1.6,twoF:1.7,lunge:.35,lungeShare:.12,guard:.42,
-  knuckles:.6},   // of his hand's length: a fist's striking point before his wrist (the figure draws the hand so far)
+  knuckles:.6,     // of his hand's length: a fist's striking point before his wrist (the figure draws the hand so far)
+  /* (Cold steel 7.392) run: m, the least a thrust is driven (the hand from its guard); back: of his arm, the most his hand
+     is drawn back along the line for a point too long for one this close, and chest: of his arm before his middle, no
+     nearer than that (the hilt at his breastbone; both EST); jam: m, the least run of a point that is still a thrust
+     (EST): less, and it starts in him, no blow */
+  run:.12,back:.25,chest:.25,jam:.04},
+ /* (Cold steel 7.392) what he holds while his hands push a man off, hold him off or take hold of him: up and back past his
+    own shoulder, clear of the one he has his hands on (his frame: forward, to his own side, up; EST). It was held along
+    the push, and a shoving swordsman's blade stood 0.8 m out of the back of the walker he pushed. */
+ clear:[-.3,.25,.92],
+ /* (Cold steel 7.392) he bends to strike what is low (one on the ground): his trunk pitched forward from the hips, up to
+    max (rad), his knees giving knee of his hips' height at the most (EST), only as far as brings what he strikes with
+    to it (margin m inside his reach), for an aim below his hips; down: s, the least time he takes to bend (EST). A blow at a
+    head on the ground was laid from his standing shoulders: the drawn arc stopped 0.2-0.3 m above the head it struck.
+    Bent as far as he goes and still short, he sinks on his heels (squat: the most his hips go down, of their height, EST).
+    The bend takes its own time before the blow lands: his trunk turned at up to w rad/s, a rad/s/s, his hips lowered at
+    up to vz m/s, az m/s/s (EST: a quick bob to the ground about 0.4 s). It was squeezed into the blow's own 0.1 s, which
+    his solid body (flesh-men.ts) could not follow: the drawn knife came 20-35 cm short of where the battle had it land. */
+ stoop:{max:1.05,knee:.25,squat:.45,margin:.04,down:.25,w:5,a:40,vz:1.2,az:10},
  /* A stamp or a kick: the leg's push (knee extension: S.bodyOf strength.knee over the standard man's), EST. */
  stamp:{F0:1100,v0:6,legShare:.16,D:.45},
  /* A two-hand shove (§4.9): arms and legs behind it, capped by what his feet can hold on this ground (μ·M·g: on dry
@@ -151,7 +169,7 @@ const BM     =S.bodyMotor={
  partZ:{head:.93,face:.92,neck:.87,chest:.72,trunk:.65,belly:.58,groin:.5,arm:.62,hand:.5,leg:.3,knee:.28,foot:.04},
  jointZ:{head:.93,neck:.87,chest:.72,lSh:.82,rSh:.82,lEl:.63,rEl:.63,lWr:.48,rWr:.48,pelvis:.53,lHip:.53,rHip:.53,lKn:.29,rKn:.29,lAn:.04,rAn:.04},
  linger:1,                           // s u.cqc stays after it all ends
- stats:{plans:0,nulls:0,impulses:0,exports:0}
+ stats:{plans:0,nulls:0,impulses:0,exports:0,into:0,drawn:0,jams:0,stoops:0,bends:0,lowFar:0}
 };
 S.bodyChannels.register('thrust',{tauMax:460,inertia:3.2});      // N and kg along the line, the middling man
 S.bodyChannels.register('roll',{tauMax:25,inertia:.02});
@@ -163,7 +181,7 @@ const MEN_ON=()=>!!(S.meleeMenModel&&S.meleeMenModel.on&&S.meleeModel&&S.meleeMo
 const POSE=()=>!!(S.meleeModel&&S.meleeModel.on);
 
 /* ---- the object -------------------------------------------------------------------------------------------------- */
-const FIST={key:null,m:0,L:0,Ig:0,pob:0,hit:0,hands:1,point:null,edge:null};
+const FIST={key:null,m:0,L:0,Ig:0,pob:0,hit:0,hands:1,point:null,edge:null,grip:null};
 function objOf(o     ){
  if(o==null)return FIST;
  const rec=typeof o==='string'?(S.meleeObjects&&S.meleeObjects[o]):o;
@@ -173,7 +191,7 @@ function objOf(o     ){
  const pob=ph.pob!=null?+ph.pob:m>0?(((+ph.shaft||0)*L/2+(+ph.head||0)*hAt)/m):0;
  const Ig=ph.Ig!=null?+ph.Ig:((+ph.shaft||0)*L*L/3+(+ph.head||0)*hAt*hAt);
  return{key:typeof o==='string'?o:(rec.key||null),m,L,Ig,pob,hit:ph.hit!=null?+ph.hit:L,hands:ph.hands===2?2:1,
-  point:ph.point||null,edge:ph.edge||null};
+  point:ph.point||null,edge:ph.edge||null,grip:ph.grip>=0&&ph.grip<L?+ph.grip:null};
 }
 
 /* ---- the man ----------------------------------------------------------------------------------------------------- */
@@ -248,8 +266,98 @@ const sub=(a     ,b     )=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],add=(a     ,b     )=>
 const dot=(a     ,b     )=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],len=(a     )=>Math.sqrt(dot(a,a)),unit=(a     )=>{const l=len(a);return l>1e-9?mul(a,1/l):[1,0,0];};
 function shoulders(m     ,side     ){
  const sw=m.seg.shoulderW||.4,z=m.seg.shoulderH*(m.post==='crouch'?.78:1);
- return{L:[0,sw/2,z],R:[0,-sw/2,z],mid:[0,0,z],own:side==='L'?[0,sw/2,z]:[0,-sw/2,z]};
+ const L=stoopPt(m,[0,sw/2,z]),R=stoopPt(m,[0,-sw/2,z]);
+ return{L,R,mid:stoopPt(m,[0,0,z]),own:side==='L'?L:R};
 }
+/* (Cold steel 7.392) a point of his upper body as he is bent (m.stoop {th, kd}): turned forward th about his hips, which his
+   knees have let down kd; the pose bends him the same (poseInto: dv.lean, dv.dz) */
+function stoopPt(m     ,p     ){
+ const s=m.stoop;if(!s)return p;
+ const D=DM(),hz=m.seg.hipH,c=D.cos(s.th),sn=D.sin(s.th),z=p[2]-hz;
+ return[p[0]*c+z*sn,p[1],hz-s.kd-p[0]*sn+z*c];
+}
+/* how far he bends to reach T (his frame) with what reaches R from his shoulder: the least pitch that brings his shoulder
+   within R - margin of it (it comes nearer as he bends: halved twelve times), the most he can if even that is short */
+function stoopTo(m     ,T     ,side     ,R     ){
+ const sw=(m.seg.shoulderW||.4)/2,S0=[0,side==='L'?sw:-sw,m.seg.shoulderH],B=BM.stoop,lim=R-B.margin,hz=m.seg.hipH;
+ const at=(th     ,kd     )=>{m.stoop={th,kd,T:0,short:0};return len(sub(T,stoopPt(m,S0)));};
+ const far=(th     )=>at(th,B.knee*hz*th/B.max);
+ if(far(0)<=lim){m.stoop=null;return null;}
+ if(far(B.max)>lim){
+  /* bent as far as he goes and still short: down on his heels, as far as brings it to him (and no further) */
+  const k0=B.knee*hz,k1=Math.max(k0,B.squat*hz),d1=at(B.max,k1);
+  if(d1>lim)m.stoop.short=d1-lim;
+  else{let lo=k0,hi=k1;for(let i=0;i<12;i++){const mid=(lo+hi)/2;if(at(B.max,mid)>lim)lo=mid;else hi=mid;}at(B.max,hi);}
+ }else{
+  let lo=0,hi=B.max;
+  for(let i=0;i<12;i++){const mid=(lo+hi)/2;if(far(mid)>lim)lo=mid;else hi=mid;}
+  far(hi);
+ }
+ /* the time it takes: the longer of the turn of his trunk and the lowering of his hips (Tlim: the shortest minimum-jerk move
+    inside a top speed and a top acceleration) */
+ const st=m.stoop;st.T=Math.max(B.down,Tlim(st.th,B.w,B.a),Tlim(st.kd,B.vz,B.az));
+ return st;
+}
+/* how far into his bend he is at t on a plan that has one: down over its own time from its start (the blow waits on it:
+   bodyIntent), up again over its way back */
+function stoopW(bp     ,t     ){
+ const p=bp&&bp.plan,s=p&&p.stoop;if(!s||!bp.segs)return 0;
+ const a=clamp((t-p.t0)/Math.max(.05,Math.min(s.T||BM.stoop.down,p.tContact-p.t0)),0,1);
+ let r0=Infinity,r1=-Infinity;for(const g of bp.segs)if(g.ph==='recover'&&g.t1<1e8){r0=Math.min(r0,g.t0);r1=Math.max(r1,g.t1);}
+ const b=r1>r0?clamp((t-r0)/(r1-r0),0,1):0;
+ return mj5(a)*(1-mj5(b));
+}
+function stoopInto(bp     ,t     ,out     ){const w=stoopW(bp,t);if(w>0){const s=bp.plan.stoop;out.lean+=s.th*w;out.dz+=s.kd*w;}}
+/* (Cold steel 7.392) the line a thrust is driven along: from his guard (BM.thrust.guard of his arm before him, at his side
+   unless both hands are on it, a little under his aim between his hip and his shoulder) to his aim T, in his frame; back,
+   m he can draw his hand back along it (BM.thrust.back, .chest); room, m the point oh before his hand has to run
+   before it reaches his aim with his hand drawn all the way back. One line for the plan (bodyIntent) and for the choice
+   of blow (bodyPointRoom). */
+function thrustLine(m     ,T     ,side     ,two     ,oh     ){
+ const sz=m.seg.shoulderH*(m.post==='crouch'?.78:1);
+ const G=stoopPt(m,[BM.thrust.guard*m.seg.arm,(two?0:side==='L'?.12:-.12),clamp(T[2]-.1,Math.min(m.seg.hipH,sz-.22),Math.max(sz-.22,sz))]);
+ const toT=sub(T,G),dist=len(toT),dir=unit(toT);
+ /* drawn back along the line no further than his arm folds, nor nearer his middle than his chest: a line steep up at a
+    face drew the hand 0.55 m down it to his thigh when the chest alone was the limit */
+ const back=Math.max(0,Math.min(BM.thrust.back*m.seg.arm,dir[0]>1e-3?(G[0]-BM.thrust.chest*m.seg.arm)/dir[0]:0));
+ return{G,dir,dist,back,room:dist-oh+back};
+}
+/* (Cold steel 7.392) the room a point in his hand has on one this close (thrustLine, aimed at his face): m it could run.
+   null: nothing with a point in his hand. bodyPointFits: room for a thrust (BM.thrust.jam), or nothing to ask. Pure. */
+P.bodyPointRoom=function(u     ,key     ,v     ){
+ if(!ON()||!u||!v||u.zombie)return null;
+ const o=objOf(key);
+ if(o.key==null||!o.point||o.grip==null||!(o.L-o.grip>o.hit))return null;
+ const hands=o.hands||1,m=manOf(this,u,{},hands,'R');
+ const T=targetOf(this,u,m,{target:{x:v.x,y:v.y},other:v,part:'face'});
+ if(T[2]<m.seg.hipH)stoopTo(m,T,'R',m.seg.arm*.92+o.L-o.grip);
+ return thrustLine(m,T,'R',hands===2,o.L-o.grip).room;
+};
+P.bodyPointFits=function(u     ,key     ,v     ){const r=this.bodyPointRoom(u,key,v);return r==null||r>=BM.thrust.jam;};
+/* (Cold steel 7.392) how far before his feet he reaches a point z m up (one lying), bent as far as he goes and down on his
+   heels (stoopTo's most): m along his facing to a point before him, what he holds as bodyIntent lays the blow (a point
+   thrust by its whole length past his hand). 0: not that low with it, whatever he does; null: not low, or off. Pure.
+   melee-contact.ts closes him to one lying by it, so that he comes near enough before he strikes. */
+P.bodyLowReach=function(u     ,key     ,tech     ,z     ){
+ if(!ON()||!u||u.zombie)return null;
+ const o=objOf(key),hands=o.hands||1,m     =manOf(this,u,{},hands,'R');
+ if(!(z<m.seg.hipH))return null;
+ const pt=tech==='thrust'&&o.point&&o.grip!=null&&o.L-o.grip>o.hit;
+ const B=BM.stoop,R=m.seg.arm*.92+(pt?o.L-(o.grip       ):o.hit)-B.margin,sw=(m.seg.shoulderW||.4)/2;
+ m.stoop={th:B.max,kd:Math.max(B.knee,B.squat)*m.seg.hipH,T:0,short:0};
+ const S0=stoopPt(m,[0,-sw,m.seg.shoulderH]),r2=R*R-sw*sw-(S0[2]-z)*(S0[2]-z);
+ return r2>0?S0[0]+Math.sqrt(r2):0;
+};
+/* ...and to the point p (world: x, y, z over his own ground) as he faces now: how much short of it he is, bent as bodyIntent
+   would bend him (stoopTo); 0 or less: he reaches it (0: upright). null: not low, or off. Pure. */
+P.bodyLowShort=function(u     ,key     ,tech     ,p     ){
+ if(!ON()||!u||u.zombie||!p)return null;
+ const o=objOf(key),hands=o.hands||1,m     =manOf(this,u,{},hands,'R'),T=toFrame(u,p);
+ if(!(T[2]<m.seg.hipH))return null;
+ const pt=tech==='thrust'&&o.point&&o.grip!=null&&o.L-o.grip>o.hit;
+ const st=stoopTo(m,T,'R',m.seg.arm*.92+(pt?o.L-(o.grip       ):o.hit));
+ return st?st.short:0;
+};
 function targetOf(sim     ,u     ,m     ,args     ){
  const t=args.target,part=args.part||'chest';
  if(t&&t.x!=null){
@@ -346,10 +454,21 @@ P.bodyIntent=function(u     ,kind     ,args     ){
   brake=bp.geo.aMax>0?vq/(BM.swing.ecc*bp.geo.aMax):0;
  }
  const lat=Math.max(0,BM.rt.base-BM.rt.skill*m.skill+BM.rt.fear*m.fear)+(kind==='recover'?0:brake)*(kind==='parry'?.6:1);
- const t0=now+lat,sh=shoulders(m,side);
+ const t0=now+lat;
  const plan     ={kind,tech,side,hands,obj:o.key,t0,T:0,tContact:t0,tEnd:t0,v:0,me:0,E:0,path:0,chamber:0,reach:0,short:0,
   lat,cue:t0,telegraph:0,err:0,miss:{across:0,up:0,along:0},edgeErr:0,recover:0,J:0,overreach:null,at:now};
  const T=targetOf(this,u,m,args);
+ /* (Cold steel 7.392) one low (on the ground) and out of his reach as he stands: he bends to it (BM.stoop), and the blow is
+    laid from where his bent body has his shoulders and his guard */
+ /* (not a weapon raised as one comes: he walks to one lying upright with it up, and bends as he brings it down) */
+ if(kind==='strike'&&tech!=='stamp'&&T[2]<m.seg.hipH){
+  const pt=tech==='thrust'&&o.point&&o.grip!=null&&o.L-(o.grip       )>o.hit;
+  const st=stoopTo(m,T,side,m.seg.arm*.92+(pt?o.L-(o.grip       ):o.hit));
+  /* out of his reach even bent and down on his heels: no blow from here (he comes nearer first, meleeStandOff) */
+  if(st&&st.short>0&&kind==='strike'){(m       ).stoop=null;BM.stats.nulls++;BM.stats.lowFar++;return null;}
+  if(st){plan.stoop={th:st.th,kd:st.kd,T:st.T};BM.stats.stoops++;}
+ }
+ const sh=shoulders(m,side);
  let geo     ,segs=[];
  if((kind==='strike'||kind==='ready')&&(tech==='swing'||tech==='cut'||tech==='butt')){
   /* ---- a swing: the arc, the wind-up, the strike, the follow-through and the way back ----
@@ -399,19 +518,34 @@ P.bodyIntent=function(u     ,kind     ,args     ){
   /* ---- a thrust, a punch, a stab, a stamp, a shove: the hand (or the foot) driven along its line ---- */
   const isStamp=tech==='stamp',isShove=kind==='shove',two=hands===2||isShove;
   const lunge=!!args.lunge,legK=m.seg.hipH/(.53*1.75);
+  const fist=o.key==null&&!isStamp&&!isShove&&MO.on&&MEN_ON()&&S.fighter&&S.fighter.on;
+  /* (Cold steel 7.392) a thrust with a point meets with the point, not the place a cut lands best (the striking point is
+     that place, 7 cm short of a combat knife's point and 22 cm short of a katana's): the point is brought to his aim, and
+     it is the point that is followed into him. His arm reaches as far as it did, so the point reaches the further. */
+  const tipAt=!fist&&!isStamp&&!isShove&&o.point&&o.grip!=null&&o.L-o.grip>o.hit?o.L-o.grip:null;
+  const oh=fist?(BM.thrust.knuckles||0)*(m.seg.hand||0):tipAt!=null?tipAt:o.hit;
   /* the hand is on the line of what it is driven at: brought to its height, a little under it (the point rising into
      the face meets the face, not the throat beneath it), between his hip and his shoulder (EST; the 6.4 review, now that
      the contact meets the point where it is, a stab at the eye from a guard at the chest went up into the throat) */
-  const sz=m.seg.shoulderH*(m.post==='crouch'?.78:1);
-  const G=isStamp?[.1,side==='L'?.12:-.12,.45*m.seg.kneeH]:
-   [BM.thrust.guard*m.seg.arm,(two?0:side==='L'?.12:-.12),clamp(T[2]-.1,Math.min(m.seg.hipH,sz-.22),Math.max(sz-.22,sz))];
-  const toT=sub(T,G),dist=len(toT),dir=unit(toT);
+  const L0     =isStamp?null:thrustLine(m,T,side,two,oh);
+  let G=isStamp?[.1,side==='L'?.12:-.12,.45*m.seg.kneeH]:L0.G;
+  const dir=isStamp?unit(sub(T,G)):L0.dir;
+  let dist=isStamp?len(sub(T,G)):L0.dist;
+  /* (Cold steel 7.392) one too close for the point: his hand drawn back along the line, as far as the point needs for its
+     run and his arm lets it (to his chest); not room for even a jab's run, and there is no thrust with it. Before, the
+     hand drove its 12 cm from the guard whatever was there: an arming sword's point 0.82 m before his hand, at a walker
+     0.92 m away, started out of the walker's back. */
+  let drawn=0;
+  if(tipAt!=null&&dist-oh<BM.thrust.run){
+   if(L0.room<BM.thrust.jam){BM.stats.jams++;BM.stats.nulls++;return null;}
+   drawn=Math.min(L0.back,BM.thrust.run-(dist-oh));G=sub(G,mul(dir,drawn));dist+=drawn;BM.stats.drawn++;
+  }
   /* (From life 7.336) a fist strikes with its knuckles, most of a hand's length before his wrist. The striking point was his
      wrist itself, so the drawn hand went its own length into what it struck (measured: a fist 4 cm or more inside the
      head it hit in a sixth of all pictures). The point reaches as far as it did; his wrist stops that much short. */
-  const oh=o.key==null&&!isStamp&&!isShove&&MO.on&&MEN_ON()&&S.fighter&&S.fighter.on?(BM.thrust.knuckles||0)*(m.seg.hand||0):o.hit;
-  const maxExt=(isStamp?BM.stamp.D*legK:(m.seg.arm-BM.thrust.guard*m.seg.arm+.12))+(lunge?BM.thrust.lunge*legK:0)-(oh-o.hit);
-  const need=Math.max(.12,dist-oh),D=Math.min(need,maxExt);
+  const maxExt=(isStamp?BM.stamp.D*legK:(m.seg.arm-BM.thrust.guard*m.seg.arm+.12))+(lunge?BM.thrust.lunge*legK:0)-(fist?oh-o.hit:0)+drawn;
+  /* a point drawn back to his chest and still short of its run is driven what room there is (a jab), not on through him */
+  const need=tipAt!=null&&dist-oh<BM.thrust.run?dist-oh:Math.max(BM.thrust.run,dist-oh),D=Math.min(need,maxExt);
   let F,v0,mm;
   if(isStamp){F=m.leg;v0=BM.stamp.v0*(m.lk||1);mm=BM.stamp.legShare*m.mass;}   // (Blows 7.80) a frame's leg is the actuator lk is measured from
   else{
@@ -424,6 +558,7 @@ P.bodyIntent=function(u     ,kind     ,args     ){
   }
   const run=lineRun(F,v0,mm,D),v=run.v;
   geo={type:'line',G,dir,hit:oh,aMax:F/mm};
+  if(isShove&&o.key!=null&&MEN_ON())geo.odir=unit([BM.clear[0],side==='L'?BM.clear[1]:-BM.clear[1],BM.clear[2]]);
   const fromX=0,aB=BM.swing.ecc*F/mm,xF=isShove?0:v*v/(2*aB),tF=isShove?BM.shove.push:(v>0?2*xF/v:0);
   const Tr=Tlim(D+xF,.6*v0,F/mm);
   const tC=t0+run.T;
@@ -469,6 +604,7 @@ P.bodyIntent=function(u     ,kind     ,args     ){
      brought back to guard or braced is held up and forward, point toward the man in front of him (EST: a middle guard),
      not pointing along the way the hand moved */
   if(obj.key!=null&&(kind==='parry'||kind==='recover'||kind==='brace')&&MEN_ON())geo.odir=unit(args.odir||[.5,side==='L'?.08:-.08,.86]);
+  else if(obj.key!=null&&(kind==='frame'||kind==='grab')&&MEN_ON())geo.odir=unit([BM.clear[0],side==='L'?BM.clear[1]:-BM.clear[1],BM.clear[2]]);
   segs.push({t0,t1:t0+Tm,p:new Plan(0,0,0,Dm,Tm||1e-6),ph:kind==='recover'?'recover':'strike'});
   segs.push({t0:t0+Tm,t1:t0+Tm+1e9,p:new Plan(Dm,0,0,Dm,1),ph:'hold'});
   Object.assign(plan,{T:tC-t0,tContact:tC,tEnd:tC,path:Dm,reach:reachMax+obj.hit,short:kind==='grab'?Math.max(0,len(sub(E,shoulders(m,side).own))-reachMax):0});
@@ -484,6 +620,11 @@ P.bodyIntent=function(u     ,kind     ,args     ){
  if(o.edge&&kind==='strike')plan.edgeErr=(BM.edge.base-BM.edge.skill*m.skill)*(1+BM.edge.fear*m.fear)*gauss(this,u,bp);
  plan.E=.5*plan.me*plan.v*plan.v;
  plan.skill=m.skill;plan.fear=m.fear;
+ /* (Cold steel 7.392) bent before it lands: the blow waits on his bend (BM.stoop), his hands held where its path starts */
+ if(plan.stoop&&segs.length){
+  const sh=Math.max(0,t0+plan.stoop.T-plan.tContact);
+  if(sh>0){for(const g of segs){g.t0+=sh;g.t1+=sh;}plan.T+=sh;plan.tContact+=sh;plan.tEnd+=sh;plan.telegraph+=sh;BM.stats.bends++;}
+ }
  /* from where his hands are onto the plan's own path (handAtT, above) */
  if(MEN_ON()&&MO.cont.on&&fromHand&&geo&&segs.length){
   const s0=segs[0],h0=handAt(geo,s0.p.at(0).x),far=len(sub(h0.grip,fromHand));
@@ -514,7 +655,11 @@ P.bodyIntent=function(u     ,kind     ,args     ){
     seed 3, at 4:50). Every caller already takes null as "he cannot", and the frame falls back to its own timing. */
  if(!Number.isFinite(plan.tContact)){BM.stats.nulls++;BM.stats.noTime=(BM.stats.noTime|0)+1;return null;}
  /* the drawing's memory of the change (Motion 6.4.9): the body goes from the old plan's drive into the new one's */
- if(MO.on){const d=drawOf(u);d.prev=bp.plan&&bp.geo&&bp.segs?{plan:bp.plan,geo:bp.geo,segs:bp.segs}:null;d.none=!bp.plan;d.sw=now;d.made=this.time;d.seen=d.te;}
+ /* (Cold steel 7.392) ...from where the new plan starts (t0, his reaction after it is chosen): until then his arms are on
+    the old one, as the battle has them (melee-contact.ts mcMeet: a blow is checked only by a plan already started). The
+    drawing went over as he chose, and a blow the battle landed after that was drawn 10 cm short, or up off the head it
+    struck into the shove he had chosen next. */
+ if(MO.on){const d=drawOf(u);d.prev=bp.plan&&bp.geo&&bp.segs?{plan:bp.plan,geo:bp.geo,segs:bp.segs}:null;d.none=!bp.plan;d.sw=Math.max(now,plan.t0);d.made=this.time;d.seen=d.te;}
  bp.plan=plan;bp.geo=geo;bp.segs=segs;bp.until=kind==='grab'||kind==='frame'||kind==='parry'||kind==='brace'||kind==='ready'?Infinity:plan.tEnd;
  bp.aim=args.part||null;bp.guard=args.line||null;bp.objKey=o.key;bp.objIn=oIn;
  BM.stats.plans++;
@@ -556,6 +701,55 @@ P.bodyStop=function(u     ,t     ,until     ){
  bp.segs=keep.concat([{t0:t,t1,p:new Plan(c.x,0,0,c.x,t1-t),ph:'hold'}]);
  bp.until=t1;
 };
+
+/* ---- into what it met (Cold steel 7.392) -------------------------------------------------------------------------
+   A blow that lands goes into him as far as the battle says, from where it met him (melee-contact.ts: a point its wound's
+   depth along its own track, an edge its depth over the cosine of its path to the skin, a blow none), and stops there:
+   from the speed it met him at to rest over that depth, in twice the time it would take at that speed (a steady force,
+   the flesh's, against it). Held until `until`, or `hold` s after it comes to rest if that is later; with `back`,
+   brought back to his guard by his own plan's way back (a
+   blow on one of the infected, and a plain contact: nothing else brings it back). `along`: the point of the object that
+   met him, m from his hands (null: the striking point). Before, the steel was stopped where the plan had its contact,
+   or not at all: drawn 24 to 35 cm past the skin while the battle had it 0 to 8 cm in, and on through the infected. */
+P.bodyInto=function(u     ,tm     ,s     ,until     ,back     ,along     ,hold      ){
+ const bp=u&&u._bp;if(!ON()||!bp||!bp.segs||!bp.plan||!bp.geo)return false;
+ const r=intoSegs(bp,tm,s,until,back,along,hold);
+ /* no speed to stop it from (a press, a blow at its end): held where it met him */
+ if(!r){const th=Math.max(until||0,tm+Math.max(1e-3,+hold||0));this.bodyStop(u,tm,th);return{t:tm,until:th,end:th};}
+ if(MO.on){const d=drawOf(u);d.prev={plan:bp.plan,geo:bp.geo,segs:bp.segs};d.none=false;d.sw=tm;d.made=this.time;d.seen=d.te;}
+ bp.segs=r.segs;bp.until=r.end;
+ BM.stats.into++;
+ return{t:r.t,until:r.until,end:r.end};
+};
+/* A blow that lands after he has chosen his next one, before that one starts (its own path still his arms', so the
+   battle follows it: melee-contact.ts mcMeet): the drawing's memory of it (drawOf(u).prev) goes as far in as it went and
+   stops there, until his hands go over to the next at its start (handsFrom). It ran on through the one it struck. */
+P.bodyIntoPrev=function(u     ,plan     ,tm     ,s     ,along     ){
+ const d=DRAW.get(u);if(!ON()||!MO.on||!d||!d.prev||d.prev.plan!==plan||!d.prev.segs||!d.prev.geo)return false;
+ const r=intoSegs(d.prev,tm,s,0,false,along,0);if(!r)return false;
+ d.prev={plan:d.prev.plan,geo:d.prev.geo,segs:r.segs};d.hf=null;
+ BM.stats.into++;
+ return true;
+};
+/* the point of what he holds, m from his hands (null: its striking point), in his frame on a plan's record at t */
+function pointOn(rec     ,t     ,along     ){const c=chanAt(rec,t),h=handAtT(rec.geo,c.x,t);return along!=null?add(h.grip,mul(h.dir,along)):h.tip;}
+/* the way into him on a plan's record {plan, geo, segs}: its segments to tm kept, then in by s and held (null: nothing
+   moving to stop) */
+function intoSegs(rec     ,tm     ,s     ,until     ,back     ,along     ,hold     ){
+ const c=chanAt(rec,tm),vp=len(sub(pointOn(rec,tm,along),pointOn(rec,tm-.001,along)))*1000,cv=Math.abs(c.v);
+ if(c.i<0||!(vp>.05)||!(cv>1e-6))return null;
+ /* the point that met him moves vp/cv m for each of the channel's units (one along a line; its radius on an arc) */
+ const sIn=Math.max(0,+s||0),x1=c.x+(c.v>0?1:-1)*sIn*cv/vp,Tin=clamp(2*sIn/vp,.004,.3),t1=tm+Tin,th=Math.max(until||0,t1+Math.max(1e-3,+hold||0));
+ const last=rec.segs[rec.segs.length-1];
+ const keep=rec.segs.filter((g     )=>g.t1<=tm+1e-9);
+ const cut=rec.segs.find((g     )=>g.t0<tm&&g.t1>tm);
+ if(cut)keep.push({t0:cut.t0,t1:tm,p:cut.p,ph:cut.ph});
+ keep.push({t0:tm,t1,p:new Plan(c.x,c.v,0,x1,Tin),ph:'strike'});
+ keep.push({t0:t1,t1:th,p:new Plan(x1,0,0,x1,th-t1),ph:'hold'});
+ let end=th;
+ if(back&&last&&last.ph==='recover'){const Tr=Math.max(.15,last.t1-last.t0);keep.push({t0:th,t1:th+Tr,p:new Plan(x1,0,0,last.p.x1,Tr),ph:'recover'});end=th+Tr;}
+ return{segs:keep,t:t1,until:th,end};
+}
 
 /* ---- the other hand (M1b) ------------------------------------------------------------------------------------------
    Where the hand his plan does not move is, in the world (poseInto's rest, the drawn one): with a one-handed plan it is free,
@@ -606,6 +800,52 @@ P.bodyShift=function(u     ,out     ){
  return out;
 };
 
+/* (Cold steel 7.392) HIS PARTS AS THEY ARE. The blows meet a man's boxes (melee-contact.ts boxesOf), laid as he stands upright,
+   and his body is not always upright: he leans, crouches, falls, lies and gets up again, and his body (the export, as
+   bodyShift reads it) has each part where it is. For each part the boxes ride (his head, chest, belly, each arm and each
+   leg, from its root to its end: the foot of his neck to his head, the chest to the neck, the pelvis to the chest, shoulder
+   to wrist, hip to ankle): its root as he stands (a0) and now (a1), and M, which takes a place in it as he stands to where
+   that place is now: the turn from the part as it stands to the part as it is (its length one way, his front square to
+   it: both as melee-figure.ts partAxes finds them), and its length's stretch (a bent arm is shorter from shoulder to wrist
+   than a hanging one); Mi undoes it, so a place struck on him now is said as he stands. As he stands: as the fighter's body
+   stands him (poseInto: the hip joints .27 of his hips' breadth out, the shoulders' .4 of his shoulders'; the heights
+   bodyShift reads). Null as bodyShift is. */
+const BPK       =[['head','neck','head'],['chest','chest','neck'],['abdomen','pelvis','chest'],['lArm','lSh','lWr'],['rArm','rSh','rWr'],
+ ['lLeg','lHip','lAn'],['rLeg','rHip','rAn']];
+const cross3=(a     ,b     )=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+/* a part's own axes: along it (ax), his front square to it with a share of his up (so that it is never lost), the third */
+function axesOf(ax     ,fr     ,up     ){
+ const e1=unit(ax),fs=dot(fr,e1),us=dot(up,e1);
+ let e2=[fr[0]-e1[0]*fs+.3*(up[0]-e1[0]*us),fr[1]-e1[1]*fs+.3*(up[1]-e1[1]*us),fr[2]-e1[2]*fs+.3*(up[2]-e1[2]*us)];
+ e2=len(e2)>1e-6?unit(e2):unit(cross3(e1,Math.abs(e1[2])<.9?[0,0,1]:[1,0,0]));
+ return[e1,e2,cross3(e1,e2)];
+}
+P.bodyParts=function(u     ,out     ){
+ const c=u&&u.cqc,F=S.fighter;
+ if(!c||!c.J||!F||!F.on||!F.struck||!F.struck.on||!MO.on||!MEN_ON()||!(this.time-c.t<.1))return null;
+ const b=this.bodyOf?this.bodyOf(u):S.bodyOf(u),g=b.seg,J=c.J;
+ const hw=(g.hipW||.3)*.27,sw=(g.shoulderW||.4)*.4,shz=g.shoulderH,pz=g.hipH,cz=pz+.6*(shz-pz),nz=shz+.05,hz=b.stature-.115;
+ const wz=shz-g.upperArm-g.forearm,az=pz-g.thigh-g.shank;
+ const R0     ={neck:[0,0,nz],head:[0,0,hz],chest:[0,0,cz],pelvis:[0,0,pz],lSh:[0,sw,shz],rSh:[0,-sw,shz],lWr:[0,sw,wz],rWr:[0,-sw,wz],
+  lHip:[0,hw,pz],rHip:[0,-hw,pz],lAn:[0,hw,az],rAn:[0,-hw,az]};
+ const at=(j     )=>{const o=JI[j]*3;return[J[o],J[o+1],J[o+2]];};
+ /* his up and front now (pelvis to neck; across his shoulders to his left, and up: left x up is his front in his frame) */
+ const up=unit(sub(at('neck'),at('pelvis'))),fr0=cross3(sub(at('lSh'),at('rSh')),up),fr=len(fr0)>1e-6?unit(fr0):[1,0,0];
+ for(const [k,ja,jb] of BPK){
+  const a0=R0[ja],b0=R0[jb],a1=at(ja),b1=at(jb),d0=sub(b0,a0),d1=sub(b1,a1),L0=len(d0),L1=len(d1);
+  const E=axesOf(d0,[1,0,0],[0,0,1]),Fp=axesOf(len(d1)>1e-6?d1:d0,fr,up),kk=clamp(L1/Math.max(L0,1e-6),.4,1.4);
+  const T=out[k]||(out[k]={a0:[0,0,0],a1:[0,0,0],M:new Array(9),Mi:new Array(9),R:new Array(9)});
+  for(let i=0;i<3;i++){T.a0[i]=a0[i];T.a1[i]=a1[i];
+   for(let j=0;j<3;j++){
+    const r=Fp[0][i]*E[0][j]+Fp[1][i]*E[1][j]+Fp[2][i]*E[2][j];T.R[i*3+j]=r;
+    T.M[i*3+j]=r+(kk-1)*Fp[0][i]*E[0][j];                  // the turn, after the stretch along the part as he stands
+   }}
+  /* Mi = (its stretch undone) after (its turn undone): the transpose of R, less the stretch along it */
+  for(let i=0;i<3;i++)for(let j=0;j<3;j++)T.Mi[i*3+j]=T.R[j*3+i]+(1/kk-1)*E[0][i]*Fp[0][j];
+ }
+ return out;
+};
+
 /* ---- the striking point at any moment (for contact at an event's exact time) -------------------------------------- */
 P.bodyPointAt=function(u     ,t     ,along     ){
  const bp=u&&u._bp;if(!bp||!bp.plan||!bp.geo)return null;
@@ -615,6 +855,14 @@ P.bodyPointAt=function(u     ,t     ,along     ){
     for its striking point to meet the body) */
  const p=toWorld(u,along!=null?add(h.grip,mul(h.dir,along)):h.tip,[0,0,0]),p2=toWorld(u,along!=null?add(h2.grip,mul(h2.dir,along)):h2.tip,[0,0,0]);
  return{p,v:[(p[0]-p2[0])*1000,(p[1]-p2[1])*1000,(p[2]-p2[2])*1000],phase:c.g?c.g.ph:'chamber'};
+};
+
+/* (Cold steel 7.392) the way what he holds lies at t on his plan: a unit vector in the world, from his hands toward its point
+   (melee-contact.ts: the line a blade's wound lies along). null: no plan. Pure. */
+P.bodyAxisAt=function(u     ,t     ){
+ const bp=u&&u._bp;if(!bp||!bp.plan||!bp.geo)return null;
+ const c=chanAt(bp,t),h=handAtT(bp.geo,c.x,t),D=DM(),a=u.angle||0,ca=D.cos(a),sa=D.sin(a),d=h.dir;
+ return[d[0]*ca+d[1]*sa,d[0]*sa-d[1]*ca,d[2]];
 };
 
 /* ---- the world pushes the body ------------------------------------------------------------------------------------ */
@@ -739,7 +987,7 @@ function driveOf(m     ,geo     ,segs     ,t     ,sk     ,out     ){
  out.w=clamp(MO.shift.ext*ext(wp)*k,MO.shift.min,MO.shift.max);
  return out;
 }
-const Z4=()=>({yP:0,yC:0,lean:0,w:0});
+const Z4=()=>({yP:0,yC:0,lean:0,w:0,dz:0});
 /* what he carries with no plan: low in his right hand, point forward and down */
 function carryOf(m     ,key     ,pz     ,hw     ){
  if(key==null)return null;
@@ -1047,19 +1295,21 @@ function poseInto(sim     ,u     ,bp     ,t     ,J     ,where      ,adv      ,ra
  }
  if(mo){
   if(bp.plan&&bp.geo&&!rec)driveOf(m,bp.geo,bp.segs,t,sk,dv);
+  stoopInto(bp,t,dv);   // (Cold steel 7.392) bent to one low, as the plan was laid
   /* (From life 7.336) his body goes over from where it was drawn (kept by the export), not from where the plan before would
      have had it: a plan given up a step after it was made (he chose a blow and the other stepped off) was itself
      still going over from the one before, and the body under it jumped to where that plan alone would have put it
      (his chest 12 degrees in a picture). */
   const dm=FT?(adv?drawOf(u):dr):null;
-  if(dm&&adv&&dm.dvP!==dm.prev){dm.dvP=dm.prev;dm.dv0=dm.dvL?{yP:dm.dvL.yP,yC:dm.dvL.yC,lean:dm.dvL.lean,w:dm.dvL.w}:null;}
+  if(dm&&adv&&dm.dvP!==dm.prev){dm.dvP=dm.prev;dm.dv0=dm.dvL?{yP:dm.dvL.yP,yC:dm.dvL.yC,lean:dm.dvL.lean,w:dm.dvL.w,dz:dm.dvL.dz||0}:null;}
   if(dm&&dm.dv0&&dm.dvP===dm.prev){
    if(t-swOf(dm)<MO.blend.sw){const pv=dm.dv0,s=mj5((t-swOf(dm))/MO.blend.sw);for(const k in dv)dv[k]=pv[k]+(dv[k]-pv[k])*s;}
   }else if(dr&&dr.prev&&t-swOf(dr)<MO.blend.sw){
    const pv=recWas?Z4():driveOf(m,dr.prev.geo,dr.prev.segs,t,sk,Z4()),s=mj5((t-swOf(dr))/MO.blend.sw);
+   stoopInto(dr.prev,t,pv);
    for(const k in dv)dv[k]=pv[k]+(dv[k]-pv[k])*s;
   }
-  if(dm&&adv){const L=dm.dvL||(dm.dvL={yP:0,yC:0,lean:0,w:0});L.yP=dv.yP;L.yC=dv.yC;L.lean=dv.lean;L.w=dv.w;}
+  if(dm&&adv){const L=dm.dvL||(dm.dvL={yP:0,yC:0,lean:0,w:0,dz:0});L.yP=dv.yP;L.yC=dv.yC;L.lean=dv.lean;L.w=dv.w;L.dz=dv.dz;}
   /* no plan: what he holds is carried low; coming out of a plan into the carry, or raising it from the carry into one,
      the hands go between the two over a moment (the blade is not in the fight while it is low) */
   if(!bp.plan){
@@ -1126,7 +1376,7 @@ function poseInto(sim     ,u     ,bp     ,t     ,J     ,where      ,adv      ,ra
  }
  /* the pelvis: where the weight has gone, turned by the hips, and as low as the planted feet make it (the legs' lengths) */
  const cP=D.cos(dv.yP),sP=D.sin(dv.yP);
- const pzT=pz0+(fb?fb.pz:0);
+ const pzT=pz0+(fb?fb.pz:0)-(dv.dz||0);   // (Cold steel 7.392) his knees give as he bends to one low
  let px=dv.w+sx+(fb?fb.px:0),py=sy+(fb?fb.py:0),pz=pzT;
  const lHip0=[px-hw*sP,py+hw*cP],rHip0=[px+hw*sP,py-hw*cP],leg=(g.thigh+g.shank)*.99;
  /* a leg stretched out behind him lifts its heel before it pulls his hips down (the ankle comes up over the ball of the foot) */

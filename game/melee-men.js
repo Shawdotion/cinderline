@@ -501,13 +501,17 @@ H.contact=function(e     ){
  const B=e.b,u=ent(this,B.by),v=ent(this,B.on),t=e.t;
  const s=this._mc,p=s&&s.pairs.get(e.a),plan=p&&u?p.plans[u.id]:null,f=u?this.meleeFight(u):null;
  if(!u||!v||u.zombie||v.zombie||!plan||!f||f.n!==B.n||!alive(v))return baseContact.call(this,e);
+ /* (Cold steel 7.392) it met him early (melee-contact.ts HANDLERS.early) and was dealt with then: the planned contact, and an
+    early meeting with his guard found after it, come to nothing */
+ if(plan._mcAt!=null&&!B.early)return;
  /* his arms on another intent since, and already moving to it: the blow was given up before it arrived (melee-contact.js
     mcMeet calls it checked), and there is nothing for a parry to meet */
  const sup=u._bp&&u._bp.plan;
  if(sup&&sup!==plan&&sup.t0!=null&&sup.t0<=t-1e-9){if(v._mmParry&&v._mmParry.against===u.id)v._mmParry=null;return baseContact.call(this,e);}
  /* met early (above): turned where they met, or left to its own time */
  if(plan._mmEarly!=null){
-  if(!plan._mmEarlyDone&&t<=plan._mmEarly+1e-9){
+  /* the body's own early meeting (B.early) is not this one: its guard is met where it stands then, below */
+  if(!B.early&&!plan._mmEarlyDone&&t<=plan._mmEarly+1e-9){
    plan._mmEarlyDone=true;
    const pe=parryOf(v,u,B);
    if(pe&&this.mmMeetDry(u,v,plan,pe,Math.max(0,t-N.parry.window),t,B)!=null){
@@ -538,11 +542,17 @@ H.contact=function(e     ){
  if(!landed)return;
  /* a blade that cut him is a blade to him now */
  if(B.key&&OBJ[B.key]&&OBJ[B.key].kind==='knife')(v._mmKnows||(v._mmKnows={}))[u.id]=B.key;
- /* it stops where it met him: briefly for a blow, longer for an edge or a point working against what it entered */
- if(!f.stuck&&this.bodyStop&&u._bp&&u._bp.plan===plan){
+ /* it stops where it met him: briefly for a blow, longer for an edge or a point working against what it entered.
+    (Cold steel 7.392) From where it met him, as far into him as it went (the plain contact's plan._in), and held its time
+    once it is at rest there: it was stopped where the plan had its contact, by then most of the way through him. A limb
+    taken off lets it go on through, and his own plan brings it back. */
+ const IN=plan._in;
+ if(!f.stuck&&this.bodyStop&&u._bp&&u._bp.plan===plan&&!(IN&&IN.through)){
   const mech=S.meleeMechOf&&B.key?S.meleeMechOf(B.key):'blunt',k=mech==='stab'?N.stop.stab:mech==='cut'||mech==='chop'?N.stop.cut:N.stop.blunt;
-  this.bodyStop(u,t,t+k);N.stats.stops++;
-  this.mcPush(t+k,'mmRecover',p.id,{by:u.id,n:f.n,key:B.key});
+  const held=IN&&this.bodyInto?this.bodyInto(u,IN.t,IN.s,0,false,IN.along,k):null;
+  if(!held)this.bodyStop(u,t,t+k);
+  N.stats.stops++;
+  this.mcPush(held&&held.until!=null?Math.max(t,held.until):t+k,'mmRecover',p.id,{by:u.id,n:f.n,key:B.key});
  }
 };
 /* back to guard from wherever his arms are, unless he has done something else since */

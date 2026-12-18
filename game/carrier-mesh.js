@@ -417,14 +417,22 @@ CM.gear=function(K     ,k     ,v     ,O     ,X     ,Y     ,Z     ,colourOf     ,
 function packBuild(o     ){
  const S     ={P:[],N:[],UV:[],C:[],W:[]};
  /* within the round pack's own reach (gl-world.ts drawKit, kit.ts S.packOf): its back `out` behind his, its sides at half
-    its width, from .45 of his trunk less half its width to 1.02 of it and half its width more */
- const tl=o.tl||.47,W=o.w/2,Ub=.45*tl-W+.004,Utop=1.02*tl+W,Fb=-(o.back+.004),PD=.045,D=o.out-PD,Fc=Fb-D/2,Fo=Fb-D;
- const U1=Utop-.045,U0=Ub,Uc=(U0+U1)/2,Uh=(U1-U0)/2,SW=.022,BW=W-2*SW+.004,Ul=(Utop+U1)/2;
+    its width, from .45 of his trunk less half its width to 1.02 of it and half its width more. (Marching order 7.386) A
+    bergen from his belt to the back of his head (o.lo, o.hi: shares of his trunk, loads.ts) */
+ const tl=o.tl||.47,W=o.w/2,berg=o.lo!=null,Ub=berg?o.lo*tl:.45*tl-W+.004,Utop=berg?o.hi*tl:1.02*tl+W,Fb=-(o.back+.004),PD=.045,D=o.out-PD,Fc=Fb-D/2,Fo=Fb-D;
+ const LID=berg?.075:.045,U1=Utop-LID,U0=Ub,Uc=(U0+U1)/2,Uh=(U1-U0)/2,SW=berg?.03:.022,BW=W-2*SW+.004,Ul=(Utop+U1)/2;
  sq(S,[Fc,0,Uc],[D/2,BW,Uh],.28,.3,0,0,null,12,6);
  sq(S,[Fc-.005,0,Ul],[D/2+.005,BW+.006,(Utop-U1)/2+.005],.32,.35,1,0,null,10,4);
  sq(S,[Fo-PD/2+.002,0,U0+.075],[PD/2,BW-.03,.07],.28,.3,1,1,null,10,4);
+ if(berg){
+  /* a bergen's side pouches, half his back's height, and its roll mat strapped across the lid, wider than the bag */
+  for(const s of [1,-1])sq(S,[Fc+.01,s*(W-SW),U0+.24],[D/2-.02,SW,.2],.28,.3,1,0,null,8,4);
+  sq(S,[Fc,0,Utop+.065],[.065,.065,.25],.2,1,1,0,[[1,0,0],[0,0,-1],[0,1,0]],12,6);
+  for(const u of [U0+.2,U0+.4,U0+.6])sq(S,[Fo-.003,0,u],[.006,BW+.004,.012],.15,.15,2,0,null,10,4);
+ }else{
  for(const s of [1,-1])sq(S,[Fc,s*(W-SW),U0+.1],[.045,SW,.085],.28,.3,1,0,null,8,4);
  for(const u of [U0+.24,U0+.38])sq(S,[Fo-.003,0,u],[.006,BW+.004,.012],.15,.15,2,0,null,10,4);
+ }
  if(o.medic){const um=U0+.31;sq(S,[Fo-.004,0,um],[.003,.055,.055],.15,.15,3,0,null,8,4);
   sq(S,[Fo-.008,0,um],[.003,.04,.012],.15,.15,4,0,null,8,4);sq(S,[Fo-.008,0,um],[.003,.012,.04],.15,.15,4,0,null,8,4);}
  CM.stats.built++;
@@ -432,12 +440,12 @@ function packBuild(o     ){
 }
 const PACKS=new Map();
 /* CinderCarrierMesh.pack(K, o): o {pel, f, l, u (his trunk's frame), back (how far behind his trunk's line his back is: his
-   carrier's back), w (his pack's width), out (how far it stands out behind him), medic, cols [pack, its pockets, its straps,
-   white, red]} -> triangles, or -1 */
+   carrier's back), w (his pack's width), out (how far it stands out behind him), medic, lo and hi (a bergen's foot and top,
+   shares of his trunk: loads.ts), cols [pack, its pockets, its straps, white, red]} -> triangles, or -1 */
 CM.packShape=function(o     ){
- const key=q5(o.back)+'|'+mm(o.w)+'|'+mm(o.out)+'|'+Math.round((o.tl||.47)*100)+'|'+(o.medic?1:0);
+ const key=q5(o.back)+'|'+mm(o.w)+'|'+mm(o.out)+'|'+Math.round((o.tl||.47)*100)+'|'+(o.medic?1:0)+(o.lo!=null?'|'+o.lo+'|'+o.hi:'');
  let s=PACKS.get(key);if(s){PACKS.delete(key);PACKS.set(key,s);return s;}
- s=packBuild({back:q5(o.back)/200,w:o.w,out:o.out,tl:Math.round((o.tl||.47)*100)/100,medic:o.medic});PACKS.set(key,s);
+ s=packBuild({back:q5(o.back)/200,w:o.w,out:o.out,tl:Math.round((o.tl||.47)*100)/100,medic:o.medic,lo:o.lo,hi:o.hi});PACKS.set(key,s);
  if(PACKS.size>CM.max)PACKS.delete(PACKS.keys().next().value);
  return s;
 };

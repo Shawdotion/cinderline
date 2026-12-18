@@ -74,6 +74,12 @@
                              S.zFight.jaw); hx hy hz the middle of its head when its mouth is on the part; x y z the
                              mouth in the world.
      P.zFightBuild(z)        the lengths the plan is made with (m), and big, its kind's size against the man it was.
+     P.zFightJaws(z)         what its jaws close on now: the part of the man nearest its mouth, within S.zFight.jaw.
+     P.zFightKneels(z)       whether it is on its knees by a man (going down, kneeling, or getting up from them).
+     S.zNearPart(p, cr, he, x, y, z)   the part of a solid body (its joints p, radii cr, forearm-to-hand he) nearest a
+                             point: {cap, s, gap, x, y, z, nx, ny, nz, name}; one object, written afresh at each call.
+     this._zGround           the men off their feet (their bodies free) with one of the infected within S.zFight.near,
+                             by id, made afresh with this._zFighters: grapple.ts chooses for them (groundChoose).
 
    Deterministic: CinderDMath for every sine and angle, its own dice by its id, no Math.random, no clock. What it keeps
    between steps (its feet, its hands, its head) is kept here by the unit or the row's handle (a handle is one object for
@@ -94,6 +100,7 @@ const ZF: any=S.zFight={
  reachFrom:2.4,          // m: its arms begin to come up; they are out when it is 1 m off (the drawn figure's attack range)
  leanIn:.15,             // rad more stoop when it reaches or holds (zombiePose's attack lean)
  kneelFrom:1.1,          // m from a man on the ground at which it goes down to him
+ kneelSlide:.4,          // m/s a knee on the ground is pushed along it off a man who has come under it (EST: a knee shuffled, about a third of a walking foot's speed)
  riseFrom:.95,           // m its place has gone from its knees before it gets up to follow
  leadMax:.5,             // m: the most the ground under its hips is ever meant to be from its place (a step)
  legOut:{gain:.5,back:1.5,max:.35},   // its hips stand off from his legs: the share of the depth taken each step, 1/s back, m at most
@@ -268,7 +275,7 @@ function manPose(sim: any,man: any,t: any){
   /* where his body will be at the end of this step, which is when the two bodies meet: held, it goes with his plan's own
      move this step (T0 to T1, flesh.ts plan()); free, on at its speed. A bat swung at 7 m/s is 12 cm a step: a plan made
      on where he was put its hands where his arm had been. */
-  const p=fb.p,h=sim.stepSeconds||1/60;
+  const p=fb.p,h=sim._bodyDt||sim.stepSeconds||1/60;   // this step, as the battle takes it (body-clock.ts)
   if(fb.mode===1&&fb.hasT&&fb.T0&&fb.T1){const T0=fb.T0,T1=fb.T1;for(let j=0;j<48;j++)W[j]=p[j]+(T1[j]-T0[j]);}
   else if(fb.mode===2&&fb.v){const v=fb.v;for(let j=0;j<48;j++)W[j]=p[j]+v[j]*h;}
   else for(let j=0;j<48;j++)W[j]=p[j];
@@ -365,9 +372,11 @@ function inHim(m: any,a: any,b: any,ra: any,rb: any,skip: any){
 /* Where the ground under its hips may be: out of every part of him low enough to be in the way of its hips and legs (a
    column from z0 to z1 of radius R about x, y), put out sideways by as much as it is in. */
 const XY=[0,0],LOW=[C_ABD,3,C_LTH,C_LSK,C_RTH,C_RSK];
-function clearXY(m: any,x: any,y: any,z0: any,z1: any,R: any){
+/* what of a man lying a knee is not put down on: his trunk, hips, arms and legs (his head is above the ground's height) */
+const LIES=[C_ABD,1,2,3,6,C_LFO,8,C_RFO,C_LTH,C_LSK,C_RTH,C_RSK];
+function clearXY(m: any,x: any,y: any,z0: any,z1: any,R: any,caps?: any){
  const W=m.W,cr=m.cr,a=[0,0,0],b=[0,0,0];
- for(let it=0;it<2;it++)for(const c of LOW){
+ for(let it=0;it<2;it++)for(const c of caps||LOW){
   a[0]=b[0]=x;a[1]=b[1]=y;a[2]=z0;b[2]=z1;
   const q=segSeg(a,b,W,CAPS[c][0]*3,CAPS[c][1]*3,c===C_LFO||c===C_RFO?m.he:0);
   const rr=R+cr[c*2]+(cr[c*2+1]-cr[c*2])*q.t+ZF.gap;
@@ -646,7 +655,7 @@ const X: any={};
 P.zFightPlan=function(z: any,t: any,J: any){
  const sim=this,st=stateOf(z);
  if(st.sim===sim&&st.t===t){if(J)J.set(st.J);return st.rec;}
- const D=DM(),h=sim.stepSeconds||1/60;
+ const D=DM(),h=sim._bodyDt||sim.stepSeconds||1/60;
  let dt=t-st.t;
  const jump=(z.x-st.px)*(z.x-st.px)+(z.y-st.py)*(z.y-st.py);
  if(st.sim!==sim||!(dt>0)||dt>.5||jump>9||st.kind!==(z.zombie||'walker')){settle(sim,z,st,t);dt=h;}
@@ -714,6 +723,16 @@ P.zFightPlan=function(z: any,t: any,J: any){
   let nx=rt.x-qx,ny=rt.y-qy,nl=sqrt(nx*nx+ny*ny);
   if(nl<.05){nx=-hy;ny=hx;nl=1;}nx/=nl;ny/=nl;
   let kx=qx+nx*KN.side*B.k,ky=qy+ny*KN.side*B.k;
+  /* (decided 2026-12-17) beside him as he lies, not on him: the spot goes out from his line until both its knees, a
+     hip's breadth either side of it, are clear of his trunk, arms and legs by a knee's own breadth (KN.side from his
+     line alone put a knee on his upper arm in 215 of 1079 kneeling steps, and his body was pressed into the ground
+     under it, so that he could not get up) */
+  if(m.W&&m.cr){const g0=groundAt(sim,kx,ky);
+   for(let it=0;it<3;it++){let need=0;
+    for(const sg of [-1,1]){const x=kx-ny*sg*B.hw,y=ky+nx*sg*B.hw,q=clearXY(m,x,y,g0,g0+B.kneeZ*2,B.kneeZ,LIES);
+     const e=(q[0]-x)*nx+(q[1]-y)*ny;if(e>need)need=e;}
+    if(need<.005)break;
+    need=Math.min(need,.3*B.k);kx+=nx*need;ky+=ny*need;}}
   const ox=kx-z.x,oy=ky-z.y,ol=sqrt(ox*ox+oy*oy),lim=ZF.leadMax+.3;
   if(ol>lim){kx=z.x+ox/ol*lim;ky=z.y+oy/ol*lim;}
   kn.on=true;kn.ph='stepin';kn.t0=t;kn.T=1.4*tempo;kn.F=[-nx,-ny,0];
@@ -778,6 +797,18 @@ P.zFightPlan=function(z: any,t: any,J: any){
   const hipOver=(th: any)=>{const s=D.sin(th),c=D.cos(th);return[KX[r][0]+F[0]*B.th*s,KX[r][1]+F[1]*B.th*s,KX[r][2]+B.th*c];};
   const gone=sqrt((z.x-(KX[0][0]+KX[1][0])*.5)*(z.x-(KX[0][0]+KX[1][0])*.5)+(z.y-(KX[0][1]+KX[1][1])*.5)*(z.y-(KX[0][1]+KX[1][1])*.5));
   let hr: any,hl: any,ar: any,al: any,kr: any,kl: any;
+  /* (decided 2026-12-17) a knee he has come under (an arm drawn in beneath it, his body rolled against it) is pushed off
+     him along the ground no faster than a knee shuffles (ZF.kneelSlide), and the other knee, both feet and its hips go
+     with it: held where it was put down, it pressed his arm into the ground and he could not get up (its knee was on his
+     forearm or upper arm at one kneeling step in five) */
+  if(kn.ph==='kneel'&&m&&m.W&&m.cr){
+   let mx_=0,my_=0,ml=0;
+   for(const i of [0,1]){const c=KX[i],q=clearXY(m,c[0],c[1],c[2]-B.kneeZ,c[2]+B.kneeZ,B.kneeZ,LIES),ex=q[0]-c[0],ey=q[1]-c[1],el=ex*ex+ey*ey;
+    if(el>ml){ml=el;mx_=ex;my_=ey;}}
+   ml=sqrt(ml);
+   if(ml>.01){const k_=Math.min(ml,ZF.kneelSlide*dt)/ml;mx_*=k_;my_*=k_;
+    for(const i of [0,1]){KX[i][0]+=mx_;KX[i][1]+=my_;AX[i][0]+=mx_;AX[i][1]+=my_;}}
+  }
   if(kn.ph==='knee1'){
    const s=mj5(tau);Pv=mad(kn.P0,sub(kn.Pe,kn.P0),s);
    hr=mad(Pv,L,sr*B.hw);hl=mad(Pv,L,-sr*B.hw);
@@ -794,6 +825,13 @@ P.zFightPlan=function(z: any,t: any,J: any){
     /* it sits back or leans over him as its head needs: its hips about half a metre from what it bites */
     let want=KN.sit;
     if(st.bt.ph!=='idle'&&st.bt.ph!=='back'){const hx=(st.bt.mx-(KX[0][0]+KX[1][0])*.5)*F[0]+(st.bt.my-(KX[0][1]+KX[1][1])*.5)*F[1];want=clamp((hx-.5*B.k)/B.th,-.45,.4);}
+    /* (decided 2026-12-17) its hips lean over him no further than his body lets them: the hips, a pelvis's depth about
+       their middle, stay out of him (leaning to bite, they went into his thigh at one kneeling step in four, up to
+       14 cm, and pressed him into the ground) */
+    if(m&&m.W&&m.cr&&want>KN.sit){
+     const hipIn=(th_: any)=>{const h=hipOver(th_),c=mad(h,L,-sr*B.hw);return nearOn(m.W,m.cr,m.he||0,c[0],c[1],c[2],HQ).gap<B.hw;};
+     if(hipIn(want)){let lo=KN.sit,hi=want;for(let i=0;i<5;i++){const md=(lo+hi)*.5;if(hipIn(md))hi=md;else lo=md;}want=lo;}
+    }
     th=chase1(st.th,want,dt,ZF.trunk.v*.6,ZF.trunk.a*.5);
     phase='kneel';
     /* up again: he is on his feet, or gone, or the battle has taken it somewhere else */
@@ -1229,9 +1267,39 @@ P.zFightBite=function(z: any){const st=ST.get(z);return st&&st.sim===this?st.rec
    forearm across his face or a hand on its throat, is nearest because his body is there, and it is what is bitten.
    P.zFightJaws(z) -> {part, cap, s, gap (m, its mouth to his surface), x, y, z (that point of him), mx, my, mz (the
    mouth)} | null when no bite of its is under way. part is null when nothing of him is within the jaw's reach. */
-const JW: any={part:null,cap:-1,s:0,gap:0,x:0,y:0,z:0,mx:0,my:0,mz:0};
+const JW: any={part:null,cap:-1,s:0,gap:0,x:0,y:0,z:0,mx:0,my:0,mz:0,nx:0,ny:0,nz:1};
 const NAMES=(c: any,s: any,he: any)=>c===C_NCK?'neck':c===C_HEAD?'face':c===C_LUP||c===C_RUP?'upper':
  c===C_LFO||c===C_RFO?(s>1/(1+he)?'hand':'forearm'):c>=C_LTH?'leg':c===2&&(s<.2||s>.8)?'upper':'trunk';
+/* The part of a solid body (flesh.ts's sixteen joints P_ and its parts' radii cr; a forearm runs on into the hand by he)
+   nearest a point (mx, my, mz), into o: cap and s, that part and how far along it; gap, m from its surface to the point
+   (less than nothing inside it); x y z, the point of its surface; nx ny nz, the surface's outward way there. */
+function nearOn(P_: any,cr: any,he: any,mx: any,my: any,mz: any,o: any){
+ let best=1e9,bc=-1,bs=0,bx=0,by=0,bz=0,nx=0,ny=0,nz=1;
+ for(let c=0;c<14;c++){
+  const j=CAPS[c][0]*3,k=CAPS[c][1]*3,ax=P_[j],ay=P_[j+1],az=P_[j+2];
+  let ex=P_[k],ey=P_[k+1],ez=P_[k+2];
+  if(c===C_LFO||c===C_RFO){ex+=(ex-ax)*he;ey+=(ey-ay)*he;ez+=(ez-az)*he;}      // his forearm runs on into his hand
+  const dx=ex-ax,dy=ey-ay,dz=ez-az,dd=dx*dx+dy*dy+dz*dz;
+  let s=dd>1e-12?((mx-ax)*dx+(my-ay)*dy+(mz-az)*dz)/dd:0;s=s<0?0:s>1?1:s;
+  const qx=ax+dx*s,qy=ay+dy*s,qz=az+dz*s,r=cr[c*2]+(cr[c*2+1]-cr[c*2])*s;
+  const d=sqrt((mx-qx)*(mx-qx)+(my-qy)*(my-qy)+(mz-qz)*(mz-qz)),e=d-r;
+  if(e<best){best=e;bc=c;bs=s;const f=d>1e-9?r/d:0;bx=qx+(mx-qx)*f;by=qy+(my-qy)*f;bz=qz+(mz-qz)*f;
+   if(d>1e-9){nx=(mx-qx)/d;ny=(my-qy)/d;nz=(mz-qz)/d;}else{nx=0;ny=0;nz=1;}}
+ }
+ o.cap=bc;o.s=bs;o.gap=best;o.x=bx;o.y=by;o.z=bz;o.nx=nx;o.ny=ny;o.nz=nz;
+ return o;
+}
+/* the same for any caller (grapple.ts: where a man lying is nearest the mouth of one over him, what his fist or heel
+   met), with the battle's name of the part for a bite (GR.bite's: 'neck', 'face', 'upper', 'forearm', 'hand', 'trunk',
+   'leg'). One object, written afresh at each call. */
+const NO: any={cap:-1,s:0,gap:0,x:0,y:0,z:0,nx:0,ny:0,nz:1,name:null};
+const HQ: any={cap:-1,s:0,gap:0,x:0,y:0,z:0,nx:0,ny:0,nz:1};
+/* on its knees by a man (going down to them, kneeling, or getting up from them), not stepping in to kneel */
+P.zFightKneels=function(z: any){const st=ST.get(z),kn=st&&st.kn;return!!(kn&&kn.on&&kn.ph!=='stepin');};
+S.zNearPart=function(P_: any,cr: any,he: any,x: any,y: any,z: any){
+ nearOn(P_,cr,he||0,x,y,z,NO);NO.name=NO.cap>=0?NAMES(NO.cap,NO.s,he||0):null;
+ return NO;
+};
 P.zFightJaws=function(z: any){
  const st=ST.get(z);if(!st||st.sim!==this)return null;
  const b=st.rec.bite,man=b&&b.man;if(!b||!living(man))return null;
@@ -1246,19 +1314,9 @@ P.zFightJaws=function(z: any){
  const fm=this.fleshOf?this.fleshOf(man):null;
  let P_: any,cr: any,he: any;
  if(fm&&fm.mode&&fm.p){P_=fm.p;cr=fm.cr;he=fm.he;}else{const m=manPose(this,man,this.time);P_=m.W;cr=m.cr;he=m.he;}
- let best=1e9,bc=-1,bs=0,bx=0,by=0,bz=0;
- for(let c=0;c<14;c++){
-  const j=CAPS[c][0]*3,k=CAPS[c][1]*3,ax=P_[j],ay=P_[j+1],az=P_[j+2];
-  let ex=P_[k],ey=P_[k+1],ez=P_[k+2];
-  if(c===C_LFO||c===C_RFO){ex+=(ex-ax)*he;ey+=(ey-ay)*he;ez+=(ez-az)*he;}      // his forearm runs on into his hand
-  const dx=ex-ax,dy=ey-ay,dz=ez-az,dd=dx*dx+dy*dy+dz*dz;
-  let s=dd>1e-12?((mx-ax)*dx+(my-ay)*dy+(mz-az)*dz)/dd:0;s=s<0?0:s>1?1:s;
-  const qx=ax+dx*s,qy=ay+dy*s,qz=az+dz*s,r=cr[c*2]+(cr[c*2+1]-cr[c*2])*s;
-  const d=sqrt((mx-qx)*(mx-qx)+(my-qy)*(my-qy)+(mz-qz)*(mz-qz)),e=d-r;
-  if(e<best){best=e;bc=c;bs=s;const f=d>1e-9?r/d:0;bx=qx+(mx-qx)*f;by=qy+(my-qy)*f;bz=qz+(mz-qz)*f;}
- }
- JW.cap=bc;JW.s=bs;JW.gap=best;JW.x=bx;JW.y=by;JW.z=bz;JW.mx=mx;JW.my=my;JW.mz=mz;
- JW.part=bc>=0&&best<=ZF.jaw?NAMES(bc,bs,he):null;
+ nearOn(P_,cr,he,mx,my,mz,JW);
+ JW.mx=mx;JW.my=my;JW.mz=mz;
+ JW.part=JW.cap>=0&&JW.gap<=ZF.jaw?NAMES(JW.cap,JW.s,he):null;
  return JW;
 };
 
@@ -1267,22 +1325,26 @@ P.zFightJaws=function(z: any){
    of. Made afresh every ZF.scan seconds, from the men outward (a battle has far fewer men near the infected than
    infected); a battle with none of the infected pays for one count. */
 const SCAN=new WeakMap();
-let SU: any=null,SO: any=null;
-const addNear=(z: any)=>{if(z&&z.alive&&z.zombie&&!SO.has(z)){const dx=z.x-SU.x,dy=z.y-SU.y;if(dx*dx+dy*dy<=ZF.near*ZF.near)SO.add(z);}};
+let SU: any=null,SO: any=null,NN=0;
+const addNear=(z: any)=>{if(z&&z.alive&&z.zombie){const dx=z.x-SU.x,dy=z.y-SU.y;if(dx*dx+dy*dy<=ZF.near*ZF.near){NN++;if(!SO.has(z))SO.add(z);}}};
 if(S.onStepEnd)S.onStepEnd('zFight',function(this: any,dt: any){
  if(!(dt>0))return;
- const set=this._zFighters,t=this.time,at=SCAN.get(this);
- if(!ZF.on){if(set&&set.size)set.clear();return;}
+ const set=this._zFighters,t=this.time,at=SCAN.get(this),gd=this._zGround;
+ if(!ZF.on){if(set&&set.size)set.clear();if(gd&&gd.size)gd.clear();return;}
  if(at!=null&&t>=at&&t-at<ZF.scan)return;
  SCAN.set(this,t);
  if(set&&set.size)set.clear();
+ if(gd&&gd.size)gd.clear();
  if(!this.forInfectedNear||!this.infectedCount||!this.infectedCount())return;
  SO=set||(this._zFighters=new Set());
  const U=this.units;
  for(let i=0;i<U.length;i++){
   const u=U[i];
   if(!u||u.zombie||u.vehicle||u.fixture||!living(u))continue;
-  SU=u;this.forInfectedNear(u.x,u.y,ZF.near,addNear);
+  SU=u;NN=0;this.forInfectedNear(u.x,u.y,ZF.near,addNear);
+  /* (decided 2026-12-17) a man off his feet (his body free: falling, down or getting up) with one of them near:
+     grapple.ts chooses what he does on the ground (groundChoose), from this set (this._zGround, his ids) */
+  if(NN&&this.fleshRec){const r=this.fleshRec(u);if(r&&r.b&&r.b.mode===2)(this._zGround||(this._zGround=new Set())).add(u.id);}
  }
  const G=this._gr&&this._gr.grips;
  if(G&&G.size)for(const g of G.values()){const h=entOf(this,g.holder);if(h&&h.zombie&&living(h))SO.add(h);}

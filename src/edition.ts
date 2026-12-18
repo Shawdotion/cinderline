@@ -3202,7 +3202,34 @@
    from each gun's own port (casings.ts WAY, caseOut), a finish that gives back the sky and edges broken to a round
    (gl-core.ts gunSheen, BOX_FS), and a mounted gun's sights seated and its belt stepped by its own rounds
    (gunlay.ts gunKick.n). See UPDATE-ONEGUN-7375.md and test-onegun-7375.cjs. */
-const EDITION='7.382';
+/* 7.386, Marching order. What a man carries is the order his side is in for the battle it is (loads.ts): fighting order
+   (a holding side's bergens at its posts, an ambush light), patrol order (a daysack, 8.2 kg in it), marching order (a
+   bergen, 22.7 kg: men from the air and any side that set out so). A pack is as deep as what is in it; at contact the
+   section commander calls "DROP PACKS!" (kit-use.ts); he leans at his hips until what he carries balances about them
+   (ragdoll.ts leanPose); ashore in the cold his core is followed (cold.ts body.coldAir), he is dressed at issue for the
+   air and his work and puts his warm layer on at a long quiet halt, drawn the thicker for it. See
+   UPDATE-MARCHINGORDER-7386.md and test-marchingorder-7386.cjs. */
+/* 7.388, Quick word. Orders at the speed a fight needs: the middle button tapped says the one order that fits what he
+   looks at, flicked says one of eight by the way the mouse went, held shows the eight in his words (word-of-command.ts
+   QUICK, pov-control.ts); every one a sentence the order line reads. "There" is a place only to the men who see his arm
+   (the eye's own law, to his hand); the rest ask "Where?". CAPS LOCK gives it by hand alone. Through trees the section
+   goes staggered or in file by how far a man is seen in that wood; through houses a file along each wall; a street is
+   cleared house by house. See UPDATE-QUICKWORD-7388.md and test-quickword-7388.cjs. (7.387: flesh and bone.) */
+/* Each hand 7.391: each of a man's hands his own (grips.ts): a mass on his arm, driven where he wants it by the arm's
+   muscles, closing on any point of any thing (a solid whole in the palm, a corner, an edge, a stick or branch anywhere)
+   and holding it by the flesh, the wrist turning it; let go, it goes as the hand left it. V and the mouse buttons put his
+   gun in his own two hands, each button a hand; his own arm points in first person; Platonic and Kepler solids, sticks
+   and branches to hold (solids.ts). His push wavers with its size (signal-dependent noise), less as he is skilled, and
+   he juggles (juggle.ts: Shannon's (F+D)H = (V+D)N, his skill the lead he gives his arm); a swing strikes by the battle's
+   own strike. See UPDATE-EACHHAND-7391.md and test-eachhand-7391.cjs. */
+/* Cold steel 7.392: a blade is steel, not a tube. Knives and swords are drawn by their own shape (melee-steel.ts and
+   melee-arms.ts rows: an edge and a back, a point, a fuller, a guard; bare steel lit by Schlick's Fresnel term, gl-core.ts);
+   a point goes into a body as deep as the battle says, and a man bends and goes down on his heels to reach one lying
+   (body.ts stoop, bodyLowReach); the wound is drawn where the steel went in (melee-contact.ts entryOf, melee-figure.ts
+   steelMark): a point's slit as long as the blade is wide where it stopped, an edge's cut the chord of the part at its
+   depth, and the steel wet as far as it went in. The blows meet a body where it is: each box is carried with the part of
+   the body it is (body.ts bodyParts). See UPDATE-COLDSTEEL-7392.md and test-coldsteel-7392.cjs. */
+const EDITION='7.392';
 window.CINDERLINE_EDITION=EDITION;
 function show(folder: any){
  /* The interface shell (ui-shell.js) draws its own brand in the header; the page's original one is

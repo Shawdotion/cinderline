@@ -100,6 +100,10 @@ Object.assign(COLD,{
  footing:1.1,               // m: ...and where a swimmer finds his feet again (a little shallower, so the edge does not flicker)
  wade:.3,                   // m: shallower than this he is wet only to the boots
  air:{indoor:12},           // °C in a house's rooms at night in April, unheated (EST); the night air is the mission's
+ /* (Marching order 7.386) ashore, outside Pristan: every man's core followed once the battle's air is colder than this (°C,
+    EST: at 12 °C a man sitting in issue clothes loses 5.4 x 25 = 135 W against the 90 he makes, the first air in which
+    sitting still cools him), how often the air is looked at again (s), and the air in a vehicle's cab or hull (°C, EST) */
+ land:{below:12,look:10,cab:12},
  heat:{
   cap:3470,                 // J/kg K (wing-course.js)
   met:90,walk:250,          // W at rest; W more walking or working (EST)
@@ -155,6 +159,29 @@ const coldOn=(sim     )=>swimOn(sim)&&!!sim.coldWater;
 const nameOf=(sim     ,u     )=>sim.ensurePerson?.(u)?.name||(u&&u.squad)||'a man';
 function dice(sim     ,...a       ){let h=((sim.operationSeed||sim.seed||1)^0x2c1b3c6d)>>>0;for(const v of a){h^=(v|0)+0x9e3779b9;h=Math.imul(h^h>>>15,2246822507);h^=h>>>13;}return(h>>>0)/4294967296;}
 const tempOf=(sim     )=>{const W=sim.coldWater||{};return{w:W.tempC??1.5,a:W.airC??((W.tempC??1.5)+1),wind:W.wind??2};};
+/* (Marching order 7.386) THE COLD ASHORE. Outside Pristan, once the battle's own air (footing.ts airTempC) is colder than
+   COLD.land.below, every man's core is followed as Pristan's are: the same heat (coldHeat, in the battle's air and wind,
+   through what he wears, with the work he is doing as the heat he makes), and the same slow thinking and cold hands when it
+   falls. The air is looked at again every COLD.land.look seconds (a battle's air moves with its hours, not its steps). */
+const landOn=(sim     )=>{
+ if(COLD.on!==true||!sim||sim.scenario==='pristan'||!sim.airTempC)return false;
+ const L=sim._coldLand||(sim._coldLand={at:-1e9,on:false,a:15,wind:0});
+ if(sim.time-L.at>=COLD.land.look||sim.time<L.at){L.at=sim.time;L.a=sim.airTempC();L.on=L.a<COLD.land.below;L.wind=sim.wind&&sim.wind.speed>0?sim.wind.speed:0;}
+ return L.on;
+};
+const coldHere=(sim     )=>coldOn(sim)||landOn(sim);
+S.coldLandOn=landOn;
+/* his heat balance in the air as he is dressed (W: what he makes less what he loses; below nought his core falls): made his
+   heat (W), kit the share of the uniform's conductance his dress lets through (1 the uniform alone, loads.ts S.layerShare) */
+S.coldAirBalance=function(u     ,sim     ,made        ,kit        ){
+ const L=sim&&sim._coldLand,Ta=L?L.a:sim&&sim.airTempC?sim.airTempC():15,wind=1+H.wind*(L?L.wind:0);
+ const body=sim&&sim.bodyOf?sim.bodyOf(u):null,mass=body&&body.mass>0?body.mass:H.ref.mass,fat=body&&body.fat>0?body.fat:H.ref.fat;
+ const bK=Math.pow(mass/H.ref.mass,2/3)*clamp(Math.sqrt(H.ref.fat/Math.max(.05,fat)),.7,1.5);
+ const G=H.g.dryAir*wind*bK*(kit>0?kit:1),core=u&&u.coreT!==undefined?u.coreT:37;
+ return made-G*(core-Ta);
+};
+S.coldHeatModel=H;
+if(S.soldierShape&&S.soldierShape.fields&&!S.soldierShape.fields.includes('coreT'))S.soldierShape.fields.push('coreT');
 
 /* ---- the record ---------------------------------------------------------------------------------------------------- */
 
@@ -480,12 +507,17 @@ P.coldHeat=function(u     ,dt     ,depth     ,air      ){
  }
  G*=bK*(air&&air.kit>0?air.kit:1);
  const loss=G*(T0-env);
+ /* (Marching order 7.386) ashore, the heat he makes is the work he is doing (effort.ts's Pandolf power, standing to
+    marching under his load) in place of the rest-and-walk pair; and what chills his skin to shivering is the part of his
+    loss his work does not cover: a man marching in the cold makes more than he loses and does not shiver, a man standing
+    still in it does. In the water (no work given) the skin's drive is the loss itself, as it was. */
+ const work=air&&air.made>0&&!u.swimmer;
  /* shivering: driven by the cold on his skin and by his core, failing as the core falls; less with blood lost */
- const Sh=H.shiver,skin=clamp(loss/(H.g.water*30),0,1),core=T0<Sh.from?clamp((Sh.from-T0)*Sh.core/Sh.max,0,1):0;
+ const Sh=H.shiver,skin=clamp((work?Math.max(0,loss-air.made):loss)/(H.g.water*30),0,1),core=T0<Sh.from?clamp((Sh.from-T0)*Sh.core/Sh.max,0,1):0;
  const fail=T0>=Sh.full?1:T0<=Sh.stop?0:(T0-Sh.stop)/(Sh.full-Sh.stop);
  const bloodK=v?clamp((v.blood-.45)/.4,.25,1):1;
  const walking=!u.swimmer&&u.alive&&u.path&&u.path.length&&u.posture!=='prone'?H.walk:0;
- const make=(H.met+Sh.max*Math.max(skin,core)*fail)*bloodK+walking+(care?H.kitHeat:0);
+ const make=((work?air.made:H.met)+Sh.max*Math.max(skin,core)*fail)*bloodK+(work?0:walking)+(care?H.kitHeat:0);
  let net=make-loss;
  if(net<0&&u.swimmer)net*=H.act[u.swimmer.mode]??1;
  let dT=net*dt/(mass*H.cap);
@@ -818,7 +850,7 @@ const baseThink=P.thinkUnit;
 P.thinkUnit=function(u     ){
  if(u&&u.swimmer&&u.alive&&swimOn(this)){if(!u.swimmer.under&&!u.swimmer.covered)this.perceive?.(u);u.path=[];u.goal=null;u.roe='hold';u.aimTarget=null;return;}
  /* cold: his decisions come slowly (below 34 °C) */
- if(u&&u.coreT!==undefined&&u.coreT<COLD.hypo.confused&&u.alive&&coldOn(this)){
+ if(u&&u.coreT!==undefined&&u.coreT<COLD.hypo.confused&&u.alive&&coldHere(this)){
   if(this.time<(u.cold.thinkAt||0)){this.perceive?.(u);return;}
   u.cold.thinkAt=this.time+.4*(1+1.5*(COLD.hypo.confused-u.coreT));
  }
@@ -857,7 +889,7 @@ const baseHands=P.handlingFactor;
 if(baseHands)P.handlingFactor=function(u     ){
  if(!u||u.coreT===undefined)return baseHands.call(this,u);
  const f=baseHands.call(this,u);
- if(!coldOn(this))return f;
+ if(!coldHere(this))return f;
  const T=u.coreT,C=u.cold;
  const k=(1+.2*clamp(COLD.hypo.shiverHands-T,0,3))*(1+1.2*(1-(C?C.hands:1)));
  return k===1?f:clamp(f*k,.6,4);
@@ -865,7 +897,7 @@ if(baseHands)P.handlingFactor=function(u     ){
 const baseSpec=P.weaponSpec;
 P.weaponSpec=function(u     ,need     ){
  const w=baseSpec.call(this,u,need);
- if(!S.specNeeds(need,'spread')||!w||!u||u.coreT===undefined||u.vehicle||!coldOn(this))return w;
+ if(!S.specNeeds(need,'spread')||!w||!u||u.coreT===undefined||u.vehicle||!coldHere(this))return w;
  const T=u.coreT,C=u.cold;
  const k=(1+.25*clamp(COLD.hypo.shiverHands-T,0,3))*(1+.6*(1-(C?C.hands:1)));
  if(k!==1)w.spread=(w.spread||1)*k;// this call's own spec (weapons.js)
@@ -913,6 +945,22 @@ P.coldTally=function(){
  return out;
 };
 
+/* (Marching order 7.386) a second ashore in the cold: every man on his feet, in a seat or in a house, not in the water (the
+   water's men are coldSecond's) */
+P.coldLandSecond=function(dt     ){
+ const L=this._coldLand;if(!L)return;
+ const st=this.cold,wet=st&&st.swimmers&&st.swimmers.length?new Set(st.swimmers):null;
+ for(const u of this.units){
+  /* (a man in the air under his canopy is the drop's: paratroopers.ts gives him the air at his height) */
+  if(u.vehicle||u.zombie||u.mech||u.editorRemoved||u.dead||u.swimmer||u.inAir||(wet&&wet.has(u)))continue;
+  const C=u.cold||this.coldOf(u);
+  if(u.coreT===undefined){u.coreT=37;C.minT=37;}
+  const inside=u.mounted!=null||!!u.aboard||!!u.inVehicle||!!(this.indoors&&this.indoors(u));
+  const made=u.alive&&!u.incapacitated&&u._effortW>0?u._effortW:H.met;
+  this.coldHeat(u,dt,0,{a:inside?Math.max(L.a,COLD.land.cab):L.a,wind:inside?0:L.wind,kit:S.layerShare?S.layerShare(u):1,made});
+ }
+};
+
 /* ---- the engine: each second, the water and the cold; each step, the swimmers' strokes ------------------------------ */
 
 if(root.CinderEngine){
@@ -922,6 +970,13 @@ if(root.CinderEngine){
   every:1,
   when:(sim     )=>swimOn(sim),
   run(sim     ,dt     ){sim.coldSecond(dt);}
+ });
+ root.CinderEngine.system({
+  name:'body.coldAir',
+  reads:['units.position','units.vitals','units.kit','weather.air'],writes:['units.coreT'],
+  every:1,
+  when:(sim     )=>landOn(sim),
+  run(sim     ,dt     ){sim.coldLandSecond(dt);}
  });
  root.CinderEngine.system({
   name:'body.swim',

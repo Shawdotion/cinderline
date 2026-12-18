@@ -328,13 +328,18 @@
        summed from them (shapeOf) */
     const HU = K.shape === 'hull' && o.parts ? shapeOf(o.parts, o.density || DENSITY[K.mat] || 600) : null;
     if (HU) { m = HU.m; l = HU.ext[0]; w = HU.ext[1]; h = HU.ext[2]; cz = HU.cz; }
+    /* (Each hand) a thing whose own geometry another file has worked out (solids.ts: a regular solid, a star, a stick): its
+       mass, its turning weights about its own principal axes, its points and its box, in those axes from its middle */
+    const GB = !HU && o.body ? o.body : null;
+    if (GB) { m = GB.m; l = GB.ext[0]; w = GB.ext[1]; h = GB.ext[2]; cz = GB.cz; }
     if (K.shape === 'drum') { const r = l / 2; Ix = Iy = m * (3 * r * r + h * h) / 12; Iz = m * r * r / 2; }
     else if (K.shape === 'gun') { Ix = m * (w * w + h * h) / 12; Iy = Iz = 0.8 * m * (l * l + h * h) / 12; }
     else if (K.shape === 'missile') { const r = w / 2; Ix = m * r * r / 2; Iy = Iz = m * (3 * r * r + l * l) / 12; }   // a rod round its body
     else { const k = K.shape === 'chair' || K.shape === 'table' ? 0.8 : 1; Ix = k * m * (w * w + h * h) / 12; Iy = k * m * (l * l + h * h) / 12; Iz = k * m * (l * l + w * w) / 12; }
     if (HU) { Ix = HU.I[0]; Iy = HU.I[1]; Iz = HU.I[2]; }
-    const pts = HU ? HU.pts : pointsOf(K, l, w, h, cz), n = pts.length / 3;
-    const box = HU ? HU.box : boxOf(K, l, w, h, cz);
+    if (GB) { Ix = GB.I[0]; Iy = GB.I[1]; Iz = GB.I[2]; }
+    const pts = HU ? HU.pts : GB ? GB.pts : pointsOf(K, l, w, h, cz), n = pts.length / 3;
+    const box = HU ? HU.box : GB ? GB.box : boxOf(K, l, w, h, cz);
     let rad = 0;
     for (let i = 0; i < n; i++) rad = Math.max(rad, sqrt(pts[3 * i] ** 2 + pts[3 * i + 1] ** 2 + pts[3 * i + 2] ** 2));
     /* the box round its points (half sizes, then its centre, in its own axes): a rifle's magazine is below its box */
@@ -366,6 +371,7 @@
       label: o.label || K.name,
       mat: o.mat || K.mat,               // (How to carry anything 7.220) what it is made of (a hull's own: wood, steel, stone)
       parts: HU ? HU.parts : null,       // (How to carry anything 7.220) a hull's parts, in its own frame from its middle
+      geo: GB ? GB.geo : null,           // (Each hand) its own geometry, in its own axes from its middle: faces or lengths (solids.ts)
       plan: null       , team: null       , teamJob: null       , holds: null       ,   // (How to carry anything 7.220) grasp.ts
       leftBy: null       , leftUntil: 0,   // (How to carry anything 7.220) the hands just off it (handle.ts leftFor)
       /* (The mayfly 7.348) a thing that flies on thrusters (thrusters.ts): its jets, and whether it is in the air, where it
@@ -958,10 +964,12 @@
       const p = world(t, i), x = p[0], y = p[1], z = p[2], j = 3 * i;
       /* where the point was the substep before, carried with u */
       const uL = velAt(u, t.last[j], t.last[j + 1], t.last[j + 2]), lx = t.last[j] + uL[0] * h, ly = t.last[j + 1] + uL[1] * h, lz = t.last[j + 2] + uL[2] * h;
-      const inside = drum ? inDrum(R, cx, cy, cz, bo[0], bo[2], x, y, z, lx, ly, lz)
+      /* (Each hand) a thing of its own geometry is met at its faces, not at the box round it (solids.ts) */
+      const inside = u.geo && S.solidInside ? S.solidInside(u, x, y, z, lx, ly, lz, IN)
+        : drum ? inDrum(R, cx, cy, cz, bo[0], bo[2], x, y, z, lx, ly, lz)
         : inBox(R, cx, cy, cz, bo[0], bo[1], bo[2], x, y, z, lx, ly, lz, prefOf(t, i, u, -2));
       if (!inside) continue;
-      if (!drum) keepFace(t, i, u, -2);
+      if (!drum && !u.geo) keepFace(t, i, u, -2);
       const uv = velAt(u, x, y, z), ux = uv[0], uy = uv[1], uz = uv[2];
       /* the bristle only where the point touches nothing else this substep (the world's faces came first) */
       const first = t.ah[i] === 0 || t.ah[i] === 4;
@@ -1339,7 +1347,9 @@
   P.thingsStep = function (           dt        )       {
     const sim = this;
     if (!TH.on || !(dt > 0)) return;
-    if (sim.groundItems && sim.groundItems.length) syncItems(sim);
+    /* (Each hand) and while any body has an item: the last one on the ground taken up leaves the list empty, and its body
+       stayed where it was, a gun nobody had (found putting a rifle back in a kit from his own hands) */
+    if ((sim.groundItems && sim.groundItems.length) || sim._itemBodies) syncItems(sim);
     const L        = sim.things;
     if (!L || !L.length) return;
     const st = sim.groundState ? sim.groundState() : null;
@@ -1681,7 +1691,7 @@
     const t = sim.thingAdd(g.kind, { x, y, z, yaw: a, pitch: it.kind === 'mag' ? 1.2 : 0.25, roll: 0, vx: (u._vx || 0) * 0.8, vy: (u._vy || 0) * 0.8, vz: -0.4,
       wx: 0, wy: it.kind === 'mag' ? 0 : 1.6, wz: 0 }, { l: g.l, w: g.w, h: g.h, m: g.m, label: it.kind === 'mag' ? 'Magazine' : it.kind === 'pistol' ? 'Pistol' : 'Rifle' });
     if (!t) return;
-    t.item = it; it.thing = t; it.len = g.l;
+    t.item = it; it.thing = t; it.len = g.l; sim._itemBodies = (sim._itemBodies || 0) + 1;
     itemFollow(t);
   }
   /* (The trial) The body of a gun item at a place, awake, for a gun that leaves a man's hand into his hands' other acts
@@ -1692,7 +1702,7 @@
     const t = this.thingAdd(g.kind, { x: at.x, y: at.y, z: at.z, yaw: at.yaw || 0, pitch: 0, roll: 0 },
       { l: g.l, w: g.w, h: g.h, m: g.m, awake: true, label: it.kind === 'mag' ? 'Magazine' : it.kind === 'pistol' ? 'Pistol' : 'Rifle' });
     if (!t) return null;
-    t.item = it; it.thing = t; it.len = g.l;
+    t.item = it; it.thing = t; it.len = g.l; this._itemBodies = (this._itemBodies || 0) + 1;
     itemFollow(t);
     return t;
   };
@@ -1730,9 +1740,10 @@
       if (t) { t.item = it; it.thing = t; it.len = g.l; itemFollow(t); }
     }
     if (!L) return;
-    let gone               = null;
-    for (let i = 0; i < L.length; i++) { const t = L[i]; if (t.item && (!G || G.indexOf(t.item) < 0)) (gone || (gone = [])).push(t); }
-    if (gone) for (const t of gone) { t.item.thing = null; t.item = null; P.thingRemove.call(sim, t); }
+    let gone               = null, n = 0;
+    for (let i = 0; i < L.length; i++) { const t = L[i]; if (!t.item) continue; n++; if (!G || G.indexOf(t.item) < 0) (gone || (gone = [])).push(t); }
+    if (gone) for (const t of gone) { t.item.thing = null; t.item = null; P.thingRemove.call(sim, t); n--; }
+    sim._itemBodies = n;
   }
   TH.syncItems = syncItems;
 

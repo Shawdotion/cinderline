@@ -41,7 +41,10 @@
              run (a row he stands in: before his first step or between two, for setting off; after his last, only
              for coming to rest)
      nx      the next row in the take, -1 at its last frame
-     blo/bhi, slo/shi   each run of 16 rows, and of 64, in row order: each feature's least and most (the search
+     ord               the row in each SLOT (In step, 2026-12-17): the rows laid by where they lie, so near rows share
+                       a box (layOut below)
+     fo                the order the search adds the features in, most telling first (FO below; speed, never the answer)
+     blo/bhi, slo/shi   each run of 16 slots, and of 64: each feature's least and most over their rows (the search
              passes over a box whose nearest corner is further than the best row found)
      and for the playback: take, frame, mirrored, actor (0 Male1, 1 Male2: a mirror is its take's actor's), phase,
      side, contact, swing, speed (the root's, m/s), rate (the step's own, steps/s, 0 where none) and root (x, y,
@@ -84,6 +87,56 @@ const GROUPS=[
  /* (In step 7.372) how he carries his trunk, so that a jump keeps it: without it the search took a sprinter's start's
     lean for a walk's, and the join's difference swung his head 15 to 35 cm in a step */
  {name:'trunk',at:29,n:2,w:1,what:'the head from the pelvis, forward and up: the trunk\'s lean and carriage'}];
+
+/* (In step, the search for less, 2026-12-17) THE ORDER the search adds a row's features in, most telling first: by how
+   much each added to the costs of the walk bed's five plans' 814 searches (tools/moves/searchbench.cjs): ahead30.x,
+   turn30.sin, turn20.sin and the feet's x first (12, 12, 9, 8 and 8 per cent), the last fifteen under 4 per cent
+   between them. A sum over the best is stopped sooner; the answer is the same in any order (moves-core.js). */
+const FO=[19,26,24,3,0,12,25,27,17,9,6,22,23,28,29,15,20,30,13,11,8,1,4,21,18,2,7,10,5,14,16];
+/* (In step, the search for less, 2026-12-17) THE SLOTS. The search passes over a box of rows by its bound, and a box
+   is only as useful as it is tight. Boxes of rows one after another in a take span a whole step (16 frames is half a
+   second): every place a foot takes and every phase, so half the boxes of 64 were opened at every search. Laid by
+   where they lie, a box holds rows near one another, whatever take they come from: the rows are halved again and again
+   across the feature most spread among them, at the median (by that feature, then by row, so the halves come out the
+   same every time), the first half a whole number of boxes (of 64 while a half is over 128 rows, then of 16), until a
+   half is one box. The rows keep their own order everywhere else (ties go to the first in the recording; nx; the
+   takes): the search reads a slot's row from ord. */
+function layOut(ft              ,N        ){
+ const ord=new Int32Array(N);
+ for(let i=0;i<N;i++)ord[i]=i;
+ const key=(r        ,d        )=>ft[r*NF+d];
+ /* the k-th of ord[lo, hi) by feature d, then by row, put in its place with the lesser before it (Wirth's select) */
+ const select=(lo        ,hi        ,k        ,d        )=>{
+  let l=lo,r=hi-1;
+  while(l<r){
+   const x=ord[k],xv=key(x,d);
+   let i=l,j=r;
+   do{
+    while(key(ord[i],d)<xv||key(ord[i],d)===xv&&ord[i]<x)i++;
+    while(xv<key(ord[j],d)||key(ord[j],d)===xv&&x<ord[j])j--;
+    if(i<=j){const t=ord[i];ord[i]=ord[j];ord[j]=t;i++;j--;}
+   }while(i<=j);
+   if(j<k)l=i;
+   if(k<i)r=j;
+  }
+ };
+ const split=(lo        ,hi        )=>{
+  const n=hi-lo;
+  if(n<=16)return;
+  let bd=0,bs=-1;
+  for(let d=0;d<NF;d++){
+   let mn=Infinity,mx=-Infinity;
+   for(let i=lo;i<hi;i++){const v=key(ord[i],d);if(v<mn)mn=v;if(v>mx)mx=v;}
+   if(mx-mn>bs){bs=mx-mn;bd=d;}
+  }
+  const unit=n>128?64:16,mid=lo+Math.ceil(n/(2*unit))*unit;
+  if(mid>=hi)return;
+  select(lo,hi,mid,bd);
+  split(lo,mid);split(mid,hi);
+ };
+ split(0,N);
+ return ord;
+}
 
 function read(bytes     ){
  const u8            =bytes instanceof Uint8Array?bytes:new Uint8Array(bytes);
@@ -243,18 +296,20 @@ function read(bytes     ){
  }
  const ft=new Float32Array(N*NF);
  for(let r=0;r<N;r++)for(let d=0;d<NF;d++)ft[r*NF+d]=(raw[r*NF+d]-mean[d])*scale[d];
- /* the boxes: each run of `size` rows, each feature's least and most */
+ /* the slots (In step, 2026-12-17): the rows laid by where they lie, so a box holds near rows and is tight */
+ const ord=layOut(ft,N);
+ /* the boxes: each run of `size` slots, each feature's least and most over their rows */
  const box=(size        )=>{
   const nb=Math.ceil(N/size),lo=new Float32Array(nb*NF).fill(Infinity),hi=new Float32Array(nb*NF).fill(-Infinity);
-  for(let r=0;r<N;r++){
-   const b=Math.floor(r/size)*NF,q=r*NF;
+  for(let i=0;i<N;i++){
+   const b=Math.floor(i/size)*NF,q=ord[i]*NF;
    for(let d=0;d<NF;d++){const v=ft[q+d];if(v<lo[b+d])lo[b+d]=v;if(v>hi[b+d])hi[b+d]=v;}
   }
   return [lo,hi];
  };
  const b16=box(16),b64=box(64);
  const first=clips.map((c     )=>c.first);
- const db     ={header,clips,rows:N,own:F,NF,NJ,dt,ft,ok,nx,pose,blo:b16[0],bhi:b16[1],slo:b64[0],shi:b64[1],mean,scale,
+ const db     ={header,clips,rows:N,own:F,NF,NJ,dt,ft,ok,nx,pose,ord,fo:Float64Array.from(FO),blo:b16[0],bhi:b16[1],slo:b64[0],shi:b64[1],mean,scale,
   take,frame,mirrored,actor,phase,side,contact,swing,speed,rate,root:rootA,gait,fits,
   norm(x     ,out      ){const o=out||new Float64Array(NF);for(let d=0;d<NF;d++)o[d]=(x[d]-mean[d])*scale[d];return o;},
   row(t        ,f        ,m      ){return (m?F:0)+first[t]+f;}};

@@ -53,6 +53,7 @@ Object.assign(S.meleeObjectFields,{
  Icm:'kg·m², about its centre of mass (Ig = Icm + m·pob²)',
  cop:'m from the grip, centre of percussion about the grip (where a blow stings the hands least) | null',
  hit:'m from the grip, where it strikes (the head, or the cutting sweet spot)',
+ grip:'m from the butt, the leading hand\'s centre: what pob, Ig, cop, hit and headAt are measured from',
  shaft:'kg along the handle',head:'kg at the head',headAt:'m, the head from the grip',
  hands:'1 or 2, as it is held to strike',
  grips:'[{at (m from the butt), len (m)}]: where hands go (a longsword\'s two, a rifle\'s wrist and handguard, half-swording)',
@@ -65,7 +66,10 @@ Object.assign(S.meleeObjectFields,{
  guard:'{cross (m, half-width), hilt (none|tsuba|cross|basket|D-guard)} | null (M2: parries, binds)',
  shield:'{w, h (m), round (bool), face (wood|steel|polycarbonate|aluminium), boss (bool), strap (centre-grip|enarmes|riot)} | null (M2)',
  sling:'bool, a long gun on a sling: it cannot be pulled away, only turned',
- holster:'S.holsters key it is carried in, or null'
+ holster:'S.holsters key it is carried in, or null',
+ /* (Cold steel 7.392) the blade as it is made, for the drawing: its outline and finish (the battle's own numbers, edge.len
+    and point.blade, say how long it is, edge.curve how it curves and point.width the width a stab opens) */
+ shape:'{len (m, only where the record has no blade length: a blunt trainer), w0, w1 (m, its width at the hilt and where the point begins), section (flat|sabre|ridge|diamond|lens), edges (0|1|2), drop (share of the width the point lies in from the back), clip (share of the blade over which a single edge\'s back runs in to the point), belly (share of the blade over which the edge rises to it; both edges where there are two), bow (1: edge.curve is the whole blade\'s curve, a katana\'s sori; 0: a knife\'s belly), fuller ([from, to] shares of the blade) | null, finish (polish|satin|hamon|coat|wood), grip (leather|wood|polymer|cord), src} | null'
 });
 const OBJ=S.meleeObjects||(S.meleeObjects={});
 const HOL=S.holsters||(S.holsters={});
@@ -82,24 +86,28 @@ const DEF=[
   edge:{sharp:.85,angle:34,len:.19,curve:.01,bevel:'V',back:0},
   point:{sharp:.85,angle:25,blade:.20,width:.045,thick:.0022},
   blunt:null,material:{kind:'stainless (X50CrMoV15)',hard:56,tang:'full',yield:60,brittle:.3},
+  shape:{w0:.045,w1:.04,section:'flat',edges:1,drop:.12,clip:.2,belly:.45,bow:0,fuller:null,finish:'satin',grip:'polymer',src:'EST: a Western chef\'s knife, 4.5 cm deep at the heel, ground flat from its back to its edge, the back falling a little to the point; a black riveted handle'},
   src:'As sold: a 20 cm (8 in) chef\'s knife, 170-250 g; edge 15-20° a side (EST, the Western grind); yield EST (a 2.2 mm full tang)'},
  {key:'combatknife',name:'Fixed-blade combat knife (USMC fighting knife)',kind:'knife',hands:1,L:.302,grip:.06,hitAt:.23,
   parts:[[.13,.06,.12],[.18,.2,.178]],guard:{cross:.035,hilt:'cross'},
   edge:{sharp:.75,angle:40,len:.15,curve:.008,bevel:'V',back:.3},
   point:{sharp:.8,angle:30,blade:.178,width:.032,thick:.0042},
   blunt:{area:3,face:'round'},material:{kind:'1095 carbon steel',hard:57,tang:'hidden',yield:140,brittle:.15},
+  shape:{w0:.032,w1:.032,section:'flat',edges:1,drop:.38,clip:.3,belly:.3,bow:0,fuller:[.06,.6],finish:'coat',grip:'leather',src:'As sold (KA-BAR 1217): 1 1/4 in (3.2 cm) wide, a clip point whose back is ground false over its last third, a fuller along the back, the blade black-coated and its edge ground bright; a grip of stacked leather washers'},
   src:'As sold (KA-BAR USMC 1217): blade 7 in (17.8 cm), overall 11 7/8 in (30.2 cm), 0.7 lb (0.31 kg), 1095 at HRC 56-58; the pommel is the blunt face; yield EST (a peened stick tang)'},
  {key:'folder',name:'Folding knife (lockback, 9.5 cm)',kind:'knife',hands:1,L:.222,grip:.055,hitAt:.17,
   parts:[[.13,.055,.12],[.074,.16,.095]],
   edge:{sharp:.8,angle:36,len:.09,curve:.006,bevel:'V',back:0},
   point:{sharp:.8,angle:30,blade:.095,width:.025,thick:.003},
   blunt:null,material:{kind:'420HC stainless',hard:58,tang:'eye',yield:35,brittle:.35},
+  shape:{w0:.025,w1:.025,section:'sabre',edges:1,drop:.36,clip:.35,belly:.35,bow:0,fuller:null,finish:'satin',grip:'wood',src:'As sold (Buck 110): a clip point, hollow-ground (drawn as its flat and its grind), brass bolsters and wood scales'},
   src:'As sold (Buck 110 Folding Hunter): blade 3 3/4 in (9.5 cm), 7.2 oz (0.2 kg) with brass bolsters; yield EST (the pivot and the lock are the weak point)'},
  {key:'machete',name:'Machete (46 cm)',kind:'blade',hands:1,L:.61,grip:.07,hitAt:.45,
   parts:[[.15,.07,.15],[.43,.36,.46]],
   edge:{sharp:.55,angle:38,len:.44,curve:.006,bevel:'V',back:0},
   point:{sharp:.35,angle:60,blade:.2,width:.05,thick:.003},
   blunt:null,material:{kind:'1075 carbon steel',hard:50,tang:'full',yield:180,brittle:.05},
+  shape:{w0:.045,w1:.055,section:'flat',edges:1,drop:.2,clip:.12,belly:.15,bow:0,fuller:null,finish:'coat',grip:'polymer',src:'EST: an 18 in Latin machete, widening a little toward its point, painted black with its edge ground bright; a riveted polymer handle'},
   src:'melee.md §4.13 (0.5-0.7 kg); as sold: an 18 in (46 cm) blade, 1.25-1.3 lb; edge EST (field-sharpened, thick and tough)'},
  {key:'hatchet',name:'Hatchet (35 cm, one-piece steel)',kind:'axe',hands:1,L:.356,grip:.08,hitAt:.33,
   parts:[[.25,.15,.3],[.52,.33,0]],
@@ -155,6 +163,7 @@ const DEF=[
   edge:{sharp:.45,angle:40,len:.15,curve:0,bevel:'V',back:.2},
   point:{sharp:.7,angle:30,blade:.18,width:.032,thick:.006},
   blunt:{area:20,face:'flat'},material:{kind:'steel blade on the rifle',hard:53,tang:'socket',yield:250,brittle:.1},
+  shape:{w0:.033,w1:.033,section:'flat',edges:1,drop:.35,clip:.3,belly:.3,bow:0,fuller:null,finish:'coat',grip:'polymer',src:'As issued (M9): a clip point 3.3 cm wide, a saw on its back (not drawn), the blade phosphated black'},
   src:'The M4 as above with the M9 bayonet (7.1 in, 0.18 m blade; 0.45 kg EST bare); the leading hand on the handguard'},
  {key:'katana',name:'Katana (a real one)',kind:'blade',hands:2,L:1.0,grip:.2,hitAt:.78,
   parts:[[.32,.13,.26],[.83,.48,.7]],grips:[{at:.03,len:.1},{at:.2,len:.1}],
@@ -162,6 +171,7 @@ const DEF=[
   point:{sharp:.8,angle:30,blade:.7,width:.031,thick:.007},
   blunt:null,material:{kind:'differentially hardened carbon steel (edge HRC 60, spine about 40)',hard:60,tang:'full',yield:450,brittle:.15},
   stiff:2500,forte:.25,guard:{cross:.04,hilt:'tsuba'},
+  shape:{w0:.031,w1:.022,section:'ridge',edges:1,drop:.42,clip:.05,belly:.06,bow:1,fuller:null,finish:'hamon',grip:'cord',src:'EST from nihonto as commonly measured: motohaba 3.1 cm and sakihaba 2.2 cm, shinogi-zukuri (a ridge a third of the way from the back to the edge), a kissaki about 3.5 cm long, its sori the edge curve; the tsuka wrapped in cord'},
   src:'EST from nihonto as commonly measured: nagasa 70 cm, tsuka 25 cm, 1.0-1.3 kg mounted, balance 10-15 cm before the tsuba; the edge a convex 20-25°; yield EST (the nakago at the habaki, about 3 by 0.6 cm of soft steel, 400 MPa)'},
  {key:'katanadeco',name:'Katana (stainless wall-hanger)',kind:'blade',hands:2,L:1.0,grip:.2,hitAt:.78,
   parts:[[.3,.13,.26],[.6,.5,.7]],grips:[{at:.03,len:.1},{at:.2,len:.1}],
@@ -169,6 +179,7 @@ const DEF=[
   point:{sharp:.4,angle:45,blade:.7,width:.03,thick:.005},
   blunt:null,material:{kind:'stainless 420J2, unhardened',hard:45,tang:'rat-tail',yield:35,brittle:.8},
   stiff:1200,forte:.2,guard:{cross:.04,hilt:'tsuba'},
+  shape:{w0:.03,w1:.024,section:'ridge',edges:1,drop:.42,clip:.06,belly:.06,bow:1,fuller:null,finish:'polish',grip:'cord',src:'EST: the real one in outline, mirror-polished stainless, its etched line for a hamon not drawn'},
   src:'EST: decorative pieces as sold (0.9 kg, unsharpened, 420J2); the tang a threaded rod welded to the blade: 8 mm rod, Z = πd³/32 = 5.0e-8 m³ at 300 MPa is 15 N·m, about twice that with the handle sharing it'},
  {key:'spade',name:'Spade (D-handle)',kind:'polearm',hands:2,L:1.0,grip:.45,hitAt:.97,
   parts:[[.95,.4,.8],[1.15,.9,.25]],grips:[{at:.02,len:.1},{at:.45,len:.12}],
@@ -209,11 +220,11 @@ function build(d     ){
  /* the head: the last part when there is more than one (a blade, an axe head, a hammer's), else none */
  const hd=d.parts.length>1?d.parts[d.parts.length-1]:null;
  const phys={m:+M.toFixed(4),L:d.L,pob:+po.toFixed(4),Ig:+Ig.toFixed(5),Icm:+Ic.toFixed(5),
-  cop:po>.005?+(Ig/(M*po)).toFixed(4):null,hit:+(d.hitAt-d.grip).toFixed(4),
+  cop:po>.005?+(Ig/(M*po)).toFixed(4):null,hit:+(d.hitAt-d.grip).toFixed(4),grip:d.grip,
   shaft:hd?+(M-hd[0]).toFixed(4):+M.toFixed(4),head:hd?hd[0]:0,headAt:hd?+(hd[1]-d.grip).toFixed(4):0,
   hands:d.hands,grips:d.grips||[{at:d.grip,len:.1}],edge:d.edge||null,point:d.point||null,blunt:d.blunt||null,
   material:d.material||null,stiff:d.stiff!=null?d.stiff:null,forte:d.forte!=null?d.forte:null,guard:d.guard||null,
-  shield:null,sling:!!d.sling,holster:d.holster||null};
+  shield:null,sling:!!d.sling,holster:d.holster||null,shape:d.shape||null};
  return{key:d.key,name:d.name,kind:d.kind,src:d.src,phys};
 }
 for(const d of DEF)if(!OBJ[d.key])OBJ[d.key]=build(d);

@@ -178,7 +178,7 @@ function build(u: any,sim: any){
  /* his army: his own, else his side's as the battle already has it (factions.js keeps it; asking could make it) */
  const faction=u&&(u.faction||(sim&&sim.factionKeys&&u.team!=null?sim.factionKeys[u.team?1:0]:null))||null;
  return{segs,look,body:b,s,H,G,T,lod:'full',infected:!!(u&&(u.zombie||u.isRow)),id:u&&u.id,faction,
-  st:null,paint:null,L:new Float32Array(NJ*3),O:new Float32Array(NJ*3),Tw:new Float32Array(NJ*3)};
+  st:null,paint:null,L:new Float32Array(NJ*3),O:new Float32Array(NJ*3),Tw:new Float32Array(NJ*3),stand:null};
 }
 /* (Dressed) HIS LIMBS AS THE MAP DRAWS THEM, m across: thigh (hip, knee), shin (knee, the boot's top 0.78 of the way down),
    upper and fore arm (shoulder, elbow; elbow, wrist: fore in his sleeve, foreBare the arm bare), neck, and hips (one bar
@@ -290,7 +290,7 @@ const MECH=(w: any)=>w.mech||w.kind||(/bite|bitten/i.test(w.cause||'')?'bite':/b
 /* ---- the pose: the simulation's joints, by alpha, in the world; then the ragdoll ---------------------------------- */
 function ensureState(fig: any){
  if(!fig.st)fig.st={t:null,tone:1,mode:'up',quiet:true,hitAt:undefined,D:new Float32Array(NJ*3),V:new Float32Array(NJ*3),
-  X:new Float32Array(NJ*3),P:new Float32Array(NJ*3),down0:0,up0:0,upT:0,objKey:null,objW:null,drop:null,driven:false,clutch:null,yaw:0,yawV:0};   // yaw: his head turned by a blow (rad, about its own upright), and how fast
+  X:new Float32Array(NJ*3),P:new Float32Array(NJ*3),down0:0,up0:0,upT:0,objKey:null,objW:null,drop:null,driven:false,clutch:null,yaw:0,yawV:0,marks:null};   // yaw: his head turned by a blow (rad, about its own upright), and how fast
  return fig.st;
 }
 function freshWound(u: any,t: any){
@@ -408,25 +408,26 @@ function pose(fig: any,u: any,alpha: any,at: any){
   st.objHand=(ob.side||c.side)==='L'?J.lWr:J.rWr;
   /* reaching for the dagger, the weapon he had stays in his left hand */
   if(st.take&&st.take!=='draw'&&st.objHand===J.rWr)st.objHand=J.lWr;
-  if(st.objKey!==ob.key)st.drop=null;
-  st.objKey=ob.key;
+  if(st.objKey!==ob.key){st.drop=null;st.obE=null;}
+  st.objKey=ob.key;edgeOn(st,c);
  }else if(st.objKey&&st.objW){
   /* Out of his hand. Dropped only when the simulation says so (u.cqc.drop {key, at}: a cut forearm's flexors, a
      disarm, a grip broken): then it falls from where it was and lies where it lands. Otherwise it was put away, or
      he is today's figure again, which draws what he carries. */
   const dr=c&&c.drop;
-  if(dr&&dr.at!==st.dropAt){st.dropAt=dr.at;st.drop={key:dr.key||st.objKey,W:Float32Array.from(st.objW),v:0,t0:t};}
+  if(dr&&dr.at!==st.dropAt){st.dropAt=dr.at;st.drop={key:dr.key||st.objKey,W:keptWet(st.objW),v:0,t0:t};}
   /* a man going down out of the fight lets go of what he held (Motion 6.4.9: it vanished with the hand that held it) */
-  else if(!u.alive&&!st.drop)st.drop={key:st.objKey,W:Float32Array.from(st.objW),v:0,t0:t};
+  else if(!u.alive&&!st.drop)st.drop={key:st.objKey,W:keptWet(st.objW),v:0,t0:t};
   st.objKey=null;st.objW=null;
  }
  ragdoll(fig,st,u,T,O,t,cs,sn,at||{});
  if(ob){
-  const W=st.objW||(st.objW=new Float32Array(6)),a=alpha==null?1:Math.max(0,Math.min(1,alpha)),d0=st.ob0,d1=st.ob1;
+  const W=st.objW||(st.objW=new Float32Array(9)),a=alpha==null?1:Math.max(0,Math.min(1,alpha)),d0=st.ob0,d1=st.ob1;
   const lx=d0[0]+(d1[0]-d0[0])*a,ly=d0[1]+(d1[1]-d0[1])*a,lz=d0[2]+(d1[2]-d0[2])*a;
   const k=Math.hypot(d1[0],d1[1],d1[2])/(Math.hypot(lx,ly,lz)||1e-9),h=st.objHand*3;
   W[0]=O[h];W[1]=O[h+1];W[2]=O[h+2];
   W[3]=W[0]+(lx*cs+ly*sn)*k;W[4]=W[1]+(lx*sn-ly*cs)*k;W[5]=W[2]+lz*k;
+  edgeW(W,st.obE,cs,sn);(W as any).wet=wetOf(u,ob.key,t);
  }
  if(st.drop)dropStep(st,t,at&&at.ground?at.ground:null,g);
  return O;
@@ -711,24 +712,28 @@ function poseSolid(fig: any,u: any,alpha: any,at: any,c: any){
  if(ob){
   const left=(ob.side||c.side)==='L',wr=(left?J.lWr:J.rWr)*3,el=(left?J.lEl:J.rEl)*3;
   const d1=[ob.tip[0]-ob.grip[0],ob.tip[1]-ob.grip[1],ob.tip[2]-ob.grip[2]],len=Math.hypot(d1[0],d1[1],d1[2])||1e-9;
-  if(st.objKey!==ob.key){st.drop=null;st.obF=null;st.ob1=null;}
+  if(st.objKey!==ob.key){st.drop=null;st.obF=null;st.ob1=null;st.obE=null;}
   if(st.obT!==c.t){st.ob0=st.ob1&&c.t-st.obT<.1?st.ob1:d1;st.ob1=d1;st.obT=c.t;}
-  st.objKey=ob.key;st.objHand=left?J.lWr:J.rWr;
+  st.objKey=ob.key;st.objHand=left?J.lWr:J.rWr;edgeOn(st,c);
   let ax=O[wr]-O[el],ay=O[wr+1]-O[el+1],az=O[wr+2]-O[el+2];const al=Math.hypot(ax,ay,az)||1e-9;ax/=al;ay/=al;az/=al;
   let dx,dy,dz;
+  const Wo=st.objW||(st.objW=new Float32Array(9));
   if(!c.free||!st.obF){
    const d0=st.ob0||d1,lx=d0[0]+(d1[0]-d0[0])*a,ly=d0[1]+(d1[1]-d0[1])*a,lz=d0[2]+(d1[2]-d0[2])*a,k=1/(Math.hypot(lx,ly,lz)||1e-9);
    const cs=Math.cos(f),sn=Math.sin(f);
    dx=(lx*cs+ly*sn)*k;dy=(lx*sn-ly*cs)*k;dz=lz*k;   // his frame into the world: his left is (sin, -cos) here
-   if(!c.free){const F=st.obF||(st.obF=new Float32Array(6));F[0]=dx;F[1]=dy;F[2]=dz;F[3]=ax;F[4]=ay;F[5]=az;}
-  }else{const F=st.obF;[dx,dy,dz]=leastTurn(F[3],F[4],F[5],ax,ay,az,F[0],F[1],F[2]);}
-  const Wo=st.objW||(st.objW=new Float32Array(6));
-  Wo[0]=O[wr];Wo[1]=O[wr+1];Wo[2]=O[wr+2];Wo[3]=Wo[0]+dx*len;Wo[4]=Wo[1]+dy*len;Wo[5]=Wo[2]+dz*len;
+   Wo[0]=O[wr];Wo[1]=O[wr+1];Wo[2]=O[wr+2];Wo[3]=Wo[0]+dx*len;Wo[4]=Wo[1]+dy*len;Wo[5]=Wo[2]+dz*len;edgeW(Wo,st.obE,cs,sn);
+   /* (Cold steel 7.392) its edge's way too, to be turned with his forearm when he leaves his feet */
+   if(!c.free){const F=st.obF||(st.obF=new Float32Array(9));F[0]=dx;F[1]=dy;F[2]=dz;F[3]=ax;F[4]=ay;F[5]=az;F[6]=Wo[6];F[7]=Wo[7];F[8]=Wo[8];}
+  }else{const F=st.obF;[dx,dy,dz]=leastTurn(F[3],F[4],F[5],ax,ay,az,F[0],F[1],F[2]);
+   Wo[0]=O[wr];Wo[1]=O[wr+1];Wo[2]=O[wr+2];Wo[3]=Wo[0]+dx*len;Wo[4]=Wo[1]+dy*len;Wo[5]=Wo[2]+dz*len;
+   if(F.length>=9&&(F[6]||F[7]||F[8])){const e=leastTurn(F[3],F[4],F[5],ax,ay,az,F[6],F[7],F[8]);Wo[6]=e[0];Wo[7]=e[1];Wo[8]=e[2];}else Wo[6]=Wo[7]=Wo[8]=0;}
+  (Wo as any).wet=wetOf(u,ob.key,t);
  }else if(st.objKey&&st.objW){
   /* out of his hand, as the round figure has it: dropped when the battle says so, or when he goes down out of the fight */
   const dr=c.drop;
-  if(dr&&dr.at!==st.dropAt){st.dropAt=dr.at;st.drop={key:dr.key||st.objKey,W:Float32Array.from(st.objW),v:0,t0:t};}
-  else if(!u.alive&&!st.drop)st.drop={key:st.objKey,W:Float32Array.from(st.objW),v:0,t0:t};
+  if(dr&&dr.at!==st.dropAt){st.dropAt=dr.at;st.drop={key:dr.key||st.objKey,W:keptWet(st.objW),v:0,t0:t};}
+  else if(!u.alive&&!st.drop)st.drop={key:st.objKey,W:keptWet(st.objW),v:0,t0:t};
   st.objKey=null;st.objW=null;st.obF=null;
  }
  if(st.drop)dropStep(st,t,at&&at.ground?at.ground:null,at&&at.g!=null?at.g:0);
@@ -998,15 +1003,29 @@ function drawObject(K: any,P: any,W: any,key: any,dropped: any){
  const S2=SIM&&SIM.meleeObjects,rec=S2&&S2[key]||null,ph=rec&&rec.phys||{};
  const gx=W[0],gy=W[1],gz=W[2],tx=W[3],ty=W[4],tz=W[5];
  let ax=tx-gx,ay=ty-gy,az=tz-gz;const fwd=Math.hypot(ax,ay,az)||1e-6;ax/=fwd;ay/=fwd;az/=fwd;
- const Lall=ph.L>0?ph.L:fwd+.1,behind=Math.max(.02,Math.min(.7,Lall-fwd));
+ const kind=kindOf(key,rec);
+ /* (Cold steel 7.392) a blade whose make is recorded is laid by its grip: his hand at the leading grip's place (phys.grip),
+    its point its own length from his hand, past the striking point the battle follows. Every object was laid with its far
+    end at the striking point, which drew a sword's pommel a hand behind his fist and his hand on its blade (21 cm on an
+    arming sword, 7 cm on a fighting knife). */
+ const made=!!(ph.shape&&K.tri&&ph.grip>=0&&(kind==='knife'||kind==='blade'||kind==='polearm'));
+ const Lall=ph.L>0?ph.L:fwd+.1,behind=made?ph.grip:Math.max(.02,Math.min(.7,Lall-fwd));
  const bx=gx-ax*behind,by=gy-ay*behind,bz=gz-az*behind;
  const at=(k: any)=>[bx+ax*k,by+ay*k,bz+az*k];
  /* a direction across the object, in the plane of it and the vertical: where an edge or a head points */
  let px=-az*ax,py=-az*ay,pz=1-az*az;const pl=Math.hypot(px,py,pz);if(pl<1e-3){px=1;py=0;pz=0;}else{px/=pl;py/=pl;pz/=pl;}
  if(dropped){const s=Math.sign(pz)||1;px*=s;py*=s;pz*=s;}
  const R=K.SEG_ROUND|K.SEG_SHADED,seg=(a: any,b: any,w: any,c: any)=>K.seg(a[0],a[1],a[2],b[0],b[1],b[2],w,1,c,R);
- const kind=kindOf(key,rec),Lt=behind+fwd;
+ const Lt=made?ph.L:behind+fwd;
  if(isPistol(key,rec)){drawPistol(K,P,at(behind),[ax,ay,az],[px,py,pz],ph.L>0?ph.L:.2);return;}
+ if(made){
+  const b=bladeOf(ph),a=[ax,ay,az],e=edgeDir(W,a,[px,py,pz],dropped),root=ph.L-b.bl;
+  /* a spear's head on its haft, in its socket; else the hilt */
+  if(kind==='polearm'){seg(at(0),at(root),.032,P.wood);seg(at(root-.09),at(root+.012),.027,P.steel);}
+  else drawHilt(K,P,b,ph,at,a,e);
+  drawBlade(K,P,b,at(root),a,e,W.wet||null);
+  return;
+ }
  if(kind==='knife'||kind==='blade'){
   const bl=ph.edge&&ph.edge.len?ph.edge.len:ph.point&&ph.point.blade?ph.point.blade:Lt*(Lt>.5?.72:.55);
   /* a sword's blade is broad at the cross and narrows to the point (Steel 6.6: drawn as two lengths, the forte wider) */
@@ -1029,14 +1048,227 @@ function drawObject(K: any,P: any,W: any,key: any,dropped: any){
   seg(at(0),at(Lt),.024,P.dark);
   const e=at(Lt);K.seg(e[0],e[1],e[2],e[0]-ax*.05+px*.06,e[1]-ay*.05+py*.06,e[2]-az*.05+pz*.06,.022,1,P.dark,R);
  }else if(kind==='long gun'){
-  drawLong(K,P,at(0),[ax,ay,az],Lt,'rifle');
-  if(/bayonet/.test(String(key)))seg(at(Lt),at(Lt+.17),.02,P.steel);
+  /* (Cold steel 7.392) a fixed bayonet is part of the object's length: the rifle is drawn to its muzzle and the blade
+     beyond it to the object's end (it was drawn 17 cm past that end, on a rifle drawn a bayonet's length too long), edge
+     down as an M9 is fixed, its handle along the barrel under the muzzle */
+  if(ph.shape&&K.tri&&/bayonet/.test(String(key))){
+   const b=bladeOf(ph),mz=Lt-b.bl;
+   drawLong(K,P,at(0),[ax,ay,az],mz,'rifle');
+   const h0=at(mz-.12),h1=at(mz);K.seg(h0[0]-px*.03,h0[1]-py*.03,h0[2]-pz*.03,h1[0]-px*.03,h1[1]-py*.03,h1[2]-pz*.03,.024,1,P.black,R);
+   drawBlade(K,P,b,at(mz),[ax,ay,az],[-px,-py,-pz],W.wet||null);
+  }else{
+   drawLong(K,P,at(0),[ax,ay,az],Lt,'rifle');
+   if(/bayonet/.test(String(key)))seg(at(Lt),at(Lt+.17),.02,P.steel);
+  }
  }else if(kind==='polearm'){
   seg(at(0),at(Lt*.82),.035,P.wood);seg(at(Lt*.82),at(Lt),/shovel/.test(String(key))?.2:.04,P.steel);
  }else{
   const alu=/alumin/.test(String(key))||ph.material&&/alumin/.test(ph.material.kind||'');
   seg(at(0),at(Lt*.45),.036,alu?P.alu:P.wood);seg(at(Lt*.45),at(Lt),.06,alu?P.alu:P.wood);
  }
+}
+/* ---- (Cold steel 7.392) THE BLADE AS IT IS MADE -----------------------------------------------------------------------
+   A knife or a sword was drawn as a steel tube. It is drawn as its record says it is made: the battle's own numbers say
+   how long it is (edge.len, point.blade), how it curves (edge.curve) and how thick its spine is (point.thick); its shape
+   (melee-arms.ts phys.shape) gives the rest of it, which the battle has no need of.
+   Its outline runs along it from the hilt (x = 0) to the point (x = bl), across it y toward the back (an edge's side is
+   negative): its width tapers from w0 at the hilt to w1 where the point begins; a single edge's back runs straight in to
+   the point over clip of the blade (a clip point), the edge rises to it in a belly over belly of the blade; two edges both
+   rise so. A belly is the arc of a circle that leaves the edge's line along it: rising H over a run Lb, its radius is
+   R = (Lb² + H²) / 2H, its height at d past where it starts R - sqrt(R² - d²), and it meets the point at 2·atan(H/Lb) to
+   the line. A curved blade (bow: a katana's sori, a messer's) bows toward its edge along the chord from its hilt to its
+   point by 4·sori·u·(1 - u), u = x / bl, so the hilt and the point stay on the battle's line of it. Its section is the
+   grind it has (flat, sabre, a ridge, a diamond, a lens) at the spine's thickness, thinning toward the point (EST 40%:
+   distal taper) and with the width in the point; faceted, so each grind takes the light its own way; the edge ground
+   bright on a narrow bevel at its own angle (edge.angle), a fuller a groove. Steel is drawn as steel (gl-core.ts MESH_FS
+   pattern 14: it mirrors what is round it, and scatters little), a black coat as a gun's finish (13). */
+const BL={bev:.0025,taper:.4,steps:6,bowSteps:8,runOut:.02,sweep:.015,
+ /* the finishes (gl-core.ts pattern 14): steel's share of the light given back square on, x255 (iron and steel about
+    0.55, EST), and its polish, x4 (a mirror 600, a satin finish 60, the frosted steel of a hamon 32); the colours tint
+    what it gives back (#b9c0c6 gives back all, a brighter one more, a fuller's shadowed groove less) */
+ f0:140,gl:{polish:150,satin:15,edge:60,frost:8,ji:40},
+ col:{edge:'#dde1e4',hamon:'#e6e8e8',fuller:'#9aa1a6',shinogi:'#a2a9ae',coat:'#2b2e31',wood:'#8a6a44',
+  grip:{leather:'#4a3020',wood:'#6b4a2e',polymer:'#1f2122',cord:'#1b2029'},guard:'#9aa1a6',iron:'#2e2c2a',brass:'#a88a55',blood:'#5a0d0a'}};
+const PK=new Map();
+const pk=(K: any,h: string)=>{let c=PK.get(h);if(c==null){c=K.col(h);PK.set(h,c);}return c;};
+const BLW=new WeakMap();
+/* the blade's numbers from its record (kept by the record: they never change) */
+function bladeOf(ph: any){
+ let b=BLW.get(ph);if(b)return b;
+ const sh=ph.shape,ed=ph.edge||{},pt=ph.point||{};
+ const rl=Math.max(ed.len||0,pt.blade||0),bl=rl>=.05?rl:sh.len>0?sh.len:.5*ph.L;
+ const two=sh.edges!==1,w0=sh.w0,w1=sh.w1,drop=two?.5:Math.max(0,Math.min(1,sh.drop));
+ const yt=w1*(.5-drop),He=yt+w1/2,Hb=w1/2-yt;
+ const Lb=Math.max(1.2*He,Math.min(.7*bl,Math.max((sh.belly||.2)*bl,1.5*He)));
+ const Lc=two?Lb:Math.max(.003,Math.min(.7*bl,(sh.clip||.1)*bl));
+ const xe=bl-Lb,xc=bl-Lc,xw=Math.min(xe,xc);
+ const bev=Math.min(BL.bev,.25*w1);
+ b={bl,two,w0,w1,yt,He,Hb,Lb,Lc,xe,xc,xw,Re:(Lb*Lb+He*He)/(2*Math.max(He,1e-6)),Rb:(Lc*Lc+Hb*Hb)/(2*Math.max(Hb,1e-6)),
+  sag:sh.bow?ed.curve||0:0,th:pt.thick>0?pt.thick:.004,bev,tb:bev*Math.tan((ed.angle>0?ed.angle:30)*Math.PI/360),sh,xs:null,FK:null,M:0};
+ /* the stations along it: the hilt, where the point begins, the fuller's ends and their run-outs, along a bow, and
+    through the point (closer toward it, where the arcs turn fastest) */
+ const xs=[0,xw,xe,xc,bl];
+ if(sh.fuller){const f0=sh.fuller[0]*bl,f1=sh.fuller[1]*bl;xs.push(f0,Math.min(f1,f0+BL.runOut),Math.max(f0,f1-BL.runOut),f1);}
+ if(b.sag>0)for(let i=1;i<BL.bowSteps;i++)xs.push(bl*i/BL.bowSteps);
+ for(let i=1;i<BL.steps;i++)xs.push(xw+(bl-xw)*(1-(1-i/BL.steps)**1.6));
+ b.xs=[...new Set(xs.filter(x=>x>=0&&x<=bl).map(x=>+x.toFixed(5)))].sort((p,q)=>p-q);
+ const R=ringAt(b,-w0/2,w0/2,b.th,0,RY,RZ);b.M=R.n;b.FK=R.k.slice();
+ BLW.set(ph,b);return b;
+}
+const half=(b: any,x: number)=>(b.w0+(b.w1-b.w0)*Math.min(1,Math.max(0,x/Math.max(b.xw,1e-6))))/2;
+/* its edge across it at x, and its back (a second edge's line where it has two) */
+function edgeY(b: any,x: number){
+ if(x<=b.xe)return-half(b,x);
+ const d=Math.min(x-b.xe,b.Lb);return-b.w1/2+b.Re-Math.sqrt(Math.max(0,b.Re*b.Re-d*d));
+}
+function backY(b: any,x: number){
+ if(x<=b.xc)return half(b,x);
+ const d=Math.min(x-b.xc,b.Lc);
+ if(b.two)return b.w1/2-(b.Rb-Math.sqrt(Math.max(0,b.Rb*b.Rb-d*d)));
+ return b.w1/2+(b.yt-b.w1/2)*d/b.Lc;
+}
+/* how deep its fuller is cut at x (0 to 1, run out at its ends) */
+function fullerAt(b: any,x: number){
+ const f=b.sh.fuller;if(!f)return 0;
+ const f0=f[0]*b.bl,f1=f[1]*b.bl,r=BL.runOut;
+ return x<=f0||x>=f1?0:Math.min(1,(x-f0)/r,(f1-x)/r);
+}
+const RY: number[]=[],RZ: number[]=[],RK: number[]=[],PL: number[]=[];
+/* Its section at a station, a ring of corners round it (into ry, rz; how many, and each face's kind: 0 a flat, 1 the
+   ground edge, 2 the spine, 3 the fuller, 4 a hamon's hardened edge, 5 a katana's shinogi-ji). ye the edge, yb the back
+   (or the second edge), t the spine's thickness here, f the fuller's depth here. The side toward +z is laid out from
+   the edge to the back (each corner with the kind of the face that ends at it) and mirrored. */
+function ringAt(b: any,ye: number,yb: number,t: number,f: number,ry: number[],rz: number[]){
+ const sh=b.sh,s=sh.section,W=Math.max(yb-ye,1e-7),h=t/2,bev=Math.min(b.bev,.3*W),tb=Math.min(b.tb,h*.8),edge=sh.edges>0?1:0;
+ PL.length=0;const P=(y: number,z: number,k: number)=>{PL.push(y,z,k);};
+ const ful=!!sh.fuller,fw=.13*W,dep=.28*t*f;
+ if(s==='lens'){for(const q of [.12,.3,.5,.7,.88])P(ye+q*W,h*Math.sqrt(Math.max(0,1-(2*q-1)**2)),0);P(yb,0,0);}
+ else if(s==='diamond'||b.two&&s!=='flat'){
+  const ym=(ye+yb)/2,zd=(y: number)=>tb+(h-tb)*Math.max(0,1-Math.abs(y-ym)/Math.max(W/2-bev,1e-7));
+  P(ye+bev,tb,edge);
+  if(ful){P(ym-fw,zd(ym-fw),0);P(ym,h-dep,3);P(ym+fw,zd(ym+fw),3);}else P(ym,h,0);
+  P(yb-bev,tb,0);P(yb,0,edge);
+ }else if(b.two){P(ye+bev,tb,1);P(ye+.3*W,h,0);P(yb-.3*W,h,0);P(yb-bev,tb,0);P(yb,0,1);}
+ else if(s==='ridge'){
+  const yr=yb-.32*W,zr=(y: number)=>tb+(h-tb)*(y-ye-bev)/Math.max(yr-ye-bev,1e-7),yh=ye+.35*(yr-ye);
+  P(ye+bev,tb,1);P(yh,zr(yh),4);P(yr,h,0);P(yb-.08*W,.68*h,5);P(yb,0,2);
+ }else{
+  /* flat or sabre: the grind from the edge's bevel to the spine, or to the sabre's grind line and flat above it */
+  const sab=s==='sabre',yg=sab?ye+.5*W:yb,zg=sab?.94*h:h,zf=(y: number)=>y>=yg?h:tb+(zg-tb)*(y-ye-bev)/Math.max(yg-ye-bev,1e-7);
+  P(ye+bev,tb,1);
+  if(sab)P(yg,zg,0);
+  if(ful){const yf=yb-.3*W;P(yf-fw,zf(yf-fw),0);P(yf,zf(yf)-dep,3);P(yf+fw,zf(yf+fw),3);}
+  P(yb,h,0);
+ }
+ const m=PL.length/3,roof=PL[(m-1)*3+1]===0;
+ ry.length=0;rz.length=0;RK.length=0;
+ ry.push(ye);rz.push(0);
+ for(let j=0;j<m;j++){ry.push(PL[j*3]);rz.push(PL[j*3+1]);RK.push(PL[j*3+2]);}
+ if(!roof){ry.push(PL[(m-1)*3]);rz.push(-PL[(m-1)*3+1]);RK.push(2);}
+ for(let j=m-2;j>=0;j--){ry.push(PL[j*3]);rz.push(-PL[j*3+1]);RK.push(PL[(j+1)*3+2]);}
+ RK.push(PL[2]);
+ return{n:ry.length,k:RK};
+}
+/* what each face is drawn in: [colour, material] by the blade's finish and the face's kind; where it went into a body,
+   the blood on it (wet: glossy, not metal) */
+function finishOf(K: any,P: any,b: any,k: number){
+ const fin=b.sh.finish,C=BL.col,G=BL.gl,st=(c: any,g: number)=>[c,K.mat(8,BL.f0,g,14)];
+ if(fin==='wood')return[pk(K,C.wood),K.mat(8,0,0,12)];
+ if(k===1)return st(pk(K,C.edge),fin==='polish'?G.polish:G.edge);
+ if(fin==='coat')return[pk(K,C.coat),K.mat(8,0,0,13)];
+ if(k===3)return st(pk(K,C.fuller),G.satin);
+ if(k===4)return st(pk(K,C.hamon),G.frost);
+ if(k===5)return st(pk(K,C.shinogi),G.polish);
+ return st(P.steel,fin==='polish'?G.polish:fin==='hamon'?G.ji:G.satin);
+}
+/* The blade from its root R0 (where it leaves the hilt) along a, its edge toward e (square to a). wet: the band of it that
+   went into a body, measured from its point (from, len: a point's from 0, an edge's about where it struck), and how fresh
+   the blood on it is (0..1), or null. */
+const BP: number[]=[];
+function drawBlade(K: any,P: any,b: any,R0: any,a: any,e: any,wet: any){
+ const nx=a[1]*e[2]-a[2]*e[1],ny=a[2]*e[0]-a[0]*e[2],nz=a[0]*e[1]-a[1]*e[0];
+ let xs=b.xs;
+ const w0=wet?Math.max(0,wet.from||0):0,w1=wet?Math.min(b.bl,wet.len):0;
+ for(const d of wet&&w1-w0>.002?[w0,w1]:[])if(d>.002&&d<b.bl){const xw=b.bl-d;if(!xs.includes(xw))xs=xs.concat([xw]).sort((p: number,q: number)=>p-q);}
+ const ns=xs.length,M=b.M;BP.length=ns*M*3;
+ for(let i=0;i<ns;i++){
+  const x=xs[i],u=x/b.bl,yc=-b.sag*4*u*(1-u),ye=edgeY(b,x),yb=backY(b,x);
+  const t=b.th*(1-BL.taper*u)*Math.min(1,(yb-ye)/Math.max(b.w1,1e-6));
+  ringAt(b,ye,yb,t,fullerAt(b,x),RY,RZ);
+  for(let k=0;k<M;k++){const y=RY[k]+yc,z=RZ[k],o=(i*M+k)*3;
+   BP[o]=R0[0]+a[0]*x-e[0]*y+nx*z;BP[o+1]=R0[1]+a[1]*x-e[1]*y+ny*z;BP[o+2]=R0[2]+a[2]*x-e[2]*y+nz*z;}
+ }
+ const pt=(i: number,k: number)=>{const o=(i*M+k)*3;return[BP[o],BP[o+1],BP[o+2]];};
+ const FK=b.FK,cache: any[]=[];
+ const blood=wet&&wet.k>0?K.shade(pk(K,BL.col.blood),.75+.25*wet.k):0,bm=wet?K.mat(8,0,0,10):0;
+ let n=0;
+ for(let i=0;i<ns-1;i++){
+  const red=!!(wet&&wet.k>0&&w1-w0>.002&&xs[i]>=b.bl-w1-1e-6&&xs[i+1]<=b.bl-w0+1e-6);
+  for(let k=0;k<M;k++){
+   const k2=(k+1)%M,f=cache[FK[k]]||(cache[FK[k]]=finishOf(K,P,b,FK[k]));
+   K.quad(pt(i,k),pt(i,k2),pt(i+1,k2),pt(i+1,k),red?blood:f[0],red?bm:f[1]);n+=2;
+  }
+ }
+ return n;
+}
+/* The hilt as the record has it (guard.hilt; its grip's material in the shape): a pommel, the grip, and a cross, a tsuba
+   (with its habaki, the collar that seats the blade), a rondel's discs, or a knife's bolster. at(s) is the point s from its
+   butt; root where the blade begins. */
+function drawHilt(K: any,P: any,b: any,ph: any,at: any,a: any,e: any){
+ const R=K.SEG_ROUND|K.SEG_SHADED,C=BL.col,root=ph.L-b.bl,g=ph.guard||{},hilt=g.hilt||'none',long=ph.L>.6;
+ const seg=(p: any,q: any,w: number,c: any)=>K.seg(p[0],p[1],p[2],q[0],q[1],q[2],w,1,c,R);
+ const gc=pk(K,(C.grip as any)[b.sh.grip]||C.grip.leather),steel=P.steel,n=[a[1]*e[2]-a[2]*e[1],a[2]*e[0]-a[0]*e[2],a[0]*e[1]-a[1]*e[0]];
+ /* a disc square to the blade at s: radius r across the edge's way, rr across the flat, th thick */
+ const disc=(s: number,r: number,rr: number,th: number,c: any)=>{
+  const m=14,p0=at(s-th/2),p1=at(s+th/2),ring=(o: any,i: number)=>{const q=2*Math.PI*i/m,cq=Math.cos(q)*r,sq=Math.sin(q)*rr;
+   return[o[0]+e[0]*cq+n[0]*sq,o[1]+e[1]*cq+n[1]*sq,o[2]+e[2]*cq+n[2]*sq];};
+  for(let i=0;i<m;i++){const a0=ring(p0,i),a1=ring(p0,i+1),b0=ring(p1,i),b1=ring(p1,i+1);
+   K.tri(p0,a0,a1,c,0);K.tri(p1,b1,b0,c,0);K.quad(a0,b0,b1,a1,c,0);}
+ };
+ let s0=0;
+ if(hilt==='tsuba'){seg(at(0),at(.03),.034,pk(K,C.iron));s0=.03;}
+ else if(hilt==='rondel'){disc(.012,.027,.027,.016,pk(K,C.wood));s0=.02;}
+ else if(long){seg(at(.012),at(.026),.046,steel);s0=.03;}
+ else if(g.cross){seg(at(0),at(.012),.026,steel);s0=.012;}
+ const gEnd=root-(hilt==='tsuba'?.005:hilt==='cross'?(long?.012:.008):hilt==='rondel'?.008:.0);
+ seg(at(s0),at(gEnd),hilt==='tsuba'?.031:long?.03:.027,gc);
+ if(hilt==='tsuba'){disc(root-.0025,.039,.036,.005,pk(K,C.iron));seg(at(root),at(root+.03),.032,pk(K,C.brass));}
+ else if(hilt==='rondel')disc(root-.004,.03,.03,.008,pk(K,C.wood));
+ else if(hilt==='cross'&&g.cross>0){const c=at(root-(long?.006:.004)),w=g.cross;
+  K.seg(c[0]-e[0]*w,c[1]-e[1]*w,c[2]-e[2]*w,c[0]+e[0]*w,c[1]+e[1]*w,c[2]+e[2]*w,long?.013:.009,1,pk(K,C.guard),R);}
+ else seg(at(root-.012),at(root),.022,steel);
+}
+/* The edge's way: as the pose has it (W[6..8]); lying dropped, its flat on the ground; else down, across the blade */
+function edgeDir(W: any,a: any,p: any,dropped: any){
+ if(dropped){const ex=-a[1],ey=a[0],el=Math.hypot(ex,ey);return el>1e-4?[ex/el,ey/el,0]:[1,0,0];}
+ if(W.length>=9&&(W[6]||W[7]||W[8]))return[W[6],W[7],W[8]];
+ return[-p[0],-p[1],-p[2]];
+}
+/* (Cold steel 7.392) Which way his blade's edge faces, in his frame (st.obE, as st.ob0 and st.ob1 are). It leads a cut: while
+   he swings or cuts it faces the way the blade sweeps (its tip's path between the last two steps, square to the blade);
+   otherwise it stays as his hand holds it, kept square to the blade as the blade turns. A blade not yet swung has its
+   edge down (a knife held to thrust, a sword hanging). */
+function edgeOn(st: any,c: any){
+ const d1=st.ob1,d0=st.ob0;if(!d1)return;
+ const l1=Math.hypot(d1[0],d1[1],d1[2])||1e-9,ux=d1[0]/l1,uy=d1[1]/l1,uz=d1[2]/l1;
+ let ex=0,ey=0,ez=-1;if(st.obE){ex=st.obE[0];ey=st.obE[1];ez=st.obE[2];}
+ if(c&&(c.tech==='swing'||c.tech==='cut')&&(c.phase==='strike'||c.phase==='contact')&&d0&&d0!==d1){
+  const mx=d1[0]-d0[0],my=d1[1]-d0[1],mz=d1[2]-d0[2],m=mx*ux+my*uy+mz*uz,sx=mx-ux*m,sy=my-uy*m,sz=mz-uz*m,sl=Math.hypot(sx,sy,sz);
+  if(sl>BL.sweep){ex=sx/sl;ey=sy/sl;ez=sz/sl;}
+ }
+ const k=ex*ux+ey*uy+ez*uz;ex-=ux*k;ey-=uy*k;ez-=uz*k;let el=Math.hypot(ex,ey,ez);
+ if(el<1e-3){ex=-uy;ey=ux;ez=0;el=Math.hypot(ex,ey)||1;if(el<1e-3){ex=1;ey=0;el=1;}}
+ const E=st.obE||(st.obE=[0,0,0]);E[0]=ex/el;E[1]=ey/el;E[2]=ez/el;
+}
+/* the edge's way from his frame into the world (cs, sn his facing's), square to the blade as drawn */
+function edgeW(W: any,E: any,cs: number,sn: number){
+ if(W.length<9)return;
+ if(!E){W[6]=W[7]=W[8]=0;return;}
+ let ex=E[0]*cs+E[1]*sn,ey=E[0]*sn-E[1]*cs,ez=E[2];
+ const ax=W[3]-W[0],ay=W[4]-W[1],az=W[5]-W[2],al2=ax*ax+ay*ay+az*az||1e-12,k=(ex*ax+ey*ay+ez*az)/al2;
+ ex-=ax*k;ey-=ay*k;ez-=az*k;const el=Math.hypot(ex,ey,ez);
+ if(el<1e-6){W[6]=W[7]=W[8]=0;return;}
+ W[6]=ex/el;W[7]=ey/el;W[8]=ez/el;
 }
 const isPistol=(key: any,rec: any)=>/pistol|handgun|revolver/i.test(String(key||''))||!!(rec&&/pistol|revolver/i.test(rec.name||''));
 /* A pistol: the slide forward of the hand along the bore, the grip down from it (g the hand's place, a the bore, p up). */
@@ -1231,10 +1463,12 @@ function retain(held: any,grips: any,who: any){
 }
 /* An object in his hands, drawn from his hand (grip) to its striking point (tip), both in the world, as the figure draws it:
    for the man's own eyes (M1b, gl-world.js drawPovMelee), where his figure is not drawn. */
-function drawObjectAt(K: any,key: any,grip: any,tip: any){
+function drawObjectAt(K: any,key: any,grip: any,tip: any,edge?: any){
  if(!K||!key)return 0;
  const c=K.col,P={steel:c('#b9c0c6'),dark:c('#24221f'),wood:c('#8a6a44'),alu:c('#a9b0b4'),black:c('#1d1d1d'),olive:c('#4f553f'),shadow:c('#00000030')};
- drawObject(K,P,new Float32Array([grip[0],grip[1],grip[2],tip[0],tip[1],tip[2]]),key,false);
+ /* (Cold steel 7.392) and which way its edge faces, where the caller knows (world, square to it) */
+ const W=new Float32Array([grip[0],grip[1],grip[2],tip[0],tip[1],tip[2],edge?edge[0]:0,edge?edge[1]:0,edge?edge[2]:0]);
+ drawObject(K,P,W,key,false);
  return 2;
 }
 function drawHeld(K: any,rec: any){
@@ -1245,7 +1479,11 @@ function drawHeld(K: any,rec: any){
   const vz=1-d[2]*d[2],p=vz>1e-4?norm3(-d[2]*d[0],-d[2]*d[1],vz):[1,0,0];
   drawPistol(K,P,[b[0]+d[0]*.04,b[1]+d[1]*.04,b[2]+d[2]*.04],d,p,rec.L);n+=2;
  }else if(rec.longKey){n+=drawLong(K,P,b,d,rec.L,rec.cls);}
- else{const W=new Float32Array([b[0]+d[0]*.1,b[1]+d[1]*.1,b[2]+d[2]*.1,b[0]+d[0]*rec.L,b[1]+d[1]*rec.L,b[2]+d[2]*rec.L]);drawObject(K,P,W,rec.key,false);n+=2;}
+ else{
+  /* (Cold steel 7.392) from its butt b: the first point its grip's place, where a blade whose make is recorded is laid
+     from (drawObject); the old objects are laid from whatever is short of their length */
+  const ro=SIM&&SIM.meleeObjects&&SIM.meleeObjects[rec.key],gp=ro&&ro.phys&&ro.phys.grip>=0&&ro.phys.grip<rec.L?ro.phys.grip:.1;
+  const W=new Float32Array([b[0]+d[0]*gp,b[1]+d[1]*gp,b[2]+d[2]*gp,b[0]+d[0]*rec.L,b[1]+d[1]*rec.L,b[2]+d[2]*rec.L]);drawObject(K,P,W,rec.key,false);n+=2;}
  if(rec.sling){const [r,f,s]=rec.sling;
   K.seg(r[0],r[1],r[2],s[0],s[1],s[2],.012,1,P.dark,R);K.seg(f[0],f[1],f[2],s[0],s[1],s[2],.012,1,P.dark,R);n+=2;}
  return n;
@@ -1581,12 +1819,151 @@ function sleeve(K: any,fig: any,st: any,O: any,t: any,JK: any,sh: any,el: any,wr
  K.tri(a0,a1,h1,JK,K.MAT_CLOTH);K.quad(a1,a2,h2,h1,JK,K.MAT_CLOTH);
  return 3;
 }
+/* (Cold steel 7.392) WHERE THE STEEL WENT IN. The battle keeps where a blade met him, the surface there and the line it left
+   on his skin (melee-contact.ts entryOf); here that is laid on the part of him it met, as he is drawn now. Met standing, it is
+   found on his body as it stands (standPose: the battle's boxes are his body at rest, and the point is in them at rest); met
+   lying, on him as he lay where it met him, the first time he is drawn after. Either way it is kept by its part: how far
+   along it (k), which way round it and the line, both in the part's own axes (along it, his front square to it, and the
+   third square to both), so that it goes where the part goes. */
+const WM={lift:.003,                               // m the mark stands off his skin as drawn (its core half as much again)
+ stab:{gape:[.003,.12,.012],len:[.008,.07],back:.45},  // a point's slit: gape m (least, per m in, most); length m (least, most);
+                                                   // a single edge's back end, as wide as this share of its middle (squared)
+ cut:{gape:[.004,.25,.02],len:.02,start:.3},       // an edge's: its gape; its least length; widest this share of its half-length
+                                                   // back from its middle, toward where it began (it tails off the way it went)
+ N:6,                                              // stations along a mark
+ dry:240};                                         // s: blood on steel from wet to dried (EST)
+/* which of his parts a wound in each region of the battle's may be on (by the figure's names, either side) */
+const WREG: any={brain:['head','neck'],chest:['thorax','lShoulder','rShoulder','abdomen'],abdomen:['abdomen','lHipJoint','rHipJoint'],
+ arms:['UpperArm','Forearm','Hand'],legs:['Thigh','Shank','Foot']};
+const AXOF: any={lWr:'lEl',rWr:'rEl',lAn:'lKn',rAn:'rKn',head:'neck'};
+const dot3=(a: any,b: any)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const cross3=(a: any,b: any)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const unit3=(a: any)=>{const l=Math.hypot(a[0],a[1],a[2]);return l>1e-9?[a[0]/l,a[1]/l,a[2]/l]:null;};
+/* his body as it stands, in the world as if he faced along x (his left -y there, as the world has it) */
+function standW(fig: any){
+ if(fig.stand)return fig.stand;
+ const L=new Float32Array(NJ*3);standPose(fig,L,null);
+ for(let j=0;j<NJ;j++)L[j*3+1]=-L[j*3+1];
+ return fig.stand=L;
+}
+/* his up (pelvis to neck) and front (up x left) in A, as the drawing finds them */
+function upFront(A: any){
+ const p=J.pelvis*3,nk=J.neck*3,l=J.lSh*3,r=J.rSh*3;
+ const U=unit3([A[nk]-A[p],A[nk+1]-A[p+1],A[nk+2]-A[p+2]])||[0,0,1];
+ const F=unit3(cross3(U,[A[l]-A[r],A[l+1]-A[r+1],A[l+2]-A[r+2]]))||[1,0,0];
+ return{U,F};
+}
+/* a part's ends in A: from its joint to the next; a hand along its forearm; the head and a foot a ball at their joint. s its
+   way, n its length, ball for a ball */
+function partIn(A: any,g: any){
+ const a=J[g.from]*3,A0=[A[a],A[a+1],A[a+2]];
+ if(g.to){const b=J[g.to]*3,d=[A[b]-A0[0],A[b+1]-A0[1],A[b+2]-A0[2]],n=Math.hypot(d[0],d[1],d[2]);
+  return{a:A0,s:n>1e-6?[d[0]/n,d[1]/n,d[2]/n]:[0,0,1],n,ball:n<1e-6};}
+ const pj=AXOF[g.from],q=pj!=null?J[pj]*3:-1,s=q>=0?unit3([A0[0]-A[q],A0[1]-A[q+1],A0[2]-A[q+2]])||[0,0,1]:[0,0,1];
+ const ball=g.from==='head'||/An$/.test(g.from);
+ return{a:A0,s,n:ball?0:g.len,ball};
+}
+/* the part's own axes: s along it, R his front square to it (with a share of his up, so that it is never lost), Q = s x R */
+function partAxes(s: any,F: any,U: any){
+ const fs=dot3(F,s),us=dot3(U,s);
+ const R=unit3([F[0]-s[0]*fs+.3*(U[0]-s[0]*us),F[1]-s[1]*fs+.3*(U[1]-s[1]*us),F[2]-s[2]*fs+.3*(U[2]-s[2]*us)])||
+  unit3(cross3(s,Math.abs(s[2])<.9?[0,0,1]:[1,0,0]))||[1,0,0];
+ return{R,Q:cross3(s,R)};
+}
+/* where on his parts the battle's point e lies: the part (by the region the battle named), how far along it, and the way
+   round it and the line, in its own axes */
+function markOn(fig: any,O: any,e: any,F: any,U: any){
+ let A: any,P: any,N: any,L: any,Fa=F,Ua=U;
+ if(!e.down||!e.w){A=standW(fig);P=[e.p[0],-e.p[1],e.p[2]];N=[e.n[0],-e.n[1],e.n[2]];L=[e.line[0],-e.line[1],e.line[2]];
+  const uf=upFront(A);Fa=uf.F;Ua=uf.U;}
+ else{A=O;P=e.w;const ca=Math.cos(e.a||0),sa=Math.sin(e.a||0),rt=(v: any)=>[v[0]*ca+v[1]*sa,v[0]*sa-v[1]*ca,v[2]];N=rt(e.n);L=rt(e.line);}
+ const want=WREG[e.r];let best: any=null;
+ for(let i=0;i<fig.segs.length;i++){
+  const g=fig.segs[i];if(want&&!want.some((w: string)=>g.name===w||g.name.slice(1)===w))continue;
+  const S=partIn(A,g),d0=[P[0]-S.a[0],P[1]-S.a[1],P[2]-S.a[2]],k=S.ball?0:Math.max(0,Math.min(1,dot3(d0,S.s)/Math.max(S.n,1e-6)));
+  const d=[d0[0]-S.s[0]*k*S.n,d0[1]-S.s[1]*k*S.n,d0[2]-S.s[2]*k*S.n],dl=Math.hypot(d[0],d[1],d[2]),gap=Math.abs(dl-g.r);
+  if(!best||gap<best.gap)best={i,k,d,dl,gap,S};
+ }
+ if(!best)return null;
+ const S=best.S,D=best.dl>1e-4?[best.d[0]/best.dl,best.d[1]/best.dl,best.d[2]/best.dl]:N,X=partAxes(S.s,Fa,Ua);
+ return{i:best.i,k:best.k,d:[dot3(D,S.s),dot3(D,X.R),dot3(D,X.Q)],l:[dot3(L,S.s),dot3(L,X.R),dot3(L,X.Q)]};
+}
+/* how wide a blade is the depth it went in from its point (its shape as drawn: bladeOf) */
+function bladeWide(key: any,d: number){
+ const rec=SIM&&SIM.meleeObjects&&SIM.meleeObjects[key],ph=rec&&rec.phys;
+ if(!ph||!ph.shape)return .02;
+ const b=bladeOf(ph),x=Math.max(0,b.bl-Math.max(0,d));
+ return Math.max(.004,backY(b,x)-edgeY(b,x));
+}
+/* a mark the battle placed (w.entry: a point's slit or an edge's cut), laid on the part it met; -1 when it finds no part */
+function steelMark(K: any,P: any,fig: any,O: any,w: any,t: any,fx: number,fy: number,fz: number,rOn: any){
+ if(typeof K.quad!=='function')return -1;
+ const e=w.entry,st=fig.st,M2=st?(st.marks||(st.marks=new WeakMap())):null,U=upFront(O).U,F=[fx,fy,fz];
+ let at=M2?M2.get(w):null;
+ if(!at){at=markOn(fig,O,e,F,U);if(!at)return -1;if(M2)M2.set(w,at);}
+ const g=fig.segs[at.i],S=partIn(O,g),X=partAxes(S.s,F,U),r=rOn?rOn(g,at.k):g.r;
+ const C=[S.a[0]+S.s[0]*at.k*S.n,S.a[1]+S.s[1]*at.k*S.n,S.a[2]+S.s[2]*at.k*S.n];
+ const on=(c: any)=>[S.s[0]*c[0]+X.R[0]*c[1]+X.Q[0]*c[2],S.s[1]*c[0]+X.R[1]*c[1]+X.Q[1]*c[2],S.s[2]*c[0]+X.R[2]*c[1]+X.Q[2]*c[2]];
+ const D=unit3(on(at.d));if(!D)return -1;
+ let Lw=on(at.l);const ld=dot3(Lw,D);Lw=unit3([Lw[0]-D[0]*ld,Lw[1]-D[1]*ld,Lw[2]-D[2]*ld])||X.Q;
+ const V=cross3(D,Lw);
+ /* laid round the part: each corner back onto his skin (a ball's, or the part's at its own place along it) */
+ const place=(p: any,lift: number)=>{
+  let c=C;if(!S.ball){const k=Math.max(0,Math.min(S.n,dot3([p[0]-S.a[0],p[1]-S.a[1],p[2]-S.a[2]],S.s)));c=[S.a[0]+S.s[0]*k,S.a[1]+S.s[1]*k,S.a[2]+S.s[2]*k];}
+  const o=unit3([p[0]-c[0],p[1]-c[1],p[2]-c[2]])||D;return[c[0]+o[0]*(r+lift),c[1]+o[1]*(r+lift),c[2]+o[2]*(r+lift)];};
+ const Xs=[C[0]+D[0]*r,C[1]+D[1]*r,C[2]+D[2]*r];
+ const depth=Math.max(0,+w.depth||0),mech=MECH(w),stab=mech==='stab';
+ const W2=stab?WM.stab:WM.cut,gape=Math.max(W2.gape[0],Math.min(W2.gape[2],W2.gape[0]+W2.gape[1]*depth));
+ let h: number,shape: (u: number)=>number;
+ if(stab){
+  /* a point's hole is as long as the blade is wide where it stopped; a single edge leaves one end sharp (toward the edge)
+     and one squared (its back) */
+  const rec=SIM&&SIM.meleeObjects&&SIM.meleeObjects[e.k],two=!!(rec&&rec.phys&&rec.phys.shape&&rec.phys.shape.edges!==1);
+  h=Math.max(WM.stab.len[0],Math.min(WM.stab.len[1],bladeWide(e.k,depth)))/2;
+  shape=(u: number)=>u>=0||two?1-u*u:1-(1-WM.stab.back)*u*u;
+ }else{
+  /* an edge into a round part to the depth d is a chord of it: 2 sqrt(2 r d - d^2), the whole of its width at d >= r */
+  const d=Math.min(depth,r);h=Math.max(WM.cut.len,2*Math.sqrt(Math.max(0,2*r*d-d*d)))/2;
+  const u0=-WM.cut.start;shape=(u: number)=>{const q=u<u0?(u-u0)/(1+u0):(u-u0)/(1-u0);return 1-q*q;};
+ }
+ const age=w.time!=null&&t!=null?Math.max(0,t-w.time):0,fresh=age<M.woundFresh;
+ const mat=K.mat?K.mat(8,0,0,fresh?10:12):0,col=fresh?P.wound:P.old,core=K.shade?K.shade(P.wound,.42):P.old;
+ let n=0;
+ for(const [wd,lift,c] of [[gape,WM.lift,col],[gape*.4,WM.lift*1.5,core]] as any){
+  let pt: any=null,pb: any=null;
+  for(let i=0;i<=WM.N;i++){
+   const u=-1+2*i/WM.N,x=u*h,y=wd/2*Math.max(0,shape(u));
+   const T=place([Xs[0]+Lw[0]*x+V[0]*y,Xs[1]+Lw[1]*x+V[1]*y,Xs[2]+Lw[2]*x+V[2]*y],lift);
+   const B=place([Xs[0]+Lw[0]*x-V[0]*y,Xs[1]+Lw[1]*x-V[1]*y,Xs[2]+Lw[2]*x-V[2]*y],lift);
+   if(pt){K.quad(pt,pb,B,T,c,mat,D);n+=2;}
+   pt=T;pb=B;
+  }
+ }
+ /* the blood running down from it, with its bleeding and the time since (EST: drawn, not measured) */
+ const sev=Math.max(.15,Math.min(1,w.severity!=null?w.severity:.5)),run=Math.min(.28,.02+age*(w.bleed!=null?w.bleed:.002)*6);
+ if(run>.025&&!w.treated){K.seg(Xs[0],Xs[1],Xs[2],Xs[0],Xs[1],Xs[2]-run,.018+.02*sev,1,fresh?P.blood:P.old,K.SEG_ROUND);n++;}
+ return n;
+}
+/* (Cold steel 7.392) the blood the battle left on what he holds (melee-contact.ts u._bladeWet): the band of it, from its point,
+   that went into a body, and how fresh it is (1 wet, toward dried over WM.dry) */
+function wetOf(u: any,key: any,t: any){
+ const B=u&&u._bladeWet;if(!B||!(B.len>0)||key==null)return null;
+ const bk=SIM&&SIM.meleeBaseKey;
+ if(B.key!==key&&!(bk&&bk(B.key)===bk(key)))return null;
+ return{from:B.from||0,len:B.len,k:Math.max(.12,Math.min(1,1-((+t||0)-B.t)/WM.dry))};
+}
+/* what fell from his hand keeps the blood on it */
+function keptWet(W: any){const c: any=Float32Array.from(W);c.wet=W&&W.wet||null;return c;}
 function drawWounds(K: any,P: any,fig: any,O: any,u: any,t: any,fx: any,fy: any,fz: any,rOn?: any){
  const list=[];
  if(u&&u.wounds)for(let i=u.wounds.length-1;i>=0&&list.length<10;i--)list.push(u.wounds[i]);
+ /* (Cold steel 7.392) the infected keep no wound records: where a blade went into one is kept with its body (zbody.ts) */
+ const zc=u&&u.zb&&u.zb.cuts;if(zc)for(let i=zc.length-1;i>=0&&list.length<14;i--)list.push(zc[i]);
  const c=u&&u.cqc;if(c&&c.wounds)for(const w of c.wounds)if(list.length<14)list.push({joint:w.joint,kind:w.kind,time:w.at});
  let n=0;const DS=K.DISC_SHADED,R=K.SEG_ROUND|K.SEG_SHADED;
  for(const w of list){
+  /* a point or an edge the battle placed: where it went in, along the line it left */
+  if(w.entry&&(w.entry.mech==='stab'||w.entry.mech==='cut')){const sm=steelMark(K,P,fig,O,w,t,fx,fy,fz,rOn);if(sm>=0){n+=sm;continue;}}
   const s=siteOf(w),ao=s.a*3,bo=s.b*3,k=s.k;
   let x=O[ao]+(O[bo]-O[ao])*k,y=O[ao+1]+(O[bo+1]-O[ao+1])*k,z=O[ao+2]+(O[bo+2]-O[ao+2])*k;
   const seg=fig.segs.find((q: any)=>q.from===JN[s.a])||fig.segs[0],r=rOn?rOn(seg,k):seg.r;
@@ -1622,5 +1999,5 @@ function drawDrop(gl: any,fig: any,frame: any){
    for a measure. onSolid(u, fig, O, 'man' | 'infected', p17): a listener for a solid body as drawn (a measure, a film's
    marks), unset. */
 root.CinderMeleeFigure={version:1,lands:LANDS,build,pose,draw,drawDrop,settled,standPose,siteOf,bodyRec,lookOf,solve2,retain,drawHeld,kitOf,drawObjectAt,
- holsterSite,JN,J,BONES,MF,M,solidOf,seventeen,bendTrunks,bend:BEND,rigBend,onSolid:null};
+ holsterSite,JN,J,BONES,MF,M,solidOf,seventeen,bendTrunks,bend:BEND,rigBend,onSolid:null,bladeWide,marks:WM};
 })(typeof globalThis!=='undefined'?globalThis:this);

@@ -198,7 +198,8 @@ function wayOf(A     ,B     ,side     ,depth     )     {
 /* The way between two named sites: its points (m), the same as names a view can put on its figure (a point of the way
    round is [joint, forward, left, up] from the chest, as a site is), and its length. Worked out once a pair. A site out
    in the world (the ground, a man beside him) is reached straight: the drawings put the hand there themselves. */
-const isWorldN=(n     )=>typeof n==='string'&&(n==='ground'||n.startsWith('body:')||n.startsWith('door:'));
+/* (Quick word) 'at:x,y,z' is a place pointed at: the hand goes out on the line to it, at the arm's length (kit-draw.ts) */
+const isWorldN=(n     )=>typeof n==='string'&&(n==='ground'||n.startsWith('body:')||n.startsWith('door:')||n.startsWith('at:'));
 /* (Using it 7.233) T: his own table (outfit.ts S.outfitSites): a site his outfit places is where it is on him, and the ways
    to and from it are his own, kept on his table; the rest are the standard man's, kept here */
 function wayNamed(a     ,b     ,T      ){
@@ -394,7 +395,7 @@ function finish(m     ,steps     ,rt     ){
 }
 /* The gun's places as the sites its hands are at, for the time of a stroke that carries it */
 const PLACE_SITE     ={hold:'grip',hang:'hang',back:'back',over:'over',holster:'holsterLeg',hand:'compress',ground:'low'};
-const siteOfN=(n     )=>isWorldN(n)?(n==='ground'?'low':/:hand[LR]$/.test(n)||n.startsWith('door:')?'reachOut':'low'):n==='handR'||n==='handL'?'compress':n;
+const siteOfN=(n     )=>isWorldN(n)?(n==='ground'?'low':/:hand[LR]$/.test(n)||n.startsWith('door:')||n.startsWith('at:')?'reachOut':'low'):n==='handR'||n==='handL'?'compress':n;
 /* the left hand at rest is at his left side */
 const handN=(n     ,X     )=>X==='L'&&n==='side'?'sideL':n;
 /* The longest stroke in a step: either hand's way, or the gun carried from one place to another. Nothing moving: 0. */
@@ -564,7 +565,7 @@ HM.api={kstep:(...a       )=>kstep(...a),motor:(...a       )=>motor(...a),motor2
 S.handsKitActs=KIT_ACTS;
 /* Where a reach to the ground, or into a man lying beside him, or to a hand held out, is timed to (kit.js's sites `low`
    and `reachOut`, knelt or standing close); the step itself names 'ground' or 'body:<id>:<site>' for the drawing. */
-const at=(n     )=>!n?'grip':n==='ground'?'low':n.startsWith('body:')?(/:hand[LR]$/.test(n)?'reachOut':'low'):n==='handR'||n==='handL'?'compress':SITE[n]?n:'grip';
+const at=(n     )=>!n?'grip':n==='ground'?'low':n.startsWith('body:')?(/:hand[LR]$/.test(n)?'reachOut':'low'):n.startsWith('at:')?'reachOut':n==='handR'||n==='handL'?'compress':SITE[n]?n:'grip';
 const motor2     =(m     ,a     ,b     ,tol      )=>motor(m,at(a),at(b),tol);
                                   function kstep(ph     ,T     ,R     ,L     ,gun     ,extra      ){const s     =step(ph,T,R,L,gun,extra);if(s.item===undefined)s.item=null;if(s.stoop==null)s.stoop=0;if(s.stoop0==null)s.stoop0=s.stoop;return s;}
 /* Bending or kneeling, and getting up: the whole body, not an arm (EST times), slower on a hurt leg. */

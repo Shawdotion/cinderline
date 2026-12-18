@@ -35,8 +35,10 @@ test('Firing off a magazine lightens him by its rounds; the empty magazine is st
 });
 
 test('His pack off lightens him by the pack and what is always in it; his radio and charges go onto his back panel',()=>{
+ /* (Marching order 7.386) what is always in it is what his order's bag holds (loads.ts S.packLoad), else the old fixed pack */
+ const PL=S.packLoad?S.packLoad(u,S.packOf(u)):null;
  const L0=sim.locoLoad(u);u.teamKit={pack:false};
- try{const o=S.outfitOf(u,sim),L1=sim.locoLoad(u),PK=KG.pack,away=PK.bag[.25]+PK.water+PK.food+PK.poncho+PK.misc;
+ try{const o=S.outfitOf(u,sim),L1=sim.locoLoad(u),PK=KG.pack,away=PL?PL.reduce((a,i)=>a+i[2],0):PK.bag[.25]+PK.water+PK.food+PK.poncho+PK.misc;
   assert(!o.items.some(i=>i.place==='pack'&&i.kind!=='mag'),'nothing left in a pack');
   if(u.charges>0)assert(o.items.some(i=>i.kind==='charge'&&i.place==='back'));
   assert(L0-L1>away-.5&&L0-L1<=away+.01,'lighter by '+(L0-L1).toFixed(2)+' kg');}

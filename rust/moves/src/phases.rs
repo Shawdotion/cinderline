@@ -6,47 +6,71 @@
 use crate::*;
 use zrow::{count_of, umin};
 
-/// THE COST of row r against the query q: the sum over the features d, in order, of (q[d] - ft[r][d]) squared, in 64
-/// bits (a feature is stored in 32, and widened exactly). Taken whole for the row playing now, whose cost is the bar;
-/// the search's own rows are stopped early (Core::search).
+/// THE COST of the row in slot s against the query q: the sum over the features d, in their own order, of
+/// (q[d] - f[d]) squared, f[d] read where the slot keeps it (fs is laid in the order the features are added: pos[d]),
+/// in 64 bits (a feature is stored in 32, and widened exactly). Taken whole for the row playing now, whose cost is the
+/// bar, and for every row the search does not stop: this sum alone decides.
 #[inline(always)]
-fn cost(q: &[f64], ft: &[f32], r: usize) -> f64 {
-    let f = &ft[r * NF..r * NF + NF];
-    let mut s = 0.0;
-    for d in 0..NF { let e = q[d] - f[d] as f64; s = s + e * e; }
-    s
+fn cost(q: &[f64], fs: &[f32], s: usize, pos: &[usize; NF]) -> f64 {
+    let f = &fs[s * NF..s * NF + NF];
+    let mut t = 0.0;
+    for d in 0..NF { let e = q[d] - f[pos[d]] as f64; t = t + e * e; }
+    t
 }
 
-/// THE BOUND of box b, from each feature's least lo and most hi over its rows: the sum over d, in order, of the gap
-/// from q[d] to [lo, hi] squared, nought where q[d] lies inside; stopped once its partial sum is not under the best,
-/// since the sum only grows and the box is passed over all the same.
-///
-/// Why no row in the box costs less, to the last bit and not only in exact arithmetic: a row's feature v lies in
-/// [lo, hi]. Where q is under lo, v - q is no less than lo - q, and rounding never turns that order round (rounding is
-/// monotone), so its square is no less than the gap's; the same over hi; inside, the gap adds nothing. Then both sums
-/// add their terms in the same order from nought, and a sum of no less terms, rounded at each step, is never less
-/// (monotone again). So bound <= cost for every row the box holds, as the machine computes both.
-///
-/// The gap without a branch: (a + |a|) / 2 is a where a is over nought and nought otherwise, exactly (a + |a| is a
-/// doubled, which is exact, or nought; halving is exact), and of a = lo - q and c = q - hi at most one is over nought
-/// where lo is no more than hi, as in every box put lets in (it refuses a box that does not hold its rows). So the gap
-/// is the definition's to the bit, and the processor is spared a branch it cannot foresee (which side of a box the
-/// query lies, feature by feature). Measured on 20,000 rows (tests/test-instep-core.cjs's), the search alone: at the
-/// row playing now 54 us with the branch, 8 without it and with the stop; a query anywhere, 97 and 60.
+/// The features of the first bound of a box of 64: the first K0 of the order.
+const K0: usize = 5;
+/// LIM = best x MARG: 1 + 2^-40, exactly. A sum is stopped only once it is over LIM (moves-core.js says why that
+/// changes no answer: 2^-40 is more than a hundred times what the roundings of two sums of 31 squares, in any order,
+/// and of LIM can make together).
+const MARG: f64 = 1.0000000000009094947017729282379150390625;
+
+/// THE GAP from x to [lo, hi], squared. (a + |a|) / 2 is a where a is over nought and nought otherwise, exactly (a + |a|
+/// is a doubled, which is exact, or nought; halving is exact), and of a = lo - x and c = x - hi at most one is over
+/// nought where lo is no more than hi: so the gap is the definition's, and the processor is spared a branch it cannot
+/// foresee (which side of a box the query lies, feature by feature). Measured on 20,000 rows (tests/test-instep-core.cjs's),
+/// the search alone, before the boxes were opened least first: at the row playing now 54 us with the branch, 8 without.
 #[inline(always)]
-fn bound(q: &[f64], lo: &[f32], hi: &[f32], b: usize, best: f64) -> f64 {
-    let l = &lo[b * NF..b * NF + NF];
-    let h = &hi[b * NF..b * NF + NF];
-    let mut s = 0.0;
-    for d in 0..NF {
-        let x = q[d];
-        let a = l[d] as f64 - x;
-        let c = x - h[d] as f64;
-        let g = (a + a.abs()) * 0.5 + (c + c.abs()) * 0.5;
-        s = s + g * g;
-        if !(s < best) { break; }
+fn gap2(x: f64, lo: f32, hi: f32) -> f64 {
+    let a = lo as f64 - x;
+    let c = x - hi as f64;
+    let g = (a + a.abs()) * 0.5 + (c + c.abs()) * 0.5;
+    g * g
+}
+
+/// THE ORDER the features are added in: fo when it is a permutation of 0 to 30, else their own; pos, where each
+/// feature is in it. A broken order is never used, as it could add a feature twice and another not at all.
+#[inline(always)]
+fn order(fo: &[f64], out: &mut [usize; NF], pos: &mut [usize; NF]) {
+    let mut seen: u32 = 0;
+    let mut good = true;
+    for k in 0..NF {
+        let v = fo[k];
+        if !(v >= 0.0 && v < NF as f64) || v.floor() != v { good = false; break; }
+        let i = v.floor() as usize;
+        if (seen >> i) & 1 != 0 { good = false; break; }
+        seen = seen | (1u32 << i);
+        out[k] = i;
     }
-    s
+    if !good { for k in 0..NF { out[k] = k; } }
+    for k in 0..NF { pos[out[k]] = k; }
+}
+
+/// THE HEAP of boxes of 64 waiting, by their first bound pb, least first, the lower box first where two are the same.
+#[inline(always)]
+fn down(pb: &[f64], hp: &mut [u32], mut i: usize, m: usize) {
+    loop {
+        let l = 2 * i + 1;
+        if l >= m { return; }
+        let mut c = l;
+        let r = l + 1;
+        if r < m {
+            let (pr, pl) = (pb[hp[r] as usize], pb[hp[l] as usize]);
+            if pr < pl || pr == pl && hp[r] < hp[l] { c = r; }
+        }
+        let (pc, pi) = (pb[hp[c] as usize], pb[hp[i] as usize]);
+        if pc < pi || pc == pi && hp[c] < hp[i] { hp.swap(i, c); i = c; } else { return; }
+    }
 }
 
 impl Core {
@@ -54,66 +78,107 @@ impl Core {
     /// strictly nearer than the row playing now.
     ///
     /// The bar: the row playing now (ctrl[0]), when there is one and it may be jumped to, is the continuation; a jump
-    /// is worth making only to a row that beats it, so its cost is the best to beat from the start (and the boxes are
-    /// passed over from the first one). Else the bar is infinite and any row is better than none.
+    /// is worth making only to a row that beats it, so its cost is the best to beat from the start. Else the bar is
+    /// infinite and any row is better than none.
     ///
-    /// The order: the boxes of 64 in turn, each one's four boxes of 16, each one's rows, all by index. A box whose
-    /// bound is not under the best is passed over whole: none of its rows could be strictly under it. A row's cost is
-    /// stopped once its partial sum is not under the best: the sum only grows. A row is the best only when it is
-    /// strictly under, so of rows that cost the same the first in the recording keeps it, and nothing that ties the
-    /// continuation replaces it: the answer is the plain loop's over every row, the same row and the same bits.
+    /// The order: each box of 64 bounded over the first K0 features of the order; those not over LIM wait in the
+    /// heap; opened least first, each one's bound finished, then its boxes of 16, then their slots' rows, every sum
+    /// stopped once it is over LIM; all of it read by slot, in the order the store lays it (moves-schema.js). Once
+    /// the least box waiting is over LIM, every box is: the search ends. A row not stopped is costed whole in the
+    /// features' own order, and it is the best when it costs less, or the same and comes first in the recording: the
+    /// answer is the plain loop's over every row, the same row and the same bits.
     pub fn search(&mut self) {
         let z = &mut self.z;
         let n = count_of(z.ctrl[T_ROWS]);
         let nb = count_of(z.ctrl[T_B16]);
         let ns = count_of(z.ctrl[T_B64]);
+        let m0 = z.ctrl[T_MASK];
+        let mask: u8 = if m0 >= 1.0 && m0 <= 255.0 { m0.floor() as u8 } else { 255 };
+        let mut fo = [0usize; NF];
+        let mut pos = [0usize; NF];
+        order(&z.fo[..NF], &mut fo, &mut pos);
         let q = &z.q[..NF];
-        let m = z.ctrl[T_MASK];
-        let mask: u8 = if m >= 1.0 && m <= 255.0 { m.floor() as u8 } else { 255 };
+        // the query in the order the features are added: a row's sum and a box's bound read their numbers in turn
+        let mut qo = [0.0f64; NF];
+        for k in 0..NF { qo[k] = q[fo[k]]; }
+        let fs = &z.fs[..];
+        let os = &z.os[..];
+        let ord = &z.ord[..];
+        let so = &z.so[..];
+        let (sl, bl) = (&z.sl[..], &z.bl[..]);
+        let pb = &mut z.pb[..];
+        let hp = &mut z.hp[..];
         let mut best = f64::INFINITY;
         let mut cur_cost = -1.0;
         let c = z.ctrl[T_CUR];
         if c >= 0.0 && c < n as f64 {
-            let r = c.floor() as usize;
-            let k = cost(q, &z.ft[..], r);
-            cur_cost = k;
-            if z.ok[r] & mask != 0 { best = k; }
+            let sc = so[c.floor() as usize];
+            if sc >= 0 && (sc as usize) < n {
+                let sc = sc as usize;
+                let k = cost(q, fs, sc, &pos);
+                cur_cost = k;
+                if os[sc] & mask != 0 { best = k; }
+            }
         }
         let mut at: i64 = -1;
-        let mut costed: usize = 0; let mut skip16: usize = 0; let mut skip64: usize = 0;
+        let mut costed: usize = 0; let mut skip16: usize = 0; let mut open64: usize = 0;
+        let mut lim = best * MARG;
+        // the first bounds; a box that may hold a row not over LIM waits
+        let mut m: usize = 0;
         let mut s = 0;
         while s < ns {
-            if !(bound(q, &z.slo[..], &z.shi[..], s, best) < best) { skip64 += 1; s += 1; continue; }
+            let o = s * NF * 2;
+            let mut v = 0.0;
+            for k in 0..K0 { v = v + gap2(qo[k], sl[o + 2 * k], sl[o + 2 * k + 1]); }
+            if !(v > lim) { pb[s] = v; hp[m] = s as u32; m += 1; }
+            s += 1;
+        }
+        let mut i = m / 2;
+        while i > 0 { i -= 1; down(pb, hp, i, m); }
+        while m > 0 {
+            let s = hp[0] as usize;
+            m -= 1; hp[0] = hp[m]; down(pb, hp, 0, m);
+            if pb[s] > lim { break; }
+            let o = s * NF * 2;
+            let mut v = pb[s];
+            let mut k = K0;
+            while k < NF { v = v + gap2(qo[k], sl[o + 2 * k], sl[o + 2 * k + 1]); if v > lim { break; } k += 1; }
+            if v > lim { continue; }
+            open64 += 1;
             let b1 = umin(s * PER + PER, nb);
             let mut b = s * PER;
             while b < b1 {
-                if !(bound(q, &z.blo[..], &z.bhi[..], b, best) < best) { skip16 += 1; b += 1; continue; }
-                let r1 = umin(b * B16 + B16, n);
-                let mut r = b * B16;
-                while r < r1 {
-                    if z.ok[r] & mask != 0 {
-                        costed += 1;
-                        let f = &z.ft[r * NF..r * NF + NF];
-                        let mut sum = 0.0;
-                        for d in 0..NF {
-                            let e = q[d] - f[d] as f64;
-                            sum = sum + e * e;
-                            if !(sum < best) { break; }
-                        }
-                        if sum < best { best = sum; at = r as i64; }
-                    }
-                    r += 1;
+                let ob = b * NF * 2;
+                let mut w = 0.0;
+                for k in 0..NF { w = w + gap2(qo[k], bl[ob + 2 * k], bl[ob + 2 * k + 1]); if w > lim { break; } }
+                if w > lim { skip16 += 1; b += 1; continue; }
+                let i1 = umin(b * B16 + B16, n);
+                let mut j = b * B16;
+                while j < i1 {
+                    let si = j;
+                    let r0 = ord[j];
+                    j += 1;
+                    if !(r0 >= 0 && (r0 as usize) < n) { continue; }
+                    let r = r0 as usize;
+                    if os[si] & mask == 0 { continue; }
+                    costed += 1;
+                    let ro = si * NF;
+                    let mut sum = 0.0;
+                    let mut k = 0;
+                    while k < NF { let e = qo[k] - fs[ro + k] as f64; sum = sum + e * e; if sum > lim { break; } k += 1; }
+                    if k < NF { continue; }
+                    let full = cost(q, fs, si, &pos);
+                    if full < best || full == best && at >= 0 && (r as i64) < at { best = full; at = r as i64; lim = best * MARG; }
                 }
                 b += 1;
             }
-            s += 1;
         }
         z.res[R_BEST] = at as f64;
         z.res[R_COST] = if at >= 0 { best } else { -1.0 };
         z.res[R_CUR] = cur_cost;
         z.res[R_COSTED] = costed as f64;
         z.res[R_SKIP16] = skip16 as f64;
-        z.res[R_SKIP64] = skip64 as f64;
+        z.res[R_SKIP64] = (ns - open64) as f64;
     }
 
     /// THE SAMPLE (moves-core.js sample): out = pose[i] + (pose[j] - pose[i]) * a, where i is the row at or before t

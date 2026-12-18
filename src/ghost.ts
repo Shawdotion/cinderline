@@ -40,7 +40,9 @@
      expects (expect, a list of beliefs), each a walk of many values every step for a read of one. And _angle, which is
      what his heading reads before he has a trunk (a man aboard: senses.ts), his heading itself not being sent (sentHot).
      (Green light 7.354) And his jump: where his canopy is over him, how full, which way it heads, drawn every frame
-     (canopy-fx.ts); nothing for every man who is not on a parachute. */
+     (canopy-fx.ts); nothing for every man who is not on a parachute.
+     (Marching order 7.386) And his bag and his lean under it (loads.ts): which pack his dress draws, how far he leans, and
+     whether his warm layer is on (his clothes drawn the thicker for it). */
   GH.man = GH.man || `id alive x y weaponId squad weapon drillTarget editorRemoved shotAt vehicle activeSlot zombie carried
     angle pw head dead posture noFirearm team _travel mounted draggedBy melee sidearm suppression civilian inAir thrown cqc
     dragging hands mech meleeShield _handsHeld charges police civ pace isOperator onRope onCable exOut harness duelDress
@@ -53,7 +55,7 @@
     _pr _body _mf vitals mbal _vx _vy _bp _ph _strideHz _stride _mmStep flinchLean commandRole _heart
     body memory fit startle _foot slot
     raise coverDownAt _pw _pq coverDown helm braceBack braceSide strainNow hallKit perchZ hallStaff snowKit climbKit board dumped packOff _angle
-    jump`
+    jump kitPack packLean layerOn`
     .trim().split(/\s+/).filter((f: string, i: number, a: string[]) => a.indexOf(f) === i);
   /* The battle's members the page reads as plain values. */
   GH.sim = GH.sim || ['time', 'result', 'paused', 'autoplay', 'mode', 'scenario', 'operationLimit', 'tick', 'gridVersion', 'timeScale'];

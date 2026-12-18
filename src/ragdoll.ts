@@ -911,6 +911,19 @@ function stoopPose(out: any,s: any,k: any){
  }
  return out;
 }
+/* (Marching order 7.386) A man under what rides on his back and his chest, leaned at his hips by the battle's lean
+   (loads.ts S.packLeanOf: phi radians forward, less than nought back): everything over his hips turns about his pelvis in
+   the plane of his facing, and his legs stand as they stood. */
+function leanPose(out: any,s: any,phi: number){
+ if(!(phi>1e-3||phi<-1e-3))return out;
+ const f=s.facing||0,Fx=Math.cos(f),Fy=Math.sin(f),x=s.x||0,y=s.y||0,g=s.g||0;
+ /* (Right-handed) his frame as livingPoseTrunk lays it: forward, his left (Fy, -Fx), up */
+ const lc=(j: any)=>{const dx=out[j*3]-x,dy=out[j*3+1]-y;return[dx*Fx+dy*Fy,dx*Fy-dy*Fx,out[j*3+2]-g];};
+ const wr=(j: any,v: any)=>{out[j*3]=x+Fx*v[0]+Fy*v[1];out[j*3+1]=y+Fy*v[0]-Fx*v[1];out[j*3+2]=g+v[2];};
+ const P0=lc(J.pelvis),c=Math.cos(phi),sn=Math.sin(phi);
+ for(const j of UP_J){const v=lc(j),df=v[0]-P0[0],dz=v[2]-P0[2];wr(j,[P0[0]+df*c+dz*sn,v[1],P0[2]-df*sn+dz*c]);}
+ return out;
+}
 /* (Braced 7.254) A man under a load, leaned away from it over his feet (the battle's lean, handle.ts leanStep: B.back
    radians back, B.side to his left) and his knees let down by B.sink metres. The whole of him over his feet turns about
    the point between them (a lean from the ankles), the hips with it and let down by the sink, and each knee is put back
@@ -991,6 +1004,10 @@ function livingPose(out: any,s: any){
  if(!(SPD.on&&livingPoseTrunkFast(out,s)))livingPoseTrunk(out,s);
  /* (In the shoulder 7.243) a gun in his shoulder: its weight's yaw against his trunk (gunY) is his upper body's, a turret */
  if(SHOULDERED.turret&&s.gunY)turnUpper(out,s.gunY,SHOULDERED.weld);
+ /* (Marching order 7.386) leaned at his hips under what rides on his back and chest (loads.ts u.packLean); not on his
+    sights, where his arms hold the rifle on his aim (a raise between the two is drawn between them, so the lean goes as
+    the rifle comes up) */
+ if(s.packLean&&!s.aiming&&s.posture!=='prone'&&!s.carry)leanPose(out,s,s.packLean);
  /* Kit 6.7.3: bent down to the ground or over a body for the act in his hands (s.stoop, gl-world.js from hands.js) */
  if(s.stoop>0&&s.posture!=='prone'&&!s.carry)stoopPose(out,s,s.stoop);
  /* (Braced 7.254) under a load: leaned over his feet as the battle leans him, his knees let down by how hard it is */

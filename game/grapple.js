@@ -84,6 +84,7 @@ const GR=MM.grapple=Object.assign(MM.grapple||{},{
  drive:200,                   // N its feet drive it in on him (melee.md §4.11)
  hang:{share:.4,lever:.25},   // one off its feet hangs this share of its weight on the grip (§4.11: .3-.5); the grip's lever about his feet (m)
  frameF:380,                  // N straight arms hold (§4.11), by his strength
+ frameOn:.05,                 // m: the middle of his hand this near its body's surface, his hand is on it (half a hand's thickness, 3.5 cm, and the bodies' 1.2 cm touch)
  held:{base:.3,skill:.6,fear:.4},   // a frame on the jaw holds the head off .3 + .6·skill of its lunges, less fear (§4.11)
  oneHand:.6,                  // a frame of one arm (the other holds a weapon): this share of the force and of the head held off
  gap:{close:.6,open:.4,k:.0015,min:.42,arm:.72},   // m/s closing and opening at most, m/s per N of the difference, body contact, arm's length
@@ -131,16 +132,26 @@ const GR=MM.grapple=Object.assign(MM.grapple||{},{
     (EST .5 m between centres: a man's shoulders are .4 to .46 m across), each moved round him on its own legs; and each
     turns to face the man it holds, as fast as a body turns (z-fight.ts ZF.root.turn, 4 rad/s) */
  crowd:{apart:.5,turn:4},
- /* (decided 2026-12-15) A MAN OFF HIS FEET (groundChoose). EST unless cited. near: m from his hips one counts as on him;
-    reach: m a kick reaches from his hips, an arm from his chest; times (s) each act is held before he looks again;
-    kick and buck: his estimate that it throws one off him (base + skill·k); guard: his feet on its hips hold it off
-    (base + skill·k of its lunges); scramble: what crawling off is worth while held (held) and free (free); rise: s with
-    nothing on him before he goes for his feet. */
- ground:{near:1.3,reach:{leg:1.0,arm:.75},T:{cover:.6,frame:.6,guard:.6,kick:.45,strike:.45,buck:.6,seize:.5,scramble:.7},
-  kick:[.25,.45],buck:[.2,.4],guard:[.45,.35],scramble:{held:.15,free:.6},fist:.5},
+ /* (decided 2026-12-15, finished 2026-12-17) A MAN OFF HIS FEET (groundChoose). EST unless cited. on: the switch (off,
+    a man down among the infected only pulls, as before); near: m from his hips one counts as on him; reach: m a kick
+    reaches from his hips, an arm from his shoulder; T: s each act is held before he looks again; kick and buck: his
+    estimate that it throws one off him (base + skill·k); guard: his feet on its hips hold off that share of its lunges
+    (base + skill·k); scramble: the share of their bites crawling off saves while held (held) and free (free); roll: a
+    roll is worth this share of a scramble (it carries him sideways, less far); fist: a fist from his back has this
+    share of a standing fist's chance at its jaw (GR.jaw): the arm alone, 5 to 6 m/s against 9 with the body behind it
+    (flesh-acts.ts K.strikeVel); mouth: m between its mouth and the nearest part of him within which it bites at its
+    cadence, a step further off half as often (EST: the lunge's head travel, z-fight.ts ZF.bite); lie: what lying among
+    them costs him over the horizon beyond their bites, for each one near (as GR.heldCost: he cannot get away, more
+    come); cover: his estimate of the share of the bites at his face, throat and upper arms his forearms take instead;
+    riseT: s, his estimate of getting up (the battle's law, flesh-moves.ts K.upBase + g com / P: 1.25 s a body height,
+    and the kneel's push); fear: how much worse getting up among them looks for his fear; up: what a bite at him while
+    he gets up is worth (his face and throat come up past its mouth: GR.bite's face). */
+ ground:{on:true,near:1.3,reach:{leg:1.0,arm:.75},T:{cover:.6,frame:.6,guard:.6,kick:.45,strike:.45,buck:.6,seize:.5,scramble:.7,roll:.7},
+  kick:[.25,.45],buck:[.2,.4],guard:[.45,.35],scramble:{held:.15,free:.6},roll:.6,fist:.5,
+  mouth:.35,lie:.3,cover:.8,riseT:1.5,fear:1,up:.45},
  stats:{reaches:0,grips:0,missed:0,blocked:0,stepped:0,aside:0,covered:0,lunges:0,bites:0,framed:0,strips:0,stripFails:0,shoves:0,
   shovesHeld:0,slips:0,released:0,torn:0,slipped:0,hauls:0,weapons:0,turned:0,taken:0,dropped:0,snatches:0,snatchFails:0,shotsHeld:0,
-  armOut:0,choices:{},jawsDue:0,jawsIdle:0,jawsEmpty:0,jawsLate:0,opened:0,spread:0,ground:{},groundLanded:0}
+  armOut:0,choices:{},jawsDue:0,jawsIdle:0,jawsEmpty:0,jawsLate:0,opened:0,spread:0,ground:{},groundLanded:0,groundKills:0,groundPushes:0,groundPushNs:0}
 });
 const IN=()=>S.infectionModel||{pull:{each:300}};
 
@@ -359,7 +370,11 @@ HANDLERS.reach=function(e     ){
     unless he has moved off; on the ground it only stretches */
  /* (Flesh and bone) what is left of the stumble it has been making since the reach began, and a step's worth more */
  const s0=this._gr;if(s0&&s0.reach)s0.reach.delete(h.id);
- const lurch=down?0:f.left!=null&&BODIED()?Math.max(0,f.left)+(f.rate||0)*(this.stepSeconds||1/60):GR.lurch*k;
+ /* (decided 2026-12-17) with bodies, what its legs did over the reach is done (the stumble above, in gripStep): as the
+    hands land it comes on a step's worth more at most, and one on its knees not at all. What was left of the stumble
+    was written whole in the landing step, and a kneeling one that had not stumbled jumped 40 cm onto him. */
+ const kneels=!down&&BODIED()&&!!this.zFightKneels&&this.zFightKneels(h);
+ const lurch=down||kneels?0:f.left!=null&&BODIED()?(f.rate||0)*(this._bodyDt||this.stepSeconds||1/60):GR.lurch*k;
  f.left=null;
  if(d>reachM+lurch){out='miss';GR.stats.missed++;if(A&&(A.kind==='back'||A.kind==='aside'))GR.stats[A.kind==='back'?'stepped':'aside']++;}
  else if(d>reachM){
@@ -454,8 +469,13 @@ function bite(sim     ,h     ,man     ,part     ,gap     ){
 }
 /* the act falls due: the jaws close now if its mouth is on him, later in its lunge if its head is on its way (gripStep
    looks each step), or it only pulls */
+/* Its bite plan is fresh when the body's last step made it: that step ends the battle's step (flesh-men.ts), so as its act
+   falls due the plan is one step old. Measured by the step the battle is taking (_bodyDt, body-clock.ts), not by
+   stepSeconds, which is only what the page steps by: a battle stepped by a thirtieth with stepSeconds a sixtieth had
+   every plan too old as its act fell due, and no bite was ever made (decided 2026-12-17: three walkers held a swordsman
+   ninety seconds and never bit him; stepped by a sixtieth they bit him in two). */
 P.zBiteDue=function(h     ,man     ,g     ){
- const s=GS(this),t=this.time,dt=this.stepSeconds||1/60,rec=this.zFightBite?this.zFightBite(h):null;
+ const s=GS(this),t=this.time,dt=this._bodyDt||this.stepSeconds||1/60,rec=this.zFightBite?this.zFightBite(h):null;
  const fresh=!!rec&&rec.man===man&&rec.t!=null&&rec.t>=t-1.5*dt;
  if(fresh&&rec.ph==='on'&&rec.reached)return this.zJaws(h,man);
  if(fresh&&(rec.ph==='lunge'||rec.ph==='on')){(s.bites||(s.bites=new Map())).set(h.id,{man:man.id,t,n:rec.n});GR.stats.jawsDue++;return{outcome:'lunging'};}
@@ -509,8 +529,28 @@ P.zLunge=function(h     ,man     ,g     ){
 
 /* ---- the step: forces, distances, his choice, his friends ------------------------------------------------------------ */
 const comH=(sim     ,u     )=>.56*bodyOf(sim,u).stature;
+/* The sixteen joints of a solid body (flesh.ts, CinderFlesh.joints) and its parts (CinderFlesh.parts), as this file reads
+   them: his hips, neck and head; each wrist and elbow, ankle and knee. */
+const J_PEL=0,J_NEC=2,J_HEA=3,J_LEL=5,J_LWR=6,J_REL=8,J_RWR=9,J_LKN=11,J_LAN=12,J_RKN=14,J_RAN=15,C_HEAD=5;
+/* How many of his hands are on its trunk, neck or head (its solid body, the parts flesh.ts names 0 to 5 but its hips):
+   -1 when either has no body to read. A hand is on it when the middle of his hand is within GR.frameOn of its surface. */
+/* his body is free (falling, lying or getting up: flesh-men.ts), not held to his plan on his feet */
+const bodyFree=(sim     ,u     )=>{const r=sim.fleshRec?sim.fleshRec(u):null;return!!(r&&r.b&&r.b.mode===2);};
+function framing(sim     ,u     ,A     ){
+ const NP=S.zNearPart,fm=sim.fleshOf?sim.fleshOf(u):null,fz=sim.fleshOf?sim.fleshOf(A):null;
+ if(!NP||!fm||!fm.mode||!fm.p||!fz||!fz.mode||!fz.p)return -1;
+ const p=fm.p,k=(fm.he>0?fm.he:.45)*.5;let n=0;
+ for(const [w,e] of [[J_LWR,J_LEL],[J_RWR,J_REL]]){
+  const x=p[w*3]+(p[w*3]-p[e*3])*k,y=p[w*3+1]+(p[w*3+1]-p[e*3+1])*k,z=p[w*3+2]+(p[w*3+2]-p[e*3+2])*k;
+  const q=NP(fz.p,fz.cr,fz.he,x,y,z);
+  if(q.cap>=0&&q.cap<=5&&q.cap!==3&&q.gap<=GR.frameOn)n++;
+ }
+ return n;
+}
 P.gripStep=function(dt     ){
- const s=this._gr;if(!s)return;
+ const s=this._gr,gz=this._zGround;
+ /* (decided 2026-12-17) a man off his feet among the infected: what landed from where he lies, and his choice */
+ if(!s){if(gz&&gz.size&&groundOn(this))for(const id of gz)groundStep(this,ent(this,id),dt);return;}
  const t=this.time;
  /* (Flesh and bone) A reach is a stumble in, a step taken while the arms come up: made here over the reach's own time
     at the speed that covers GR.lurch in it (a walker: 0.5 m in 0.32 s). It was one move of up to half a metre written
@@ -555,11 +595,14 @@ P.gripStep=function(dt     ){
    /* (decided 2026-12-15) A hand dragged open (GR.open): with the bodies, its hand is pinned on his body and holds what its
       grip can (flesh-men.ts); pulled harder it is dragged along what it held (g.pinGap). Dragged further than what its
       fingers hold, or not on him at all (its plan's hand off the part, no pin), for longer than a reaction, it has lost
-      its hold. g.pinFor: s it has been so. */
+      its hold. g.pinFor: s it has been so.
+      The bodies are stepped at the end of the battle's step, after this: the pins they last made are the last step's
+      (g.pinAt then t - dt). Asked for this step's (pinAt === t), no hold was ever pinned, and every hold of the infected
+      was 'lost' 0.12 s after it was made (165 of 165 in six yard fights, measured 2026-12-17). */
    if(BODIED()&&A.zombie&&g.weapon==null&&this.fleshOf){
     const fz=this.fleshOf(A),fm=this.fleshOf(u);
     if(fz&&fz.mode===1&&fm&&fm.mode&&g.pinAt>=g.since){
-     const pinned=g.pinAt===t,sl=GR.open.slide[surface(this,u,g)]||GR.open.slide.cloth;
+     const pinned=g.pinAt>=t-1.5*dt,sl=GR.open.slide[surface(this,u,g)]||GR.open.slide.cloth;
      const off=!pinned||g.pinGap>sl&&g.pinOver>=GR.open.over;
      g.pinFor=off?(g.pinFor||0)+dt:0;
      if(g.pinFor>=GR.open.T){release(this,g,pinned?'dragged open':'lost hold');GR.stats.opened++;continue;}
@@ -577,15 +620,23 @@ P.gripStep=function(dt     ){
    const ar=ARMG(g)&&A.zombie&&u._grArm?u._grArm[sideOf(g)]:null,T=ar&&ar.e<1&&ar.Fs>ar.Fm?F*ar.Fm/ar.Fs:F;
    const Ft=T+hang*GR.hang.lever/l;
    Fx+=g.line.x*Ft;Fy+=g.line.y*Ft;
-   /* the distance between them: its pull and its drive against his frame and his leaning away */
-   if(A.zombie&&!zDown(this,A)){
-    const fr=act&&act.kind==='frame'&&act.on===A.id&&act.at<=t;
+   /* the distance between them: its pull and its drive against his frame and his leaning away. (decided 2026-12-17) Not
+      while he is off his feet with his body free: then where it is, is where its own legs and his kicks have put it
+      (z-fight.ts kneels it beside him; zbody.ts staggers it), and the law, which kept it 0.42 m from his hips, pulled a
+      holder he had kicked a step off straight back onto him at its stumbling speed. */
+   const lying=BODIED()&&bodyFree(this,u);
+   if(A.zombie&&!zDown(this,A)&&!lying){
+    let fr=act&&act.kind==='frame'&&act.on===A.id&&act.at<=t,one=!!act&&act.hands===1;
+    /* (decided 2026-12-17) with the bodies his frame holds it off only while his hands are on it: as many of the hands
+       his plan put out to its throat (body.ts's frame) as touch its solid body, and none while they have not got there
+       or have been pushed off. It was held off from the moment he chose to frame, wherever his arms were. */
+    if(fr&&BODIED()){const n=framing(this,u,A);if(n>=0){fr=n>0;if(n===1)one=true;}}
     const str=bodyOf(this,u).strength.index*(1-.3*clamp(u.fatigue||0,0,1));
-    const res=(fr?GR.frameF*str*(act.hands===1?GR.oneHand:1):0)+(act&&act.kind==='pull'?GR.lean*mu*M*G:0);
+    const res=(fr?GR.frameF*str*(one?GR.oneHand:1):0)+(act&&act.kind==='pull'?GR.lean*mu*M*G:0);
     const vc=clamp((T+GR.drive-res)*GR.gap.k,-GR.gap.open,GR.gap.close);
     const k=this.bodyK?this.bodyK(A):1;
     g.d=clamp(g.d-vc*dt,GR.gap.min,GR.gap.arm*k);
-   }else if(A.zombie)g.d=clamp(d,GR.gap.min,GR.tear);
+   }else if(A.zombie)g.d=lying?d:clamp(d,GR.gap.min,GR.tear);
    else g.d=d;
    /* it comes to that distance along its line (dragged with him, or closing), if the ground lets it.
       (Flesh and bone) On its own legs: no faster than it stumbles in to a reach (GR.lurch over its reach's time: a
@@ -637,6 +688,7 @@ P.gripStep=function(dt     ){
   if(!(S.meleeRungs&&S.meleeRungs.get&&S.meleeRungs.get('help')))this.gripHelpers(u);
  }
  if(s.held.size)this.retainStep(dt);
+ if(gz&&gz.size&&groundOn(this))for(const id of gz)groundStep(this,ent(this,id),dt);
 };
 
 /* ---- what the held man does: the least expected harm, by his own estimate (§4.6's structure) --------------------------
@@ -654,6 +706,10 @@ P.gripStep=function(dt     ){
 const KIND=(k     )=>k&&S.meleeObjects&&S.meleeObjects[k]?S.meleeObjects[k].kind:'hand';
 P.gripChoose=function(u     ){
  const s=this._gr,t=this.time,act=u._grAct;
+ /* (decided 2026-12-17) off his feet with his body free (falling, lying, getting up), he chooses on the ground
+    (groundChoose, from gripStep) or gets up: what he was doing on his feet is over, and none of it is begun (getting up,
+    he struck from a body that was pushing itself off the ground) */
+ if(groundOn(this)&&bodyFree(this,u)){if(u._grAct)u._grAct=null;return;}
  if(act&&act.until>t&&act.kind!=='frame'&&act.kind!=='pull')return;      // strip, shove, strike, slip: under way
  if(act&&(act.kind==='frame'||act.kind==='pull')&&t-act.t0<GR.dwell)return;   // a frame or a lean, given a moment
  const R=S.meleeRungs&&S.meleeRungs.get?S.meleeRungs.get('held'):null;
@@ -785,10 +841,15 @@ HANDLERS.shove=function(e     ){
  GR.stats.shoves++;
  const dx=A.x-u.x,dy=A.y-u.y,d=Math.sqrt(dx*dx+dy*dy)||1,J=a.J||this.gripShoveJ(u);
  if(this.bodyImpulse)this.bodyImpulse(A,'com',{x:dx/d*J,y:dy/d*J,why:'shove'},e.t);
- /* its grip against the shove's force over the push (body.js's .2 s): let go, or hold on and come back with him */
- const s=this._gr;
+ /* its grip against the shove's force over the push (body.js's .2 s): let go, or hold on and come back with him.
+    (decided 2026-12-17) With the bodies its hands come off as hands do: the shove is its body's (its balance, zbody.ts,
+    and its solid body, which the push moves back), and each hand holds what its grip can through its pin and is
+    dragged open past that (gripStep, GR.open); what comes back with him is its pull (gripStep's manForce). The rule
+    below, the shove's mean force against the grip, is kept for the battle without the bodies. */
+ const s=this._gr,solid=BODIED()&&!!this.fleshOf&&!!this.fleshOf(A)&&!!this.fleshOf(u);
  for(const g of s?byHim(s,A.id):[]){
   if(g.held!==u.id)continue;
+  if(solid)continue;
   if(J/.2>g.Fmax)release(this,g,'shoved off');
   else{GR.stats.shovesHeld++;if(this.manImpulse)this.manImpulse(u,{x:dx/d*J*.3,y:dy/d*J*.3},e.t,'pull');}
  }
@@ -805,6 +866,278 @@ HANDLERS.slip=function(e     ){
  s.dropped.push({key:'jacket',x:u.x,y:u.y,owner:u.id,t:e.t});
  GR.stats.slips++;
 };
+
+/* ---- a man off his feet among the infected (decided 2026-12-15, finished 2026-12-17) ----------------------------------
+   Lying, he chooses as he does on his feet (gripChoose): the least expected harm over GR.horizon, by his own estimate,
+   from what he knows, what he holds, how many are on him and where, and what his limbs can still do. His body does it
+   (flesh-acts.ts, through flesh-men.ts P.fleshAct): nothing is placed, and getting up follows any act. The choices:
+     rise      nothing more to do down here: he lets his body get up (men-balance.ts, flesh-moves.ts rise); offered only
+               when it can (P.fleshCanRise: nothing pressing on him, nothing holding him harder than he can pull); what
+               it costs him is the bites of those in reach while he comes up, his face and throat passing the mouth
+               of one over him (GR.ground.up);
+     lie       nothing: he stays down a moment more (only when nothing else looks better and getting up looks worse);
+     cover     his forearms across his face and throat: the bites he cannot stop land on his arms;
+     guard     taught: his feet and shins to the one that matters most, its lunges held off at his legs' length;
+     frame     taught: an arm braced on its throat, its head held off at his arm's length;
+     strike    his fist, or a knife in it, at its head: a knife may end it, a fist may break its jaw;
+     kick      his heel at its knee when it stands, at its chest when it is over him, at its head when it is down at his
+               feet: thrown off, it is a step away and he can get up;
+     buck      taught: a heave of his hips to throw off one that is over him or pressing on him;
+     scramble, roll   away along the ground from them: head first when they are at his feet or his head, over and over
+               when they are at his side.
+   A threat is one of the infected within GR.ground.near of his hips, or holding him: its bites over the horizon at its
+   kind's cadence (half as many while its mouth is more than GR.ground.mouth from him), each worth what the part of him
+   nearest its mouth is worth (GR.bite, read off the two solid bodies); lying among them costs GR.ground.lie a threat on
+   top (he cannot get away, more come), and being held GR.heldCost. What a choice changes is his estimate, spread by his
+   skill (GR.sd); fear spoils the taught answers as it does on his feet (GR.held.fear) and makes getting up among them
+   look worse (GR.ground.fear). What lands is priced as the battle prices any blow (groundBlow).
+   P.groundChoose(u) -> the choice made, or null when his body cannot be told one (not lying down, or out).
+   u._grGround: {kind, on (its id), t0, next (when he looks again), landed (the battle time of his last blow priced),
+   n (choices made)}. */
+const groundOn=(sim     )=>{const A=(root       ).CinderFleshActs;return !!(GR.ground&&GR.ground.on!==false&&BODIED()&&sim.fleshAct&&sim.fleshRec&&A&&A.act);};
+function limbsOf(sim     ,u     ){
+ const I=sim.injuryOf?sim.injuryOf(u):null,L=I&&I.limbs;
+ return L?{lArm:clamp(1-(L.lArm||0),0,1),rArm:clamp(1-(L.rArm||0),0,1),lLeg:clamp(1-(L.lLeg||0),0,1),rLeg:clamp(1-(L.rLeg||0),0,1)}
+  :{lArm:1,rArm:1,lLeg:1,rLeg:1};
+}
+/* Each of the infected within GR.ground.near of his hips, or holding him (b: his solid body), as he reads it: where its
+   mouth is against him (its solid head; else its place at a standing or a lying head's height), what that part of him is
+   worth, its bites over the horizon, and where it is about him (along his line: +1 past his head, -1 past his feet). */
+function threatsTo(sim     ,u     ,b     ){
+ const list       =[],s=sim._gr,p=b.p,hx=p[J_PEL*3],hy=p[J_PEL*3+1],R=GR.ground.near,NP=S.zNearPart,T=S.zombieTypes||{};
+ let lx=p[J_NEC*3]-hx,ly=p[J_NEC*3+1]-hy;const ll=Math.sqrt(lx*lx+ly*ly);
+ if(ll>1e-6){lx/=ll;ly/=ll;}else{const D=DM(),a=u.angle||0;lx=D.cos(a);ly=D.sin(a);}
+ const add=(z     )=>{
+  if(!z||!z.zombie||!alive(z))return;
+  for(const x of list)if(x.z===z)return;
+  const its=s?byHim(s,z.id).filter((g     )=>g.held===u.id):[],holds=its.length>0;
+  const dx=z.x-hx,dy=z.y-hy,d=Math.sqrt(dx*dx+dy*dy);
+  if(d>R&&!holds)return;
+  const fz=sim.fleshOf?sim.fleshOf(z):null,k=sim.bodyK?sim.bodyK(z):1,low=zDown(sim,z);
+  let mx=z.x,my=z.y,mz=(sim.heightAt?sim.heightAt(z.x,z.y)||0:0)+(low?.25:1.55)*k,rH=.1*k;
+  if(fz&&fz.mode&&fz.p){mx=fz.p[J_HEA*3];my=fz.p[J_HEA*3+1];mz=fz.p[J_HEA*3+2];if(fz.cr)rH=fz.cr[C_HEAD*2];}
+  let part='trunk',gap=d;
+  if(NP&&b.cr){const q=NP(p,b.cr,b.he,mx,my,mz);if(q.cap>=0){part=q.name||'trunk';gap=q.gap-rH;}}
+  /* within its mouth's reach, or a step off (a hand on his sleeve at arm's length is a hold, not a bite: it must pull
+     him in first, and its pull is GR.heldCost's) */
+  const bites=!sim.zCanBite||sim.zCanBite(z),rate=(T[z.zombie]&&T[z.zombie].rate)||1.15,reach=gap<=GR.ground.mouth;
+  const w=GR.bite[part]||.3,n=bites?GR.horizon/rate*(reach?1:.5):0;
+  /* over him: its place within a forearm's length (EST .45 m) of the line of his trunk, beside it or on it */
+  const al=clamp(dx*lx+dy*ly,0,ll),ox=hx+lx*al-z.x,oy=hy+ly*al-z.y;
+  list.push({z,d,gap,part,w,n,th:n*w,rate,reach,holds,low,over:Math.sqrt(ox*ox+oy*oy)<.45,
+   along:d>1e-6?(dx*lx+dy*ly)/d:0,ux:d>1e-6?dx/d:0,uy:d>1e-6?dy/d:0,leg:its.some((g     )=>g.what==='leg'),fz});
+ };
+ if(sim.forInfectedNear)sim.forInfectedNear(hx,hy,R,add);
+ if(s)for(const g of onHim(s,u.id)){const A=ent(sim,g.holder);if(A&&A.zombie)add(A);}
+ return{list,lx,ly,hx,hy};
+}
+/* where a kick goes: at its head when it is down at his feet, its chest when it is over him, else the nearer of its knees */
+function kickAt(x     ,hx     ,hy     ,hz     ){
+ if(x.low)return'head';
+ if(x.over)return'chest';
+ const p=x.fz&&x.fz.mode&&x.fz.p;if(!p)return'pelvis';
+ /* on its knees (its knees no higher than his hips as he lies): its chest, which his heel reaches, not its knees */
+ if(Math.min(p[J_LKN*3+2],p[J_RKN*3+2])<hz+.15)return'chest';
+ const dl=(p[J_LKN*3]-hx)*(p[J_LKN*3]-hx)+(p[J_LKN*3+1]-hy)*(p[J_LKN*3+1]-hy),dr=(p[J_RKN*3]-hx)*(p[J_RKN*3]-hx)+(p[J_RKN*3+1]-hy)*(p[J_RKN*3+1]-hy);
+ return dl<=dr?'lKn':'rKn';
+}
+P.groundChoose=function(u     ){
+ const t=this.time,r=this.fleshRec?this.fleshRec(u):null;
+ if(!r||!r.b||r.b.mode!==2||r.mode!=='down'||u.incapacitated)return null;
+ const b=r.b,k=u._grGround||(u._grGround={kind:null,on:null,part:null,dir:null,t0:t,next:0,until:0,landed:-1,n:0});
+ k.next=t+GR.think;
+ const GG=GR.ground,Hz=GR.horizon,TT=GG.T;
+ const skill=this.cqcSkillOf?this.cqcSkillOf(u):.1,fear=this.meleeFear?this.meleeFear(u):0,trained=skill>=.25;
+ const sd=GR.sd.base-GR.sd.skill*skill,noise=()=>sd*this.grGauss(u);
+ const TH=threatsTo(this,u,b),th=TH.list,lx=TH.lx,ly=TH.ly,cap=limbsOf(this,u);
+ let B=0,nH=0;for(const x of th){B+=x.th;if(x.holds)nH++;}
+ const lieC=GG.lie*th.length,hc=GR.heldCost*nH,H0=B+lieC+hc;
+ /* the one that matters most to him: the most bites' worth, and of two alike the nearer */
+ let f     =null;for(const x of th)if(!f||x.th>f.th+1e-9||Math.abs(x.th-f.th)<=1e-9&&x.gap<f.gap)f=x;
+ const arm=Math.max(cap.lArm,cap.rArm)>=.3,legs=cap.lLeg>=.5&&cap.rLeg>=.5,leg=Math.max(cap.lLeg,cap.rLeg)>=.5;
+ const key=this.meleeObjOf?this.meleeObjOf(u):null,kind=KIND(key),short=!key||kind==='knife'||kind==='hand',free=handsFree(this,u,null);
+ const opts       =[];
+ /* up: the bites he takes while his face and throat come up past their mouths (GR.ground.up), none of lying's cost */
+ if(this.fleshCanRise?this.fleshCanRise(u):true){
+  let Hr=0;for(const x of th)if(x.n>0)Hr+=(x.reach?1:.5)*Math.min(GG.riseT,Hz)/x.rate*(x.over?Math.max(x.w,GG.up):x.w);
+  opts.push({kind:'rise',H:Hr*(1+GG.fear*fear)*clamp(1+noise(),0,2)+hc});
+ }
+ opts.push({kind:'lie',H:H0});
+ if(th.length&&arm){
+  const pC=clamp(GG.cover+noise(),0,1);let Hc=lieC+hc;
+  for(const x of th)Hc+=x.part==='leg'||x.part==='hand'||x.part==='forearm'?x.th:x.n*(pC*Math.min(x.w,GR.bite.forearm)+(1-pC)*x.w);
+  opts.push({kind:'cover',on:f,H:Hc});
+ }
+ if(f&&f.n>0){
+  if(trained&&legs&&!f.over&&f.d<=GG.reach.leg+.6){
+   const pG=clamp((GG.guard[0]+GG.guard[1]*skill)*(1-GR.held.fear*fear)+noise(),0,1);
+   opts.push({kind:'guard',on:f,H:H0-f.th+f.n*(1-pG)*GR.bite.leg});
+  }
+  if(trained&&arm&&free>=1&&f.gap<=GG.reach.arm){
+   const one=free<2||!!key,pF=clamp((GR.held.base+GR.held.skill*skill)*(1-GR.held.fear*fear)*(one?GR.oneHand:1)+noise(),0,1);
+   opts.push({kind:'frame',on:f,hand:one?(key?'l':null):'both',H:H0-f.th+f.n*(1-pF)*GR.bite.forearm});
+  }
+  if(arm&&short&&f.gap<=GG.reach.arm){
+   /* a knife may end it (its bites, its hold, its share of lying among them); a fist that breaks its jaw ends its bites */
+   const tf=clamp(1-TT.strike/Hz,0,1),knife=!!key&&kind==='knife';
+   const p=clamp((knife?GR.stop.knife[0]+GR.stop.knife[1]*skill:(GR.jaw[0]+GR.jaw[1]*skill)*GG.fist)+noise(),0,1);
+   opts.push({kind:'strike',on:f,hand:key?'r':null,H:H0-(knife?f.th+(f.holds?GR.heldCost:0)+GG.lie:f.th)*p*tf+.05});
+  }
+ }
+ if(f&&leg&&!f.leg&&f.d<=GG.reach.leg+.25&&f.along<.3){
+  const pO=clamp(GG.kick[0]+GG.kick[1]*skill+noise(),0,1),tf=clamp(1-TT.kick/Hz,0,1);
+  opts.push({kind:'kick',on:f,H:H0-(f.th+(f.holds?GR.heldCost:0)+GG.lie)*pO*tf});
+ }
+ const top=th.find((x     )=>x.over)||(r.cannot==='weight'?f:null);
+ if(trained&&legs&&top){
+  /* over to the side it is on: what lies on him goes over his shoulder that way (EST: the trap and roll) */
+  const pB=clamp(GG.buck[0]+GG.buck[1]*skill+noise(),0,1),tf=clamp(1-TT.buck/Hz,0,1),sg=top.ux*-ly+top.uy*lx>=0?1:-1;
+  opts.push({kind:'buck',on:top,dir:{x:-ly*sg,y:lx*sg},H:H0-(top.th+GG.lie)*pB*tf});
+ }
+ if(th.length&&(arm||leg)&&!th.some((x     )=>x.leg)){
+  let ax=0,ay=0;for(const x of th){ax-=x.ux*(x.th+.01);ay-=x.uy*(x.th+.01);}
+  const al=Math.sqrt(ax*ax+ay*ay);
+  if(al>1e-6){
+   ax/=al;ay/=al;
+   const roll=Math.abs(ax*lx+ay*ly)<.6,sh=(nH?GG.scramble.held:GG.scramble.free)*(roll?GG.roll:1);
+   opts.push({kind:roll?'roll':'scramble',dir:{x:ax,y:ay},H:(B+lieC)*clamp(1-sh+noise(),0,1)+hc});
+  }
+ }
+ let best=opts[0];for(const o of opts)if(o.H<best.H)best=o;
+ /* he stays with what he is doing unless something is clearly better (as on his feet: GR.margin) */
+ const cur=k.kind?opts.find((o     )=>o.kind===k.kind&&(o.on?o.on.z.id:null)===k.on):null;
+ if(cur&&best!==cur&&best.H>cur.H-GR.margin)best=cur;
+ if(GG.dbg)GG.dbg(u,opts,best,th,r);
+ const z=best.on?best.on.z:null,zid=z?z.id:null;
+ if(best.kind==='rise'||best.kind==='lie'){
+  this.fleshAct(u,null);
+  if(best.kind==='lie')u.downUntil=Math.max(u.downUntil||0,t+GR.think*1.5);
+  /* getting up, he goes now: the time down his own last act asked for is his to give up (what anything else put on
+     him, a lockout or his fall's own gate, is not) */
+  else if(k.until>0&&(u.downUntil||0)<=k.until+1e-9&&u.downUntil>t)u.downUntil=t;
+  k.until=0;
+ }else{
+  /* a kick keeps the knee it went for while it is the same one he kicks at (a fresh part would start the kick again) */
+  const part=best.kind==='strike'?'head':best.kind==='frame'?'neck':best.kind==='guard'?'pelvis':
+   best.kind==='kick'?(k.kind==='kick'&&k.on===zid&&k.part?k.part:kickAt(best.on,TH.hx,TH.hy,b.p[J_PEL*3+2])):null;
+  const until=t+(TT[best.kind]||.5);
+  if(!this.fleshAct(u,{kind:best.kind,on:z,part,hand:best.hand||null,dir:best.dir||null,power:1,until}))return null;
+  k.until=until;k.part=part;k.dir=best.dir||null;
+ }
+ if(k.kind!==best.kind||k.on!==zid){k.kind=best.kind;k.on=zid;k.t0=t;k.n++;GR.stats.ground[best.kind]=(GR.stats.ground[best.kind]||0)+1;}
+ if(u._grAct)u._grAct=null;
+ return best.kind;
+};
+/* Each step, for a man in this._zGround (z-fight.ts's scan): the blow or kick of his that met something in the last step
+   of the bodies is priced, and when his time comes he chooses again. */
+function groundStep(sim     ,u     ,dt     ){
+ if(!alive(u)||u.zombie||u.incapacitated)return;
+ const r=sim.fleshRec(u);if(!r||!r.b||r.b.mode!==2)return;
+ const t=sim.time,k=u._grGround;
+ if(k&&sim.fleshActState){
+  const a=sim.fleshActState(u),R=a&&a.res,L=R&&R.landed;
+  if(L&&a.on&&a.on.zombie&&L.t!==k.landed&&(a.kind==='strike'||a.kind==='kick')){k.landed=L.t;groundBlow(sim,u,a.on,L);}
+  else if(R&&R.touching&&R.F>0&&a.on&&a.on.zombie&&PUSHES.has(a.kind))groundPush(sim,u,r.b,a,R.F,k,dt);
+ }
+ if(r.mode!=='down'||k&&t<k.next)return;
+ sim.groundChoose(u);
+}
+/* A push he holds on one of them from the ground (his hips heaved under it, his feet on its hips, an arm braced on its
+   throat, a heel kept on it): the force his body pressed on its body with in the last step (flesh-acts.ts res.F, no more
+   than the solver pushed the two apart with), over that step, is a push on its balance as any push is (bodyImpulse:
+   zbody.ts sways it, staggers it a step or two, or puts it down, by its margins). Its body is held to its plan and the
+   solver cannot move it, so without this what he pushed it with went nowhere. The way: the heave's own (u._grGround.dir),
+   else from his hips to it along the ground. Each step's push is judged alone, as zbody.ts judges every push: an arm's
+   few hundred newtons sway it, his legs' push can stagger it. */
+const PUSHES=new Set(['buck','guard','frame','kick']);
+function groundPush(sim     ,u     ,b     ,a     ,F     ,k     ,dt     ){
+ const v=a.on;if(!alive(v)||!sim.bodyImpulse)return;
+ let dx=0,dy=0;
+ if(a.kind==='buck'&&k.dir){dx=k.dir.x;dy=k.dir.y;}
+ else{dx=v.x-b.p[J_PEL*3];dy=v.y-b.p[J_PEL*3+1];}
+ const dl=Math.sqrt(dx*dx+dy*dy);if(!(dl>1e-6))return;
+ const J=F*(dt>0?dt:1/60)/dl,fz=sim.fleshOf?sim.fleshOf(v):null;
+ const p=fz&&fz.mode&&fz.p?[fz.p[3],fz.p[4],fz.p[5]]:null;
+ sim.bodyImpulse(v,'com',{x:dx*J,y:dy*J,z:0,p,why:'push'},sim.time);
+ GR.stats.groundPushes++;GR.stats.groundPushNs+=F*(dt>0?dt:1/60);
+}
+/* What lies over a part of one of the infected: melee-contact.ts's own rule (zCover), which that file keeps to itself;
+   P.zCoverOf, when it hands it out, is asked first. */
+function zCoverOf(sim     ,v     ,part     ){
+ if(sim.zCoverOf)return sim.zCoverOf(v,part);
+ const cp=sim.meleeCoverPart?sim.meleeCoverPart(part):'trunk';
+ if(v.cover&&v.cover[cp])return v.cover[cp];
+ if(cp==='face'||cp==='neck'||cp==='hand')return'bare';
+ const season=S.settings&&(S.settings.environment==='winter'||S.settings.biome==='winter')?'winter':'summer';
+ if(cp==='leg')return'jacket';
+ return S.biteCover?S.biteCover('civilian',cp,season):'sleeve';
+}
+/* The battle's name for the part of one of the infected a blow met (its solid body's part c, s along it; at the point, dir
+   the blow's line), and the region its wounds go by (melee-contact.ts, zbody.ts hitPart's names). */
+function struckPart(sim     ,v     ,c     ,s     ,he     ,at     ,dir     ){
+ if(c===C_HEAD){
+  const hp=sim.zHeadPart?sim.zHeadPart(v,at,dir):null;
+  if(hp&&hp.part)return{part:hp.part,region:hp.part==='neck'||hp.part==='cspine'?'chest':'brain'};
+  const q=sim.hitPart?sim.hitPart(v,{x:at[0],y:at[1],z:at[2],energy:0,hitRegion:'brain',counted:true}):null;
+  return{part:q&&q.part||'face',region:'brain'};
+ }
+ if(c===4)return{part:'neck',region:'chest'};
+ if(c===1||c===2)return{part:'trunk',region:'chest'};
+ if(c===0)return{part:'trunk',region:'abdomen'};
+ if(c===3)return{part:'pelvis',region:'abdomen'};
+ if(c===6||c===8)return{part:'humerus',region:'arms'};
+ if(c===7||c===9)return{part:s>1/(1+(he||0))?'hand':'forearm',region:'arms'};
+ if(c===10||c===12)return{part:s>.85?'knee':'femur',region:'legs'};
+ return{part:s<.1?'knee':'tibia',region:'legs'};
+}
+/* A blow or a kick from the ground that met one of the infected, priced as the battle prices any blow (melee-contact.ts
+   HANDLERS.contact): the part of its solid body his fist or heel met (its head's own parts by the skull, zHeadPart);
+   that part's mass (meleeStruckMass) against the mass behind his limb (flesh-acts.ts res.landed.m), mu = m1 m2 / (m1 + m2),
+   and E = mu v2 / 2 at the speed it met at (res.landed.v); the angle of its line on the surface; what lies over the part;
+   the wound (meleeWound, a heel as a hard thing, 'stamp', a knife's point as a thrust), into its body (zStrike); his
+   fist's own bones (meleeFistBack); and the push along the line, J = mu v k cos (bodyImpulse: zbody.ts says whether it
+   staggers or goes down). L: res.landed {t, joint, v, m}. */
+function groundBlow(sim     ,u     ,v     ,L     ){
+ const bu=sim.fleshOf?sim.fleshOf(u):null,bv=sim.fleshOf?sim.fleshOf(v):null,NP=S.zNearPart;
+ if(!bu||bu.mode!==2||!bu.p||!bv||!bv.mode||!bv.p||!NP||!alive(v)||!sim.meleeWound)return;
+ const t=sim.time,kick=L.joint==='lAn'||L.joint==='rAn',left=L.joint==='lWr'||L.joint==='lAn';
+ const J=kick?(left?J_LAN:J_RAN):(left?J_LWR:J_RWR),E0=kick?(left?J_LKN:J_RKN):(left?J_LEL:J_REL),p=bu.p;
+ /* the striking end: his heel at the ankle; his fist half a hand on from the wrist */
+ const kf=kick?0:(bu.he>0?bu.he:.45)*.5;
+ const ex=p[J*3]+(p[J*3]-p[E0*3])*kf,ey=p[J*3+1]+(p[J*3+1]-p[E0*3+1])*kf,ez=p[J*3+2]+(p[J*3+2]-p[E0*3+2])*kf;
+ const q=NP(bv.p,bv.cr,bv.he,ex,ey,ez);if(q.cap<0)return;
+ const c=q.cap,s_=q.s,at=[q.x,q.y,q.z],nx=q.nx,ny=q.ny,nz=q.nz;
+ /* its line: the way the end was going (his body's own speed there), else from the end onto the part */
+ let dx=bu.v?bu.v[J*3]:0,dy=bu.v?bu.v[J*3+1]:0,dz=bu.v?bu.v[J*3+2]:0,dl=Math.sqrt(dx*dx+dy*dy+dz*dz);
+ if(!(dl>.5)){dx=at[0]-ex;dy=at[1]-ey;dz=at[2]-ez;dl=Math.sqrt(dx*dx+dy*dy+dz*dz);}
+ if(!(dl>1e-9))return;
+ dx/=dl;dy/=dl;dz/=dl;
+ const cosT=clamp(-(dx*nx+dy*ny+dz*nz),0,1);
+ const pc=struckPart(sim,v,c,s_,bv.he,at,[dx,dy,dz]),part=pc.part,down=zDown(sim,v);
+ const D=DM(),a=v.angle||0,sl=(at[0]-v.x)*D.sin(a)-(at[1]-v.y)*D.cos(a);
+ const side=c===6||c===7||c===10||c===11?'l':c===8||c===9||c===12||c===13?'r':sl>=0?'l':'r';
+ const key=kick?null:(sim.meleeObjOf?sim.meleeObjOf(u):null),kind=KIND(key);
+ const obj=key&&(kind==='knife'||kind==='hand')?key:null,tech=kick?'stamp':obj&&kind==='knife'?'thrust':'punch';
+ const mt=sim.meleeStruckMass?sim.meleeStruckMass(v,part,down):5,me=Math.max(.3,L.m||0),mu=me*mt/(me+mt),vel=Math.max(0,L.v||0);
+ const cover=v.zombie?zCoverOf(sim,v,part):sim.coverAt?sim.coverAt(v,sim.meleeCoverPart?sim.meleeCoverPart(part):'trunk',null,part):'sleeve';
+ const res=sim.meleeWound(obj,tech,{E:.5*mu*vel*vel,v:vel,mu,cosT,edgeErr:0,along:0},part,cover,
+  {target:v,down,side,temple:false,region:pc.region,hands:1,by:u,braced:0,area:null,harn:null});
+ res.dir=[dx,dy,dz];res.at=at;res.obj=obj;
+ const was=alive(v);
+ if(v.zombie)sim.zStrike(v,part,res.E,res,u.id);else if(sim.meleeWoundMan)sim.meleeWoundMan(v,res,u.id,obj);
+ if(!kick&&obj==null&&res.mech==='blunt'&&res.F>0&&sim.meleeFistBack)sim.meleeFistBack(u,res,v,{side:left?'L':'R'});
+ let Jm=0;
+ if(alive(v)&&sim.bodyImpulse){
+  const CT=MM.contact||{},kk=res.mech==='blunt'?1+(CT.rest!=null?CT.rest:.2):res.mech==='stab'?.8:.3;
+  Jm=mu*vel*kk*cosT;
+  sim.bodyImpulse(v,'com',{x:dx*Jm,y:dy*Jm,z:dz*Jm,p:at,why:'blow'},t);
+ }
+ const killed=was&&!alive(v);
+ GR.stats.groundLanded++;if(killed)GR.stats.groundKills++;
+ if(sim.meleeEvent)sim.meleeEvent({kind:'contact',a:u.id,b:v.id,tech,obj,part,side:side==='l'?'L':'R',mech:res.mech,E:Math.round(res.E),
+  depth:+(res.depth||0).toFixed(3),F:Math.round(res.F||0),out:killed?'killed':res.glanced?'glanced':'landed',x:at[0],y:at[1],t,J:+Jm.toFixed(1),
+  z:+at[2].toFixed(2),cover,why:'from the ground'});
+}
 
 /* ---- friends: a hand on his collar, pulling him back ---------------------------------------------------------------- */
 P.gripHaul=function(helper     ,u     ){
@@ -1075,12 +1408,17 @@ P.zStandBlocked=function(u     ,x     ,y     ){
 /* ---- for men-balance.js (a request to B, b-1): a standing body where his step would land blocks it, as a wall does ----
    One of them, or a man not of his side. A man of his own side there catches him instead (men-balance passes the push on
    to a comrade as momentum): the integrator's reading at 6.4, so a line held at a door is not felled by its own rear rank. */
+/* (Flesh and bone, decided 2026-12-17) One joined to him by a grip is not in the way of his step: pulled or shoved onto
+   it, he meets its body and it takes him, as a wall holds up a man it stops. With the bodies a holder stands where the
+   hold puts it (operations.ts crowdLeaves no longer eases the pair apart), which is where a step with its pull lands:
+   one of them at a townsman's side, pulling 300 N, had him down in a fifth of a second. */
 P.stepBodyBlocked=function(u     ,x     ,y     ){
  if(!on())return false;
+ const joined=BODIED()&&this._gr&&this._gr.grips.size?(v     )=>this.gripsBetween(u.id,v.id)>0:null;
  let hit=false;
- if(this.forInfectedNear&&this.Z&&this.Z.open)this.forInfectedNear(x,y,.6,(v     )=>{if(hit||!alive(v)||zDown(this,v))return;const dx=v.x-x,dy=v.y-y;if(dx*dx+dy*dy<.3*.3)hit=true;});
+ if(this.forInfectedNear&&this.Z&&this.Z.open)this.forInfectedNear(x,y,.6,(v     )=>{if(hit||!alive(v)||zDown(this,v)||joined&&joined(v))return;const dx=v.x-x,dy=v.y-y;if(dx*dx+dy*dy<.3*.3)hit=true;});
  if(!hit&&this.menNear){NEAR=this.menNear(x,y,.4,NEAR);for(let i=0;i<NEAR.length&&!hit;i++){const v=this.units[NEAR[i]];
-  if(!v||v===u||!alive(v)||v.vehicle||(v.zombie?zDown(this,v):manDown(v))||!v.zombie&&!u.zombie&&v.team===u.team)continue;const dx=v.x-x,dy=v.y-y;if(dx*dx+dy*dy<.3*.3)hit=true;}}
+  if(!v||v===u||!alive(v)||v.vehicle||(v.zombie?zDown(this,v):manDown(v))||!v.zombie&&!u.zombie&&v.team===u.team||joined&&joined(v))continue;const dx=v.x-x,dy=v.y-y;if(dx*dx+dy*dy<.3*.3)hit=true;}}
  return hit;
 };
 

@@ -431,7 +431,7 @@
       return { n: 0, need, plans, hemmed: hem, words: label + ', ' + Math.round(t.m) + ' kg: ' + (need > GP.most ? 'more than ' + GP.most + ' men can lift (it wants ' + need + ' men\'s strength)' : need > crew.length ? 'it wants ' + need + ' men' : hem ? 'no room round it for the men it wants, as it lies' : weak ? 'too heavy for the men who can take hold of it' : 'no hold on it for the men it wants') };
     }
     const how      = { hand: 'in one hand at his side', arms: 'in his arms' + (best.blind ? ', blind over it' : ''), shoulder: 'on his shoulder', ends: best.n === 2 ? 'two men, one at each end' : 'one at each end and one at its side', round: 'four men, one to each face', pairs: best.n + ' men facing across it', staggered: best.n + ' men along it, either side' };
-    best.words = label + ', ' + Math.round(t.m) + ' kg: ' + how[best.mode] + (best.n > 1 ? ' (' + best.stations.map((q     ) => Math.round(q.share) + ' kg').join(', ') + ')' : '') + (best.struggle ? ', a struggle' : '');
+    best.words = label + ', ' + (t.m < 0.995 ? Math.round(t.m * 1000) + ' g' : (t.m < 9.95 ? t.m.toFixed(1) : Math.round(t.m)) + ' kg') + ': ' + how[best.mode] + (best.n > 1 ? ' (' + best.stations.map((q     ) => Math.round(q.share) + ' kg').join(', ') + ')' : '') + (best.struggle ? ', a struggle' : '');
     best.plans = plans;
     best.at = t.id;
     if (best.n === 1) GP.stats.solo++;

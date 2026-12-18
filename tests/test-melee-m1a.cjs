@@ -26,7 +26,8 @@ function lab(seed){
 const s=lab(3),men=s.units.filter(u=>u.team===0&&u.alive&&!u.zombie);
 function openSpot(){for(let x=20;x<160;x+=3)for(let y=20;y<160;y+=3){let ok=true;for(let dx=-4;dx<=4&&ok;dx++)for(let dy=-4;dy<=4&&ok;dy++)if(s.blocked(x+dx,y+dy,.4))ok=false;if(ok)return{x,y};}throw new Error('no open ground');}
 const O=openSpot();
-function place(u,x,y,a){u.x=x;u.y=y;u.angle=a||0;u.path=[];u.posture='stand';u._vx=0;u._vy=0;delete u.mbal;u.downUntil=0;if(s.menMoved)s.menMoved(u);}
+/* a man stood afresh: his balance, and (Flesh and bone) the body he fell with in the last trial, not taken with him */
+function place(u,x,y,a){u.x=x;u.y=y;u.angle=a||0;u.path=[];u.posture='stand';u._vx=0;u._vy=0;delete u.mbal;u.downUntil=0;if(s.fleshForget)s.fleshForget(u);if(s.menMoved)s.menMoved(u);}
 function park(){men.forEach((u,i)=>place(u,O.x-60+i*.01,O.y-60+i*1.5));}
 const run=secs=>{for(let i=0;i<Math.round(secs*30);i++)s.step(1/30);};
 const D=CinderDMath;

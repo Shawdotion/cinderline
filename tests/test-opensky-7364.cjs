@@ -95,7 +95,12 @@ ok('a round through a line cuts it; lines lost side by side bring the canopy dow
   steps(s2, 7, () => { if (u2.inAir && u2.jump.f && ++m > 90) sink += -u2.jump.f.vz; });
   sink /= Math.max(1, m - 90);
   const drift = Math.hypot(u2.jump.f.x - x0, u2.jump.f.y - y0);
-  assert.ok(sink > sink0 + .3, 'six lines gone: ' + f2(sink) + ' m/s down, ' + f2(sink0) + ' before');
+  /* (Marching order 7.386) against a twin left whole, over the same seconds: a jumper with his bergen (loads.ts) is still
+     settling at 95 m, so the speed of the moment of the cut (sink0) is not his steady one */
+  const s3 = field(), u3 = until(s3, 95);let whole = 0, mW = 0;
+  steps(s3, 7, () => { if (u3.inAir && u3.jump.f && ++mW > 90) whole += -u3.jump.f.vz; });
+  whole /= Math.max(1, mW - 90);
+  assert.ok(sink > whole + .3, 'six lines gone: ' + f2(sink) + ' m/s down, ' + f2(whole) + ' whole (' + f2(sink0) + ' at the cut)');
   assert.ok(drift > 1.5, 'and ' + f1(drift) + ' m to a side in seven seconds');
   return cut + ' of ' + R.lineN + ' lines cut by 300 rounds across the rig; six side by side: ' + f2(sink0) + ' to ' + f2(sink) + ' m/s down, ' + f1(drift) + ' m to a side in 7 s';
 });

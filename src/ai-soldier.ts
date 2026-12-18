@@ -299,11 +299,13 @@ P.handToHand=function(u: any){
   /* with the melee model on (melee-contact.js, 6.4.1) he stops where what he holds strikes, and walks the last of it */
   const so=this.meleeStandOff?this.meleeStandOff(u,near,nd):null;
   const reach=so?so.stop:(this.meleeWeapon?this.meleeWeapon(u).reach:.8)+.25;
-  u.angle=CinderDMath.atan2(near.y-u.y,near.x-u.x);u.posture='stand';
-  if(nd<=reach){u.path=[];u.intent='Hand to hand';return true;}
+  /* one lying he goes to where the part he strikes lies (melee-contact.ts: his head or his chest), not to his middle */
+  const to=so&&so.at?so.at:near,td=so&&so.at?Math.hypot(to.x-u.x,to.y-u.y):nd;
+  u.angle=CinderDMath.atan2(to.y-u.y,to.x-u.x);u.posture='stand';
+  if(td<=reach){u.path=[];u.intent='Hand to hand';return true;}
   if(this.time>=(u.closeAt||0)||!u.path.length){
    u.closeAt=this.time+.5;
-   u.path=this.pathTo(u,{x:near.x,y:near.y});u.goal={x:near.x,y:near.y};
+   u.path=this.pathTo(u,{x:to.x,y:to.y});u.goal={x:to.x,y:to.y};
   }
   u.slotPace=so&&so.pace?so.pace:nd<6?'sprint':'run';
   u.intent=knives?'Closing with him: hand to hand':'Out of rounds and he is close: going for him';

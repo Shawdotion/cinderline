@@ -1,16 +1,16 @@
 {
  "core": "moves",
  "prefix": "mv_",
- "sourceHash": "10b54afd198f53a6ad83ffc5b2600a744c14137a8eddc34ebcbadf74d45ec849",
- "twinHash": "53e42434f80850a3db1ef7dec6a7e2aa668f305ae18045f4f5daa4493d3a6bb4",
+ "sourceHash": "92fdc6ec8745c59e11e507e1e924b3a6c27af289504ac79c54c91642d8cca4f5",
+ "twinHash": "09fada12cf08f76b4a98219dce098947d68dced7353dbcc3fb7f2d0f4b791da0",
  "twinFiles": [
   "moves-core.js",
   "moves-schema.js"
  ],
- "version": 2,
- "schemaHash": 730285399,
- "wasmSha256": "b9f276153b34126d846b4fd82a7e076a4ba0325d9aefab0bb959195b64250dc1",
- "bytes": 29450,
+ "version": 4,
+ "schemaHash": 4016501920,
+ "wasmSha256": "a6b0519c23b32f4b50fdbdefe9c4ae1c44b37335168e3388d628e07b01314ba4",
+ "bytes": 34279,
  "target": "wasm32-unknown-unknown",
  "targetFeatures": [
   "bulk-memory",
