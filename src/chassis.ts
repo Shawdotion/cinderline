@@ -2404,7 +2404,10 @@
     const hand = this._hand && this._hand.v && !this._hand.v.editorRemoved ? this._hand : null;
     let bodies = 0, awake = 0;
     CH.dt = dt;
-    const T = this.transports, list = T && T.length ? (this.vehicles || []).concat(T.filter(groundTransport)) : (this.vehicles || []);
+    const T = this.transports;
+    let list = T && T.length ? (this.vehicles || []).concat(T.filter(groundTransport)) : (this.vehicles || []);
+    /* (Over the top 7.394) and the parked cars loaded so far, each on its own springs (parked.ts) */
+    if (this._parked && this._parked.length) list = list.concat(this._parked);
     if (this._joints) groupJoints(this, list);
     /* (soak fix) a sleeping body that something moving could touch in this step is woken first (chassis-ground.ts) */
     if (CH.prewake) CH.prewake(this, list, dt);

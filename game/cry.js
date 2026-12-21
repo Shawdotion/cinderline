@@ -628,6 +628,18 @@
     K[id] = { x, y, t: sim.time, how };
     for (const k in K) if (sim.time - K[k].t > CRY.remember) delete K[k];
   }
+  /* A man as another sees him with a thing or two of him otherwise (as he stood when he fell; lying): read and written
+     as Object.create(man) was, his own accessors run on it (a posture written to it is written as his would be), but
+     through a Proxy of him with no handler, so that he himself is never a prototype. The engine gives an object used as
+     a prototype a layout of its own, which it never shares again: every man who went down in sight of a mate left the
+     battle's one layout, and one knocked out and up again was counted with his own (test-layout-7402, found 2026-12-20
+     when men began to fire on sight and a round on a helmet put a man out inside the test's forty seconds). */
+  const VIEW = new WeakMap          ();
+  const standIn = (man     , change     )      => {
+    let p = VIEW.get(man);
+    if (!p) { p = new Proxy(man, {}); VIEW.set(man, p); }
+    return Object.assign(Object.create(p), change);
+  };
   /* Whether he can see his mate lying there now: inside the light's reach, a clear line from his eye to the man's
      height, and through the corn and the leaves (foliageSee, the look's own). */
   P.seeMate = function (           u     , v     )          {
@@ -642,7 +654,7 @@
     const zv = g1 + (down ? E.down : v.posture === 'crouch' ? E.crouch * .8 : 1.3);
     if (this.ray && this.ray({ x: u.x, y: u.y, z: zu }, { x: v.x, y: v.y, z: zv })) return false;
     if (this.foliageSee) {
-      const look = down && v.posture !== 'prone' ? Object.assign(Object.create(v), { posture: 'prone' }) : v;
+      const look = down && v.posture !== 'prone' ? standIn(v, { posture: 'prone' }) : v;
       if (this.foliageSee(u, look) < .25) return false;
     }
     return true;
@@ -773,7 +785,7 @@
       if (d > CRY.seeDay) continue;
       if (this.conscious && !this.conscious(v)) continue;
       /* seen as he was when it happened, on his feet or kneeling, not lying where the corn has him now */
-      const fell = Object.assign(Object.create(u), { posture: stood || 'stand', incapacitated: false });
+      const fell = standIn(u, { posture: stood || 'stand', incapacitated: false });
       if (!this.seeMate(v, fell)) continue;
       knowOf(this, v, u.id, u.x, u.y, 'seen');
       CRY.stats.seenDown++;

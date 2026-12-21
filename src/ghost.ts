@@ -42,7 +42,9 @@
      (Green light 7.354) And his jump: where his canopy is over him, how full, which way it heads, drawn every frame
      (canopy-fx.ts); nothing for every man who is not on a parachute.
      (Marching order 7.386) And his bag and his lean under it (loads.ts): which pack his dress draws, how far he leans, and
-     whether his warm layer is on (his clothes drawn the thicker for it). */
+     whether his warm layer is on (his clothes drawn the thicker for it).
+     (Over the top 7.394) And what his solid body was moved by while he goes over something (flesh-men.ts u._tvb), which
+     the page adds to the pose it draws him in every frame; null for every man not going over something. */
   GH.man = GH.man || `id alive x y weaponId squad weapon drillTarget editorRemoved shotAt vehicle activeSlot zombie carried
     angle pw head dead posture noFirearm team _travel mounted draggedBy melee sidearm suppression civilian inAir thrown cqc
     dragging hands mech meleeShield _handsHeld charges police civ pace isOperator onRope onCable exOut harness duelDress
@@ -55,7 +57,7 @@
     _pr _body _mf vitals mbal _vx _vy _bp _ph _strideHz _stride _mmStep flinchLean commandRole _heart
     body memory fit startle _foot slot
     raise coverDownAt _pw _pq coverDown helm braceBack braceSide strainNow hallKit perchZ hallStaff snowKit climbKit board dumped packOff _angle
-    jump kitPack packLean layerOn`
+    jump kitPack packLean layerOn _tvb`
     .trim().split(/\s+/).filter((f: string, i: number, a: string[]) => a.indexOf(f) === i);
   /* The battle's members the page reads as plain values. */
   GH.sim = GH.sim || ['time', 'result', 'paused', 'autoplay', 'mode', 'scenario', 'operationLimit', 'tick', 'gridVersion', 'timeScale'];
@@ -148,7 +150,10 @@
      its grids not would have the ghost trust grids of another ground. */
   GH.local = GH.local || ['units', 'sight', 'onSound', 'sightPool', 'workers',
     '_sfCache', '_sfLast', '_sfRasters', '_sightField', '_losHints', '_sightNext', '_earsDue',
-    '_navGrids', '_navVersion', '_stepGrids', '_stepVersion', '_kept'];
+    '_navGrids', '_navVersion', '_stepGrids', '_stepVersion', '_kept',
+    /* (Over the top 7.394) the parked cars on their springs as the chassis steps them (parked.ts: each a body with its
+       pools and solver); the page draws them from what they have moved by (parkedSprung) */
+    '_parked'];
   /* the records found too large to walk (men's fields, the battle's members), each as it was found */
   GH.big = GH.big || {};
   GH.bigMem = GH.bigMem || {};
@@ -963,7 +968,7 @@
     leaves lifeLit lifeLitSerial blackout life duelCut waterBodies waysOn _runOn _hasMechs campaign atSea sectorScore
     withdrawn stats horizon doctrines dressing casualtyStats capture events battleLedger evacuated supplies
     operationLimit _caArmed dispatch adminUsed modeState siege trench plans vehicleStatus proving hold river
-    starCasualty reinsDefault held wordLast pristanPlace setFireMap
+    starCasualty reinsDefault held wordLast pristanPlace setFireMap parkedSprung
     _gr _mc`.trim().split(/\s+/);
   GH.fixed = GH.fixed || ['map'];
   /* a row's handle: what the page reads of a man (gl-world.js draws a near row with a man's parts), and its body, its

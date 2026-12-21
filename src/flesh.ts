@@ -110,7 +110,7 @@ const K: any={
  hipOut:[.6428,.7660],hipIn:[.9063,.4226],       // 50 out to the side, 25 across
  armBack:[.5736,.8192],                          // 55 behind him
  bendFwd:[.6428,.7660],bendBack:[.9397,.3420],bendSide:[.8660,.5],twist:[.7660,.6428],   // his trunk: 50, 20, 30, 40
- stats:{steps:0,bodies:0,contacts:0,woke:0,nan:0}
+ stats:{steps:0,bodies:0,contacts:0,woke:0,nan:0,solids:0}
 };
 
 /* Lumped masses at the joints, shares of his mass: each segment's mass half at each end (Winter 2009, table 4.1), as
@@ -153,7 +153,7 @@ function make(id: any){
   rj:new Float64Array(NP),cr:new Float64Array(NC*2),
   shape:new Float64Array(P3),sk:new Float64Array(NP),q:new Float64Array([1,0,0,0]),
   goal:new Float64Array(N3),gk:new Float64Array(NJ),ga:0,bear:new Float64Array(NJ),bears:false,
-  gz:new Float64Array(NP+2),gq:new Float64Array((NP+2)*2).fill(NaN),gn:0,ps:new Float64Array(NC*4),pst:-1,touch:new Uint8Array(NP),sup:new Uint8Array(NP),lands:[] as any[],near:null as any,
+  gz:new Float64Array(NP+2),gq:new Float64Array((NP+2)*2).fill(NaN),gn:0,ps:new Float64Array(NC*4),pst:-1,touch:new Uint8Array(NP),sup:new Uint8Array(NP),lands:[] as any[],near:null as any,solids:null as any,pad:0,
   own:new Float64Array(SELF.length),under:new Float64Array(NP),eased:false,
   cx:0,cy:0,cz:0,rad:0,push:new Float64Array(3),moved:0,low:0};
  b.tone.fill(1);
@@ -690,6 +690,154 @@ function boxes(b: any){
  }
 }
 
+/* ---- a held body among solid things (Over the top 7.394) ---------------------------------------------------------
+   A held body is its plan wherever nothing touches it, and a plan is made without his thickness: the recorded man going
+   out through a window had the line of his shin 7.6 cm into the wall under the sill at the deepest (9.3 at most, 264
+   crossings), and his shin is 5 cm thick round that line. So a held body may be given the solid things round it
+   (b.solids, its owner's to fill: flesh-men.ts for a man going over something), and each of his parts is kept out of each
+   of them as it is kept out of another man's: moved out through the face it came in by, each of its two joints by its
+   share of the masses, and brought back to the plan by his tone once it is clear (the offset D, above).
+   A solid is convex: m planes, n . p <= d for every one (a wall's box is six; a car's glasshouse is its two screens, its
+   roof, its two sides and its floor at the waist). How far a point is out of it is the greatest of n . p - d: exact over
+   a face, a little less than the true distance over an edge or a corner, so a part is kept up to 0.4 of its radius
+   further from an edge than it need be, and never nearer. Along a part's line, from one end A (s = 0) to the other B
+   (s = 1), each plane's figure is a straight line in s, a_i + b_i s, and the part's radius is r0 + (r1 - r0) s, so the
+   part is deepest in the solid where
+        g(s) = max_i (a_i + b_i s) - r(s)
+   is least. g is convex and made of straight pieces, so its least is at an end or where two planes' lines cross: it is
+   found exactly by trying those (a box: its two ends and fifteen crossings), not searched for.
+   A solid: {P: n x, n y, n z, d for each plane, m: how many, x, y, z, R: a ball round it, for passing it over}. */
+const SA=new Float64Array(16),SB=new Float64Array(16);
+function gAt(m: number,s: number){let g=-Infinity;for(let i=0;i<m;i++){const v=SA[i]+SB[i]*s;if(v>g)g=v;}return g;}
+function solids(b: any){
+ const list=b.solids;if(!list||!list.length)return;
+ const p=b.p,x0=b.x0,w=b.w,cr=b.cr,gap=K.gap;
+ for(let c=0;c<NC;c++){
+  const j0=CAP[c][0],j1=CAP[c][1],J0=j0*3,J1=j1*3,r0=cr[c*2],dr=cr[c*2+1]-r0,rm=(dr>0?r0+dr:r0)+gap;
+  for(let k=0;k<list.length;k++){
+   /* the part as it is now (an earlier solid may have moved it) */
+   const e=ends(b,c),ax=e[0],ay=e[1],az=e[2],ux=e[3]-ax,uy=e[4]-ay,uz=e[5]-az,far=e[6];
+   const S=list[k],dx=ax+ux*.5-S.x,dy=ay+uy*.5-S.y,dz=az+uz*.5-S.z,rr=.5*sqrt(ux*ux+uy*uy+uz*uz)+rm+S.R;
+   if(dx*dx+dy*dy+dz*dz>=rr*rr)continue;
+   const P=S.P,m=S.m;
+   for(let i=0;i<m;i++){const o=i*4;SA[i]=P[o]*ax+P[o+1]*ay+P[o+2]*az-P[o+3];SB[i]=P[o]*ux+P[o+1]*uy+P[o+2]*uz;}
+   let bs=0,best=gAt(m,0)-r0,g=gAt(m,1)-r0-dr;
+   if(g<best){best=g;bs=1;}
+   for(let i=0;i<m;i++)for(let j=i+1;j<m;j++){
+    const den=SB[i]-SB[j];if(den>-1e-12&&den<1e-12)continue;
+    const s=(SA[j]-SA[i])/den;if(!(s>0&&s<1))continue;
+    g=gAt(m,s)-r0-dr*s;if(g<best){best=g;bs=s;}
+   }
+   if(best>=gap)continue;
+   let px=ax+ux*bs,py=ay+uy*bs,pz=az+uz*bs;
+   /* Its middle line still out of the solid (the part's own thickness in it): pushed straight away from the solid's
+      nearest point to it, which over an edge or a corner is neither face's way but between them, turning as the part
+      slides over (a shin over a sill's edge is lifted and drawn back together, and goes on over the top). Taking one
+      face, a part that met the front face first was held on it below the top while the plan went on over: his fist
+      hung on the front of a sill 23 cm under its top, his knee 60 cm behind the pose, until it let go all at once.
+      The point of the part is the one nearest the solid, found by going between the two (the solid's nearest point to
+      the part's, the part's nearest point to that) from the deepest by the faces, which by an edge is not the nearest:
+      pushed there, the part was left clear at the edge and 1.5 cm into the face beside it. */
+   let nx=0,ny=0,nz=0,depth=0,out=solidOut(S,px,py,pz)>1e-6;
+   if(out){
+    const uu=ux*ux+uy*uy+uz*uz;
+    for(let it=0;it<4&&uu>1e-12;it++){
+     nearest(S,px,py,pz);
+     let t=((CQ[0]-ax)*ux+(CQ[1]-ay)*uy+(CQ[2]-az)*uz)/uu;t=t<0?0:t>1?1:t;
+     if(t-bs<1e-4&&t-bs>-1e-4)break;
+     const tx=ax+ux*t,ty=ay+uy*t,tz=az+uz*t;
+     if(!(solidOut(S,tx,ty,tz)>1e-6))break;
+     bs=t;px=tx;py=ty;pz=tz;
+    }
+   }
+   /* that point of the part, s of the way along its two joints (past 1 for a forearm: his hand), now and a small step ago */
+   const sj=bs*far,k0=j0===j1?1:1-sj,k1=j0===j1?0:sj,r=r0+dr*bs;
+   const qx=x0[J0]*k0+x0[J1]*k1,qy=x0[J0+1]*k0+x0[J1+1]*k1,qz=x0[J0+2]*k0+x0[J1+2]*k1;
+   if(out){
+    nearest(S,px,py,pz);
+    nx=px-CQ[0];ny=py-CQ[1];nz=pz-CQ[2];const dd=sqrt(nx*nx+ny*ny+nz*nz);
+    if(!(dd>1e-7))continue;
+    nx/=dd;ny/=dd;nz/=dd;depth=r+gap-dd;
+   }else{
+    /* its middle line in it: out by the face it came in by, where it was out a small step ago; else the face it is
+       least far into */
+    let kf=0,uf=-Infinity;
+    for(let i=0;i<m;i++){const o=i*4,v=P[o]*qx+P[o+1]*qy+P[o+2]*qz-P[o+3];if(v>uf){uf=v;kf=i;}}
+    if(!(uf-r>-.002)){uf=-Infinity;for(let i=0;i<m;i++){const o=i*4,v=P[o]*px+P[o+1]*py+P[o+2]*pz-P[o+3];if(v>uf){uf=v;kf=i;}}}
+    const o=kf*4;nx=P[o];ny=P[o+1];nz=P[o+2];depth=r+gap-(nx*px+ny*py+nz*pz-P[o+3]);
+   }
+   if(!(depth>0))continue;
+   const wa=w[j0],wb=w[j1],ws=wa*k0*k0+wb*k1*k1;if(!(ws>0))continue;
+   const l=depth/ws;
+   p[J0]+=nx*l*wa*k0;p[J0+1]+=ny*l*wa*k0;p[J0+2]+=nz*l*wa*k0;
+   if(j1!==j0){p[J1]+=nx*l*wb*k1;p[J1+1]+=ny*l*wb*k1;p[J1+2]+=nz*l*wb*k1;}
+   b.touch[j0]|=8;b.touch[j1]|=8;K.stats.solids++;
+  }
+ }
+ /* (Over the top 7.394) The pads on his knees, where he wears them (b.pad: how far a pad stands proud of his leg, set by
+    flesh-men.ts from kit.ts S.wearsPads): a ball at each knee as round as his leg is there and the pad more, kept out of
+    the solids as a part is. A pad covers the front of the knee only; the ball keeps the back of it as far off too, a gap
+    nobody sees, where the edge of a pad in a wall is seen (1.9 cm of it, in the sill of a window he climbed out of). */
+ if(b.pad>0)for(const j of KNEES){
+  const J=j*3,r=Math.max(cr[(j===LKN?C_LTH:C_RTH)*2+1],cr[(j===LKN?C_LSK:C_RSK)*2])+b.pad;
+  for(let k=0;k<list.length;k++){
+   const S=list[k],px=p[J],py=p[J+1],pz=p[J+2],dx=px-S.x,dy=py-S.y,dz=pz-S.z,rr=r+gap+S.R;
+   if(dx*dx+dy*dy+dz*dz>=rr*rr)continue;
+   const u=solidOut(S,px,py,pz);if(u>=r+gap)continue;
+   let nx=0,ny=0,nz=0,depth=0;
+   if(u>1e-6){
+    nearest(S,px,py,pz);nx=px-CQ[0];ny=py-CQ[1];nz=pz-CQ[2];const dd=sqrt(nx*nx+ny*ny+nz*nz);
+    if(!(dd>1e-7))continue;
+    nx/=dd;ny/=dd;nz/=dd;depth=r+gap-dd;
+   }else{
+    /* the knee itself in it: out by the face it was out of a small step ago, else the face it is least far into */
+    const P=S.P,m=S.m,qx=x0[J],qy=x0[J+1],qz=x0[J+2];let kf=0,uf=-Infinity;
+    for(let i=0;i<m;i++){const o=i*4,v=P[o]*qx+P[o+1]*qy+P[o+2]*qz-P[o+3];if(v>uf){uf=v;kf=i;}}
+    if(!(uf-r>-.002)){uf=-Infinity;for(let i=0;i<m;i++){const o=i*4,v=P[o]*px+P[o+1]*py+P[o+2]*pz-P[o+3];if(v>uf){uf=v;kf=i;}}}
+    const o=kf*4;nx=P[o];ny=P[o+1];nz=P[o+2];depth=r+gap-(nx*px+ny*py+nz*pz-P[o+3]);
+   }
+   if(!(depth>0))continue;
+   p[J]+=nx*depth;p[J+1]+=ny*depth;p[J+2]+=nz*depth;b.touch[j]|=8;K.stats.solids++;
+  }
+ }
+}
+const KNEES=[LKN,RKN];
+/* The solid's nearest point to (x, y, z), a point out of it, into CQ: projected onto each of its faces in turn, with
+   what each took back given back on the next round (Dykstra's way), which ends on the nearest point itself and not
+   merely on some point of the solid. A box's faces meet square and one round is exact; a car's glasshouse leans, and
+   takes a few. */
+const CQ=new Float64Array(3),CI=new Float64Array(24);
+function nearest(S: any,x: number,y: number,z: number){
+ const P=S.P,m=S.m;CI.fill(0,0,m*3);
+ for(let it=0;it<12;it++){
+  let moved=0;
+  for(let i=0;i<m;i++){
+   const o=i*4,c=i*3,yx=x+CI[c],yy=y+CI[c+1],yz=z+CI[c+2],v=P[o]*yx+P[o+1]*yy+P[o+2]*yz-P[o+3];
+   let qx=yx,qy=yy,qz=yz;if(v>0){qx-=v*P[o];qy-=v*P[o+1];qz-=v*P[o+2];}
+   CI[c]=yx-qx;CI[c+1]=yy-qy;CI[c+2]=yz-qz;
+   const ex=qx-x,ey=qy-y,ez=qz-z;moved+=ex*ex+ey*ey+ez*ez;x=qx;y=qy;z=qz;
+  }
+  if(moved<1e-12)break;
+ }
+ CQ[0]=x;CQ[1]=y;CQ[2]=z;
+}
+/* A solid from a box of the world ({x, y, hw, hd, c, s, z0, z1}, as boxes() reads one), into S (made if null): its six
+   planes and its ball. */
+function boxSolid(S: any,B: any){
+ const o=S||{P:null,m:0,x:0,y:0,z:0,R:0};
+ const P=o.P&&o.P.length>=24?o.P:(o.P=new Float64Array(32)),c=B.c,s=B.s,X=c*B.x+s*B.y,Y=-s*B.x+c*B.y;
+ const put=(i: number,nx: number,ny: number,nz: number,d: number)=>{P[i*4]=nx;P[i*4+1]=ny;P[i*4+2]=nz;P[i*4+3]=d;};
+ put(0,c,s,0,X+B.hw);put(1,-c,-s,0,B.hw-X);put(2,-s,c,0,Y+B.hd);put(3,s,-c,0,B.hd-Y);put(4,0,0,1,B.z1);put(5,0,0,-1,-B.z0);
+ o.m=6;o.x=B.x;o.y=B.y;o.z=(B.z0+B.z1)*.5;o.R=sqrt(B.hw*B.hw+B.hd*B.hd+.25*(B.z1-B.z0)*(B.z1-B.z0));
+ return o;
+}
+/* How far point (x, y, z) is out of solid S (m; negative inside), by the planes as solids() reads them. */
+function solidOut(S: any,x: number,y: number,z: number){
+ const P=S.P;let g=-Infinity;
+ for(let i=0;i<S.m;i++){const o=i*4,v=P[o]*x+P[o+1]*y+P[o+2]*z-P[o+3];if(v>g)g=v;}
+ return g;
+}
+
 /* ---- a hand that holds ------------------------------------------------------------------------------------------- */
 /* pin: {a, i: body a's joint; b, j, k, s: a point s of the way from joint j to joint k of body b (b null: x, y, z, a place
    in the world); d: how far from that point the joint is kept (the two surfaces touching); within: true, it may be nearer
@@ -810,6 +958,8 @@ function step(list: any[],pins: any[]|null,world: any,dt: number){
    if(PA.length){PASS++;for(let k=0;k<PA.length;k++){const a=PA[k],c=PB[k];if(a.pst!==PASS){parts(a);a.pst=PASS;}if(c.pst!==PASS){parts(c);c.pst=PASS;}}}
    for(let k=0;k<PA.length;k++)between(PA[k],PB[k],PE[k]);
    for(const b of live)if(!b.asleep&&b.mode===2){parts(b);b.pst=-1;self(b);boxes(b);}
+   /* (Over the top 7.394) a held body among the solid things its owner gave it */
+   for(const b of live)if(!b.asleep&&b.mode===1&&b.solids)solids(b);
    /* a hand that holds is put on its hold after everything that might move it, and the ground has the last word */
    if(pins)for(const P of pins)if(!P.off&&P.a.mode&&(!P.b||P.b.mode))pin(P,h);
    for(const b of live)if(!b.asleep)floor(b,W,it===0,h,s===1&&b.gn===0);
@@ -874,7 +1024,7 @@ function kneeAhead(b: any,left: any){
 }
 
 root.CinderFlesh={version:1,K,JN,NJ,NP,BONE,CAP,CN,SELF,MF,make,size,plan,hold,take,release,shape,measure,inner,impulse,wake,step,centre,inside,insideSelf,
- partAt,kneeAhead,segNear,frame,
+ partAt,kneeAhead,segNear,frame,boxSolid,solidOut,nearest,CQ,
  parts:{C_ABD,C_THO,C_SHO,C_HIP,C_NCK,C_HEAD,C_LUP,C_LFO,C_RUP,C_RFO,C_LTH,C_LSK,C_RTH,C_RSK},
  joints:{PEL,CHE,NEC,HEA,LSH,LEL,LWR,RSH,REL,RWR,LHI,LKN,LAN,RHI,RKN,RAN,BEL,STN}};
 if(typeof module!=='undefined'&&module.exports)module.exports=root.CinderFlesh;

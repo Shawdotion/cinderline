@@ -239,7 +239,9 @@ function aimOf(c     ,st     ,P     ){
  const q=F.craft?sim.rcById(F.target):sim.unitById(F.target);if(!q)return null;
  return wrapA(Math.atan2(q.y-P.y,q.x-P.x)-P.a);
 }
-const unarmed=(u     )=>{let p=NOGUN.get(u);if(!p){p=Object.create(u);p.weapon=null;NOGUN.set(u,p);}return p;};
+/* Over a Proxy of the man, not the man himself: a live object made a prototype is given a layout of its own by the
+   engine for good (cry.ts standIn, test-layout-7402, found 2026-12-20). Reads go through to him as before. */
+const unarmed=(u     )=>{let p=NOGUN.get(u);if(!p){p=Object.create(new Proxy(u,{}));p.weapon=null;NOGUN.set(u,p);}return p;};
 function drawMen(A     ,P     ,c     ,t     ,C     ){
  const paddling=c.throttle==='paddle'&&Math.abs(c.u||0)>.05&&c.state!=='SUNK';
  c.seats.forEach((st     ,i     )=>{

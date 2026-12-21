@@ -1720,6 +1720,22 @@ function carryArms(P: any,kind: any,pz: any,cz: any,len: any){
 
 /* ---- presentation randomness ------------------------------------------------------------------ */
 function rng(seed: any){let s=(seed>>>0)||1;return()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};}
+/* (Over the top 7.394) A man's build as he is drawn: his name's own stature, girth, lean, stride, stance and the rest,
+   with his body record's stature, girth and limbs over them where the battle has one for him (bb: muzzles.ts poseBuild,
+   null for a standard man or with the body model off). The page draws him with it (gl-world.ts buildOf) and the battle
+   holds his body to a crossing posed with it (flesh-men.ts crossInto), so the pose his body is held to is the pose he is
+   drawn in: before, the battle posed a standard man as the standard and the page as his name has him, up to 5% taller
+   or shorter. */
+function manBuild(u: any,bb: any){
+ const name=u.person&&u.person.name?u.person.name:'#'+u.id;
+ let h=2166136261;for(let i=0;i<name.length;i++){h^=name.charCodeAt(i);h=Math.imul(h,16777619);}
+ const r=rng((h^0x5bd1e995)>>>0);
+ const b: any={h:.95+r()*.1,w:.92+r()*.16,lean:-.015+r()*.055,stride:.93+r()*.14,stance:.85+r()*.35,feet:(r()-.5)*.18,
+  rate:1.35+r()*.5,seed:r()*100,steady:.7+r()*.6,quick:.8+r()*.45,tone:.92+r()*.16,tone2:.92+r()*.16,
+  pads:r()<.7,gloves:r()<.8,rolled:r()<.1};
+ if(bb){b.h=bb.h;b.w=bb.w;b.leg=bb.leg;b.arm=bb.arm;b.stride=1;}
+ return b;
+}
 
 /* ---- over, through and under (traverse.js) -------------------------------------------------------------------------
 
@@ -1761,8 +1777,64 @@ const TKEYS: any={
   [1,(H: any,an: any,af: any,h: any)=>({pe:[af+.55,0,.95*h],ch:[af+.6,0,1.42*h],hd:[af+.65,0,1.64*h],lh:[af+.8,.22,1.0*h],rh:[af+.8,-.22,1.0*h],lf:[af+.55,.13,.05],rf:[af+.55,-.13,.05]})]]
 };
 const TPOSE_KEYS=['pe','ch','hd','lh','rh','lf','rf'];
+/* (Over the top 7.393) Over it as a recorded man goes over it (vault.ts): the crossing's fitted pose, his knees bent
+   for his own legs the way the recorded man's bend, his arms his own lengths; his weapon in his hands as the game
+   carries it on his trunk (striding, jumping or stepping over something low), or on its sling across his back with his
+   hands the recorded man's until they go on the top (a vault, a window). s as traversePose's, with s.vault the
+   crossing's record (traverse.ts tv.vault) and pl its fit. */
+const VPOSE=new Float32Array(45),VAUX: any={wl:0,wr:0,plant:null},VCARRY=new Float32Array(JOINTS*3),VCA: any={},VTA=new Float64Array(9),VTB=new Float64Array(9);
+/* his trunk's axes from a pose: across his shoulders (to his right), up from his pelvis to his chest, forward */
+function trunkAxes(P: any,o: any){
+ let ux=P[J.chest*3]-P[J.pelvis*3],uy=P[J.chest*3+1]-P[J.pelvis*3+1],uz=P[J.chest*3+2]-P[J.pelvis*3+2];let l=Math.hypot(ux,uy,uz)||1;ux/=l;uy/=l;uz/=l;
+ let ax=P[J.rSh*3]-P[J.lSh*3],ay=P[J.rSh*3+1]-P[J.lSh*3+1],az=P[J.rSh*3+2]-P[J.lSh*3+2];const t=ax*ux+ay*uy+az*uz;ax-=ux*t;ay-=uy*t;az-=uz*t;l=Math.hypot(ax,ay,az)||1;ax/=l;ay/=l;az/=l;
+ o[0]=ax;o[1]=ay;o[2]=az;o[3]=ux;o[4]=uy;o[5]=uz;o[6]=ay*uz-az*uy;o[7]=az*ux-ax*uz;o[8]=ax*uy-ay*ux;
+}
+function vaultPose(out: any,s: any,pl: any){
+ const V=(root as any).CinderVault,B=s.build,h=B&&B.h||1;
+ V.sample(pl,Math.max(0,Math.min(1,s.p||0))*pl.T,VPOSE,VAUX);
+ const P=VPOSE,g=(j: number)=>[P[j*3],P[j*3+1],P[j*3+2]];
+ const pe=g(J.pelvis),ch=g(J.chest),hd=g(J.head),shL=g(J.lSh),shR=g(J.rSh),hiL=g(J.lHi),hiR=g(J.rHi);
+ const mid=(a: any,b: any,c: any)=>[c[0]-(a[0]+b[0])/2,c[1]-(a[1]+b[1])/2,c[2]-(a[2]+b[2])/2];
+ const lk=B&&B.leg||1,th=LEG.thigh*h*lk,sk=LEG.shin*h*lk;
+ const [kL,fL]=solve2(hiL,g(J.lFo),mid(hiL,g(J.lFo),g(J.lKn)),th,sk),[kR,fR]=solve2(hiR,g(J.rFo),mid(hiR,g(J.rFo),g(J.rKn)),th,sk);
+ /* between the fit's frames as on them, no knee in what he crosses (vault.ts keepKnee, which since 7.394 moves it
+    smoothly as it goes over: what it leaves in the corner his solid body keeps out, flesh-men.ts crossing) */
+ if(V.kneeOut){V.kneeOut(pl,hiL,kL,fL,!VAUX.onL,th,sk);V.kneeOut(pl,hiR,kR,fR,!VAUX.onR,th,sk);}
+ const ua=B&&B.arm?B.arm[0]:ARM.upper*h,fa=B&&B.arm?B.arm[1]:ARM.fore*h;
+ let eL,hL,eR,hR,bu,mu;
+ if(pl.carry){
+  /* the game's carry, standing, laid on his trunk as it is now: hands, elbows and weapon go with his chest */
+  VCA.x=0;VCA.y=0;VCA.g=0;VCA.facing=0;VCA.posture='stand';VCA.moving=false;VCA.pace='walk';VCA.phase=s.phase||0;VCA.strideScale=1;VCA.weapon=s.weapon;VCA.weaponId=s.weaponId;VCA.build=B;
+  livingPose(VCARRY,VCA);trunkAxes(VCARRY,VTA);trunkAxes(P,VTB);
+  const A=VTA,Bx=VTB,c0=[VCARRY[J.chest*3],VCARRY[J.chest*3+1],VCARRY[J.chest*3+2]];
+  const to=(j: number)=>{const v0=VCARRY[j*3]-c0[0],v1=VCARRY[j*3+1]-c0[1],v2=VCARRY[j*3+2]-c0[2],p=v0*A[0]+v1*A[1]+v2*A[2],q=v0*A[3]+v1*A[4]+v2*A[5],r=v0*A[6]+v1*A[7]+v2*A[8];
+   return[ch[0]+Bx[0]*p+Bx[3]*q+Bx[6]*r,ch[1]+Bx[1]*p+Bx[4]*q+Bx[7]*r,ch[2]+Bx[2]*p+Bx[5]*q+Bx[8]*r];};
+  bu=to(J.butt);mu=to(J.muzzle);
+  [eL,hL]=solve2(shL,to(J.lHa),mid(shL,to(J.lHa),to(J.lEl)),ua,fa);[eR,hR]=solve2(shR,to(J.rHa),mid(shR,to(J.rHa),to(J.rEl)),ua,fa);
+ }else{
+  /* the recorded man's hands, and on the top while they are (vault.ts HIS HANDS) */
+  let hl=g(J.lHa),hr=g(J.rHa);const pt=VAUX.plant,mix=(a: any,b: any,w: number)=>[a[0]+(b[0]-a[0])*w,a[1]+(b[1]-a[1])*w,a[2]+(b[2]-a[2])*w];
+  if(pt){if(VAUX.wl>0)hl=mix(hl,[pt.a,-pt.y,pt.z],VAUX.wl);if(VAUX.wr>0)hr=mix(hr,[pt.a,pt.y,pt.z],VAUX.wr);}
+  [eL,hL]=solve2(shL,hl,mid(shL,hl,g(J.lEl)),ua,fa);[eR,hR]=solve2(shR,hr,mid(shR,hr,g(J.rEl)),ua,fa);
+  /* the weapon slung across his back, hanging from behind the shoulders (as the hand-made poses have it) */
+  const len=gunOf(s.weapon,s.weaponId).len,back=[ch[0]-pe[0],ch[2]-pe[2]],bl=Math.hypot(back[0],back[1])||1,bx=-back[1]/bl,bz=back[0]/bl;
+  bu=[ch[0]+bx*.16,-.14,ch[2]+.05+bz*.16];
+  mu=[ch[0]+bx*.2-(back[0]/bl)*len*.9,.12,ch[2]+.05+bz*.2-(back[1]/bl)*len*.9];
+ }
+ /* his frame to the world: x along his line from the obstacle's middle, y to his right (traversePose's L is his left) */
+ const F=[Math.cos(s.dir),Math.sin(s.dir)],Rt=[-F[1],F[0]],cx=s.cx,cy=s.cy,gz=s.g||0;
+ const put=(j: any,v: any)=>{out[j*3]=cx+F[0]*v[0]+Rt[0]*v[1];out[j*3+1]=cy+F[1]*v[0]+Rt[1]*v[1];out[j*3+2]=gz+v[2];};
+ put(J.pelvis,pe);put(J.chest,ch);put(J.head,hd);put(J.lSh,shL);put(J.rSh,shR);
+ put(J.lEl,eL);put(J.lHa,hL);put(J.rEl,eR);put(J.rHa,hR);
+ put(J.lHi,hiL);put(J.rHi,hiR);put(J.lKn,kL);put(J.lFo,fL);put(J.rKn,kR);put(J.rFo,fR);
+ put(J.butt,bu);put(J.muzzle,mu);
+ return out;
+}
 function traversePose(out: any,s: any){
  const kind=s.kind;
+ /* (Over the top 7.393) a crossing fitted from a recorded one */
+ const pl=s.vault&&(root as any).CinderVault?(root as any).CinderVault.planFor(s.vault):null;
+ if(pl)return vaultPose(out,s,pl);
  if(!TKEYS[kind]){
   /* Under it on his belly, through a hedge bent low, over a log in his stride: his own crawl and walk. */
   return livingPose(out,{x:s.x,y:s.y,g:s.g,facing:s.dir,posture:kind==='under'?'prone':kind==='push'?'crouch':'stand',
@@ -3579,6 +3651,8 @@ function handDown(out: any,w: number,trunk: number,g: number,at?: any){
 
 root.CinderRagdoll={LIE,Ragdoll,Reaction,REACT,livingPose,zombiePose,ZRATE,J,JOINTS,BONES,RADIUS,rng,WEAPON_LEN,GUNS,gunOf,SUB,GAIT,strideLength,stoopPose,scramblePose,NECK};
 root.CinderRagdoll.traversePose=traversePose;   // traverse.js: over, through and under
+root.CinderRagdoll.manBuild=manBuild;   // (Over the top 7.394) a man's build as he is drawn
+(traversePose as any).fitted=(s: any)=>!!(s&&s.vault&&(root as any).CinderVault&&(root as any).CinderVault.planFor(s.vault));   // (Over the top 7.393) drawn from a fit
 root.CinderRagdoll.neckModel=NECK;   // (Raise 7.124) the head on its neck
 root.CinderRagdoll.reflexPose=reflexPose;root.CinderRagdoll.reflexEnv=reflexEnv;   // Weight and flinch 7.126: the startle
 root.CinderRagdoll.gunWeight=gunWeight;root.CinderRagdoll.GUN_HOLD=GUN_HOLD;   // Weight and flinch 7.126: the gun's weight

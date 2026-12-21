@@ -191,6 +191,14 @@ P.engagedPoint=function(u     ){
  if(u.fireAt&&!(u.path&&u.path.length))return u.fireAt;
  return null;
 };
+/* How far off his way, in radians, his trunk can hold a target while he goes at this pace: none at a sprint, a little
+   at a run, and at a walk from six tenths of a radian for a man who has never learnt it to over two for one who has.
+   One rule for the trunk here and for whoever asks whether a man can fire as he goes (ai-soldier.js, On sight 7.395). */
+P.trunkReach=function(u     ,pace     ){
+ if(pace==='sprint')return 0;
+ const g=this.glideSkill(u);
+ return pace==='run'?SENSE.reach.run:g<.3?SENSE.reach.raw:SENSE.reach.trained[0]+(SENSE.reach.trained[1]-SENSE.reach.trained[0])*clamp((g-.3)/.6,0,1);
+};
 /* How well he can walk and shoot: a skill of the hands and the eye together. */
 P.glideSkill=function(u     ){
  if(!this.skill||u.zombie)return .5;
@@ -219,11 +227,8 @@ P.bodyWant=function(u     ,moving     ,travel     ){
  {const e=this.engagedPoint(u);if(e)target=bearingTo(u,e);}
  if(target!=null){
   if(!moving)return target;
-  const pace=u.slotPace||u.pace||'walk';
-  if(pace==='sprint')return travel;
-  const g=this.glideSkill(u);
-  const reach=pace==='run'?SENSE.reach.run:g<.3?SENSE.reach.raw:SENSE.reach.trained[0]+(SENSE.reach.trained[1]-SENSE.reach.trained[0])*clamp((g-.3)/.6,0,1);
-  return Math.abs(wrap(target-travel))<=reach?target:travel;
+  const reach=this.trunkReach(u,u.slotPace||u.pace||'walk');
+  return reach>0&&Math.abs(wrap(target-travel))<=reach?target:travel;
  }
  /* Clearing a building (cqc.js, holdFace): his weapon stays on what he was told to watch while his feet go along the
     wall — as far round from where he is walking as his training lets him carry it, and no further. */

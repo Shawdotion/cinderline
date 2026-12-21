@@ -909,6 +909,9 @@ P.casualtyCare=function(u: any){
  const need=this.careNeed(u,patient);
  if(!need||!this.careNow(need,u))return false;
  if(dist(u,patient)>(MED.evac.reach||1.6)){
+  /* (On sight 7.395) not out of a fight, nor out of a push: the same two rules medical.js keeps for going to a casualty,
+     or this layer sent him and that one called him back, every second or two */
+  if(this.onSightHas?.(u)&&(this.forcedMan?.(u)||this.contactThreat(u,undefined,true)))return false;
   if(!u.manual)u.commitUntil=0;
   /* 7.33 (cry.js casualtyPlace): to where he believes the man is, and searching there */
   const at=this.casualtyPlace?this.casualtyPlace(u,patient):patient;

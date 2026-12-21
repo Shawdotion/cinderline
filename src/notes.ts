@@ -12,6 +12,16 @@
 (function(root){
 'use strict';
 const NOTES=root.CinderNotes=[
+ {edition:'7.395',title:'On sight',date:'2026-12-21',lines:[
+  'Men fight what they see. An armed enemy who is looking their way, firing, coming at them or close now stops a man where he is, and he fires, out to the range he would choose to fight at. Before, a man on his way somewhere walked on with his rifle along his route and held his fire to about 25 m: two men could watch each other from 59 m to 22 m without a shot.',
+  'The man with his rifle on you is shot first, before a nearer one looking the other way. And a man with an armed enemy in his sight does not leave the fight to run to a wounded mate: somebody out of the fight goes. His own dressing is still his first job.',
+  'A wounded enemy with his hands on his own wounds is not shot. One or two men cover him, the rifle on him, held up or low by how safe each feels, and wait for him to finish; then they call on him to give himself up. He answers as a cornered man does: alone and outnumbered he puts his hands up; with his own men about him he is not asked.',
+  'In the arena each side can be given any edition\'s mind, from the MIND row in its box, with each new habit on or off, to see what it is worth. Opened with ?dev, the game also has WHY: a panel that says, man by man, why he is or is not firing. Try it: the arena, Section against section, blue Newest against red Before 7.395.']},
+ {edition:'7.393',title:'Over the top',date:'2026-12-18',lines:[
+  'Men go over walls, logs, windows and parked cars as people do. Their legs and bodies move as real people recorded stepping up onto boxes and jumping over things (the CMU motion capture library), each recording fitted to what he is crossing: how high and how deep it is, a window\'s sill and head, and the time the battle gives him.',
+  'He puts his hands on the top or the sill, his feet stand on the ground and the top where they would, and his legs keep out of what he crosses: before, they went 20 to 50 cm into the wall, the log or the car. Where you see him is where the battle has him, to a few centimetres.',
+  'Parked cars are crossed at the height you see: low over the bonnet or the boot, and a climb onto the roof over the cabin. Before, a car was crossed at one height wherever he went over it.',
+  'Try it: in a village, take a rifleman over, face a garden wall, a window or the bonnet of a parked car and press L; or bring the free camera low beside a section going over a wall.']},
  {edition:'7.392',title:'Cold steel',date:'2026-12-18',lines:[
   'Knives and swords are drawn as blades now, not silver bars: flat steel with an edge, a back and a point, a fuller, a guard and a grip, each blade its own shape. Bare steel catches the sky and the sun as polished metal does.',
   'A blade goes into a man, or one of the infected, as deep as the fight says it went, and leaves its mark where it went in: a stab a slit as long as the blade is wide where it stopped, a cut as long as it went deep. The steel is wet as far as it went in and dries over a few minutes.',

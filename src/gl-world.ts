@@ -738,6 +738,63 @@ const FABRIC: any={cob:'#cdb98f',timber:'#6e543c',bank:'#6c6a47'};
 /* (Walls at any angle 7.67) a turned structure: built as if square at its place, turned as it is made (mvert) */
 function turned(o: any,fn: any){const was: any=TRN;TRN={x:o.x,y:o.y,c:CinderDMath.cos(o.yaw),s:CinderDMath.sin(o.yaw)};try{return fn();}finally{TRN=was;}}
 function buildObject(o: any,P: any,tallPass: any,cutH?: any){return o.yaw?turned(o,()=>buildObject0(o,P,tallPass,cutH)):buildObject0(o,P,tallPass,cutH);}
+/* ---- (Over the top 7.394) a parked car on its springs (parked.ts) -------------------------------------------------------
+   A parked car a man puts his weight on moves on its springs in the battle, and the battle lists each one off where it
+   was put, every step (sim.parkedSprung: its move since, at the step's end and at the step's before). While a car is
+   listed, its square is built without it (buildObject0) and it is drawn each frame where it is (drawSprung): the parts its
+   square would have had (box-geom.ts car, written once by the square's own writers and kept), carried through its move
+   from where it was put, between the two steps by the drawn time as a man is. Once it is back where it was put, its
+   square is built with it again; until that square is built it is drawn each frame as it stood. Its shadow stays its
+   square's: a few centimetres down, its box's shadow is the same.
+   SPRUNG.ids the cars listed at this frame; rec their records; out the cars the squares were built without, by id
+   ({o, s: its square, F/U: its vertices, n}); cap while its parts are being written for it. SQ_NOW the square being
+   built (its first part, the opaque), else -1. */
+const SPRUNG: any={ids:new Set(),rec:new Map(),out:new Map(),cap:false};
+let SQ_NOW=-1;
+/* the cars listed this frame, and each square holding one that came on or went off the list built again */
+function sprungFrame(){
+ const S=SQS,L=sim.parkedSprung,was=SPRUNG.ids,now=new Set();
+ SPRUNG.rec.clear();
+ if(L&&L.length)for(const r of L){now.add(r.id);SPRUNG.rec.set(r.id,r);}
+ if(!now.size&&!was.size)return;
+ const O=sim.objects,mark=(id: any)=>{const o=O[id];if(o&&S.dirty)S.dirty[sqOf(o.x,o.y)]=1;};
+ for(const id of now)if(!was.has(id))mark(id);
+ for(const id of was)if(!now.has(id))mark(id);
+ SPRUNG.ids=now;
+}
+/* its parts as its square would have them, once (written by the squares' own writers, then taken out of their array) */
+function sprungParts(e: any){
+ const m0=MN;SPRUNG.cap=true;
+ try{buildObject(e.o,pal(),false);}finally{SPRUNG.cap=false;}
+ e.n=MN-m0;e.U=new Uint32Array(MU.buffer,m0*40,e.n*10).slice();e.F=new Float32Array(e.U.buffer);
+ MN=m0;
+}
+/* each car the squares were built without, where it is at the moment drawn: p' = c + d + R (p - c), its normals by R */
+function drawSprung(){
+ if(!SPRUNG.out.size)return;
+ const h=TW&&TW.step||1/30,t=dT();
+ for(const e of SPRUNG.out.values()){
+  const o=e.o;
+  if(!(o.hp>0)||o.editorRemoved)continue;
+  if(!e.F)sprungParts(e);
+  const n=e.n;if(!n)continue;
+  const r=SPRUNG.rec.get(o.id);
+  let dx=0,dy=0,dz=0,qx=0,qy=0,qz=0,qw=1,cx=0,cy=0,cz=0;
+  if(r){
+   const f=Math.max(0,Math.min(1,(t-(r.t-h))/h)),A=r.d0,Q=r.d,w=(k: number)=>A[k]+(Q[k]-A[k])*f;
+   dx=w(0);dy=w(1);dz=w(2);qx=w(3);qy=w(4);qz=w(5);qw=w(6);
+   const l=Math.hypot(qx,qy,qz,qw)||1;qx/=l;qy/=l;qz/=l;qw/=l;cx=r.c[0];cy=r.c[1];cz=r.c[2];
+  }
+  const R0=1-2*(qy*qy+qz*qz),R1=2*(qx*qy-qz*qw),R2=2*(qx*qz+qy*qw),R3=2*(qx*qy+qz*qw),R4=1-2*(qx*qx+qz*qz),R5=2*(qy*qz-qx*qw),R6=2*(qx*qz-qy*qw),R7=2*(qy*qz+qx*qw),R8=1-2*(qx*qx+qy*qy);
+  const F=e.F,U=e.U,b=TRI.reserve(n),TF=TRI.f,TU=TRI.u;
+  for(let i=0;i<n;i++){
+   const a=i*10,o1=(b+i)*10,px=F[a]-cx,py=F[a+1]-cy,pz=F[a+2]-cz,nx=F[a+3],ny=F[a+4],nz=F[a+5];
+   TF[o1]=cx+dx+R0*px+R1*py+R2*pz;TF[o1+1]=cy+dy+R3*px+R4*py+R5*pz;TF[o1+2]=cz+dz+R6*px+R7*py+R8*pz;
+   TF[o1+3]=R0*nx+R1*ny+R2*nz;TF[o1+4]=R3*nx+R4*ny+R5*nz;TF[o1+5]=R6*nx+R7*ny+R8*nz;
+   TF[o1+6]=F[a+6];TF[o1+7]=F[a+7];TU[o1+8]=U[a+8];TU[o1+9]=U[a+9];
+  }
+ }
+}
 function buildObject0(o: any,P: any,tallPass: any,cutH: any){
  /* Trees, their stumps and the logs they leave are drawn as trees (glTrees), not as boxes. */
  if(o.fixture==='tree'||o.fixture==='log'||o.fixture==='stump')return;
@@ -747,6 +804,8 @@ function buildObject0(o: any,P: any,tallPass: any,cutH: any){
     showed the house's brick or render in the wall's middle, from the room its paint, and a pane once broken left six
     boxes of rubble on the floor under it. A pane is never a building's anchor (that is a piece over 2 m). */
  if(o.pane)return;
+ /* (Over the top 7.394) a parked car moving on its springs: drawn each frame where it is (drawSprung) */
+ if(SQ_NOW>=0&&!SPRUNG.cap&&o.carBody&&o.hp>0&&SPRUNG.ids.has(o.id)){if(!SPRUNG.out.has(o.id))SPRUNG.out.set(o.id,{o,s:SQ_NOW,F:null,U:null,n:0});return;}
  /* (Pristan 7.10) what a building has besides its walls, once, from its anchor in the tall pass, before anything below
     can turn the anchor away: a shot-out pier still carries its roof (3.4) */
  const LK=LOOKM.on&&BGEO&&o.building!=null?lookOfB(o.building):null;
@@ -2157,6 +2216,9 @@ function sqBuild(s: any,parts: any,P: any){
     shadows they bring), and its far tier instead */
  const full=S.tiers!==true||glob||S.full![s]===1;
  MN=0;B.segStatic.reset();B.discStatic.reset();LAYER_SH.length=0;
+ /* (Over the top 7.394) the cars this square's opaque part leaves out are those it leaves out now (drawSprung) */
+ SQ_NOW=parts&SQ_A?s:-1;
+ if(SQ_NOW>=0&&SPRUNG.out.size)for(const [id,e] of SPRUNG.out)if(e.s===s)SPRUNG.out.delete(id);
  bxReset();
  if(full)for(let k=0;k<L.length;k++){const o=O[L[k]];if(o.editorRemoved||o.wreck)continue;buildObject(o,P,false);}
  if(STATICS.length&&!glob&&full)sqLayers(s);
@@ -2198,6 +2260,7 @@ function sqBuild(s: any,parts: any,P: any){
   bxKeep(S.boxC,s);
  }
  MN=0;B.segStatic.reset();B.discStatic.reset();shadowStatic.n=0;
+ SQ_NOW=-1;
 }
 /* The light's occluders and the boxes near a body (buildOccluders), by square: what a square holds that stops light. */
 function sqSolidsOf(s: any){
@@ -2647,7 +2710,8 @@ function tilesFrame(){
  const world=(typeof districtKey!=='undefined'?districtKey:'')+':'+sim.map.w+'x'+sim.map.h+':'+(SQ.size|0);
  const look=(POV.on?'eye':'map')+(shown('canopy')?1:0);
  S.stats.checked=0;S.stats.runs=0;
- if(!S.ready||S.sim!==sim||ST.sig!==world||!sqSameRefs()){sqWhole(world,look);S.stats.ms=performance.now()-t0;return;}
+ if(!S.ready||S.sim!==sim||ST.sig!==world||!sqSameRefs()){SPRUNG.out.clear();sqWhole(world,look);S.stats.ms=performance.now()-t0;return;}
+ sprungFrame();
  if(look!==S.look)sqLook(look);
  sqGrowth();
  S.stats.visible=sqVisible();
@@ -7033,14 +7097,8 @@ function bodyBuild(u: any){
 }
 function buildOf(u: any){
  let b=BUILD.get(u);if(b)return b;
- const name=u.person&&u.person.name?u.person.name:'#'+u.id;
- let h=2166136261;for(let i=0;i<name.length;i++){h^=name.charCodeAt(i);h=Math.imul(h,16777619);}
- const r=RD.rng((h^0x5bd1e995)>>>0);
- b={h:.95+r()*.1,w:.92+r()*.16,lean:-.015+r()*.055,stride:.93+r()*.14,stance:.85+r()*.35,feet:(r()-.5)*.18,
-  rate:1.35+r()*.5,seed:r()*100,steady:.7+r()*.6,quick:.8+r()*.45,tone:.92+r()*.16,tone2:.92+r()*.16,
-  pads:r()<.7,gloves:r()<.8,rolled:r()<.1};
- const bb=bodyBuild(u);
- if(bb){b.h=bb.h;b.w=bb.w;b.leg=bb.leg;b.arm=bb.arm;b.stride=1;}
+ /* (Over the top 7.394) ragdoll.ts manBuild, which the battle poses a crossing body with too */
+ b=RD.manBuild(u,bodyBuild(u));
  BUILD.set(u,b);return b;
 }
 const ZBUILD=new WeakMap();
@@ -7337,12 +7395,51 @@ function posedRaise(dst: any,stance: any,r: any,low: any,hi: any){
 /* Traverse (traverse.js): a man going over, through or under something is posed for it (ragdoll.js traversePose), at
    where he is in it at the moment drawn. */
 const TRAV_ARG={};
+/* (Over the top 7.393) a crossing fitted from a recorded one (vault.ts, from what the battle keeps of it: c.vault) is
+   come into from the pose he was in over its first `in` seconds (his stride, or the hand-made pose he waited in while
+   the glass came out or he got up), and its last pose is kept (last) for poseLiving to go from it into whatever he does
+   next over the quarter second after, as it does off a way in or out of a hull. */
+const TRAVD: any={in:.25,last:new WeakMap(),seen:new WeakMap(),W:null};
+const minJerk5=(x: number)=>x<=0?0:x>=1?1:x*x*x*(10+x*(6*x-15));
 function poseTraverse(u: any,c: any,out: any){
  const A: any=TRAV_ARG,g=hAt(c.cx,c.cy);
  A.x=dX(u);A.y=dY(u);A.g=g;A.dir=c.dir;A.cx=c.cx;A.cy=c.cy;A.kind=c.kind;A.top=c.top;A.open=c.open;A.depth=c.depth;
  A.p=Math.max(0,Math.min(1,(dT()-c.t0-c.tg)/c.T));A.build=buildOf(u);A.weapon=u.weapon;A.weaponId=u.weaponId;A.phase=gaitPhase(u);
+ const el=dT()-c.t0-c.tg;
+ A.vault=c.vault&&el>=0?c.vault:null;
  RD.traversePose(out,A);
+ if(A.vault&&RD.traversePose.fitted&&RD.traversePose.fitted(A)){
+  /* from when this page first drew it, where his crossing came to it late (the ghost sends it every quarter second) */
+  let sn=TRAVD.seen.get(u);if(!sn||sn.t0!==c.t0){sn={t0:c.t0,at:dT()};TRAVD.seen.set(u,sn);}
+  const ein=Math.min(el,dT()-sn.at);
+  if(ein<TRAVD.in){
+   if(!TRAVD.W)TRAVD.W=new Float32Array(out.length);
+   const kind=A.kind;A.vault=null;if(!(c.tg>0))A.kind='step';A.p=0;
+   RD.traversePose(TRAVD.W,A);A.kind=kind;
+   const w=minJerk5(ein/TRAVD.in);for(let q=0;q<out.length;q++)out[q]=TRAVD.W[q]+(out[q]-TRAVD.W[q])*w;
+  }
+  /* (Over the top 7.394) and where his solid body was moved off it by what he goes over (flesh-men.ts publishCross) */
+  const tb=u._tvb;if(tb&&tb.t0===c.t0&&tb.off)bodyOnPose(out,tb,c.kind==='vault'||c.kind==='window');
+  let f=TRAVD.last.get(u);if(!f){f={P:new Float32Array(out.length),t:0};TRAVD.last.set(u,f);}
+  f.P.set(out);f.t=dT();
+ }
  return g;
+}
+/* (Over the top 7.394) His solid body's moves off the pose (u._tvb: metres, in the world, for its sixteen joints, at the step's
+   end and at the step's before, between the two by the drawn time as he is) laid on the seventeen joints drawn: each
+   joint the body has as its own; the chest between the body's chest and neck, where it lies on them (flesh-men.ts
+   laidOut: the chest 0.6 of the way up from the hips, the neck a quarter of the way on to the head; with a man's spine,
+   0.7 of the way from the one to the other); a hand as its wrist (the fist's middle), a foot as its ankle; the gun with
+   the chest where it is slung on his back to go over (a vault, a window), else with his hands. */
+const BP=[[0,0],[2,3],[3,4],[4,5],[5,6],[6,7],[7,8],[8,9],[9,10],[10,11],[11,12],[12,13],[13,14],[14,15]];
+function bodyOnPose(out: any,tb: any,slung: boolean){
+ const h=TW&&TW.step||1/30,f=Math.max(0,Math.min(1,(dT()-(tb.t-h))/h)),A=tb.off0||tb.off,Bo=tb.off;
+ const d=(j: number,k: number)=>A[j*3+k]+(Bo[j*3+k]-A[j*3+k])*f;
+ for(const [q,j] of BP)for(let k=0;k<3;k++)out[q*3+k]+=d(j,k);
+ for(let k=0;k<3;k++){
+  const ch=.3*d(1,k)+.7*d(2,k);out[3+k]+=ch;
+  const g=slung?ch:.5*(d(6,k)+d(9,k));out[45+k]+=g;out[48+k]+=g;
+ }
 }
 /* Hands 6.7.2: the battle's hands (hands.js), when the drawing is to read them; and the act drawn last, for kitOnHim. */
 function HANDS_S(){const S=window.CinderSim&&CinderSim.Simulation;return S&&S.handlingPoseModel&&S.handlingPoseModel.on&&S.handsPoseAt?S:null;}
@@ -8042,6 +8139,8 @@ function poseWayBlend(u: any,out: any): any{
 }
 function poseLiving(u: any,out: any): any{
  if(u.board&&!WAYD.inner&&wayModel()){const g=poseWayBlend(u,out);if(g!=null)return g;}
+ /* (Over the top 7.393) just off a recorded crossing: from its last pose into this one, as off a way out of a hull */
+ if(!WAYD.inner&&!(u._tv&&u._tv.go)){const f=TRAVD.last.get(u);if(f){TRAVD.last.delete(u);if(!u.board&&dT()-f.t<.1){let g2=WAYD.fade.get(u);if(!g2){g2={P:new Float32Array(out.length),t:0,head:0};WAYD.fade.set(u,g2);}g2.P.set(f.P);g2.t=f.t;}}}
  if(!u.board&&!WAYD.inner){const f=WAYD.fade.get(u);if(f){const el=dT()-f.t;if(el<.3&&el>=0){WAYD.inner=true;let g;try{g=poseLiving(u,out);}finally{WAYD.inner=false;}const wm=wayModel(),w=wm?wm.minJerk(el/.3):el/.3;for(let q=0;q<out.length;q++)out[q]=f.P[q]+(out[q]-f.P[q])*w;return g;}WAYD.fade.delete(u);}}
  if(u._tv&&u._tv.go&&RD.traversePose)return poseTraverse(u,u._tv,out);
  /* Where he is at the moment drawn, between the last two steps (Engine 6.0, draw-tween.js). */
@@ -8703,7 +8802,8 @@ function dressOf(u: any,dead: any){
   /* (Marching order 7.386) a bergen's foot and top on his back, shares of his trunk (loads.ts); null, a daysack's */
   packLo:packOfU(u)&&packOfU(u).lo!=null?packOfU(u).lo:null,packHi:packOfU(u)&&packOfU(u).hi!=null?packOfU(u).hi:null,
   helmet:u.pw?null:sh(base.helmet),rim:sh(base.rim),dark:sh(base.dark),
-  glove:base.glove&&(fd?own<(fd.gloves??0):b.gloves)?sh(base.glove):null,pad:base.pad&&(fd?own2<(fd.pads??0):b.pads)?sh(base.pad):null,
+  glove:base.glove&&(fd?own<(fd.gloves??0):b.gloves)?sh(base.glove):null,pad:base.pad&&CinderSim.Simulation.wearsPads(sim,u,b)?sh(base.pad):null,   // (7.394) kit.ts S.wearsPads, as his solid body has them
+ 
   rolled:b.rolled&&!u.vip&&u.team===0,role,lead,team:u.team,
   /* The goggles' mount only on a man who has goggles (Factions 4.3): it used to be every man of ours and none of
      theirs, whatever the simulation gave them. */
@@ -14834,7 +14934,7 @@ function glRender(){
  if(POV.on&&POV.nvg)glLasers();
  // Bodies that are off screen still fall on schedule, so they are where they should be when the
  // camera arrives; they are simply not drawn.
- drawPanes();
+ drawSprung();drawPanes();
  for(const v of sim.vehicles)if(!v.editorRemoved&&!(POV.on&&v===POV.target&&POV.hideSelf))districtVehicle(v);
  glFlags();
  glCrews();
@@ -15393,7 +15493,7 @@ GL.eyeShot=function(u: any,out: any){
     soldier(m);
    }
    if(sim.Z&&window.CinderZDraw)CinderZDraw.world(sim,ZKIT);
-   drawPanes();
+   drawSprung();drawPanes();
  for(const v of sim.vehicles)if(!v.editorRemoved&&!(v===u&&POV.hideSelf))districtVehicle(v);
    glFlags();glCrews();
    if(typeof appendTacticalEntries==='function'){const en: any[]=[];appendTacticalEntries(en);en.sort((a,b)=>a.depth-b.depth);for(const x of en)x.draw();}
@@ -15496,7 +15596,7 @@ GL.camShot=function(cam: any,out: any){
   if(cand.length>SHOT_MEN){const lx=L.x,ly=L.y,ds=cand.map(m=>[Math.hypot(m.x-lx,m.y-ly),m]);ds.sort((a,b)=>a[0]-b[0]);for(let i=0;i<SHOT_MEN;i++)cand[i]=ds[i][1];cand.length=SHOT_MEN;}
   for(const m of cand)soldier(m);
   if(sim.Z&&window.CinderZDraw)CinderZDraw.world(sim,ZKIT);
-  drawPanes();
+  drawSprung();drawPanes();
  for(const v of sim.vehicles)if(!v.editorRemoved)districtVehicle(v);
   glFlags();glCrews();
   if(typeof appendTacticalEntries==='function'){const en: any[]=[];appendTacticalEntries(en);en.sort((a,b)=>a.depth-b.depth);for(const x of en)x.draw();}

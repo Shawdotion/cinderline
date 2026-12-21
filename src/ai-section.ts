@@ -1189,7 +1189,13 @@ P.attackDrill=function(sec: any,men: any,teams: any,contact: any,t: any,style: a
      too slow for the clear check to catch it and never re-tasked, because a section in its assault is left to finish
      it. The leader takes them onto it at a run, and they are on it. */
   const cAt=centroid(men),dObj=dist(cAt,obj);
-  const enemyNear=men.some((u: any)=>(u.seen||[]).some((id: any)=>{const e=this.entity(id);return e&&e.alive!==false&&dist(e,obj)<DRILL.emptyRadius;}))||
+  /* (On sight 7.395) ...nor is it empty while one of them can see an armed man of theirs within bounding distance of
+     himself, wherever that man stands: it counted only men seen within 25 m of the objective, so a section that could
+     see a rifleman forty metres off its flank walked onto the position upright, saying there was nobody there, and a
+     walking man does not fire past 25 m (seed 56675947: Hidde Tjepkema and Gion Ca'Torcla, 59 m to 22 m, no round). */
+  const armedBy=(u: any,e: any)=>!!this.onSightHas&&this.onSightHas(u)&&!e.vehicle&&
+   (this.threatens?this.threatens(e):true)&&(!!e.zombie||!this.canShoot||this.canShoot(e))&&dist(u,e)<DRILL.boundAt;
+  const enemyNear=men.some((u: any)=>(u.seen||[]).some((id: any)=>{const e=this.entity(id);return e&&e.alive!==false&&(dist(e,obj)<DRILL.emptyRadius||armedBy(u,e));}))||
    !!(contact&&this.time-(contact.time??this.time)<6&&dist(contact,obj)<DRILL.emptyRadius);
   if(enemyNear||men.some((u: any)=>u.suppression>.35))a.quietSince=null;else a.quietSince??=this.time;
   const empty=a.quietSince!=null&&this.time-a.quietSince>DRILL.emptyFor;

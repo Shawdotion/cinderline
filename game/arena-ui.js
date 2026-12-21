@@ -37,6 +37,7 @@ const css=`
 #arScreen .ar-t i{font-style:normal;font:600 9px/1.3 var(--ui-mono,monospace);color:#7d8a93;letter-spacing:.08em}
 #arScreen .ar-t .ar-dots{position:absolute;right:10px;top:11px;font:9px/1 var(--ui-mono,monospace);letter-spacing:2px;color:#d8a634}
 #arScreen .ar-chips{display:flex;flex-wrap:wrap;gap:6px}
+#arScreen .ar-mind{font:600 10px/26px system-ui,sans-serif;letter-spacing:.12em;color:#8b969e;margin-right:6px}
 #arScreen .ar-c{padding:6px 10px;border:1px solid #2f373d;border-radius:4px;background:#1c2125;color:#cfd6db;cursor:pointer;font:600 11px/1 var(--ui-mono,monospace);letter-spacing:.04em}
 #arScreen .ar-c:hover{border-color:#5a6a75}#arScreen .ar-c.on{border-color:#d8a634;color:#fff;background:#2a2416}
 #arScreen .ar-sides{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -93,6 +94,13 @@ const PIECES=[
 let screen     =null,board     =null,rv     =null;
 const pick     ={floor:'cell',problem:'pillars',match:'1:1',tiers:['regular','regular'],arms:'rifles',lights:'on'};
 try{Object.assign(pick,JSON.parse(localStorage.getItem('cinderline.arena')       )||{});}catch(e){}
+/* (On sight 7.395) each side's mind (mind-marks.ts): an edition of the soldiers' minds, 'new' the newest, 'before' none
+   of the marks, and the marks it is fought without. So the newest mind can be put against an older one, or against
+   itself less one part, on the same ground from the same start. */
+if(!Array.isArray(pick.mind)||pick.mind.length!==2)pick.mind=[{ed:'new',off:[]},{ed:'new',off:[]}];
+const mindText=(m     )=>(m&&m.ed||'new')+((m&&m.off)||[]).map((k        )=>' -'+k).join('');
+const mindsOf=()=>pick.mind.every((m     )=>(m.ed||'new')==='new'&&!(m.off||[]).length)?null:pick.mind.map(mindText);
+const edLabel=(e        )=>{const E=SIM.mindEditions?SIM.mindEditions():[];return e==='new'?'Newest':e==='before'?'Before '+(E[1]||'the marks'):e;};
 const save=()=>{try{localStorage.setItem('cinderline.arena',JSON.stringify(pick));}catch(e){}};
 const dots=(n        )=>'●'.repeat(n)+'○'.repeat(Math.max(0,5-n));
 const vs=(m        )=>m.replace(':',' v ');
@@ -145,6 +153,16 @@ function render(){
   inp.onchange=()=>{const v=Math.max(1,Math.min(40,+inp.value||1)),m=SIM.arenaMatch(pick.match);m[t]=v;pick.match=m[0]+':'+m[1];render();};
   const ch=box.querySelector('.ar-chips') ;
   for(const g of GRADE_KEYS){const b=el('button','ar-c'+(pick.tiers[t]===g?' on':''),GR[g].label);b.title=GR[g].note;b.onclick=()=>{pick.tiers=t?[pick.tiers[0],g]:[g,pick.tiers[1]];render();};ch.append(b);}
+  /* the mind: an edition, then the marks it has, each one that can be fought without */
+  const M=pick.mind[t],eds=['new',...(SIM.mindEditions?SIM.mindEditions():[]).filter((e        )=>e!=='before').slice(0,-1).reverse(),'before'];
+  const mh=el('div','ar-chips');mh.style.marginTop='6px';mh.append(el('span','ar-mind','MIND'));
+  for(const e of eds){const b=el('button','ar-c'+((M.ed||'new')===e?' on':''),edLabel(e));b.onclick=()=>{M.ed=e;M.off=[];render();};mh.append(b);}
+  box.append(mh);
+  const marks=Object.values     (SIM.mindMarks||{}).filter((k     )=>M.ed==='new'||M.ed!=='before'&&SIM.mindEditionCmp(k.edition,M.ed)<=0);
+  if(marks.length){const mk=el('div','ar-chips');mk.style.marginTop='4px';
+   for(const k of marks){const on=!(M.off||[]).includes(k.key),b=el('button','ar-c'+(on?' on':''),(on?'✓ ':'✗ ')+(k.label||k.key));b.title=k.what||'';
+    b.onclick=()=>{M.off=on?[...(M.off||[]),k.key]:(M.off||[]).filter((x        )=>x!==k.key);render();};mk.append(b);}
+   box.append(mk);}
   sd.append(box);});
  const ar=screen.querySelector('.ar-arms');ar.innerHTML='';
  for(const k of Object.keys(AM)){const b=el('button','ar-c'+(pick.arms===k?' on':''),AM[k].label);b.title=AM[k].note;b.onclick=()=>{pick.arms=k;render();};ar.append(b);}
@@ -159,7 +177,8 @@ function go(spec     ){
  spec=Object.assign({},spec,{tiers:(spec.tiers||['regular','regular']).slice(0,2)});
  close();Object.assign(pick,spec,{tiers:spec.tiers.slice()});save();
  const seed=typeof (window       ).freshSeed==='function'?(window       ).freshSeed():(Math.random()*1e9)>>>0;
- launchOperation(seed,true,SIM.arenaLaunch(spec));
+ const set=SIM.arenaLaunch(spec),minds=mindsOf();if(minds)set.minds=minds;
+ launchOperation(seed,true,set);
 }
 
 /* ---- the board ----------------------------------------------------------------------------------------------------------- */
@@ -173,7 +192,8 @@ function tick(){
  if(!board)build();
  const A=s.arena,R=s.arenaRecord?s.arenaRecord():A.rec;if(!R)return;
  /* the series: every round of the same set-up the loop runs, counted once each, at its end */
- const key=JSON.stringify([A.floor,A.problem,A.match,A.tiers,A.arms,A.lights]);
+ const mt=(s.minds||[]).map((m     )=>m?m.text:'new');
+ const key=JSON.stringify([A.floor,A.problem,A.match,A.tiers,A.arms,A.lights,mt]);
  if(key!==SERIES.key){Object.assign(SERIES,{key,rounds:0,won:[0,0],drawn:0,secs:0,hits:[0,0],shots:[0,0],counted:new WeakSet()});}
  if(s.result&&!SERIES.counted.has(s)){SERIES.counted.add(s);SERIES.rounds++;
   if(A.winner===0||A.winner===1)SERIES.won[A.winner]++;else SERIES.drawn++;SERIES.secs+=A.endedAt!=null?A.endedAt:s.time;
@@ -182,7 +202,7 @@ function tick(){
  const nm=(id     )=>R.men[id]?R.men[id].name:'?';
  const men=Object.values     (R.men).sort((a,b)=>a.team-b.team||a.id-b.id);
  let html='<h3>THE ARENA · '+F.label.toUpperCase()+' · '+A.label.toUpperCase()+' · '+A.match[0]+' V '+A.match[1]+'</h3><div class="ar-asks"></div>'+
-  '<div class="ar-top"><span><b>'+mmss(s.time)+'</b> / '+mmss(s.operationLimit)+'</span><span>'+GR[A.tiers[0]].label.toUpperCase()+' v '+GR[A.tiers[1]].label.toUpperCase()+'</span>'+
+  '<div class="ar-top"><span><b>'+mmss(s.time)+'</b> / '+mmss(s.operationLimit)+'</span><span>'+GR[A.tiers[0]].label.toUpperCase()+(mt.length?' ('+esc(mt[0])+')':'')+' v '+GR[A.tiers[1]].label.toUpperCase()+(mt.length?' ('+esc(mt[1])+')':'')+'</span>'+
   (s.result?'<span><b>'+(s.result==='MEDICAL STOP'?'MEDICAL STOP':A.winner===0?'BLUE WINS':A.winner===1?'RED WINS':'DRAWN')+'</b></span>':A.medical?'<span><b>MEDICAL STOP'+'</b></span>':'')+'</div>';
  html+='<div class="ar-first">'+(f.sight?'First sight: <b>'+esc(nm(f.sight.by))+'</b> at '+f.sight.range+' m, '+f.sight.t.toFixed(1)+' s':'Nobody has seen anybody yet')+
   (f.hit?' · first hit: <b>'+esc(nm(f.hit.by))+'</b> at '+f.hit.t.toFixed(1)+' s':'')+'</div>';

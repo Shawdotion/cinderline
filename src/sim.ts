@@ -1069,7 +1069,9 @@ if (typeof CinderMaterials === 'undefined' && typeof require === 'function' && t
     // A launcher is not wasted on a man within nine metres; a man may be a vehicle, an infected, anyone.
     const visible = u.seen
       .map((id) => sim.entity ? sim.entity(id) : id === 'tank' ? t : sim.units[id as number])
-      .filter((v) => v && v.alive && (u.weapon !== 'AT' || v === t || dist(u, v) > 9));
+      .filter((v) => v && v.alive && (u.weapon !== 'AT' || v === t || dist(u, v) > 9))
+      /* (On sight 7.395) and not a wounded man at his own wounds whom he holds at gunpoint (covered.ts) */
+      .filter((v) => !(sim.holdsAt && sim.holdsAt(u, v)));
     let target = sim.selectTarget ? sim.selectTarget(u, visible) : visible[0];
     if (u.weapon === 'AT' && u.seen.includes('tank')) target = t;   // the launcher is for the tank
     if (!target && u.order === 'suppress' && u.goal) target = u.goal; // fire on the ground he was given

@@ -63,9 +63,86 @@ const HALT_DRILLS=new Set(['DEFEND','HOLD','RESERVE','CONSOLIDATE','ASSEMBLE','T
    closeRush stops him, whichever way that man is going, and the rush goes on when he is dealt with. Not in a
    withdrawal (getting away is the fight), a room clearance (cqc.js has its own) or a push (forcedMan). */
 const RUSH_DRILLS=new Set(['BOUND','HASTY','ASSAULT','SUPPORT']);
+/* (On sight 7.395) ACTIONS ON CONTACT. An armed enemy a man can see, who can see him or is close, is dealt with before
+   anything else: he stops and fights him. Until this edition a man on his way somewhere stopped only for an armed man
+   within 25 m who was coming at him (20 m in a rush), and only in some drills; past 25 m a man with a route does not
+   fire (weapons.js), and inside it his rifle stays along his route unless his trunk can carry it round (senses.js), so
+   two men walking towards each other across the hall's yard watched each other from 59 m to 22 m, seven seconds,
+   without a round (seed 56675947, the village: tools/ai/why.cjs). Every drill teaches the same first thing: return
+   fire, get down, then think. Now, outside a rush, an armed man he can see within the distance he would choose to fight
+   at (engagementStandoff: a rifleman 140 m) stops him, if the man is looking his way or has just fired or is coming at
+   him, or is closer than `near` whatever he is doing; an armed man walking away from him at 80 m is his section's
+   business (he reports, his section decides), not a reason to stand in the open. Not while he is getting away (a
+   withdrawal), nor inside a building his team is clearing (cqc.js answers the man in the room, and the doorway is no
+   place to stop); out of a rush, the rush's own rule below stands. On a knee inside `kneelWithin` in the open: on his
+   belly he is slower down and slower round (a prone trunk turns at a fifth of a standing one), and at thirty metres the
+   first round matters more than the smaller target. Mark 'onsight' (mind-marks.ts): a side on 7.393 or before stops as
+   it did. */
+const ONSIGHT     =S.onSightModel={on:true,
+ near:35,          // m: an armed man this close is a threat whatever he is looking at
+ aware:.9,         // rad: an armed man whose head is within this of him is looking his way (about 50 degrees)
+ firedFor:4,       // s: ...or who fired this recently
+ kneelWithin:30,   // m: inside this, with no cover, he fights on a knee rather than flat
+ keep:8,           // s: the man he stopped for stays his fight, looking his way or not, while he can see him
+ assaultFire:15};  // m: in a push, an armed man this close is fired on as he goes, or stopped for
+if(S.mindMark)S.mindMark({key:'onsight',label:'Stops for contact',edition:'7.395',date:'2026-12-20',model:ONSIGHT,
+ what:'An armed enemy he can see, aware of him or close, stops a man on the move and is fought, out to the range he would fight at; in a push, one inside 15 m is fired on as he goes; a man in his place with an enemy in view does not shuffle its last metre; a section that can see armed men is not walking onto an empty position.'});
+const wrapA=(a        )=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a;};
+/* Is he looking this way, or firing? What a man can see of another: where his face is, and his muzzle flash. */
+P.onSightAware=function(e     ,u     ){
+ const look=e.head??e.facing??e.angle;
+ if(look!=null&&Math.abs(wrapA(Math.atan2(u.y-e.y,u.x-e.x)-look))<ONSIGHT.aware)return true;
+ if(this.time-(e.shotAt??-99)<ONSIGHT.firedFor)return true;
+ const next=e.path&&e.path[0];return !!(next&&dist(next,u)<dist(e,u)-.1);
+};
+/* Getting away, or inside a building his team is clearing: the two moves a contact does not stop. */
+P.onSightGoing=function(u     ,s     ){
+ const sec=this.sectionAI?.[u.squad];
+ if(u.plan==='WITHDRAW'||sec&&sec.status==='WITHDRAWING'||this.wdWalkingBack&&this.wdWalkingBack(u))return true;
+ if(s&&s.cqb&&this.indoors&&this.indoors(u))return true;
+ return false;
+};
+/* An armed enemy in his sight: for the arbiter's places and the fine last metre. */
+P.armedInSight=function(u     ){
+ for(const id of u.seen||[]){const e=this.entity(id);if(e&&e.team!==u.team&&!e.vehicle&&(this.threatens?this.threatens(e):e.alive)&&(e.zombie||!this.canShoot||this.canShoot(e)))return e;}
+ return null;
+};
+/* The man he has to fight, if any (On sight 7.395): the nearest enemy he can see within `reach` (the range he would
+   choose to fight at) who is armed and either looking his way, firing or coming at him, or closer than `near`, or the
+   man he last stopped for, while he can still see him and for `keep` seconds after: a man who looks away for a moment
+   is the same man. An unarmed one counts only inside 12 m, and the dead inside 25 m as they always did (the infected
+   have their own fight: meleeThreat, ringSlots). One test for the arbiter's stop below and, armed men only (`armed`),
+   for the errands that would take him out of a firefight (medical.js, injuries.js): care under fire is fire. */
+P.contactThreat=function(u     ,reach         ,armed          ){
+ let best=null,bd=reach??this.engagementStandoff(u);
+ for(const id of u.seen||[]){
+  const e=this.entity(id);
+  if(!e||e.vehicle||e.team===u.team||(this.threatens?!this.threatens(e):!e.alive))continue;
+  /* a wounded man at his own wounds is covered, not fought (covered.ts) */
+  if(this.holdsAt&&this.holdsAt(u,e))continue;
+  const d=dist(u,e);
+  if(d>=bd)continue;
+  if(e.zombie){if(armed||d>=SOLDIER.closeHalt)continue;}
+  else{
+   if(this.canShoot&&!this.canShoot(e)&&(armed||d>=12))continue;
+   if(!(d<ONSIGHT.near||u.contactWith===e.id&&this.time-(u.contactAt??-99)<ONSIGHT.keep||this.onSightAware(e,u)))continue;
+  }
+  best=e;bd=d;
+ }
+ return best;
+};
+/* ...and whether that test is his: the mark, and the switch. */
+P.onSightHas=function(u     ){return ONSIGHT.on===true&&(!this.mindHas||this.mindHas(u,'onsight'));};  // (a battle loaded without mind-marks.js is the newest)
 P.closeThreat=function(u     ,s     ){
  if(s&&s.fire&&s.fire.mode==='hold')return null;
  const drill=this.sectionAI?.[u.squad]?.drill,rush=!!drill&&RUSH_DRILLS.has(drill);
+ /* In a rush, the men sent to a place to fire from (the team down and covering, ai-section.js boundSlots) are the rush's
+    fire: one who can see an armed man on his way to that place fights him from where he is. A bound that ran out of time
+    left its men walking on to the places it had meant to reach, the enemy in sight and no round fired past 25 m
+    (seed 56675947: 46 man-seconds of "Assault: down and firing while the others rush", walking). The men rushing keep
+    the rush's rule. */
+ const sight=(!rush||!!s&&s.posture!=='move')&&this.onSightHas(u)&&!this.onSightGoing(u,s);
+ if(sight)return this.contactThreat(u,Math.max(rush?SOLDIER.closeRush:SOLDIER.closeHalt,this.engagementStandoff(u)));
  if(drill&&!HALT_DRILLS.has(drill)&&!rush)return null;
  let best=null,bd=rush?SOLDIER.closeRush:SOLDIER.closeHalt;
  for(const id of u.seen||[]){
@@ -77,6 +154,23 @@ P.closeThreat=function(u     ,s     ){
   const next=e.path&&e.path[0];
   if(!(rush||e.zombie||d<12||next&&dist(next,u)<d-.1))continue;
   best=e;bd=d;
+ }
+ return best;
+};
+/* (On sight 7.395) A PUSH (an assault an aggressive commander will not let go to ground, slot.forced) went past an
+   armed man without a round: forced, the close stop above was skipped, and a man up and sprinting does not fire, so
+   Hidde Tjepkema ran at Gion Ca'Torcla from 16 m to 12 m, his rifle along his rush (same seed). An assault's last
+   metres are fire and movement in one man: inside `assaultFire` he goes at a walk with his weapon on the man and fires
+   as he goes (inside 25 m a walking man may: weapons.js), and one his trunk cannot carry round from his way (senses.js
+   reach) stops him on his feet, not on his face, until he is dealt with. */
+P.assaultThreat=function(u     ,s     ){
+ if(!this.onSightHas(u)||s&&s.fire&&s.fire.mode==='hold'||this.onSightGoing(u,s))return null;
+ let best=null,bd=ONSIGHT.assaultFire;
+ for(const id of u.seen||[]){
+  const e=this.entity(id);
+  if(!e||e.vehicle||e.zombie||(this.threatens?!this.threatens(e):!e.alive)||this.canShoot&&!this.canShoot(e))continue;
+  if(this.holdsAt&&this.holdsAt(u,e))continue;   // a wounded man at his own wounds is covered, not pushed onto (covered.ts)
+  const d=dist(u,e);if(d<bd){best=e;bd=d;}
  }
  return best;
 };
@@ -280,7 +374,8 @@ P.handToHand=function(u     ){
  if(u.mounted||u.dragging!=null||u.carried||u.treating!=null||u.buildSite)return false;
  let near=null,nd=Infinity;
  for(const id of u.seen||[]){
-  const e=this.entity(id);if(!e||!e.alive||e.vehicle||e.editorRemoved||e.prisoner)continue;
+  /* (On sight 7.395) and not one at his own wounds he is holding at gunpoint (covered.ts): he is not gone for */
+  const e=this.entity(id);if(!e||!e.alive||e.vehicle||e.editorRemoved||e.prisoner||this.holdsAt&&this.holdsAt(u,e))continue;
   const d=dist(u,e);if(d<nd){nd=d;near=e;}
  }
  /* Just out of sight round the pillar is not gone: the last place he was seen, a few seconds ago. */
@@ -543,17 +638,44 @@ P.executeSlot=function(u     ){
  const melee=this.meleeThreat(u);
  const live=threat&&!melee&&this.time-threat.time<20&&dist(u,threat)<SOLDIER.watchedWithin;
  const forced=this.forcedMan(u);
- const close=far&&!forced?this.closeThreat(u,s):null;
+ /* (On sight 7.395) a push (forced) does not go to ground for fire it can push through, but its men sent to a place to
+    fire from are its fire, and fight what they see on the way there like anybody's */
+ const fireSlot=s.posture!=='move'&&this.onSightHas(u);
+ const close=far&&(!forced||fireSlot)?this.closeThreat(u,s):null;
  if(close){
   u.path=[];u.rush=null;u.slotMoved=true;u.slotPace='walk';
   u.tacticalGoal={x:s.x,y:s.y};
+  const sight=this.onSightHas(u),d=dist(u,close),own=!!u.stanceOrder&&u.stanceOrder!=='auto';
   /* Not flat on his belly for something that is walking up to take hold of him: on a knee to shoot, and up
      on his feet once it is close. */
-  u.posture=u.stanceOrder&&u.stanceOrder!=='auto'?u.stanceOrder:melee?'stand':close.zombie?'crouch':this.firingPosture(u,close);
+  let posture=own?u.stanceOrder:melee?'stand':close.zombie?'crouch':this.firingPosture(u,close);
+  /* (On sight 7.395) ...nor for a rifleman inside thirty metres with nothing to lie behind (ONSIGHT above): flat in
+     the open he can see him from his belly, which is all the lowest-posture rule asks, and it is the wrong answer. */
+  if(sight&&!own&&posture==='prone'&&d<ONSIGHT.kneelWithin&&!this.protectedAt(u,close,'prone')&&this.viewFrom({x:u.x,y:u.y},close,'crouch'))posture='crouch';
+  u.posture=posture;
   u.angle=CinderDMath.atan2(close.y-u.y,close.x-u.x);
   this.firePlan(u,s,false);
-  u.intent='Contact close: stopped to deal with it';
+  u.intent=sight?'Contact, '+Math.round(d)+' m: stopped to fight him':'Contact close: stopped to deal with it';
+  if(sight){u.contactWith=close.id;u.contactAt=this.time;}
   return;
+ }
+ /* (On sight 7.395) A push with an armed man inside fifteen metres (assaultThreat): one his trunk can hold from his
+    way he fires on as he goes, at a walk; one it cannot stops him on his feet, turned to him, until he is dealt with. */
+ let pushOn=null;
+ if(far&&forced){
+  const e=this.assaultThreat(u,s);
+  if(e){
+   const p0=u.path.length?u.path[0]:s,at=CinderDMath.atan2(e.y-u.y,e.x-u.x);
+   if(Math.abs(wrapA(at-CinderDMath.atan2(p0.y-u.y,p0.x-u.x)))<=this.trunkReach(u,'walk'))pushOn=e;
+   else{
+    u.path=[];u.rush=null;u.slotMoved=true;u.slotPace='walk';u.tacticalGoal={x:s.x,y:s.y};
+    u.posture=u.stanceOrder&&u.stanceOrder!=='auto'?u.stanceOrder:'stand';
+    u.angle=at;
+    this.firePlan(u,s,false);
+    u.intent='Pushing in: stopped on his feet for the man '+Math.round(dist(u,e))+' m off';
+    return;
+   }
+  }
  }
  /* (7.310) A shot all but aimed is fired before he moves. A man down and covering whose team was called up went at once,
     his aim tenths of a second from done; moving, with his mark past 25 m, he does not fire (weapons.js), so the aim was
@@ -607,6 +729,7 @@ P.executeSlot=function(u     ){
    if(!u.path.length&&dist(u,s)>=3){u.noRouteUntil=this.time+8;u.slotPathAt=this.time+8;u.intent='No way through to his position';}
   }
   u.slotPace=u.rush&&u.rush.up?'sprint':s.pace||'walk';
+  if(pushOn)u.slotPace='walk';
   if(u.rush&&u.rush.up)u.crouchAlong=false;
   u.posture=u.stanceOrder&&u.stanceOrder!=='auto'?u.stanceOrder:
    s.pace==='slow'||u.crouchAlong||u.suppression>.5&&s.pace!=='sprint'&&!u.rush?'crouch':'stand';
@@ -614,7 +737,11 @@ P.executeSlot=function(u     ){
   /* A spot worked out to the hand's breadth — behind a tree trunk from the fire (trees.js) — is gone to
      exactly: the last metre off the grid, straight to it. Anywhere else within reach of his slot is his
      slot. */
-  const fine=(s.x%1||s.y%1)&&dist(u,s)>.2&&!this.blocked(s.x,s.y,.23);
+  /* (On sight 7.395) ...but not with an armed enemy in his sight: that last metre made him a man on the move, who does
+     not fire past 25 m (weapons.js) nor turn onto a man off his way (senses.js), and crawled on his belly it took three
+     seconds (Hidde Tjepkema, seed 56675947 at 60 s). He fights from where he is and steps into it after. */
+  const fine=(s.x%1||s.y%1)&&dist(u,s)>.2&&!this.blocked(s.x,s.y,.23)&&
+   !(this.onSightHas(u)&&this.armedInSight(u));
   u.path=fine?[{x:s.x,y:s.y}]:[];u.slotMoved=false;u.slotPace='walk';u.rush=null;
   u.tacticalGoal={x:s.x,y:s.y};
   const seen=(u.seen||[]).length?this.entity(u.seen[0]):null;
@@ -638,6 +765,7 @@ P.executeSlot=function(u     ){
   return;
  }
  this.firePlan(u,s,far);
+ if(pushOn)u.intent='Pushing in, firing as he goes at the man '+Math.round(dist(u,pushOn))+' m off';
 };
 /* Up to look and shoot, down to live. In a position with cover, a man stays at the height that
    protects him and comes up to the height that lets him see for a few seconds at a time — longer
@@ -687,7 +815,10 @@ P.firePlan=function(u     ,s     ,far     ){
     crate the other man had gone behind was out of ammunition when he came round it (Combined Arms 3.0). */
  /* (Heard twice 7.325) ...and never on a place only one of his section's men heard, or a crack's guess: he watches it. */
  const guess=!!(s.fire&&s.fire.mode==='area'&&s.fire.at&&this.firmFire&&!this.firmFire(u,s.fire.at));
- if(s.fire&&s.fire.mode==='area'&&s.fire.at&&!guess&&!u.conserving&&!far&&u.weapon!=='PISTOL'&&u.activeSlot!=='secondary'){
+ /* (On sight 7.395) ...and never on the place where a man of theirs lies at his own wounds, held at gunpoint
+    (covered.ts): rounds laid there are rounds into him */
+ const held=!!(s.fire&&s.fire.mode==='area'&&s.fire.at&&this.heldNear&&this.heldNear(u,s.fire.at));
+ if(s.fire&&s.fire.mode==='area'&&s.fire.at&&!guess&&!held&&!u.conserving&&!far&&u.weapon!=='PISTOL'&&u.activeSlot!=='secondary'){
   /* A man laying fire on a position keeps his point of aim on it: the report it came from moves by
      metres every time somebody says it again, and every move was a new target — so he began aiming
      again from nothing, and never fired (Honours 2.8). He re-lays when it has really moved. */
@@ -700,6 +831,7 @@ P.firePlan=function(u     ,s     ,far     ){
  if(!down){
   if(guess&&!u.seen.length&&!far)u.intent='Watching where it was heard, not firing on a guess';
   else if(s.why&&(!u.seen.length||far))u.intent=far&&u.crouchAlong?'Keeping low along the cover: '+s.why.charAt(0).toLowerCase()+s.why.slice(1):s.why;
+  else if(u.seen.length&&!far&&this.holdsAt&&u.seen.every((id     )=>{const e=this.entity(id);return !e||e.team===u.team||this.holdsAt(u,e);}))u.intent='Holding his fire: the man he sees has his hands on his own wounds';
   else if(u.seen.length&&!far)u.intent=s.fire&&s.fire.lifted?'Fire lifted: aimed shots only, clear of our assault':u.leanTo?'Engaging round the edge of his cover':'Engaging from his position';
  }
  if(s.grenade||!far)this.considerGrenade(u);

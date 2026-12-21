@@ -53,7 +53,19 @@ const FM     =S.fleshModel={on:true,version:1,
  crouch:.55,       // the least body height a man is handed back to his plan at (locomotion.ts: crouching)
  living:true,      // a man with no plan for his body starts from the living figure's pose (livingInto, below)
  infected:true,    // the infected's falls are their bodies' too (zbody.ts zFall -> fleshZFall)
- stats:{bodies:0,held:0,free:0,falls:0,lands:0,rises:0,crawls:0,pins:0,dropped:0,steps:0,rest:0}};
+ /* (Over the top 7.394) a man going over something on a fitted crossing has a held body for it, kept out of the solid
+    things round him (off: the pose alone, as before); its solids are looked for this far round the crossing's middle (m) */
+ cross:{on:true,reach:2.6,
+  mu:.6,           // (Over the top 7.394) of the weight on them: the most his hands and feet on a car push along it (EST: skin and soles on
+                   // painted steel)
+  pad:.025,        // m: a knee pad stands this far proud of his trouser leg (gl-world.ts: a soldier's hard-capped pad, EST)
+  touch:.03,       // m: a hand or foot this near the car's surface (past its own thickness) bears on it, or on the ground under
+                   // it; the body is held 3 mm off what it rests on (flesh.ts K.gap)
+  ride:.05,        // m: a hand or foot of the plan as near the car as it stood (none at all at this far) goes down with it
+  tau:.1},         // s: his centre of mass's acceleration, from the plan's last three steps, eased over this long (the fit's frames at
+                   // 30 Hz, differenced twice, gave 3.1 times his weight on a bonnet in one thirtieth of a second; a vault's
+                   // hands bear about once to one and a half times it, EST)
+ stats:{bodies:0,held:0,free:0,falls:0,lands:0,rises:0,crawls:0,pins:0,dropped:0,steps:0,rest:0,cross:0}};
 for(const L of [S.meleeSwitches||(S.meleeSwitches=[]),S.livingSwitches||(S.livingSwitches=[])])if(!L.includes('fleshModel'))L.push('fleshModel');
 const ON=()=>!!FM.on;
 
@@ -120,7 +132,7 @@ function boxOf(sim     ,F     ,o     ){
  let B=F.boxes.get(o);
  if(!B||B.w!==o.w||B.d!==o.d||B.ox!==o.x||B.oy!==o.y||B.oh!==o.h){
   const D=DM(),yaw=o.yaw||0,g=ground(sim,o.x,o.y)+(o.z||0);
-  B={x:o.x,y:o.y,hw:o.w*.5,hd:o.d*.5,c:yaw?D.cos(yaw):1,s:yaw?D.sin(yaw):0,z0:g,z1:g+(o.h>0?o.h:1),w:o.w,d:o.d,ox:o.x,oy:o.y,oh:o.h,seen:0};
+  B={x:o.x,y:o.y,hw:o.w*.5,hd:o.d*.5,c:yaw?D.cos(yaw):1,s:yaw?D.sin(yaw):0,z0:g,z1:g+(o.h>0?o.h:1),w:o.w,d:o.d,ox:o.x,oy:o.y,oh:o.h,seen:0,o};
   F.boxes.set(o,B);
  }
  return B;
@@ -260,6 +272,167 @@ function laidOut(sim     ,u     ,g     ,rj     ,W     ,man     ){
  for(let i=0;i<NJ;i++){const lo=g+(rj?rj[i]*.5:.04);if(W[i*3+2]<lo)W[i*3+2]=lo;}
  return true;
 }
+/* ---- over something (Over the top 7.394) --------------------------------------------------------------------------
+   A man going over a wall, out through a window or across a parked car on a fitted crossing (traverse.ts tv.vault,
+   vault.ts) has a held body for it from when he starts over (after the glass) until he is over: held to the pose the page
+   draws for him (ragdoll.ts traversePose, from the same record), and kept out of the solid things round him (flesh.ts
+   b.solids): the wall or the sill under his legs, the head of the window over him and its jambs, a parked car as its own
+   shape (car-shape.ts: its body to its waist and its glasshouse), not as the box the grid keeps for it, nor its engine
+   block, which is inside that shape. What his body was moved by is what the page adds to the pose it draws (u._tvb: off,
+   at this step's end, and off0, at the step's before; metres, in the world, for the body's sixteen joints), sent each
+   step as his close-fight body is (the crossing's own record goes a quarter second at a time). Before, the pose was all
+   there was, and a pose has no thickness: the shin of the man going out of a window was drawn through the sill's corner
+   in every one of 264 crossings, its line 7.6 cm in at the median. */
+const XBUILD=new WeakMap();
+/* his build as he is drawn (ragdoll.ts manBuild), once */
+function crossBuild(sim     ,u     ){
+ let build=XBUILD.get(u);
+ if(!build){build=root.CinderRagdoll.manBuild?root.CinderRagdoll.manBuild(u,sim.poseBuild?sim.poseBuild(u):null):null;XBUILD.set(u,build);}
+ return build;
+}
+const XARG     ={x:0,y:0,g:0,dir:0,cx:0,cy:0,kind:'',top:0,open:0,depth:0,p:0,build:null,weapon:null,weaponId:null,phase:0,vault:null};
+function crossing(sim     ,u     ){
+ const c=u._tv,FC=FM.cross;
+ return !!(FC&&FC.on&&c&&c.go&&c.vault&&u.alive&&!u.incapacitated&&!u.zombie&&sim.time>=c.t0+c.tg&&root.CinderVault&&root.CinderRagdoll&&root.CinderRagdoll.traversePose);
+}
+/* his crossing's pose at this step (the page's poseTraverse, with the battle's numbers), as his sixteen joints in his frame */
+function crossInto(sim     ,r     ){
+ if(!lpReady())return false;
+ const u=r.u,c=u._tv,A=XARG;
+ /* posed as he is drawn: his name's build with his body record's over it (ragdoll.ts manBuild, as gl-world.ts buildOf) */
+ const build=crossBuild(sim,u);
+ const pc=u.pace,w=pc==='sprint'?10.5:pc==='run'?8.8:pc==='slow'?4.2:6.4;
+ A.x=u.x;A.y=u.y;A.g=ground(sim,c.cx,c.cy);A.dir=c.dir;A.cx=c.cx;A.cy=c.cy;A.kind=c.kind;A.top=c.top;A.open=c.open;A.depth=c.depth;
+ A.p=clamp((sim.time-c.t0-c.tg)/c.T,0,1);A.build=build;A.weapon=u.weapon;A.weaponId=u.weaponId;A.phase=sim.time*w+u.id*1.7;A.vault=c.vault;
+ root.CinderRagdoll.traversePose(LP,A);
+ if(!laidOut(sim,u,r.g,r.b.rj,LW,true))return false;
+ toFrame(u,LW,r.Jp,r.g);
+ return true;
+}
+/* The solid things round his crossing, into r.solids (records kept from step to step in r.spool). */
+function crossSolids(sim     ,r     ){
+ const u=r.u,c=u._tv,F=stateOf(sim),L=boxesNear(sim,F,c.cx,c.cy,FM.cross.reach,null);
+ const out=r.solids||(r.solids=[]),pool=r.spool||(r.spool=[]);out.length=0;
+ r.car=null;
+ if(L)for(const B of L){
+  const o=B.o;
+  if(!o||o.engine)continue;
+  if(o.fixture==='car'&&o.carBody&&root.CinderCarShape){
+   /* (Over the top 7.394) the car on its own springs, as it stands this step (parked.ts) */
+   const v=sim.parkedOf?sim.parkedOf(o):null;
+   if(v&&!r.car)r.car=v;
+   carSolids(sim,o,B,out,pool,v);continue;
+  }
+  const S=FL.boxSolid(pool[out.length]||(pool[out.length]={P:null,m:0,x:0,y:0,z:0,R:0,o:null}),B);
+  S.o=o;out.push(S);
+ }
+ return out;
+}
+/* A parked car as two solids, its body to its waist and its glasshouse, with the numbers it is drawn with (car-shape.ts;
+   box-geom.ts SHAPES.car: the body 4 cm in from its ends and 3 cm from its sides), on the ground under it. Its planes are
+   written in its own axes (q forward along its length to its front, t across it, z up from its base) and turned into the
+   world. */
+const CPL=new Float64Array(32);let CPN=0;
+function cpl(a        ,b        ,c        ,d        ){const l=Math.hypot(a,b,c);CPL[CPN*4]=a/l;CPL[CPN*4+1]=b/l;CPL[CPN*4+2]=c/l;CPL[CPN*4+3]=d/l;CPN++;}
+const PLN=[0,0,0,0],CMV=[0,0,0];
+function carSolids(sim     ,o     ,B     ,out       ,pool       ,v     ){
+ const K=root.CinderCarShape.of(o),along=o.w>=o.d,cs=B.c,sn=B.s,f=K.f;
+ const qx=(along?cs:-sn)*f,qy=(along?sn:cs)*f,tx=along?-sn:cs,ty=along?cs:sn,ox=B.x,oy=B.y,oz=B.z0;
+ const put=(q        ,t        ,z        ,R        )=>{
+  const S=pool[out.length]||(pool[out.length]={P:null,m:0,x:0,y:0,z:0,R:0,o:null,rest:null});
+  const P=S.P&&S.P.length>=CPN*4?S.P:(S.P=new Float64Array(32));
+  for(let i=0;i<CPN;i++){const a=CPL[i*4],b=CPL[i*4+1],c=CPL[i*4+2],nx=a*qx+b*tx,ny=a*qy+b*ty;
+   P[i*4]=nx;P[i*4+1]=ny;P[i*4+2]=c;P[i*4+3]=CPL[i*4+3]+nx*ox+ny*oy+c*oz;}
+  S.m=CPN;S.x=ox+q*qx+t*tx;S.y=oy+q*qy+t*ty;S.z=oz+z;S.R=R;S.o=o;out.push(S);
+  /* its shape as it was put (S.rest: what the plan, fitted to the car as it stands parked, is measured against), then
+     moved as the car has moved on its springs since */
+  const R0=S.rest||(S.rest={P:new Float64Array(32),m:0});R0.P.set(P);R0.m=CPN;
+  if(v&&v.rest&&PKM()){const K2=PKM();for(let i=0;i<CPN;i++){K2.plane(v,P[i*4],P[i*4+1],P[i*4+2],P[i*4+3],PLN);P[i*4]=PLN[0];P[i*4+1]=PLN[1];P[i*4+2]=PLN[2];P[i*4+3]=PLN[3];}
+   K2.moved(v,S.x,S.y,S.z,CMV);S.x+=CMV[0];S.y+=CMV[1];S.z+=CMV[2];}
+ };
+ const hl=K.L/2-.04,hw=K.W/2-.03,zw=K.zw,H=K.H,rise=H-zw,qF=K.sF*f,qT=K.sT*f,qR=K.sR*f,qB=K.sB*f,wb=K.wb,wt=K.wt;
+ CPN=0;cpl(1,0,0,hl);cpl(-1,0,0,hl);cpl(0,1,0,hw);cpl(0,-1,0,hw);cpl(0,0,1,zw);cpl(0,0,-1,0);
+ put(0,0,zw/2,Math.hypot(hl,hw,zw/2));
+ /* the glasshouse: its floor at the waist, its roof, the windscreen through (qF, waist) and (qT, roof), the rear screen
+    through (qB, waist) and (qR, roof), its sides through (wb, waist) and (wt, roof) */
+ CPN=0;cpl(0,0,-1,-zw);cpl(0,0,1,H);
+ cpl(rise,0,qF-qT,rise*qF+(qF-qT)*zw);cpl(-rise,0,qR-qB,-rise*qB+(qR-qB)*zw);
+ cpl(0,rise,wb-wt,rise*wb+(wb-wt)*zw);cpl(0,-rise,wb-wt,rise*wb+(wb-wt)*zw);
+ put((qF+qB)/2,0,(zw+H)/2,Math.hypot((qF-qB)/2,wb,rise/2));
+}
+const PKM=()=>S.parkedModel&&S.parkedModel.on?S.parkedModel:null;
+/* How far the point (x, y, z) is out of the car's shape (S.rest: as it was put; else as it stands), over its solids in the
+   body's list: no further than the reach checked (`far`) where none is near */
+const ENDS=[JJ.LWR,JJ.RWR,JJ.LAN,JJ.RAN];
+function offCar(b     ,o     ,x        ,y        ,z        ,rest         ,far        ){
+ let d=far;
+ if(b.solids)for(const Sd of b.solids)if(Sd.o===o){const g=FL.solidOut(rest&&Sd.rest?Sd.rest:Sd,x,y,z);if(g<d)d=g;}
+ return d;
+}
+/* His hands and feet on a car ride it as it gives under them (parked.ts PK.moved: how far the point of it under each has
+   gone): each as near the car's shape as the plan puts it, all the way at its surface and not at all from cross.ride out.
+   The plan is fitted to the car as it stands parked; what he is held to is the pose on the car as it stands now. Measured
+   by where each is, not by the take's own marks of a hand or foot planted, which do not say on what (the first foot of
+   a vault planted on the road counted as on the car). */
+function rideCar(sim     ,r     ){
+ const v=r.car,K2=PKM(),T=r.T,b=r.b,R=FM.cross.ride;
+ if(!v||!v.rest||!K2)return;
+ for(const j of ENDS){
+  const x=T[j*3],y=T[j*3+1],z=T[j*3+2],d=offCar(b,v.kerbside,x,y,z,true,R)-b.rj[j],w=d<=0?1:d>=R?0:1-d/R;
+  if(!(w>0))continue;
+  K2.moved(v,x,y,z,CMV);T[j*3]+=CMV[0]*w;T[j*3+1]+=CMV[1]*w;T[j*3+2]+=CMV[2]*w;
+ }
+}
+/* His weight on the car he goes over (parked.ts PK.load), from the plan he is held to. What holds him up is what his
+   weight and his speeding up and slowing down take, F = m (g + a), a the plan's centre of mass's acceleration (its last
+   three steps; m with all he carries). The car bears the share of it that the lever rule gives between his feet on the
+   ground and what of him is on the car (along his line: all of it with no foot on the ground, none with nothing on the
+   car), shared among his hands and feet on it by how much each is on it, at each one's place; along it, no more than
+   cross.mu of the weight. A car he is not on is told so, and comes back up on its springs. */
+const GRAV=9.81,NOLOAD       =[];
+function crossLoad(sim     ,r     ,dt        ){
+ const v=r.car,K2=PKM();if(!v||!K2)return;
+ const u=r.u,b=r.b,T=r.T,m=b.m,c=u._tv;
+ if(!c||!(dt>0)){K2.load(sim,v,NOLOAD);return;}
+ let M=0,cx=0,cy=0,cz=0;
+ for(let i=0;i<NJ;i++){const mi=m[i];M+=mi;cx+=mi*T[i*3];cy+=mi*T[i*3+1];cz+=mi*T[i*3+2];}
+ cx/=M;cy/=M;cz/=M;
+ const H=r.cc||(r.cc=new Float64Array(9));H.copyWithin(0,3);H[6]=cx;H[7]=cy;H[8]=cz;r.ccn=(r.ccn||0)+1;
+ const As=r.as||(r.as=new Float64Array(3));
+ if(r.ccn>=3){const k=1/(dt*dt),e=1-Math.exp(-dt/FM.cross.tau);
+  As[0]+=((H[6]-2*H[3]+H[0])*k-As[0])*e;As[1]+=((H[7]-2*H[4]+H[1])*k-As[1])*e;As[2]+=((H[8]-2*H[5]+H[2])*k-As[2])*e;}
+ const ax=As[0],ay=As[1],az=As[2];
+ const mass=b.mass,fz=mass*(az+GRAV);
+ if(!(fz>0)){K2.load(sim,v,NOLOAD);return;}
+ let fx=mass*ax,fy=mass*ay;const fh=Math.hypot(fx,fy),most=FM.cross.mu*fz;if(fh>most){fx*=most/fh;fy*=most/fh;}
+ const D=DM(),e0=D.cos(c.dir),e1=D.sin(c.dir),P=b.p,along=(x        ,y        )=>(x-u.x)*e0+(y-u.y)*e1;
+ /* on it: each hand and foot of the body as held within cross.touch of the car's shape as it stands; on the ground: a
+    foot within it of the ground */
+ const on       =[],tc=FM.cross.touch;let wc=0,xc=0,wg=0,xg=0;
+ for(const j of ENDS){
+  const x=P[j*3],y=P[j*3+1],z=P[j*3+2],rj=b.rj[j];
+  if(offCar(b,v.kerbside,x,y,z,false,1)-rj<tc){on.push(j,1);wc++;xc+=along(x,y);}
+  else if((j===JJ.LAN||j===JJ.RAN)&&z-ground(sim,x,y)<rj+tc){wg++;xg+=along(x,y);}
+ }
+ if(!(wc>0)){K2.load(sim,v,NOLOAD);return;}
+ xc/=wc;
+ let share=1;
+ if(wg>0){xg/=wg;const span=xc-xg;share=Math.abs(span)>.05?clamp((along(cx,cy)-xg)/span,0,1):.5;}
+ const list       =[];
+ for(let i=0;i<on.length;i+=2){const j=on[i],k=share*on[i+1]/wc;list.push({x:P[j*3],y:P[j*3+1],z:P[j*3+2]-b.rj[j],fx:-fx*k,fy:-fy*k,fz:-fz*k});}
+ K2.load(sim,v,list);
+ FM.stats.carLoad=Math.max(FM.stats.carLoad||0,fz*share);
+}
+/* What his body was moved by, for the page: a fresh record each step (never written into once sent). */
+function publishCross(sim     ,r     ,t     ){
+ /* his crossing gone between this step's planning and now (decided 2026-12-20: a bout of the arena threw here on a null
+    crossing, the battle stopped dead): nothing moved him off a pose, and the page draws his own */
+ if(!r.u._tv){r.u._tvb=null;return;}
+ const u=r.u,c=u._tv,o=u._tvb,D=r.b.D,off=new Float32Array(N3);
+ for(let j=0;j<N3;j++)off[j]=D[j];
+ u._tvb={t0:c.t0,t,off,off0:o&&o.t0===c.t0?o.off:off};
+}
+
 /* One of the infected as the page draws it while it has no body (gl-world.ts glZombie: ragdoll.ts zombiePose), from what
    the battle has for it: its kind and build, its gait's phase at its kind's cadence (RD.ZRATE), whether it is going
    anywhere, at a man, staggering or screaming, and the limbs it limps on (zbody.ts u.zb, read as the page reads it).
@@ -734,6 +907,9 @@ function stepAll(sim     ,dt     ){
  const A=sim._bodyActive,t=sim.time;
  if(A&&A.size)for(const u of A)if(u&&u.cqc&&!u.cqc.rest&&!u.zombie&&!u.isRow&&!REC.get(u)&&!kept(u))need(sim,u);
  if(sim.zFightWants&&sim._zFighters)for(const z of sim._zFighters)if(z&&!REC.get(z)&&!kept(z)&&sim.zFightWants(z)&&!(FM.infected===false&&offFeet(z)))need(sim,z);
+ /* (Over the top 7.394) and a man starting over something on a fitted crossing (one already held is held to it) */
+ const TR=sim._tvS;
+ if(FM.cross&&FM.cross.on&&TR&&TR.crossers&&TR.crossers.size)for(const id of TR.crossers){const u=sim.unitById?sim.unitById(id):sim.units[id];if(u&&!kept(u)&&crossing(sim,u)){const r=need(sim,u);if(r.b.mode!==2&&!r.cross){r.cross=true;r.b.he=0;r.b.pad=S.wearsPads&&S.wearsPads(sim,u,crossBuild(sim,u))?FM.cross.pad:0;}}}
  const G=sim._flesh;if(!G||!G.list.length)return;
  WORLD.ground=(x     ,y     )=>ground(sim,x,y);WORLD.sim=sim;
  const live=G.live;live.length=0;
@@ -746,7 +922,11 @@ function stepAll(sim     ,dt     ){
    r.g=ground(sim,u.x,u.y);
    const c=u.cqc,mine=c&&c===r.cq;
    let has=false;
-   if(r.inf){
+   if(r.cross){
+    /* over, or stopped short: let go (the page goes on from the pose it last drew him in) */
+    if(!crossing(sim,u)){if(u._tvb)u._tvb=null;if(r.car&&PKM())PKM().load(sim,r.car,NOLOAD);drop(sim,r);n--;continue;}
+    has=crossInto(sim,r);
+   }else if(r.inf){
     has=planInto(sim,r);
     /* nothing wants it fighting any more (z-fight.ts) and it is on its feet: its body is let go of after a moment */
     if(has&&!limp&&(mode==='up'||mode==='stagger'||mode==='crawl')&&sim.zFightWants&&!sim.zFightWants(u)){
@@ -763,8 +943,12 @@ function stepAll(sim     ,dt     ){
    if(limp){/* let go below, as he is */}
    else if(has){
     toWorld(u,r.Jp,r.T,r.g);
-    if(b.mode===0){FL.hold(b,r.T);u._solid=1;r.fresh=true;}else FL.plan(b,r.T);
+    if(r.cross&&r.car)rideCar(sim,r);
+    /* (Over the top 7.394) a crossing's forearm ends at his wrist: a hand flat on a sill or a bonnet lies along it,
+       not on out along his forearm as a fist does (flesh.ts b.he) */
+    if(b.mode===0){FL.hold(b,r.T);if(r.cross)b.he=0;else u._solid=1;r.fresh=true;}else FL.plan(b,r.T);
     r.idle=0;
+    if(r.cross)b.solids=crossSolids(sim,r);
    }else if(b.mode===0){drop(sim,r);n--;continue;}
    else{
     /* nothing holds him to a plan any more (he has walked off, the fight is over): kept until his body is still */
@@ -774,7 +958,7 @@ function stepAll(sim     ,dt     ){
    }
    b.dt=dt;
    hits(sim,r);
-   if(limp||!r.inf&&(mode==='down'||mode==='falling')||r.inf&&(mode==='falling'||mode==='down'&&!u.zcrawl)){
+   if(!r.cross&&(limp||!r.inf&&(mode==='down'||mode==='falling')||r.inf&&(mode==='falling'||mode==='down'&&!u.zcrawl))){
     /* the infected's falls by the old clock (S.fleshModel.infected false): no body takes them */
     if(r.inf&&FM.infected===false){drop(sim,r);n--;continue;}
     /* put out or killed on his feet, or a fall the balance made before his body was there to take it */
@@ -827,6 +1011,7 @@ function stepAll(sim     ,dt     ){
    if(r.inf&&u.zcrawl&&u.posture!=='prone')u.posture='prone';
   }
   if(b.mode===2&&b.asleep&&r.restPub>=2&&u.cqc===r.cq){r.cq.t=t;FM.stats.rest++;continue;}
+  if(r.cross){publishCross(sim,r,t);crossLoad(sim,r,dt);FM.stats.cross++;continue;}
   publish(sim,r,t);
   r.restPub=b.mode===2&&b.asleep?(r.restPub||0)+1:0;
  }
@@ -834,7 +1019,7 @@ function stepAll(sim     ,dt     ){
 }
 if(S.onStepEnd)S.onStepEnd('flesh',function(          dt     ){
  if(!(dt>0))return;
- if(!this._flesh&&!(this._bodyActive&&this._bodyActive.size)&&!(this._zFighters&&this._zFighters.size))return;
+ if(!this._flesh&&!(this._bodyActive&&this._bodyActive.size)&&!(this._zFighters&&this._zFighters.size)&&!(this._tvS&&this._tvS.crossers&&this._tvS.crossers.size))return;
  stepAll(this,dt);
 });
 })(typeof globalThis!=='undefined'?globalThis:this);

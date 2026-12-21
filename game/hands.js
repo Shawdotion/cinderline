@@ -1748,6 +1748,9 @@ S.carryOf=function(sim     ,u     ,t     ){
  /* (The base 7.92) running flat out for his life with nothing to shoot at: the rifle trailed in one hand. Out of his tent with the
     danger on him (camp.ts u.campRush, the first minute of it) or running for a seat once the base is given up (evacuate.ts) */
  if(u.pace==='sprint'&&(u.campRush&&sim&&sim.time-u.campRush.t<60||u.mountTarget!=null&&sim&&sim.evac&&sim.evac.phase==='going')&&(t-(u.shotAt??-99))>=1.4&&u.aimTarget==null)return 'trail';
+ /* (On sight 7.395) a man covering a wounded enemy holds his weapon as safe as he feels: on his sights, at the high
+    ready or at the low ready (covered.ts P.coverHim) */
+ if(u.coverHold&&u.coverOn!=null&&sim&&sim.time-(u.coverAt??-99)<.8)return u.coverHold;
  if((t-(u.shotAt??-99))<1.4||u.aimTarget!=null)return 'aim';
  /* (Kick and port 7.125, S.portModel: the drawing reads it, nothing in a step) down behind his cover with nothing to shoot
     (ai-soldier.js peekPosture's coverDown): the gun held in close and upright, clear of the cover over him and of the

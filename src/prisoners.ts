@@ -274,6 +274,9 @@ P.resolveSurrender=function(){
  for(const u of this.units){
   if(!u.alive||u.zombie||u.pw||u.editorRemoved||u.manual||u.corneredDecision)continue;
   if(u.lastStand||u.escortDuty||u.guardDuty)continue;
+  /* (On sight 7.395) A man with his hands on his own wounds finishes his dressing before he answers anybody: nobody puts
+     his hands up from a tourniquet. The men covering him call on him the moment it is on (covered.ts). */
+  if(u.treating===u.id&&S.coverModel&&S.coverModel.on===true&&(!this.mindHas||this.mindHas(u,'cover')))continue;
   /* The same four conditions, cheapest first. They are all required and none of them has a
      side effect, so the order changes nothing but the cost: the sight lines — a ray to every
      enemy within overrun range, for every man, every step — are only cast for a man who has
@@ -320,18 +323,26 @@ P.resolveSurrender=function(){
   }
   if(over.length<PW.overrunBy)continue;
   u.corneredDecision=true;
-  const person=this.ensurePerson?.(u);
-  const traits=person&&person.traits||{composure:.5,discipline:.5};
-  /* Composure is what keeps him fighting when it is hopeless; discipline is what keeps him
-     fighting when he has been told to. A man high in both goes down shooting. */
-  /* ...and whom he would be giving himself up to, and what his own army expects of him (factions.js). */
-  const resolve=traits.composure*.6+traits.discipline*.55+(dry?0:.25)+(bleeding?-.2:0)+
-   (this.surrenderResolve?this.surrenderResolve(u,over[0].team):0);
-  if(resolve>.72){u.lastStand=true;u.intent='Cut off: fighting where he stands';continue;}
-  sq=null;
-  this.takePrisoner(u,over[0].team,'surrendered');
-  this.log('SURRENDER',(person?.name||'A soldier')+' is cut off and has put his weapon down.');
+  if(this.yieldOrFight(u,over,'cut off'))sq=null;
  }
+};
+/* His answer, cut off with them standing over him (above), or called on with a rifle on him the moment his own dressing
+   is on (covered.ts, On sight 7.395): true, he has given himself up; false, he fights where he is. One weighing for both,
+   so a man is the same man whichever way the moment comes. */
+P.yieldOrFight=function(u: any,over: any,how: any){
+ const dry=!u.noFirearm&&(u.ammoState==='BLACK'||u.ammoState==='RED'||(u.rounds<=0&&(u.reserveRounds||0)<=0));
+ const bleeding=!!(u.vitals&&(u.vitals.blood<.78||u.wounds&&u.wounds.length>=2));
+ const person=this.ensurePerson?.(u);
+ const traits=person&&person.traits||{composure:.5,discipline:.5};
+ /* Composure is what keeps him fighting when it is hopeless; discipline is what keeps him
+    fighting when he has been told to. A man high in both goes down shooting. */
+ /* ...and whom he would be giving himself up to, and what his own army expects of him (factions.js). */
+ const resolve=traits.composure*.6+traits.discipline*.55+(dry?0:.25)+(bleeding?-.2:0)+
+  (this.surrenderResolve?this.surrenderResolve(u,over[0].team):0);
+ if(resolve>.72){u.lastStand=true;u.intent=how==='called'?'Called on to give himself up: fighting where he lies':'Cut off: fighting where he stands';return false;}
+ this.takePrisoner(u,over[0].team,'surrendered');
+ this.log('SURRENDER',(person?.name||'A soldier')+(how==='called'?' has his dressing on, a rifle on him, and puts his hands up.':' is cut off and has put his weapon down.'));
+ return true;
 };
 /* The men by squares C a side (a metre more than the radius R), keyed by column and row; men not at a finite place are
    left out, as no radius can hold them. Made for one weighing of the surrenders and dropped after it. */

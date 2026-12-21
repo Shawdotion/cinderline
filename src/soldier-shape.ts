@@ -125,6 +125,15 @@ shape.later.push(...`
 shape.later.push(...['workParty','partyFill','inBed','carry2','pairJob'].filter(f=>!shape.fields.includes(f)&&!shape.later.includes(f)));
 /* (Through the glass 7.345) the binoculars he carries (attach.ts binosOf: a kind's key, null for none) */
 shape.later.push(...['binos'].filter(f=>!shape.fields.includes(f)&&!shape.later.includes(f)));
+/* (On sight 7.395) the man he stopped to fight and when (ai-soldier.ts contactThreat) */
+shape.later.push(...['contactWith','contactAt'].filter(f=>!shape.fields.includes(f)&&!shape.later.includes(f)));
+/* (On sight 7.395) a wounded enemy held at gunpoint (covered.ts): on the man covering, whom, since when, his last think on
+   it and how he holds his weapon; on the man covered, by whom and when, when he was last seen at his wounds, and the call */
+shape.later.push(...['coverOn','coverAt','coverSince','coverHold','coveredBy','coveredAt','coverSeenAtWork','coverCall'].filter(f=>!shape.fields.includes(f)&&!shape.later.includes(f)));
+/* (cold.ts) the pace of his clotting in the cold (the lethal triad; trades.ts clotWounds reads it): written the first time
+   a man is cold enough, and undeclared it gave that man a layout of his own (the woodland skirmish, about 102 s; found
+   2026-12-20). Undefined until then, as cold.ts and trades.ts test for. */
+shape.later.push(...['coldClot'].filter(f=>!shape.fields.includes(f)&&!shape.later.includes(f)));
 /* (The halter 7.330) the Foundry's halter on his head (halter.ts): the drone's id while it is on him, and the record of
    what it has done to him */
 shape.later.push(...['halter','haltered'].filter(f=>!shape.fields.includes(f)&&!shape.later.includes(f)));
@@ -181,6 +190,8 @@ shape.later.push(...['mountTarget','embusUntil','embarkRouteAt','embarkBest','em
 shape.later.push(...['_solid'].filter(f=>!shape.fields.includes(f)&&!shape.later.includes(f)));
 /* (Each hand) his own two hands, each where it is and what it holds, and the eye they are placed from (grips.ts) */
 shape.later.push(...['ownHands'].filter(f=>!shape.fields.includes(f)&&!shape.later.includes(f)));
+/* (Over the top 7.394) what his solid body was moved by while he goes over something (flesh-men.ts publishCross) */
+shape.later.push(...['_tvb'].filter(f=>!shape.fields.includes(f)&&!shape.later.includes(f)));
 /* And the battle's own: the fields the battle gains as it is fought (its caches, its indexes, its counters, the
    systems made at their first use), from the same 18 battles. sim.js declares each the battle has nowhere yet, on
    itself or its prototype, as its making ends. */
@@ -208,5 +219,6 @@ CinderSim.Simulation.battleShape=`
   firingRange rangeTargets rangeStrikes _gunN _magN
   _kitUse _packCall
   _mateHands
+  _parked parkedSprung
 `.trim().split(/\s+/);
 })();

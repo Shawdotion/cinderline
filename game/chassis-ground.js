@@ -1531,6 +1531,8 @@
   let CURB      = null;
   CH.contacts = function (sim     , b     , v     , h        )       {
     if (!GM.on) return;
+    /* (Over the top 7.394) a parked car on its springs stands in its own boxes, and meets nothing else (parked.ts) */
+    if (v.kerbside) return;
     CURB = b;
     const g = scratchOf(sim, b, v);
     const fresh = g.time !== sim.time;

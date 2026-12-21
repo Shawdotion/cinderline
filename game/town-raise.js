@@ -437,6 +437,8 @@ function raiseCars(sim     ,plan     ,rect     ,town     ,seed     ){
   /* The body (concealment) and the engine block at one end (cover). */
   const body=sim.object(x,y,w,d,1.45,'steel',260);body.fixture='car';body.carBody=true;
   const along=w>=d,front=mix(seed,c.id)&1?1:-1,L=Math.max(w,d),Wd=Math.min(w,d);
+  /* (Over the top 7.393) its front is its engine's end, for the drawing and for where a man goes over it (car-shape.ts) */
+  body.face=along?(front>0?'e':'w'):(front>0?'s':'n');
   const ex=along?x+front*(L/2-.6):x,ey=along?y:y+front*(L/2-.6);
   const eng=sim.object(ex,ey,along?1:Wd-.4,along?Wd-.4:1,.8,'steel',900,.25);eng.fixture='engine';eng.engine=true;
   const rec={id:sim.townCars.length,household:c.household,owner:c.owner,building:c.building,home:c.home,at:c.at,keys:c.keys,keysWith:c.keysWith,

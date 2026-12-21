@@ -45,13 +45,27 @@
 'use strict';
 const {Simulation:S,dist,clamp}=CinderSim,P=S.prototype;
 const D=CinderDMath;
+/* (Over the top 7.393) a parked car's shape (car-shape.ts, loaded before this file) */
+const CS=(globalThis       ).CinderCarShape||(typeof require==='function'?require('./car-shape.js'):null);
+const carShaped=(o     )=>TV.shape.on&&CS&&o.fixture==='car';
+/* (Over the top 7.393) recorded crossings (vault.ts, loaded before this file) */
+const VT=(globalThis       ).CinderVault||(typeof require==='function'?require('./vault.js'):null);
 
 const TV     ={
  on:true,
  maxTop:2.5,                 // m: nothing taller is a crossing for anybody alone (an unaided man's hands over the top, EST)
  furnitureTop:1.3,           // m: furniture over this (a wardrobe, a rack) is not climbed (EST)
  depthMax:{low:3.5,high:2.5},// m across: low things (to 1.35 m) are climbed onto and across further than high ones (EST)
- bonnet:1.0,                 // m: a car is crossed over its bonnet or boot (a saloon's 0.9-1.05 m, EST)
+ bonnet:1.0,                 // m: a car is crossed over its bonnet or boot (a saloon's 0.9-1.05 m, EST); with shape on, its own
+ /* (Over the top 7.393) shape: a car is crossed where it is crossed, at the height of its top across it there, the
+    drawing's car (car-shape.ts): its bonnet and boot at 0.87 m, its roof at 1.45 m, the screens between; its engine
+    block, inside it, under its bonnet. Off: any car at `bonnet`, its engine block a crossing of its own at 1.05 m. */
+ shape:{on:true},
+ /* (Over the top 7.393) vault: a crossing over (a step, a vault, a window he can go through on his feet) is a recorded
+    man's, chosen and fitted for it (vault.ts): he is moved along the fitted path, his body raised with its hips (P.bodyK,
+    P.bodyVolumes), and drawn on it. What it is made from is kept on the crossing (tv.vault). Off: the profile below, and
+    the hand-made poses. */
+ vault:{on:true},
  open:{min:.5,pack:.12},     // m: the least opening a man folds through; more with a pack on (EST)
  under:{min:.45,pack:.12,crawl:.35,down:1.5,up:1.2},  // m gap; m more with a pack; m/s low crawl; s to get down, up (EST)
  stepLeg:.6,vaultLeg:1.35,   // of his leg (hip height): stepped over below the first, vaulted below the second (EST)
@@ -95,7 +109,7 @@ const TV     ={
 };
 const fresh=()=>({surveys:0,links:0,windows:0,glazed:0,crossings:0,byKind:{},byWho:{soldier:0,police:0,civilian:0},waits:0,
  glass:0,cuts:0,refused:0,helped:0,waitTurn:0,waitCover:0,beside:0,aborted:0,tumbles:0,beaten:0,player:0,searches:0,linkSteps:0,
- stacked:0,filed:0});
+ stacked:0,filed:0,fitted:0});
 TV.stats=fresh();
 S.traverseModel=TV;
 {const L=S.livingSwitches||(S.livingSwitches=[]);if(!L.includes('traverseModel'))L.push('traverseModel');}
@@ -145,7 +159,11 @@ function classify(sim     ,o     ){
   if(below||t>4)return;
   o.trav=true;o._tvk='under';o._tvTop=0;o._tvOpen=z;o._tvD=t;o._tvGlass=0;
  }else{
-  const car=o.fixture==='car',eff=car?Math.min(top,TV.bonnet):top;
+  const car=o.fixture==='car';
+  /* (Over the top 7.393) a car's lowest way over is its bonnet or boot, its own; an engine block inside a car is under
+     its bonnet, and is crossed with it (o._tvCar) */
+  let eff=car?carShaped(o)?z+CS.of(o).zw:Math.min(top,TV.bonnet):top;
+  if(o.engine&&TV.shape.on&&CS){let body     =null;eachNear(sim,o.x-HX(o),o.y-HY(o),o.x+HX(o),o.y+HY(o),(p     )=>{if(!body&&p!==o&&p.fixture==='car'&&p.carBody&&p.hp>0&&cover(o,p)>.8)body=p;});if(body){o._tvCar=body;eff=(body.z||0)+CS.of(body).zw;}}
   if(eff>TV.maxTop)return;
   if(o.furniture&&top>TV.furnitureTop)return;
   if(t>(eff<=1.35?TV.depthMax.low:TV.depthMax.high))return;
@@ -287,7 +305,7 @@ function objAt(sim     ,x     ,y     ,r     ){
  eachNear(sim,x-r,y-r,x+r,y+r,(o     )=>{
   if(!o.trav||!(o.hp>0)||(o.z||0)>=1.8)return;
   if(o.yaw?!CinderSim.boxNear(o,x,y,r):Math.abs(x-o.x)>=o.w/2+r||Math.abs(y-o.y)>=o.d/2+r)return;   // (Walls at any angle) in its own frame
-  const v=(o._tvTop||0)+(o._tvk==='window'?1:0);if(v>bt){bt=v;best=o;}
+  const v=o._tvCar&&TV.shape.on?-1:(o._tvTop||0)+(o._tvk==='window'?1:0);if(v>bt){bt=v;best=o;}   // (Over the top 7.393) a car, not the engine inside it
  });
  return best;
 }
@@ -316,12 +334,14 @@ P.travSearch=function(u     ){
   let m=sg.tvo;if(!m)m=sg.tvo=new Map();
   let o=m.get(k);if(o===undefined){o=objAt(sim,mx,my,r);m.set(k,o);}
   if(!o)return 0;
-  let v=memo.get(o);
+  /* (Over the top 7.393) a car is priced at its height across it at this point: over its bonnet, its boot, its roof */
+  const car=carShaped(o),top=car?(o.z||0)+CS.crossTop(o,mx,my):o._tvTop,mk=car?-1-(o.id*64+Math.round(top*20)):o;
+  let v=memo.get(mk);
   if(v===undefined){
-   const t=easy&&!(o._tvk==='over'&&o._tvTop<=TV.stepLeg*c.leg)||shutTo(sim,u,o)?Infinity
-    :o._tvTop>c.reachTop-TV.margin&&o._tvk!=='under'&&o._tvTop>TV.vaultLeg*c.leg?Infinity:crossTime(c,o._tvk,o._tvTop,o._tvOpen,o._tvD);
+   const t=easy&&!(o._tvk==='over'&&top<=TV.stepLeg*c.leg)||shutTo(sim,u,o)?Infinity
+    :top>c.reachTop-TV.margin&&o._tvk!=='under'&&top>TV.vaultLeg*c.leg?Infinity:crossTime(c,o._tvk,top,o._tvOpen,o._tvD);
    v=t<Infinity?Math.max(0,(t+(o._tvGlass?TV.glass.clear:0))*TV.walk*ex-o._tvN)/o._tvN:Infinity;
-   memo.set(o,v);
+   memo.set(mk,v);
   }
   TV.stats .linkSteps++;
   return v;
@@ -408,14 +428,24 @@ function aheadTurned(sim     ,u     ,path     ,o     ,objs     ,found     ,first
  if(sim.blocked(ex,ey,.23)){ex=exit.x;ey=exit.y;}
  return{at:found,exit:{x:ex,y:ey},idx,objs,ux,uy};
 }
+/* (Over the top 7.393) The highest a car's top is across it along his line from where he stands to where he comes off:
+   what he gets over (its bonnet's 0.87 m, its roof's 1.45 m, the screen's slope between). */
+function lineTop(o     ,u     ,e     ){
+ let m=CS.of(o).zw;
+ const n=Math.max(2,Math.ceil(Math.hypot(e.x-u.x,e.y-u.y)/.1));
+ for(let i=0;i<=n;i++){const x=u.x+(e.x-u.x)*i/n,y=u.y+(e.y-u.y)*i/n;if(CS.topAt(o,x,y)>0)m=Math.max(m,CS.crossTop(o,x,y));}
+ return m;
+}
 /* What the structures on the line make of it, together. */
 function stretch(L     ,u     ){
  let k='over',H=0,O=Infinity,glass=[],under=true,hedge=true,depth=0;
  for(const o of L.objs){
+  /* (Over the top 7.393) an engine block is under its car's bonnet, crossed with the car */
+  if(o._tvCar&&TV.shape.on&&L.objs.includes(o._tvCar))continue;
   if(o._tvk!=='under')under=false;
   if(o._tvk!=='push')hedge=false;
   if(o._tvk==='window')k='window';
-  if(o._tvk!=='under'){H=Math.max(H,o._tvTop);O=Math.min(O,o._tvOpen);}
+  if(o._tvk!=='under'){H=Math.max(H,carShaped(o)?(o.z||0)+lineTop(o,u,L.exit):o._tvTop);O=Math.min(O,o._tvOpen);}
   else O=Math.min(O,o._tvOpen);
   if(o._tvGlass)glass.push(o);
   depth=Math.max(depth,o._tvD);
@@ -443,6 +473,18 @@ function profile(c     ,p     ){
 }
 S.traverseProfile=profile;
 function slotKey(o     ,x     ,y     ){let along;if(o.yaw){const q=toLoc(o,x,y);along=o.w>=o.d?q[0]+o.w/2:q[1]+o.d/2;}else along=o.w>=o.d?x-(o.x-o.w/2):y-(o.y-o.d/2);return o.id*64+Math.max(0,Math.min(63,Math.floor(along/1.2)));}   // (Walls at any angle) along a turned one's own length
+/* (Over the top 7.393) where what he crosses begins and ends on his line, from its middle (tv.cx, tv.cy) along tv.dir:
+   its own faces, which his feet and hands go on. st.D is the share of his move the crossing takes (the hand-made poses
+   spread over it), twice a window wall's thickness where he starts a step out. Null where his line misses it. */
+function faces(L     ,tv     ,a0        ,a1        ){
+ const F0=D.cos(tv.dir),F1=D.sin(tv.dir),objs=L.objs.filter((o     )=>o._tvk!=='under'&&!(o._tvCar&&L.objs.includes(o._tvCar)));
+ let an=Infinity,af=-Infinity;
+ for(let a=a0;a<=a1;a+=.02){
+  const x=tv.cx+F0*a,y=tv.cy+F1*a;
+  for(const o of objs)if(o.yaw?CinderSim.boxNear(o,x,y,0):Math.abs(x-o.x)<o.w/2&&Math.abs(y-o.y)<o.d/2){if(a<an)an=a;af=a;break;}
+ }
+ return an<=af?[an-.01,af+.01]:null;
+}
 function begin(sim     ,u     ,L     ,st     ,c     ,how     ,helper      ){
  const kind=kindOf(st,c);
  let T=crossTime(c,st.k,helper?Math.max(.5,st.H-TV.boost.lift):st.H,st.O,st.D);
@@ -465,6 +507,16 @@ function begin(sim     ,u     ,L     ,st     ,c     ,how     ,helper      ){
   glass:st.glass,rush,path:u.path,idx:L.idx,slot:key,squad:u.squad,post0:sim.postureWant?sim.postureWant(u):u.posture,player:how==='player',broke:false,
   helper:helper?helper.id:null};
  if(helper){helper._tv={go:false,help:true,since:sim.time,until:sim.time+tg+up+T,who:u.id};TV.stats .helped++;}
+ /* (Over the top 7.393) a recorded crossing for it, where one fits (not with a leg up: a helper's hands are not in any
+    take): what its fit is made from, which the battle and the page each make the same fit from (vault.ts planFor) */
+ if(TV.vault.on&&VT&&!helper){
+  const pb=sim.poseBuild?sim.poseBuild(u):null,F0=D.cos(tv.dir),F1=D.sin(tv.dir);
+  const aFrom=(tv.from.x-tv.cx)*F0+(tv.from.y-tv.cy)*F1,aTo=(tv.to.x-tv.cx)*F0+(tv.to.y-tv.cy)*F1,fc=faces(L,tv,aFrom,aTo);
+  const q     ={t0:tv.t0,seed:u.id,kind,H:st.H,D:st.D,O:st.O,T,aFrom,aTo,h:pb?pb.h:1,w:pb?pb.w:1,lk:pb&&pb.leg||1,leg:c.leg,load:c.load,still:tg+up>0};
+  if(fc){q.an=fc[0];q.af=fc[1];}
+  const pl=VT.planFor(q);
+  if(pl){(tv       ).vault=q;tv.rise=Math.max(tv.rise,pl.rise);TV.stats .fitted++;}
+ }
  u._tv=tv;
  R.slots.set(key,u.id);R.active++;R.crossers.add(u.id);
  if(u.squad!=null)R.busySquad.set(u.squad,(R.busySquad.get(u.squad)||0)+1);
@@ -626,7 +678,9 @@ function stepCrossing(sim     ,u     ,dt     ,tv     ){
   if(sim.postureNow)sim.postureNow(u,tv.kind==='under'?'prone':tv.kind==='step'||tv.kind==='push'?(sim.postureWant?sim.postureWant(u):u.posture)==='prone'?'crouch':(sim.postureWant?sim.postureWant(u):u.posture):'stand');}
  const p=Math.min(1,(el-tv.tg)/tv.T);
  tv.p=p;
- const pr=profile(tv,p);
+ /* (Over the top 7.393) on the fitted path where there is one: the drawn man's hips, his body raised with them */
+ const pl=tv.vault&&VT?VT.planFor(tv.vault):null;
+ const pr=pl?VT.path(pl,p*tv.T):profile(tv,p);
  tv.lift=pr.lift;
  u.x=tv.from.x+(tv.to.x-tv.from.x)*pr.a;u.y=tv.from.y+(tv.to.y-tv.from.y)*pr.a;
  u._lx=u.x;u._ly=u.y;

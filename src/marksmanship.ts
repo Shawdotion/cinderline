@@ -150,6 +150,32 @@ P.isEngaging=function(shooter: any,at: any,now: any){
  return 1;
 };
 
+/* (On sight 7.395) DANGER: how soon this man could put a round into him. The score above weighed range against the
+   gun's whole reach (38 points over 500 m for a carbine), so a man 8 m off was worth four points more than one at 60 m,
+   less than a standing posture's twelve, and a man with his rifle on him who had not fired yet was worth nothing for it:
+   a blue rifleman stayed on a red at 40 m while two reds a few metres away brought their rifles onto him (the arena,
+   seed unknown, 46 s). What kills a man soonest is the nearest enemy with his weapon on him: the closer, the larger the
+   man he is aiming at and the shorter his aim (Fitts' law, fire-pace.ts), and a muzzle pointed at you is a thing you see.
+   Points: gain x min(1, near/d) x how he is facing (his muzzle on him, weapon up: 1; facing his way: .6; neither: .25;
+   firing at him: 1), times the role's care for threats. Inside 15 m a rifleman's is 64 points, at 60 m 16, at 150 m 6:
+   it decides close, and leaves far fights to the score as it was. Mark 'danger'. */
+const DANGER: any=S.dangerModel={on:true,
+ near:15,     // m: inside this he is as dangerous as he can be
+ gain:40,     // points at full danger, before the role's threat weight
+ muzzle:.3,   // rad: his weapon this close to the line to him, and up (raise.ts), is on him
+ facing:.9,   // rad: his face this close to it is looking his way
+ up:.6};      // raise.ts: this far up is up
+if(S.mindMark)S.mindMark({key:'danger',label:'Shoots the danger first',edition:'7.395',date:'2026-12-20',model:DANGER,
+ what:'The nearest enemy with his weapon on him is shot first: a danger score (near/d, his muzzle and his face) joins the target choice.'});
+const wrapD=(a: number)=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a;};
+P.dangerOf=function(u: any,v: any,d: number,now: number){
+ if(!v||v.vehicle||(this.threatens&&!this.threatens(v)))return 0;
+ if(!v.zombie&&this.canShoot&&!this.canShoot(v))return 0;
+ const look=v.facing??v.angle,off=look==null?Math.PI:Math.abs(wrapD(Math.atan2(u.y-v.y,u.x-v.x)-look));
+ const face=off<DANGER.muzzle&&(v.raise??1)>=DANGER.up?1:off<DANGER.facing?.6:.25;
+ return DANGER.gain*Math.min(1,DANGER.near/Math.max(.5,d))*Math.max(face,this.isEngaging(v,u,now));
+};
+
 P.selectTarget=function(u: any,candidates: any){
  if(!candidates||!candidates.length)return null;
  if(candidates.length===1)return candidates[0];
@@ -157,6 +183,7 @@ P.selectTarget=function(u: any,candidates: any){
  const reach=spec?.range||400;
  const doctrine=DOCTRINE[u.role]||DOCTRINE[u.weapon]||DOCTRINE.default;
  const now=this.time;
+ const danger=DANGER.on===true&&!u.vehicle&&(!this.mindHas||this.mindHas(u,'danger'));
  let best=null,bestScore=-Infinity;
  for(const v of candidates){
   const d=dist(u,v);
@@ -185,7 +212,7 @@ P.selectTarget=function(u: any,candidates: any){
      who swapped every time the list of faces changed fired once in three seconds and hit nothing
      (Honours 2.8). He changes for something clearly better: much closer, or shooting at him. */
   const onHim=u.aimTarget===v.id&&this.time-(u.aimPoint?.t??-99)<2?(now>=(u.aimReady||0)?16:10):0;
-  const score=range+exposure+value+threat+armour+spent+onHim;
+  const score=range+exposure+value+threat+armour+spent+onHim+(danger?this.dangerOf(u,v,d,now)*doctrine.threat:0);
   if(score>bestScore){bestScore=score;best=v;}
  }
  return best||candidates[0];

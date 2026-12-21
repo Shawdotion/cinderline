@@ -1074,6 +1074,8 @@ function parkCar(sim     ,x     ,y     ,alongX     ,seed     ){
  if(!(x>3&&y>3&&x<sim.map.w-3&&y<sim.map.h-3))return false;
  const body=sim.object(x,y,alongX?L:Wd,alongX?Wd:L,1.45,'steel',260,0);body.fixture='car';body.carBody=true;
  const f=seed&1?1:-1,ex=alongX?x+f*(L/2-.6):x,ey=alongX?y:y+f*(L/2-.6);
+ /* (Over the top 7.393) its front is its engine's end, for the drawing and for where a man goes over it (car-shape.ts) */
+ body.face=alongX?(f>0?'e':'w'):(f>0?'s':'n');
  const eng=sim.object(ex,ey,alongX?1:Wd-.4,alongX?Wd-.4:1,.8,'steel',900,.25);eng.fixture='engine';eng.engine=true;
  return true;
 }

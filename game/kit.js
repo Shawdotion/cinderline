@@ -328,6 +328,15 @@ const LIMBS     ={thigh:[0,0],shin:[0,0],upper:[0,0],fore:[0,0],foreBare:[0,0],n
 /* His limbs as drawn, m across: thigh (hip, knee), shin (knee, boot top), upper (shoulder, elbow), fore (elbow, wrist; his
    sleeve), foreBare (the same with the sleeve rolled up), neck, hips (the bar across his hip joints). b: his body record
    (sim.bodyOf(u)); kind: KM.clothes's. Written into out (one shared object if none is given: read it at once). */
+/* (Over the top 7.394) Whether he wears knee pads, as he is drawn and as his solid body has them: his army's dress has them
+   (factions.ts dress: pad, and the share of its men who wear them, pads, each by his own draw from his build, b.seed), or
+   without a dress of its own, most of ours (his build's own draw, b.pads) and none of theirs. b: ragdoll.ts manBuild. */
+S.wearsPads=function(sim     ,u     ,b     ){
+ if(!u||u.vip||!b)return false;
+ const key=u.faction||(sim&&sim.factionKey?sim.factionKey(u.team):null),f=key&&S.factions?S.factions[key]:null,fd=f&&f.dress;
+ if(fd)return !!fd.pad&&((b.seed*3.17)%1+1)%1<(fd.pads??0);
+ return u.team===0&&!!b.pads;
+};
 S.limbsOf=function(b     ,kind     ,out      ){
  const o=out||LIMBS,DM=S.dressedModel;
  if(!DM.on){const O=DM.old;for(const k of ['thigh','shin','upper','fore','foreBare']){o[k][0]=O[k][0];o[k][1]=O[k][1];}o.neck=O.neck;o.hips=O.hips;return o;}

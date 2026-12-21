@@ -320,6 +320,11 @@ P.casualtyCare=function(u: any){
  /* Under a FORCED order the commander has said the job matters more than the men doing it: he
     presses on, and the casualties are for whoever comes behind. */
  if(this.forcedMan?.(u)){if(u.errand&&u.errand.care!=null)u.errand=null;return false;}
+ /* (On sight 7.395) Care under fire is fire: with an armed man in his sight who is his to fight (ai-soldier.js
+    contactThreat), he does not leave the fight for a casualty, and a man on his way to one stops and fights. The
+    wounded man's own dressing is his (above), and somebody out of the fight goes. He went, and came back to his place,
+    and went, every second or two, under the eyes of the man who had shot the casualty (seed 56675947 at 73 s). */
+ if(this.onSightHas?.(u)&&this.contactThreat(u,undefined,true)){if(u.errand&&u.errand.care!=null)u.errand=null;return false;}
 
  // 4. Somebody else's.
  const patient=this.findCasualty(u);

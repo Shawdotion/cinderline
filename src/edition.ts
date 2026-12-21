@@ -3229,7 +3229,17 @@
    steelMark): a point's slit as long as the blade is wide where it stopped, an edge's cut the chord of the part at its
    depth, and the steel wet as far as it went in. The blows meet a body where it is: each box is carried with the part of
    the body it is (body.ts bodyParts). See UPDATE-COLDSTEEL-7392.md and test-coldsteel-7392.cjs. */
-const EDITION='7.392';
+/* On sight 7.395: contact is fought on sight. An armed enemy a man can see, looking his way, firing, coming at him or
+   close, stops him and is fought out to the range he would choose to fight at (ai-soldier.ts contactThreat: every
+   drill's first lesson, return fire, get down, then think); the man whose muzzle is on him is shot before a nearer one
+   looking away (marksmanship.ts dangerOf); care waits while the fire is on (medical.ts, injuries.ts). A wounded enemy
+   with his hands on his own wounds is covered, not shot: one or two men watch him finish, the weapon on him, up or low
+   by how safe each feels, then call on him to give himself up, and he answers by the weighing an overrun man makes
+   (covered.ts, prisoners.ts yieldOrFight). Each habit is a mark (mind-marks.ts), so a side can be fought as any
+   edition's mind (the arena's MIND row, tools/ai/bout.cjs, notes/ai/LADDER.md), and a developer's monitor, WHY, says
+   of any man why he is or is not firing (why.ts, why-ui.ts; loaded with ?dev only). See UPDATE-ONSIGHT-7395.md and
+   test-onsight-7395.cjs. (7.394 is the second part of Over the top.) */
+const EDITION='7.395';
 window.CINDERLINE_EDITION=EDITION;
 function show(folder: any){
  /* The interface shell (ui-shell.js) draws its own brand in the header; the page's original one is

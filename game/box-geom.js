@@ -174,6 +174,8 @@ BG.extent=function(p     ){
    box a picket. Colours are EST: what such things are painted in a Line town.
    ================================================================================================================== */
 const TAU=Math.PI*2,EPS=1e-6;
+/* (Over the top 7.393) a parked car's shape, shared with the battle (car-shape.ts) */
+const CAR     =(root       ).CinderCarShape||(typeof require==='function'?require('./car-shape.js'):null);
 /* a repeatable number in [0, 1) from two integers: a building's palette, a car's paint, a gondola's goods */
 function hash2(a     ,b     ){let h=Math.imul((a|0)^0x27d4eb2d,0x165667b1)^Math.imul((b|0)+0x3c6ef372,0x85ebca77);h^=h>>>15;h=Math.imul(h,0x2c1b3c6d);h^=h>>>12;h=Math.imul(h,0x297a2d39);h^=h>>>15;return(h>>>0)/4294967296;}
 BG.hash=hash2;
@@ -325,11 +327,13 @@ const SHAPES     ={
   }
  },
  car(K     ,o     ){
-  const L=K.L,W=K.W,H=K.H,f=faceSign(o,K.along,hash2(o.id,7)<.5?1:-1),col=o.tint||CAR_COLOURS[Math.floor(hash2(o.id,3)*CAR_COLOURS.length)];
-  const r=Math.min(.33,H*.23),tw=Math.min(.22,W*.13),ws=L*.32,zs=r*.6,zw=H*.6;
+  /* (Over the top 7.393) its shape is car-shape.ts's, which the battle reads for where a man goes over it: the waist, the
+     screens and the roof are where his hands and feet go; its front is its own (the battle's engine end) */
+  const L=K.L,W=K.W,H=K.H,f=CAR.faceSign(o,K.along,CAR.hash2(o.id,7)<.5?1:-1),col=o.tint||CAR_COLOURS[Math.floor(hash2(o.id,3)*CAR_COLOURS.length)];
+  const C=CAR.dims(L,W,H,f),r=Math.min(.33,H*.23),tw=Math.min(.22,W*.13),ws=L*.32,zs=r*.6,zw=C.zw;
   K.box(-L/2+.04,-W/2+.03,zs,L/2-.04,W/2-.03,zw,col);
   /* the glasshouse: the roof set back, the screens sloping to it (local s mirrored by f, so its front is +f) */
-  const sF=L*.2*f,sT=L*.02*f,sR=-L*.22*f,sB=-L*.34*f,wb=W/2-.07,wt=W/2-.2,nz1=Math.abs(sF-sT),nz2=Math.abs(sB-sR);
+  const sF=C.sF,sT=C.sT,sR=C.sR,sB=C.sB,wb=C.wb,wt=C.wt,nz1=Math.abs(sF-sT),nz2=Math.abs(sB-sR);
   K.quad([sF,-wb,zw],[sF,wb,zw],[sT,wt,H],[sT,-wt,H],[f*(H-zw),0,nz1],DARK,GLASS0);
   K.quad([sT,-wt,H],[sT,wt,H],[sR,wt,H],[sR,-wt,H],[0,0,1],col);
   K.quad([sR,-wt,H],[sR,wt,H],[sB,wb,zw],[sB,-wb,zw],[-f*(H-zw),0,nz2],DARK,GLASS0);
