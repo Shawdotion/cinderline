@@ -38,17 +38,18 @@ const clamp=(v        ,a        ,b        )=>v<a?a:v>b?b:v;
 /* ---- what a wall can be made of ------------------------------------------------------------------------------------
    Each with the battle's own material and strength for it: the arena's panels and barriers (arena.ts), a house's walls
    (district-gen.ts), the fixtures of the field (battlefield.ts S.fixtures). `look` is the arena's surface; a stuff
-   without one is drawn by its material, as a district's walls are. hp is a wall's; one that a round comes through keeps
+   without one is drawn by its material, as a district's walls are, in its own brick (`bond`, metres along and up) and
+   colour (`tint`, over the country's masonry) where it says them. hp is a wall's; one that a round comes through keeps
    the figure its own maker gives it. */
 const STUFF     ={
  panel:{label:'Hall panel',material:'concrete',hp:9000,h:2.6,th:.2,look:'panel',tint:PAL.wall,note:'The arena\'s own. Nothing comes through it.'},
  barrier:{label:'Low barrier',material:'concrete',hp:9000,h:1.05,th:.35,look:'barrier',tint:PAL.barrier,note:'Waist high: fire over it, go over it.'},
  steel:{label:'Steel plate',material:'steel',hp:9000,h:1.15,th:.12,look:'steel',tint:PAL.steel,note:'Bonded steel. Stops a round, takes a stroke.'},
- brick:{label:'Brick',material:'brick',hp:300,h:2.8,th:.4,note:'A house\'s outer wall. A cannon opens it.'},
+ brick:{label:'Brick',material:'brick',hp:300,h:2.8,th:.4,tint:'#d68079',bond:[.24,.11],note:'A house\'s outer wall. A cannon opens it.'},
  block:{label:'Concrete',material:'concrete',hp:420,h:2.8,th:.35,note:'Poured. Harder than brick.'},
  timber:{label:'Timber',material:'wood',hp:60,h:2.4,th:.16,note:'Hides a man; does not save him.'},
  stud:{label:'Plasterboard',material:'frame',hp:50,h:2.6,th:.14,partition:true,note:'A partition. Rounds go straight through.'},
- low:{label:'Garden wall',material:'brick',hp:200,h:1.1,th:.35,fixture:'lowwall',note:'Brick, to kneel behind.'},
+ low:{label:'Garden wall',material:'brick',hp:200,h:1.1,th:.35,fixture:'lowwall',tint:'#d68079',bond:[.24,.11],note:'Brick, to kneel behind.'},
  stone:{label:'Drystone',material:'stone',hp:260,h:1.2,th:.55,fixture:'drystone',note:'A field wall.'},
  sandbags:{label:'Sandbags',material:'sand',hp:220,h:1,th:.7,fixture:'sandbags',note:'Stops rifle fire, and goes up in minutes.'},
  bund:{label:'Earth bank',material:'sand',hp:900,h:1.3,th:2.2,fixture:'bund',note:'Pushed-up earth.'},
@@ -105,13 +106,15 @@ S.mapProps=PROPS;
 /* ---- who a group is ------------------------------------------------------------------------------------------------
    By the roles the battle makes men of (modes.ts newInfantry; arsenal.js's rows), in the order they are made. A group
    of more men than its list goes round it again after the first (a section has one gunner to every four or five). */
+/* `lead`: which of them leads it, where that is not the senior man. The leader has the radio, and its handset takes both his
+   hands for the nine seconds of a report: in a team about one weapon it is not the man on the weapon who has it. */
 const WHO     ={
  rifles:{label:'Riflemen',roles:['RIFLE'],n:4},
  section:{label:'A section',roles:['RIFLE','MG','RIFLE','RIFLE','MEDIC','RIFLE','AT','RIFLE'],n:8},
  fireteam:{label:'A fire team',roles:['RIFLE','MG','RIFLE','GRENADIER'],n:4},
- gun:{label:'Machine gun team',roles:['MG','RIFLE'],n:2},
- antitank:{label:'Anti-tank team',roles:['AT','RIFLE'],n:2},
- sniper:{label:'Sniper pair',roles:['SNIPER','SCOUT'],n:2},
+ gun:{label:'Machine gun team',roles:['MG','RIFLE'],n:2,lead:1},
+ antitank:{label:'Anti-tank team',roles:['AT','RIFLE'],n:2,lead:1},
+ sniper:{label:'Sniper pair',roles:['SNIPER','SCOUT'],n:2,lead:1},
  marksman:{label:'Marksman',roles:['MARKSMAN'],n:1},
  breachers:{label:'Breachers',roles:['BREACHER','ENGINEER','RIFLE','RIFLE'],n:4},
  scouts:{label:'Scouts',roles:['SCOUT'],n:2},
@@ -241,7 +244,7 @@ const KIND     ={
   if(i.ruin===true)o.ruin=true;const r=roomsOf(i.rooms);if(r){o.rooms=r;o.doors=doorsOf(i.doors,r.length);o.windows=doorsOf(i.windows,r.length,true);}return o;},
  /* a building's plan over walls drawn on the table: its kind, whether it has a roof, and the plan where one is given */
  plan(i     ){const o     ={t:'plan',...at(i),w:num(i.w,1,200,8),d:num(i.d,1,200,8),kind:typeof i.kind==='string'&&RK.test(i.kind)?i.kind:'house'};if(i.roof===true)o.roof=true;
-  if(i.raw===true){o.raw=true;const r=roomsOf(i.rooms);if(r){o.rooms=r;o.doors=doorsOf(i.doors,r.length);}}return o;},
+  if(i.raw===true){o.raw=true;put(o,'of',i.of!=null?int(i.of,0,4294967295,0):null);const r=roomsOf(i.rooms);if(r){o.rooms=r;o.doors=doorsOf(i.doors,r.length);}}return o;},
  tree(i     ){const T=TREES();return{t:'tree',...at(i),k:T.includes(i.k)?i.k:T[0],seed:int(i.seed,0,1e9,1)};},
  wood(i     ){const T=TREES(),o     ={t:'wood',...at(i),r:num(i.r,2,200,12),seed:int(i.seed,0,1e9,1),dens:num(i.dens,.1,3,1)};if(T.includes(i.k))o.k=i.k;return o;},
  bush(i     ){return{t:'bush',...at(i),r:num(i.r,.3,6,1.2),h:num(i.h,.3,4,1.6)};},
@@ -339,9 +342,28 @@ S.mapClean=function(d     ){
    legs: [{x0, y0, x1, y1, th, h, open: [{s, w, how, sill, head}]}] with s along the leg. Hands back buildings:
    [{x, y, w, d, rooms: [{id, x0, y0, x1, y1, area, ..}], doors, windows}] in the shape house-plan.ts lays one and cqc.ts
    reads one. A wall under a man's height closes nothing: he sees and steps over it. */
-const RM=S.mapRoomModel={cell:.25,wallH:1.7,least:2.4,most:420,side:.9,cells:1500000};
+const RM=S.mapRoomModel={cell:.25,wallH:1.7,least:2.4,most:420,side:.9,open:.3,cells:4000000,long:120};
+/* Only walls that touch can close a room between them. So the walls are sorted into the knots that touch, and each knot is
+   looked at on a sheet of its own: a village costs what its houses cost, however far apart they lie, and a house at the far
+   end of two kilometres is seen as finely as one alone. A yard with a hut standing free in it is one knot (the yard may be
+   a room round the hut); a wall longer than any room's (a base's, a street's) ties nothing together, and is given to each
+   knot it passes as the piece of it that passes there. */
 S.mapRooms=function(legs       ){
- const W=legs.filter(l=>l.h>=RM.wallH&&Math.hypot(l.x1-l.x0,l.y1-l.y0)>.05);
+ const W=legs.filter(l=>l.h>=RM.wallH&&Math.hypot(l.x1-l.x0,l.y1-l.y0)>.05),far=W.filter(l=>Math.hypot(l.x1-l.x0,l.y1-l.y0)>RM.long),A=far.length?W.filter(l=>!far.includes(l)):W;
+ const B=A.map(l=>{const g=l.th/2+.3;return[Math.min(l.x0,l.x1)-g,Math.min(l.y0,l.y1)-g,Math.max(l.x0,l.x1)+g,Math.max(l.y0,l.y1)+g];}),P=A.map((_,i)=>i),find=(i        )=>{while(P[i]!==i)i=P[i]=P[P[i]];return i;};
+ let live          =[];for(const i of [...A.keys()].sort((a,b)=>B[a][0]-B[b][0])){const b=B[i];live=live.filter(j=>B[j][2]>=b[0]);for(const j of live)if(B[j][1]<=b[3]&&B[j][3]>=b[1])P[find(i)]=find(j);live.push(i);}
+ const by=new Map            ();A.forEach((l,i)=>{const r=find(i),b=B[i],k=by.get(r);if(!k)by.set(r,{b:b.slice(),l:[l]});else{k.l.push(l);k.b=[Math.min(k.b[0],b[0]),Math.min(k.b[1],b[1]),Math.max(k.b[2],b[2]),Math.max(k.b[3],b[3])];}});
+ let K=[...by.values()];const size=(k     )=>(k.b[2]-k.b[0])*(k.b[3]-k.b[1]);
+ for(let more=true;more;){more=false;K.sort((p,q)=>p.b[0]-q.b[0]);
+  for(let i=0;i<K.length;i++){const p=K[i];if(p)for(let j=i+1;j<K.length;j++){const q=K[j];if(!q)continue;if(q.b[0]>p.b[2])break;
+   if(q.b[1]<=p.b[3]&&q.b[3]>=p.b[1]&&Math.max(size(p),size(q))<=RM.most*4){p.l.push(...q.l);p.b=[Math.min(p.b[0],q.b[0]),Math.min(p.b[1],q.b[1]),Math.max(p.b[2],q.b[2]),Math.max(p.b[3],q.b[3])];K[j]=null;more=true;}}}
+  K=K.filter(Boolean);}
+ for(const k of K)for(const l of far){const L=Math.hypot(l.x1-l.x0,l.y1-l.y0),ux=(l.x1-l.x0)/L,uy=(l.y1-l.y0)/L;let a=0,e=L;
+  for(const [o,u,lo,hi] of [[l.x0,ux,k.b[0]-1,k.b[2]+1],[l.y0,uy,k.b[1]-1,k.b[3]+1]]){if(Math.abs(u)<1e-9){if(o<lo||o>hi)e=-1;continue;}const s=(lo-o)/u,t=(hi-o)/u;a=Math.max(a,Math.min(s,t));e=Math.min(e,Math.max(s,t));}
+  if(e-a>.1)k.l.push({...l,x0:l.x0+ux*a,y0:l.y0+uy*a,x1:l.x0+ux*e,y1:l.y0+uy*e,open:(l.open||[]).filter((q     )=>q.s>a&&q.s<e).map((q     )=>({...q,s:q.s-a}))});}
+ return K.sort((p,q)=>p.b[1]-q.b[1]||p.b[0]-q.b[0]).flatMap(k=>knot(k.l));
+};
+function knot(W       )       {
  if(W.length<2)return[];
  let bx0=1e9,by0=1e9,bx1=-1e9,by1=-1e9;for(const l of W){bx0=Math.min(bx0,l.x0,l.x1);by0=Math.min(by0,l.y0,l.y1);bx1=Math.max(bx1,l.x0,l.x1);by1=Math.max(by1,l.y0,l.y1);}
  bx0=Math.floor(bx0)-1;by0=Math.floor(by0)-1;bx1=Math.ceil(bx1)+1;by1=Math.ceil(by1)+1;
@@ -361,7 +383,12 @@ S.mapRooms=function(legs       ){
  const mine=(k        ,n        )=>g[k]===n;
  for(let n=1;n<space.length;n++){const q=space[n];if(q.area<RM.least||q.area>RM.most)continue;
   let i0=nx,j0=ny,i1=-1,j1=-1;for(let j=0;j<ny;j++)for(let i=0;i<nx;i++)if(mine(j*nx+i,n)){if(i<i0)i0=i;if(i>i1)i1=i;if(j<j0)j0=j;if(j>j1)j1=j;}
-  const w=i1-i0+1,h=j1-j0+1,free=new Uint8Array(w*h);let left=0;for(let j=0;j<h;j++)for(let i=0;i<w;i++)if(mine((j+j0)*nx+i+i0,n)){free[j*w+i]=1;left++;}
+  const w=i1-i0+1,h=j1-j0+1,free=new Uint8Array(w*h);let left=0,other=0;for(let j=0;j<h;j++)for(let i=0;i<w;i++){const v=g[(j+j0)*nx+i+i0];if(v===n){free[j*w+i]=1;left++;}else if(v!==-1)other++;}
+  /* A stub of wall that juts into a space, or stands in the middle of it, hides a man and does not make two rooms: where
+     nothing but walls is in the way of its being square, and none of them all but shuts it across, it is one room. A
+     partition with a gap left in it is two. */
+  let thin=1;for(let i=0;i<w;i++){let k=0;for(let j=0;j<h;j++)k+=free[j*w+i];thin=Math.min(thin,k/h);}for(let j=0;j<h;j++){let k=0;for(let i=0;i<w;i++)k+=free[j*w+i];thin=Math.min(thin,k/w);}
+  if(left>=w*h*.6&&other<=w*h*.02&&thin>=RM.open&&w*c>=RM.side&&h*c>=RM.side){q.rects.push({x0:bx0+i0*c,y0:by0+j0*c,x1:bx0+(i1+1)*c,y1:by0+(j1+1)*c,n});continue;}
   for(let pass=0;pass<5&&left*c*c>RM.least&&left>q.cells*.08;pass++){
    /* the largest rectangle of free cells, by the heights over each row (a stack of rising heights) */
    const H=new Int32Array(w+1);let best=0,B=[0,0,0,0];
@@ -377,7 +404,7 @@ S.mapRooms=function(legs       ){
  const wallAt=(x        ,y        )=>{const i=Math.floor((x-bx0)/c),j=Math.floor((y-by0)/c);return i>=0&&j>=0&&i<nx&&j<ny&&g[j*nx+i]===-1;};
  for(const q of space)if(q)for(const r of q.rects){const mx=(r.x0+r.x1)/2,my=(r.y0+r.y1)/2;
   const out=(x        ,y        ,dx        ,dy        )=>{let t=0;while(t<1.2&&wallAt(x+dx*(t+c/2),y+dy*(t+c/2)))t+=c;return t/2;};
-  const o     ={id:rooms.length,space:q.n,ix0:r.x0,iy0:r.y0,ix1:r.x1,iy1:r.y1,x0:r.x0-out(r.x0,my,-1,0),x1:r.x1+out(r.x1,my,1,0),y0:r.y0-out(mx,r.y0,0,-1),y1:r.y1+out(mx,r.y1,0,1)};
+  const o     ={id:rooms.length,space:q.n,part:(r.x1-r.x0)*(r.y1-r.y0)/q.area,ix0:r.x0,iy0:r.y0,ix1:r.x1,iy1:r.y1,x0:r.x0-out(r.x0,my,-1,0),x1:r.x1+out(r.x1,my,1,0),y0:r.y0-out(mx,r.y0,0,-1),y1:r.y1+out(mx,r.y1,0,1)};
   o.cx=(o.x0+o.x1)/2;o.cy=(o.y0+o.y1)/2;rooms.push(o);}
  if(!rooms.length)return[];
  const inR=(x        ,y        )=>rooms.find(r=>x>r.ix0-.05&&x<r.ix1+.05&&y>r.iy0-.05&&y<r.iy1+.05);
@@ -389,13 +416,20 @@ S.mapRooms=function(legs       ){
    if(!a&&!b||a===b)continue;
    if(q.how==='window'||q.how==='port'){const r=a||b;windows.push({axis,x,y,w:q.w,room:r.id,sill:q.sill,head:q.head,c:axis==='h'?y:x,at:axis==='h'?x:y});if(a&&b)join(a.id,b.id);}
    else{doors.push(a&&b?{axis,x,y,w:q.w,rooms:[a.id,b.id]}:{axis,x,y,w:q.w,rooms:[(a||b).id,-1],exterior:true});if(a&&b)join(a.id,b.id);}}}
- /* two rectangles of one space: open to each other all along the edge they share */
+ /* Rectangles of one space are open to each other. Every cell of the space that is in none of them goes to the one it is
+    nearest by floor, and where two meet along the floor for the width of a man is an opening, one for each run of it: so
+    whatever could be walked through is a way in the plan too, and never a place where a stub of wall stands. */
+ for(const q of space)if(q&&q.rects.length>1){
+  const own=rooms.filter(r=>r.space===q.n),lab=new Map               (),st          =[];
+  for(const r of own)for(let j=Math.round((r.iy0-by0)/c);j<Math.round((r.iy1-by0)/c);j++)for(let i=Math.round((r.ix0-bx0)/c);i<Math.round((r.ix1-bx0)/c);i++){const k=j*nx+i;if(g[k]===q.n&&!lab.has(k)){lab.set(k,r.id);st.push(k);}}
+  for(let s=0;s<st.length;s++){const k=st[s];for(const e of [k-1,k+1,k-nx,k+nx])if(g[e]===q.n&&!lab.has(e)){lab.set(e,lab.get(k)          );st.push(e);}}
+  const met=new Map                 ();for(const [k,a] of lab)for(const [e,v] of [[k+1,1],[k+nx,0]]){const b=lab.get(e);if(b!=null&&b!==a){const w=Math.min(a,b)+' '+Math.max(a,b)+' '+v+' '+(v?k%nx:Math.floor(k/nx));(met.get(w)||met.set(w,[]).get(w)            ).push(v?Math.floor(k/nx):k%nx);}}
+  for(const [w,l] of met){const [a,b,v,at]=w.split(' ').map(Number);l.sort((m,n)=>m-n);
+   for(let s=0;s<l.length;){let e=s;while(e+1<l.length&&l[e+1]===l[e]+1)e++;const len=(e-s+1)*c;
+    if(len>.7){const m=(l[s]+l[e]+1)/2*c,o=(at+1)*c;doors.push(v?{axis:'v',x:bx0+o,y:by0+m,w:Math.min(len,4),rooms:[a,b],wide:true}:{axis:'h',x:bx0+m,y:by0+o,w:Math.min(len,4),rooms:[a,b],wide:true});}s=e+1;}}}
  for(let i=0;i<rooms.length;i++)for(let j=i+1;j<rooms.length;j++){const a=rooms[i],b=rooms[j];
   const ox=Math.min(a.ix1,b.ix1)-Math.max(a.ix0,b.ix0),oy=Math.min(a.iy1,b.iy1)-Math.max(a.iy0,b.iy0);
-  if(a.space===b.space){
-   if(ox>.75&&Math.abs(oy)<c*1.5)doors.push({axis:'h',x:(Math.max(a.ix0,b.ix0)+Math.min(a.ix1,b.ix1))/2,y:a.cy<b.cy?a.iy1:a.iy0,w:Math.min(ox,4),rooms:[a.id,b.id],wide:true});
-   else if(oy>.75&&Math.abs(ox)<c*1.5)doors.push({axis:'v',x:a.cx<b.cx?a.ix1:a.ix0,y:(Math.max(a.iy0,b.iy0)+Math.min(a.iy1,b.iy1))/2,w:Math.min(oy,4),rooms:[a.id,b.id],wide:true});
-   join(a.id,b.id);}
+  if(a.space===b.space)join(a.id,b.id);
   /* rooms either side of one wall are of one building, door or no door */
   else if((ox>.6&&oy>-1&&oy<=0)||(oy>.6&&ox>-1&&ox<=0))join(a.id,b.id);}
  const by=new Map              ();for(const r of rooms){const k=find(r.id);(by.get(k)||by.set(k,[]).get(k)         ).push(r);}
@@ -403,14 +437,32 @@ S.mapRooms=function(legs       ){
  for(const list of by.values()){
   const ix=new Map(list.map((r,i)=>[r.id,i])),x0=Math.min(...list.map(r=>r.x0)),y0=Math.min(...list.map(r=>r.y0)),x1=Math.max(...list.map(r=>r.x1)),y1=Math.max(...list.map(r=>r.y1));
   const rd=(v        )=>Math.round(v*100)/100;
+  /* what a room is by its shape, for the men who clear it (cqb-team.ts goes along a corridor first): a corridor by the rule
+     they go by in a building with no plan (cqb-forces.ts), a hall as the arena's and the works' are; a sliver left over
+     of a space cut in pieces is neither */
+  const kind=(r     )=>{const w=r.x1-r.x0,d=r.y1-r.y0,a=Math.min(w,d),b=Math.max(w,d);return b>=2.5*a&&a<6&&r.part>=.2?'corridor':a>=6.5&&w*d>=110?'hall':'room';};
   out.push({x:rd((x0+x1)/2),y:rd((y0+y1)/2),w:rd(x1-x0),d:rd(y1-y0),
-   rooms:list.map((r,i)=>({id:i,x0:rd(r.x0),y0:rd(r.y0),x1:rd(r.x1),y1:rd(r.y1),kind:'room',roof:false,cx:rd(r.cx),cy:rd(r.cy),area:Math.max(1,rd((r.x1-r.x0-1)*(r.y1-r.y0-1)))})),
+   rooms:list.map((r,i)=>({id:i,x0:rd(r.x0),y0:rd(r.y0),x1:rd(r.x1),y1:rd(r.y1),kind:kind(r),roof:false,cx:rd(r.cx),cy:rd(r.cy),area:Math.max(1,rd((r.x1-r.x0-1)*(r.y1-r.y0-1)))})),
    doors:doors.filter(d=>ix.has(d.rooms[0])).map(d=>({...d,x:rd(d.x),y:rd(d.y),rooms:[ix.get(d.rooms[0]),d.rooms[1]<0?-1:ix.get(d.rooms[1])]})),
    windows:windows.filter(w=>ix.has(w.room)).map(w=>({...w,x:rd(w.x),y:rd(w.y),c:rd(w.c),at:rd(w.at),room:ix.get(w.room)}))});
  }
  return out;
 };
 
+/* WHOSE PLAN IT IS. An arena floor brings its own plan (its rooms and doors, as its problem wrote them), and an unchanged
+   copy of it is fought by that one, to the bit. It is true of the walls it was written for and no others: a door cut in
+   one of them is in the wall and not in the plan, and the men who clear the house would never be told of it. So a plan
+   given whole keeps the number of the walls it was taken with, every wall of its building or on its ground, and is only
+   used while they still come to that number (map-build.ts planned); otherwise the rooms are found from the walls. */
+S.mapWallSign=function(items       ,b     ){
+ let h=2166136261;const put=(v        )=>{h=Math.imul(h^(v|0),16777619)>>>0;h=(h^h>>>13)>>>0;},mm=(v     )=>put(Math.round((+v||0)*1000));
+ const x0=b.x-b.w/2-.6,x1=b.x+b.w/2+.6,y0=b.y-b.d/2-.6,y1=b.y+b.d/2+.6;
+ for(const i of items){if(i.t!=='wall')continue;
+  if(i.b!==b.id&&!i.p.some((q     ,k        )=>{const r=i.p[k+1]||q;return Math.max(q[0],r[0])>x0&&Math.min(q[0],r[0])<x1&&Math.max(q[1],r[1])>y0&&Math.min(q[1],r[1])<y1;}))continue;
+  for(const q of i.p){mm(q[0]);mm(q[1]);}mm(i.h);mm(i.th);mm(i.z);put(i.closed?1:0);
+  for(const o of i.open||[]){mm(o.s);mm(o.w);mm(o.sill);mm(o.head);mm(o.top);for(const c of String(o.how))put(c.charCodeAt(0));}}
+ return h;
+};
 /* a wall's legs, each with the openings that lie on it, along itself */
 S.mapLegs=function(w     ){
  const out       =[],p=w.p,n=w.closed?p.length:p.length-1;let s0=0;
@@ -450,7 +502,7 @@ S.mapFromArena=function(spec     ,seed         ){
  if(z){items.push({id:'z0',t:'goal',n:z.exit?'The green line':z.house!=null?'The house':'The box',x:(z.x0+z.x1)/2,y:(z.y0+z.y1)/2,w:z.x1-z.x0,d:z.y1-z.y0,tint:z.paint});
   if(z.exit){d.rule={...d.rule,how:'cross',side:0,at:'z0'};d.sides[0].job={how:'cross',at:'z0'};d.sides[1].job={how:'hold'};}
   else{const inside=z.house!=null?1:0,b=z.house!=null?z.house:z.box;d.rule={...d.rule,how:'hold',side:inside,at:'z0'};d.sides[inside].job={how:'hold',at:'b'+b};d.sides[1-inside].job={how:'clear',at:'b'+b};}}
- return S.mapClean(d);
+ const m=S.mapClean(d);for(const i of m.items)if(i.t==='plan'&&i.raw)i.of=S.mapWallSign(m.items,i);return m;
 };
 /* The pieces a problem lays one after another along a line (a wall, a window, a wall) made one wall with its openings, as
    a hand would have drawn it: the same runs to within a rounding. */
@@ -474,6 +526,7 @@ S.mapTidy=function(d     ){
   if(host)continue;
   out.push(i.t==='wall'?{...i,p:i.p.slice(),...(i.open?{open:i.open.slice()}:null)}:i);
  }
- return S.mapClean({...d,items:out});
+ const m=S.mapClean({...d,items:out});for(const i of m.items)if(i.t==='plan'&&i.raw&&i.of===S.mapWallSign(d.items,i))i.of=S.mapWallSign(m.items,i);   // (the same walls, said in fewer words)
+ return m;
 };
 })(typeof globalThis!=='undefined'?globalThis:this);

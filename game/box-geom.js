@@ -49,7 +49,12 @@ BG.faces=function(x0     ,y0     ,z0     ,x1     ,y1     ,z1     ,u0x     ,u0y  
 };
 /* Drawn as something other than a box by another pass: trees and what they leave (gl-world.js glTrees), and furniture
    places-fx.js draws as what it is. */
-BG.notBox=(o     )=>o.fixture==='tree'||o.fixture==='log'||o.fixture==='stump';
+/* (The sand table 7.406) a log that never was a tree here (a park's, district-gen.ts `cover`) is no tree's to draw: it was
+   drawn by nobody, and stopped men and rounds unseen. It is a shape of its own (SHAPES.log). */
+BG.notBox=(o     )=>o.fixture==='tree'||o.fixture==='stump'||o.fixture==='log'&&o.treeId!=null;
+/* Logs, heaps of rubble and sandbags in full are some 190 faces each, and two kilometres of country has thousands: set, they
+   are made plain, of the same size, slope and colours, for a square too small on the screen to show more (gl-world.ts). */
+BG.plain=false;
 const MASONRY     ={brick:1,concrete:2,sand:3};
 /* (Pristan 7.10) the tint stone's courses take over the masonry palette (white is the palette as it is): a grey-ochre,
    as weathered limestone and sandstone are (EST) */
@@ -105,10 +110,30 @@ BG.parts=function(o     ,b     ,cutH     ,opts     ){
   const capH=Math.max(0,Math.min(.13,(z1-z0)/3));
   const course     ={id:stone?2:MASONRY[o.material],bw:long/cols,bh:o.h/rows};
   if(stone)course.ashlar=true;
-  const body=box(x0,y0,z0,x1,y1,z1-capH,'masonry',soffit?{course,bottom:true}:{course});
+  /* (The sand table 7.406) a wall that says what it is laid in: its own brick, not the district's blocks */
+  if(o.bond){course.bw=o.bond[0];course.bh=o.bond[1];}
+  /* (The sand table 7.406) sandbags are laid as bags are: courses a filled bag thick, each bag over the joint of two below
+     (the shader's part, gl-core.ts material 3), and along the top a course laid across the wall, every bag its own shape, so
+     that the edge men look and shoot over is the bags'. They were a building's blocks under a plank. */
+  const sand=o.material==='sand',wide=Math.min(b.w,b.d);let topH=0;
+  if(sand){course.bw=long/Math.max(1,Math.round(long/.48));course.bh=o.h/Math.max(1,Math.round(o.h/.155));if(look&&!(cutH>0)&&wide<=1.6&&z1-z0>course.bh*1.6)topH=course.bh;}
+  const body=box(x0,y0,z0,x1,y1,z1-(sand&&!(cutH>0)?topH:capH),'masonry',soffit?{course,bottom:true}:{course});
   /* (Lived in) a wall of its own colour (a garden's brick or render: war-battle.js dressTowns) tints its courses */
   if(stone)body.c=STONE;else if(o.tint)body.c=o.tint;
-  box(x0,y0,z1-capH,x1,y1,z1,cutH>0?'capCut':'cap',{shadeSide:.92});
+  if(!sand||cutH>0)box(x0,y0,z1-capH,x1,y1,z1,cutH>0?'capCut':'cap',{shadeSide:.92});
+  else if(topH){
+   kind='shape';const K=Kit(add,o,b,zg,x0,y0,z0,x1,y1,z1),L=K.L,W=K.W,rows=W>.9?2:1,n=Math.max(1,Math.round(L/.3)),zb=K.Z1-topH;
+   if(BG.plain){const e=W/2,q=[[-e,zb],[-e*.62,zb+topH*.8],[e*.62,zb+topH*.8],[e,zb]],c=tone('#ffffff',.93);
+    for(let k=0;k<3;k++){const a=q[k],d=q[k+1];K.quad([-L/2,a[0],a[1]],[L/2,a[0],a[1]],[L/2,d[0],d[1]],[-L/2,d[0],d[1]],[0,a[1]-d[1],d[0]-a[0]],c,BAG);}
+    for(const s of [-1,1])K.quad([s*L/2,q[0][0],q[0][1]],[s*L/2,q[1][0],q[1][1]],[s*L/2,q[2][0],q[2][1]],[s*L/2,q[3][0],q[3][1]],[s,0,0],tone(c,.95),BAG);}
+   else for(let r=0;r<rows;r++)for(let i=0;i<n;i++){
+    const h=(k        )=>hash2(o.id*17+r*911+i,k),sc=-L/2+(i+.5)*L/n,hs=L/n/2,ta=-W/2+W*r/rows,tb=ta+W/rows,tc=(ta+tb)/2,ht=(tb-ta)/2,top=topH*(1-.13*h(1)),tint=tone('#ffffff',.86+.14*h(2)),lean=(h(3)-.5)*.05;
+    /* across the wall: drawn in at its two ends, full in its middle; round over its top */
+    const at=(k        ,m        )=>{const e=k===0||k===3?.62:1,a=m/4*Math.PI,c=Math.cos(a),s=Math.sin(a);return [Math.max(-L/2,Math.min(L/2,sc+lean*(k-1.5)+Math.sign(c)*Math.pow(Math.abs(c),.7)*hs*(e<1?.8:1))),tc+[-1,-.62,.62,1][k]*ht,zb+Math.pow(s,.75)*top*e];};
+    for(let k=0;k<3;k++)for(let m=0;m<4;m++){const a=(m+.5)/4*Math.PI;K.quad(at(k,m),at(k+1,m),at(k+1,m+1),at(k,m+1),[Math.cos(a)*top,(k-1)*.45*top,Math.sin(a)*hs],tint,BAG);}
+    for(const k of [0,3]){const d=k?1:-1;K.quad(at(k,0),at(k,1),at(k,2),at(k,3),[0,d,.25],tone(tint,.9),BAG);K.tri(at(k,0),at(k,3),at(k,4),[0,d,.25],tone(tint,.9),BAG);}
+   }
+  }
  }else if(o.material==='hedge'){
   /* A hedge: the box, in lumps of shade along it, the top lighter. */
   const n=Math.max(1,Math.round(Math.max(o.w,o.d)/1.2)),along=o.w>=o.d;
@@ -215,12 +240,13 @@ function Kit(add     ,o     ,b     ,zg     ,x0     ,y0     ,z0     ,x1     ,y1  
    for(let i=0;i<n;i++){const a=i/n*TAU,e=(i+1)/n*TAU;K.quad(at(a0,a),at(a1,a),at(a1,e),at(a0,e),nn((a+e)/2),col,mat);}
    if(caps)for(const [a,sg] of caps===1?[[a1,1]]:[[a0,-1],[a1,1]])for(let i=1;i<n-1;i++)K.tri(at(a,0),at(a,i/n*TAU),at(a,(i+1)/n*TAU),axis==='s'?[sg,0,0]:[0,sg,0],capCol||col,mat);
   },
-  /* sections along s, [s, zc, half-width, half-height] each, joined by n-sided ellipses; col(g) the colour round it */
-  loft(sec     ,n     ,col     ,mat     ){
+  /* sections along s, [s, zc, half-width, half-height] each, joined by n-sided ellipses; col(g) the colour round it. A
+     section may have a fifth number, how far its middle lies to one side; and bump(k, i), how rough it is there */
+  loft(sec     ,n     ,col     ,mat      ,bump      ){
    for(let k=0;k+1<sec.length;k++){const A=sec[k],Q=sec[k+1];
-    for(let i=0;i<n;i++){const a=i/n*TAU,e=(i+1)/n*TAU,m=(a+e)/2,pa=(S     ,g     )=>[S[0],Math.cos(g)*S[2],S[1]+Math.sin(g)*S[3]];
+    for(let i=0;i<n;i++){const a=i/n*TAU,e=(i+1)/n*TAU,m=(a+e)/2,pa=(S     ,g     )=>{const r=bump?bump(S===A?k:k+1,g===a?i:(i+1)%n):1;return[S[0],(S[4]||0)+Math.cos(g)*S[2]*r,S[1]+Math.sin(g)*S[3]*r];};
      const hw=Math.max(A[2],Q[2],EPS),hh=Math.max(A[3],Q[3],EPS);
-     K.quad(pa(A,a),pa(Q,a),pa(Q,e),pa(A,e),[0,Math.cos(m)*hh,Math.sin(m)*hw],typeof col==='function'?col(m):col,mat);}
+     const cc=typeof col==='function'?col(m,k,i):col;if(cc!=null)K.quad(pa(A,a),pa(Q,a),pa(Q,e),pa(A,e),[0,Math.cos(m)*hh,Math.sin(m)*hw],cc,mat);}   // (no colour: a face nobody can see)
    }
   }
  };
@@ -230,6 +256,8 @@ function Kit(add     ,o     ,b     ,zg     ,x0     ,y0     ,z0     ,x1     ,y1  
    pitch in cm, the ribs across when f has bit 1), glass (its seed, lit share), planks (their spacing in decimetres) */
 const STEEL={id:5},GLASS={id:12,u:3,v:0,f:2},GLASS0={id:12,u:7,v:0,f:0},SHEETV={id:11,u:7.6},SHEETH={id:11,u:7.6,f:2};
 const PLANK=(d     )=>({id:4,u:d*10});
+/* a sandbag drawn as itself: the palette's cloth with no courses on it */
+const BAG={id:3};
 const DARK='#26292b',TYRE='#1c1e1f',HUB='#5d6164',RAIL='#4d5559',STEELC='#7b8388';
 /* a block's balcony fronts (EST): sheet and panel in the pale greys, a faded green or blue, a rust-brown, the odd white */
 const BALCONY=['#c9c4b6','#b3b7ae','#a9b1a8','#8e9aa3','#9a8c74','#d8d6cf','#7f8d84'];
@@ -325,6 +353,55 @@ const SHAPES     ={
     s0=s1;
    }
   }
+ },
+ /* (The sand table 7.406) a trunk lying along its box: round, swelling at its butt to where the roots were, thinner at its
+    top end and not quite straight; its bark in long furrows, mossed here and there where it lies uppermost; its ends sawn,
+    pale inside the bark; and the stubs of two boughs, which reach the sides of the box it stops a round with */
+ log(K     ,o     ){
+  const id=o.id|0,L=K.L,rw=K.W/2,rh=K.H/2,f=hash2(id,3)<.5?1:-1,n=BG.plain?7:14,m=BG.plain?1:Math.max(3,Math.min(8,Math.round(L/.9))),bark=o.tint||['#6b5b49','#74654f','#625444'][Math.floor(hash2(id,5)*3)],end='#c3a577';
+  if(!(L>.4&&rw>.04&&rh>.04))return false;
+  const r0=Math.min(rw,rh*1.14),lie=(rw-r0*.86)*(hash2(id,7)<.5?1:-1),sec       =[];
+  for(let k=0;k<=m;k++){const u=k/m,q=.93-.15*u+.07*Math.max(0,1-u*4.5);sec.push([f*(u-.5)*L,rh*q,r0*q,rh*q,k&&k<m?lie*Math.sin(u*Math.PI)*.8:0]);}
+  const bump=(k        ,i        )=>k===0||k===m?1:.95+.05*hash2(id*3+k,i)+(i&1?0:-.022);
+  K.loft(sec,n,(g        ,k        ,i        )=>{const s=Math.sin(g),moss=s>.35&&hash2(id*5+k,i)<.3;if(s<-.72)return null;return tone(moss?'#6a6c45':bark,(.8+.36*hash2(id,i*13+5))*(.94+.12*hash2(id+k,i))*(s<-.45?.74:1));},null,bump);
+  for(const S of [sec[0],sec[m]]){const d=Math.sign(S[0])||1,at=(g        ,k        )=>[S[0],Math.cos(g)*S[2]*k,S[1]+Math.sin(g)*S[3]*k];
+   const r=BG.plain?1:.88;for(let i=0;i<n;i++){const a=i/n*TAU,e=(i+1)/n*TAU;if(r<1)K.quad(at(a,1),at(e,1),at(e,r),at(a,r),[d,0,0],tone(bark,.8));K.tri([S[0],0,S[1]],at(a,r),at(e,r),[d,0,0],tone(end,i%5===2?.8:.95+.1*hash2(id+i,9)));}}
+  if(!BG.plain)for(let j=0;j<2;j++){const s=(hash2(id,31+j)-.5)*L*.7,r=Math.max(.035,r0*(.17+.12*hash2(id,41+j))),sg=j?1:-1,z=rh*(1.05+.4*hash2(id,51+j));K.tube('t',sg*r0*.5,sg*rw,s,z,r,8,tone(bark,.92),null,1,null,end);}
+ },
+ /* (The sand table 7.406) a heap of a building come down, where it was drawn as one tidy block of new masonry: a mound of the
+    fine stuff, and on it, from its foot to its crown, lumps of wall and floor lying as they fell, loose bricks, and out of concrete the
+    bars that were in it; its height over its middle.
+    Every corner is kept inside its box, which is the battle's: what stops a round is what is seen to. */
+ rubble(K     ,o     ){
+  const id=o.id|0,L=K.L/2,W=K.W/2,H=K.H,Z0=K.Z0,n=BG.plain?8:12,brick=o.material==='brick';
+  if(!(H>.2&&L>.3&&W>.2))return false;
+  const cols=o.tint?[o.tint]:brick?['#8c5f50','#7f5548','#966b5c','#8a857b']:['#98938a','#878279','#a29d92','#86665a'],fine=o.tint||(brick?'#85695c':'#8b857a');
+  const within=(p          )=>[Math.max(-L,Math.min(L,p[0])),Math.max(-W,Math.min(W,p[1])),Math.max(Z0,Math.min(H,p[2]))];
+  const ring=(r        ,k        ,z        )=>{const l=[];for(let i=0;i<n;i++){const t=i/n*TAU,c=Math.cos(t),s=Math.sin(t),q=k*(.86+.14*hash2(id*7+r,i));l.push(within([Math.sign(c)*Math.pow(Math.abs(c),.6)*L*q,Math.sign(s)*Math.pow(Math.abs(s),.6)*W*q,z+(r?(hash2(id*5+r,i)-.5)*H*.14:0)]));}return l;};
+  /* the fine stuff's own slope: how high it stands so far out from the middle (1 at its foot), and its rings laid by it */
+  const SL=BG.plain?[[1,0],[.86,.27],[.5,.61],[0,.88]]:[[1,0],[.84,.2],[.5,.5],[0,.66]],up=(q        )=>{for(let k=1;k<SL.length;k++)if(q>=SL[k][0]){const a=SL[k-1],b=SL[k];return H*(b[1]+(a[1]-b[1])*(q-b[0])/(a[0]-b[0]));}return H*.66;};
+  const R=[ring(0,1,Z0),ring(1,SL[1][0],H*SL[1][1]),ring(2,SL[2][0],H*SL[2][1])],top=[0,0,H*SL[3][1]];
+  const face=(a          ,b          ,c          )=>{const u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],v=[c[0]-a[0],c[1]-a[1],c[2]-a[2]],m=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];return m[2]<0?[-m[0],-m[1],-m[2]]:m;};
+  for(let r=0;r<2;r++)for(let i=0;i<n;i++){const j=(i+1)%n;K.quad(R[r][i],R[r][j],R[r+1][j],R[r+1][i],face(R[r][i],R[r][j],R[r+1][i]),tone(BG.plain&&(i+r)%3?cols[(i*5+r+id)%cols.length]:fine,.84+.2*hash2(id+r,i+9)));}
+  for(let i=0;i<n;i++)K.tri(R[2][i],R[2][(i+1)%n],top,face(R[2][i],R[2][(i+1)%n],top),tone(BG.plain&&i%3?cols[(i*3+id)%cols.length]:fine,.98+.14*hash2(id,i+70)));
+  if(BG.plain)return;
+  /* lumps, one to each turn of a sunflower's seeds so that they lie all over it: each on the slope where it lies, leaning as
+     the slope does and as it fell; every third is a brick or a half of one. The first is a slab leaning up out of the crown, and says how high */
+  const m=Math.max(12,Math.min(38,Math.round(12+L*W*13)));
+  for(let j=0;j<m;j++){
+   const h=(k        )=>hash2(id*31+j,k),r=j?Math.sqrt((j+.4)/m):0,t=j*2.39996+h(1)*.7,bit=j%3===2,big=1-.4*r*h(2),a=!j?(H*.23-.05)/Math.sin(.62+.5*h(7)):bit?.1+.03*h(3):Math.min(L*.6,(.17+.25*h(3))*big),b=bit?.05+.02*h(4):Math.min(W*.7,a*(.5+.45*h(4))),c=bit?.035:.05+.09*h(5)*big;
+   const q=.95*r,x=Math.cos(t)*L*q,y=Math.sin(t)*W*q,yaw=h(6)*TAU,down=Math.cos(yaw-Math.atan2(y,x)),slope=j?Math.atan2(up(Math.max(0,q-.12))-up(Math.min(1,q+.12)),.24*Math.hypot(Math.cos(t)*L,Math.sin(t)*W)):0;
+   const tilt=j?-down*slope*.8+(h(7)-.5)*.75:.62+.5*h(7),z=j?up(q)+c*(.3+.5*h(9)):H*.77;
+   const cy=Math.cos(yaw),sy=Math.sin(yaw),ct=Math.cos(tilt),st=Math.sin(tilt),X=[cy*ct,sy*ct,st],Y=[-sy,cy,0],Z=[-cy*st,-sy*st,ct],col=cols[Math.floor(h(8)*cols.length)];
+   const P=(i        ,k        ,q        )=>within([x+X[0]*a*i+Y[0]*b*k+Z[0]*c*q,y+X[1]*a*i+Y[1]*b*k+Z[1]*c*q,z+X[2]*a*i+Z[2]*c*q]);
+   K.quad(P(-1,-1,1),P(1,-1,1),P(1,1,1),P(-1,1,1),Z,tone(col,1.1));
+   K.quad(P(-1,-1,-1),P(1,-1,-1),P(1,-1,1),P(-1,-1,1),[-Y[0],-Y[1],0],tone(col,.9));K.quad(P(-1,1,-1),P(1,1,-1),P(1,1,1),P(-1,1,1),Y,tone(col,.94));
+   K.quad(P(1,-1,-1),P(1,1,-1),P(1,1,1),P(1,-1,1),X,tone(col,.86));K.quad(P(-1,-1,-1),P(-1,1,-1),P(-1,1,1),P(-1,-1,1),[-X[0],-X[1],-X[2]],tone(col,.82));
+  }
+  /* what was in the wall: bars bent out of concrete, or a joist's end out of brick */
+  for(let j=0;j<(brick?1:3);j++){const h=(k        )=>hash2(id*17+j,k+90),t=h(1)*TAU,q=.25+.5*h(2),x=Math.cos(t)*L*q,y=Math.sin(t)*W*q,z=up(q),l=(brick?.7:.35)+.45*h(3),w=brick?.05:.011,e=[x+Math.cos(t+h(4)-.5)*l*.8,y+Math.sin(t+h(4)-.5)*l*.8,z+l*(brick?.12:.5+.3*h(5))],c=brick?'#6f5b45':'#6d4a38';
+   const dx=e[0]-x,dy=e[1]-y,d=Math.hypot(dx,dy)||1,px=-dy/d*w,py=dx/d*w,A=(p          ,i        ,k        )=>within([p[0]+px*i,p[1]+py*i,p[2]+w*k]),s=[x,y,z];
+   K.quad(A(s,-1,1),A(e,-1,1),A(e,1,1),A(s,1,1),[0,0,1],tone(c,1.1));K.quad(A(s,-1,-1),A(e,-1,-1),A(e,-1,1),A(s,-1,1),[-px,-py,0],c);K.quad(A(s,1,-1),A(e,1,-1),A(e,1,1),A(s,1,1),[px,py,0],tone(c,.9));K.quad(A(e,-1,-1),A(e,1,-1),A(e,1,1),A(e,-1,1),[dx,dy,.3*d],tone(c,.8));}
  },
  car(K     ,o     ){
   /* (Over the top 7.393) its shape is car-shape.ts's, which the battle reads for where a man goes over it: the waist, the
@@ -762,7 +839,7 @@ const SHAPES     ={
 /* the shapes by name (a fixture, a piece of furniture, or a drawing-only o.shape on a structure that has neither) */
 const FIX_SHAPES=new Set(['car','fuel tank','silo','bowser','cart','stairs','container','wagon','crane','hull','kiosk','stall','bench','bin',
  'bollard','lamp','sign','fence','gate','well','woodpile','haystack','monument','garage','shed','gun','rack','crate','pole','bund','barrier','deck',
- 'boulder','drystone']);
+ 'boulder','drystone','log','rubble']);
 BG.shapeOf=function(o     ){
  const f=o.fixture;
  if(f==='aircraft')return 'aircraft';

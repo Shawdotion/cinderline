@@ -12,6 +12,13 @@
 (function(root){
 'use strict';
 const NOTES=root.CinderNotes=[
+ {edition:'7.406',title:'The sand table',date:'2026-12-22',lines:[
+  'A map editor. The battle stands stopped on a table and everything on it can be taken hold of: walls with doors and windows cut in them, whole houses, cover, trees, hills, trenches, rivers, roads, wire, lamps, vehicles and men. What you see on the table is what will be fought. PLAY fights it at once, and the button at the top left brings you back.',
+  'Any floor of the arena can be opened on it and changed, and so can any battle the game can make. There are also six ready maps, and open country of any size up to two kilometres a side.',
+  'Each side and each group is told what to do: hold, clear a building, take a place, patrol. A group can wait for something first, such as the first shot, and come on later. You choose how the fight is won.',
+  'Under Study the table fights your map up to a hundred times while you go on drawing, and shows who wins, how long it takes and where men fall. Any of those rounds can be watched.',
+  'In every battle: a sniper given a window to hold stays at it, fallen logs are drawn (they stopped bullets but could not be seen), sandbags are laid bags, rubble is a heap, smoke in a room no longer glows as if the sun were on it, and the ground is no longer lost in haze from high above.',
+  'Try it: the arena, choose the kill house, then ON THE SAND TABLE. Cut a door in the back wall, put two men outside it, and tell them to clear the building at the first shot.']},
  {edition:'7.404',title:'Through his teeth',date:'2026-12-22',lines:[
   'Hurt men scream far less often: in the same 28 battles there were 51 screams before and there are 13 now. The scream itself has not changed. It is kept for pain past bearing, such as several bad wounds at once.',
   'In its place a man yelps or grunts as he is hit and groans through his teeth after it, short and low. He grunts again when the dressing is pulled tight on his wound.',

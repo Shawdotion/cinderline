@@ -9,7 +9,8 @@
    fires, each man down and by whose hand). It is only added up here, on a grid laid over the map. A map over another
    battle's ground has no such record; its men are looked at here at the same half seconds, for where they were and fell.
 
-   The page asks: {settings, seeds, cap}. The thread answers {ready}, then {round} for each as it ends, then {done}.
+   The page asks: {settings, seeds, cap}. The thread answers {ready}, then {at} each second of a round (how far it has got),
+   {round} for each as it ends, then {done}.
    Under Node the same file is a library (CinderMapTrials.round), for the tests. */
 (function(root: any){
 'use strict';
@@ -18,18 +19,20 @@ const isNode=typeof root.process!=='undefined'&&!!(root.process.versions&&root.p
 const grid=(w: number,h: number)=>{const s=Math.max(1,Math.ceil(Math.max(w,h)/100)),nx=Math.ceil(w/s),ny=Math.ceil(h/s);return{s,nx,ny};};
 const add=(G: any,l: any,x: number,y: number,n: number)=>{const i=Math.floor(x/G.s),j=Math.floor(y/G.s);if(i>=0&&j>=0&&i<G.nx&&j<G.ny)l[j*G.nx+i]+=n;};
 /* one round, from its first step to its end. `cap` ends one that would go on for ever (a map with no end to it). */
-function round(S: any,settings: any,seed: number,cap: number){
+function round(S: any,settings: any,seed: number,cap: number,tell?: (q: any)=>void){
  const t0=Date.now();S.settings=JSON.parse(JSON.stringify(settings));
  const sim=new S(seed>>>0);sim.setAutoplay(true);sim.onSound=()=>{};
  const h=sim.stepSeconds||1/60,G=grid(sim.map.w,sim.map.h),n=G.nx*G.ny,went=[new Float32Array(n),new Float32Array(n)],fired=[new Float32Array(n),new Float32Array(n)],falls: any[]=[],up=S.arenaUp||((u: any)=>u.alive&&!u.incapacitated);
- const own=!sim.arena,was=new Map<any,boolean>();let next=0,quiet=0,shots=-1;
+ const own=!sim.arena,was=new Map<any,boolean>();let next=0,quiet=0,shots=0,told=t0,k=0;
  /* to where it is decided: what a battle goes on to after that (aftermath.ts: the withdrawal, the hurt fetched in) is minutes
     more, and changes nothing asked here */
  while(!sim.result&&!sim.decided&&sim.time<cap){
   sim.step(h);
   if(own&&sim.time>=next){next+=.5;for(const u of sim.units){if(u.civilian||u.editorRemoved)continue;const ok=!!up(u),b=was.get(u.id);if(ok)add(G,went[u.team],u.x,u.y,.5);if(b===true&&!ok)falls.push([+sim.time.toFixed(1),u.team,+u.x.toFixed(1),+u.y.toFixed(1),null,null]);was.set(u.id,ok);}}
-  /* a battle nobody is fighting any more (nobody has fired for two minutes) is over, whatever its clock says */
-  if(sim.stats&&sim.stats.shots!==shots){shots=sim.stats.shots;quiet=sim.time;}else if(own&&sim.time-quiet>120)break;
+  /* a battle nobody is fighting any more (three minutes with no shot, once there has been one) is over, whatever its clock
+     says; the walk before the first shot is as long as the country makes it */
+  if(sim.stats&&sim.stats.shots!==shots){shots=sim.stats.shots;quiet=sim.time;}else if(own&&shots&&sim.time-quiet>180)break;
+  if(tell&&!(++k&15)&&Date.now()-told>1000){told=Date.now();const left=[0,0];for(const u of sim.units)if(!u.civilian&&!u.editorRemoved&&up(u))left[u.team]++;tell({seed:seed>>>0,time:+sim.time.toFixed(1),shots,left});}
  }
  const A=sim.arena,R=A&&A.rec,V=R&&R.review,at=(id: any)=>sim.unitById?sim.unitById(id):sim.units[id];
  if(R){
@@ -57,7 +60,7 @@ try{
  if(S.sightWorkerPool&&!S.sightWorkerPool.started)S.sightWorkerPool.started=true;
  const queue: any[]=[];let busy=false;
  const next=()=>{if(busy)return;const j=queue.shift();if(!j){root.postMessage({t:'done'});return;}busy=true;
-  try{const r=round(S,j.settings,j.seed,j.cap);root.postMessage({t:'round',job:j.job,round:r},[...r.went,...r.fired].map((a: any)=>a.buffer));}
+  try{const r=round(S,j.settings,j.seed,j.cap,(at: any)=>root.postMessage({t:'at',job:j.job,at}));root.postMessage({t:'round',job:j.job,round:r},[...r.went,...r.fired].map((a: any)=>a.buffer));}
   catch(e: any){root.postMessage({t:'error',job:j.job,seed:j.seed,message:String(e&&e.message||e)});}
   busy=false;setTimeout(next,0);};   // (a breath between two, so that a stop is heard)
  root.onmessage=(e: any)=>{const m=e.data||{};if(m.t==='fight'){for(const s of m.seeds)queue.push({settings:m.settings,seed:s,cap:m.cap||900,job:m.job});next();}else if(m.t==='stop')queue.length=0;};

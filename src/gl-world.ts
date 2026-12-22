@@ -86,6 +86,11 @@ const SQ=window.CinderSim&&CinderSim.Simulation?(CinderSim.Simulation.worldTiles
    nearest first, fillMs milliseconds a picture (sqWhole, tilesFrame). firstR Infinity builds every square in the first
    picture, as before. */
 if(SQ.firstR==null)SQ.firstR=600;if(SQ.fillMs==null)SQ.fillMs=6;
+/* (The sand table 7.406) Logs, rubble and sandbags are made as what they are, some 190 faces each. A field with more than
+   closeAt of them, and not so many things that its squares are in tiers (below), makes them in full only in the squares big
+   on the screen, by the tiers' own rule, and those within closeR of the eye at the start; elsewhere plain (box-geom.ts
+   BG.plain), which is the same from there. */
+if(SQ.closeAt==null)SQ.closeAt=600;if(SQ.closeR==null)SQ.closeR=200;
 GL.worldTiles=SQ;
 /* The far view (7.58): on ground with more than `farAt` structures a square is built in full (its opaque, tall and cut
    meshes, and the limbs and shadows that go with them) only while it is big on the screen, at least `nearPx` pixels a
@@ -800,8 +805,8 @@ function drawSprung(){
  }
 }
 function buildObject0(o: any,P: any,tallPass: any,cutH: any){
- /* Trees, their stumps and the logs they leave are drawn as trees (glTrees), not as boxes. */
- if(o.fixture==='tree'||o.fixture==='log'||o.fixture==='stump')return;
+ /* Trees, their stumps and the logs they leave are drawn as trees (glTrees), not as boxes (a log with no tree is a shape). */
+ if(o.fixture==='tree'||o.fixture==='log'&&o.treeId!=null||o.fixture==='stump')return;
  /* (Glass and windows) A window's pane is glass, drawn each frame over what is behind it (drawPanes), and never in the
     walls. Built in with them it was a slab of the facade across the opening (BG.parts gives glass the box it gives
     "timber and whatever else", and an outer wall's box is painted as the facade), so from the street every window
@@ -957,7 +962,7 @@ function buildLooked(o: any,P: any,tall: any,cutH: any,LK: any){
     /* courses anchored to the building: its corner and its foot, a block 80 by 42 cm (stone's ashlar 60 by 30), so they
        run on across openings; the palette tinted by the part's own colour where it has one (stone's grey-ochre) */
     let bw=p.course.bw,bh=p.course.bh;
-    if(I){p.u0x=I.x0;p.u0y=I.y0;p.zBase=I.zBase;bw=p.course.ashlar?.6:.8;bh=p.course.ashlar?.3:.42;}
+    if(I){p.u0x=I.x0;p.u0y=I.y0;p.zBase=I.zBase;if(!o.bond&&o.material!=='sand'){bw=p.course.ashlar?.6:.8;bh=p.course.ashlar?.3:.42;}}
     const m=matWord(p.course.id,bw*100,bh*100,fl),c=p.c?col(p.c):white;
     meshLevel(p,c,c,m,m);
    }else if(p.paint==='cap'&&o.look&&LOOK[o.look]>=4){
@@ -1934,7 +1939,7 @@ function buildStatic(){
  // Sun shadows of the structures, world-space.
  shadowStatic.n=0;
  const shade=col(typeof biomeColour==='function'?biomeColour('shadow','#64748b38'):'#64748b38');
- const treeish=(o: any)=>o.fixture==='tree'||o.fixture==='log'||o.fixture==='stump';
+ const treeish=(o: any)=>o.fixture==='tree'||o.fixture==='log'&&o.treeId!=null||o.fixture==='stump';
  /* (Glass and windows) a pane lets the sun through: no shadow of its own */
  for(const o of objects)if(o.hp>0&&!treeish(o)&&!o.pane)sunShadow(shadowStatic,o.x,o.y,o.w,o.d,o.yaw||0,o.h+(o.z||0),shade);
  if(STATICS.length)for(let k=0;k<LAYER_SH.length;k+=6)sunShadow(shadowStatic,LAYER_SH[k],LAYER_SH[k+1],LAYER_SH[k+2],LAYER_SH[k+3],LAYER_SH[k+4],LAYER_SH[k+5],shade);
@@ -2001,7 +2006,7 @@ function sunShadow(buf: any,x: any,y: any,w: any,d: any,yaw: any,h: any,colour: 
 const SQS: any={sim:null,ready:false,world:'',look:'',T:64,nx:0,ny:0,n:0,
  objs:null,trees:null,fol:null,decor:null,stands:null,items:null,treeSq:null,
  built:null,dirty:null,box:null,boxA:null,boxB:null,boxC:null,reach:null,solids:null,top:null,maxHalf:0,shade:0,
- tiers:false,full:null,want:null,farVis:null,notFull:null,pend:null,fillOrder:null,fillAt:0,fillT0:0,
+ tiers:false,close:null,full:null,want:null,farVis:null,notFull:null,pend:null,fillOrder:null,fillAt:0,fillT0:0,
  ref:{o:null,on:0,t:null,tn:0,f:null,fn:0,d:null,dn:0,s:null,sn:0,c:null,cn:0,sc:null,dt:null},
  gv:-1,fl:-1,oc:-1,turnV:0,turnR:0,vis:null,tvis:null,near:null,stores:null,labels:null,labelsN:-1,labelsAt:0,
  stats:{stamp:0,squares:0,visible:0,runs:0,checked:0,rebuilt:0,whole:0,looks:0,grown:0,ms:0,wholeMs:0,lookMs:0,
@@ -2122,7 +2127,7 @@ function sqOf(x: any,y: any){
  if(!(j>=0))j=0;else if(j>=S.ny)j=S.ny-1;
  return j*S.nx+i;
 }
-const treeishO=(o: any)=>o.fixture==='tree'||o.fixture==='log'||o.fixture==='stump';
+const treeishO=(o: any)=>o.fixture==='tree'||o.fixture==='log'&&o.treeId!=null||o.fixture==='stump';
 /* Everything sorted into its square, by where it stands; each square's list in the battle's own order. */
 function sqBin(){
  const S: any=SQS,n=S.n+1,lists=()=>Array.from({length:n},()=>[]);
@@ -2224,6 +2229,7 @@ function sqBuild(s: any,parts: any,P: any){
  SQ_NOW=parts&SQ_A?s:-1;
  if(SQ_NOW>=0&&SPRUNG.out.size)for(const [id,e] of SPRUNG.out)if(e.s===s)SPRUNG.out.delete(id);
  bxReset();
+ if(BGEO)BGEO.plain=S.close!=null&&!glob&&S.close[s]!==1;
  if(full)for(let k=0;k<L.length;k++){const o=O[L[k]];if(o.editorRemoved||o.wreck)continue;buildObject(o,P,false);}
  if(STATICS.length&&!glob&&full)sqLayers(s);
  if(glob){buildScenery(sim.scenery||sim.duelScenery);buildCuts();}
@@ -2234,6 +2240,7 @@ function sqBuild(s: any,parts: any,P: any){
  MN=0;
  if(full)for(let k=0;k<L.length;k++){const o=O[L[k]];if(o.editorRemoved||o.wreck||!cuttable(o)||(o.z||0)>=CUT_H)continue;buildObject(o,P,false,CUT_H);}
  if(parts&SQ_A)sqPut(st.cut,s,MV,MN);
+ if(BGEO)BGEO.plain=false;
  MN=0;
  if(parts&SQ_A){
   const decor=col(P.decor||'#9a978f');
@@ -2334,6 +2341,7 @@ function sqWhole(world: any,look: any){
  /* (The far view 7.58) on ground with more than SQ.farAt structures every square starts in its far tier; the frames build
     those big on the screen in full (sqTiers) */
  S.tiers=SQ.far===true||SQ.far==='auto'&&sim.objects.length>SQ.farAt;
+ S.close=null;if(S.tiers!==true&&BGEO){let k=0;for(const o of sim.objects)if(o.fixture==='rubble'||o.fixture==='log'||o.material==='sand')k++;if(k>SQ.closeAt)S.close=new Uint8Array(n);}
  S.full=new Uint8Array(n);S.want=new Float64Array(n);S.farVis=new Uint8Array(n);S.notFull=new Uint8Array(n).fill(1);
  S.box=new Float64Array(n*6);S.boxA=new Float64Array(n*6);S.boxB=new Float64Array(n*6);S.boxC=new Float64Array(n*6);
  S.shade=col(typeof biomeColour==='function'?biomeColour('shadow','#64748b38'):'#64748b38');
@@ -2343,6 +2351,7 @@ function sqWhole(world: any,look: any){
     a waiting square is not taken for one that has changed. The 172's field built its 3,969 squares in the first picture,
     2.4 s of it the squares' own things (its trees 1.4 s). */
  const ex=POV.on&&POV.eye?POV.eye.x:(view.x0+view.x1)/2,ey=POV.on&&POV.eye?POV.eye.y:(view.y0+view.y1)/2,R=+SQ.firstR;
+ if(S.close){const t=performance.now()/1000;for(let s=0;s<S.n;s++)if(Math.hypot((s%S.nx+.5)*S.T-ex,(((s/S.nx)|0)+.5)*S.T-ey)<SQ.closeR){S.close[s]=1;S.want[s]=t;}}
  const pend=S.pend=new Uint8Array(n),dist=new Float64Array(n),wait: number[]=[];
  if(R<Infinity)for(let s=0;s<S.n;s++){const d=Math.hypot((s%S.nx+.5)*S.T-ex,(((s/S.nx)|0)+.5)*S.T-ey);if(!(d<=R)){pend[s]=1;dist[s]=d;wait.push(s);}}
  wait.sort((a,b)=>dist[a]-dist[b]||a-b);
@@ -2478,21 +2487,22 @@ function sqPixels(s: any){
 /* A square built in full, or let go to its far tier: every part of it built again, so that a square in full holds
    exactly what it held before the far view. */
 function sqFull(s: any,on: any,P: any){
- const S=SQS;S.full![s]=on?1:0;
+ const S=SQS,T=S.tiers===true;(T?S.full:S.close)![s]=on?1:0;
  SQ_PUT=Slots.prototype.put;
- sqBuild(s,SQ_A|SQ_B|SQ_C,P);
+ sqBuild(s,T?SQ_A|SQ_B|SQ_C:SQ_A,P);
  sqUnion(s);
  if(on)S.stats.fullBuilt++;else S.stats.fullDropped++;
 }
 /* Which squares are built in full, by their size in this frame's camera: wanted while at least SQ.nearPx a side (kept
    while at least SQ.farPx), built the biggest first within SQ.buildMs a frame (one always), let go SQ.keep seconds after
-   they were last wanted, and the room let go given back when the stores hold twice what they use. */
+   they were last wanted, and the room let go given back when the stores hold twice what they use. (The sand table 7.406: and
+   in a field not in tiers, which squares have their small shapes in full, let go one a frame half a minute after.) */
 function sqTiers(){
- const S=SQS,now=performance.now()/1000,cand=[];
+ const S=SQS,T=S.tiers===true,F: any=T?S.full:S.close,keep=T?SQ.keep:30,now=performance.now()/1000,cand=[];
  for(let s=0;s<S.n;s++){
   if(!S.vis![s])continue;
   const px=sqPixels(s);
-  if(px>=SQ.nearPx||S.full![s]===1&&px>=SQ.farPx){S.want![s]=now;if(S.full![s]!==1)cand.push([px,s]);}
+  if(px>=SQ.nearPx||F[s]===1&&px>=SQ.farPx){S.want![s]=now;if(F[s]!==1)cand.push([px,s]);}
  }
  let P=null,changed=false;
  if(cand.length){
@@ -2501,13 +2511,13 @@ function sqTiers(){
   for(const [,s] of cand){if(changed&&performance.now()-t0>SQ.buildMs)break;sqFull(s,true,P||(P=pal()));changed=true;}
   S.stats.fullMs=performance.now()-t0;
  }
- for(let s=0;s<S.n;s++)if(S.full![s]===1&&now-S.want![s]>SQ.keep){sqFull(s,false,P||(P=pal()));changed=true;}
+ for(let s=0;s<S.n;s++)if(F[s]===1&&now-S.want![s]>keep){sqFull(s,false,P||(P=pal()));changed=true;if(!T)break;}
  if(changed){
   /* (Clear air 7.174) not while the first picture's squares are still being filled: they are laid in order once, at the end */
   if(!S.fillOrder)for(const k of ['opaque','tall','cut','seg','shadow','far']){const st=S.stores![k];if(st.total>2*st.count+(SQ.compactAt|0)&&st.compact())S.stats.compacted++;}
   ST.version=(ST.version||0)+1;S.stats.stamp++;S.labels=null;if(window.CinderGore)window.CinderGore.staticChanged(API);
  }
- let f=0;for(let s=0;s<S.n;s++)f+=S.full![s];S.stats.full=f;S.stats.far=S.n-f;
+ let f=0;for(let s=0;s<S.n;s++)f+=F[s];S.stats.full=f;S.stats.far=S.n-f;
 }
 /* The far tier of every square not built in full, for the sun's map: one run for each stretch of such squares. */
 function sqFarAll(){
@@ -2745,7 +2755,7 @@ function tilesFrame(){
   }
  }
  if(rebuilt||filled){ST.version=(ST.version||0)+1;S.stats.stamp++;if(rebuilt)S.labels=null;if(window.CinderGore)window.CinderGore.staticChanged(API);}
- if(S.tiers===true)sqTiers();
+ if(S.tiers===true||S.close)sqTiers();
  /* (Lie of the land) the fine ground's squares drawn fine or coarse, by their size in this frame's camera */
  fineLod();
  S.stats.ms=performance.now()-t0;
@@ -5103,6 +5113,9 @@ function sizeCanvas(){
 }
 function camera(){
  if(POV.free.on&&povFreeCamera())return;
+ /* (The sand table 7.406) how near and how far is drawn: as an eye among men needs, unless the free camera brings its own
+    (sand-table.ts: from kilometres up there is nothing near, and the far side of the country is past 2,600 m) */
+ POV.near=POV.free.on&&POV.free.near||.05;POV.far=POV.free.on&&POV.free.far||2600;
  if(POV.target&&povCamera())return;
  POV.on=false;
  const shake=typeof blastShake==='function'?blastShake():{x:0,y:0};
@@ -5865,7 +5878,8 @@ function lookCam(){
    its compass bearing is that and 90). Heights in degrees as seen, bearings from north by east. */
 function oneSky(tod: any,Lk: any){
  const A=sim.atlas,T=window.CinderAtlasTime;
- if(A&&A.where&&A.when&&T&&T.sun&&typeof A.when.t==='number'&&typeof A.where.lat==='number'&&typeof A.where.lon==='number'){
+ /* (The sand table) under the table's work light (sand-table.ts) a battle has the look's own fair day, whatever its hour */
+ if(!(GL.fairSky===true&&sim.onTable===true)&&A&&A.where&&A.when&&T&&T.sun&&typeof A.when.t==='number'&&typeof A.where.lat==='number'&&typeof A.where.lon==='number'){
   const t=A.when.t+(sim.time||0),s=T.sun(A.where.lat,A.where.lon,t);
   const ok=tod==='day'?s.elev>2:tod==='dusk'?s.elev>-9&&s.elev<12:s.elev<-4;
   if(ok){const m=T.moon?T.moon(A.where.lat,A.where.lon,t):null;return{placed:true,el:s.elev,az:s.az,moon:m?{el:m.elev,az:m.az,illum:m.illum}:null,lat:A.where.lat,lon:A.where.lon,t};}

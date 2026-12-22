@@ -344,11 +344,13 @@ vec3 lookSky(vec3 d){
  return c+uLookSunCol*uLookSun.w*(.14*pow(mu,5.)+.45*pow(mu,48.));
 }
 /* the air between the eye and p: thick at the ground and thinning with height (density ρ·e^(−a(z−z0)), integrated along
-   the ray), so a tower's foot is veiled more than its top and the far ground goes to the horizon's colour */
+   the ray), so a tower's foot is veiled more than its top and the far ground goes to the horizon's colour.
+   (The sand table 7.406) Said with both ends' densities, (e^(−a·h0) − e^(−a·h1)) / a(h1−h0), which holds at any height. It
+   had the eye's own height held to 200 m, and from four kilometres up the ground was under 97 per cent haze, where a fair
+   day's air is 14. */
 float lookAir(vec3 p){
- vec3 v=p-uHaze.xyz;float d=length(v),a=uLook.y,q=max(a*v.z,-20.);
- float k=abs(q)>1e-3?(1.-exp(-q))/q:1.-q*.5;
- return uLook.x*exp(-a*clamp(uHaze.z-uLook.z,-60.,200.))*d*k;
+ float a=uLook.y,h0=max(uHaze.z-uLook.z,-60.),h1=max(p.z-uLook.z,-60.),q=a*(h1-h0),e0=exp(-a*h0);
+ return uLook.x*distance(p,uHaze.xyz)*(abs(q)>1e-3?(e0-exp(-a*h1))/q:e0*(1.-q*.5));
 }
 vec3 lookHaze(vec3 c,vec3 p){
  vec3 s=lookSky(normalize(p-uHaze.xyz+vec3(0.,0.,1e-4)));float f=1.-exp(-lookAir(p));
@@ -1318,21 +1320,34 @@ void main(){
  bool cutTop=vCut>.5&&n.z>.5;
  bool lookOn=uBldOn.x>.5;
  if(cutTop)base=vec3(.373,.388,.408);
- else if(mat>.5&&mat<3.5&&abs(n.z)<.5){
-  // Masonry (1 brick, 2 concrete) or sandbags (3): courses and brick joints.
+ else if(mat>2.5&&mat<3.5){
+  /* (The sand table 7.406) sandbags: each over the joint of two below it, full in its middle, drawn in and dark where it
+     meets the next. A face with no courses (a bag drawn as itself, box-geom.ts, or the top of a pile) is plain cloth. */
+  vec3 avg=(uSandbag[0]+uSandbag[1]+uSandbag[2])/3.;
+  if(vMat.z<.004||abs(n.z)>.5)base=avg*vColor.rgb;
+  else{
+   float bw=max(.05,vMat.y*2.55),bh=max(.05,vMat.z*2.55),row=floor(vUV.y/bh),u=vUV.x/bw+mod(row,2.)*.5,c=floor(u);
+   float q=abs(fract(u)-.5)*2.,r=(fract(vUV.y/bh)-.5)*2.,k=lh(vec2(c,row)+7.3),q2=q*q,q4=q2*q2,r2=r*r;
+   vec3 bag=(k<.333?uSandbag[0]:k<.667?uSandbag[1]:uSandbag[2])*(.88+.24*fract(k*17.));
+   float sh=(1.+.2*r)*(1.-.62*smoothstep(.42,1.25,q4*q2+r2*r2));
+   base=mix(bag*sh,avg*.87,smoothstep(.03,.09,max(max(fwidth(vUV.x),fwidth(vUV.y)),1e-5)));
+  }
+ }else if(mat>.5&&mat<2.5&&abs(n.z)<.5){
+  // Masonry (1 brick, 2 concrete): courses and brick joints.
   float bw=max(.05,vMat.y*2.55),bh=max(.05,vMat.z*2.55);
   float col=floor(vUV.x/bw),row=floor(vUV.y/bh);
-  if(mat>2.5){int i=int(mod(col+row,3.));base=i==0?uSandbag[0]:i==1?uSandbag[1]:uSandbag[2];}
   /* (Pristan 7.10: the palette times the part's own colour, white being the palette as it was) */
-  else{int i=int(mod(col+row*3.,4.));base=(i==0?uMasonry[0]:i==1?uMasonry[1]:i==2?uMasonry[2]:uMasonry[3])*vColor.rgb;}
+  {int i=int(mod(col+row*3.,4.));base=(i==0?uMasonry[0]:i==1?uMasonry[1]:i==2?uMasonry[2]:uMasonry[3])*vColor.rgb;}
   float fu=vUV.x-col*bw,fv=vUV.y-row*bh;
-  float j=fu<.035||fv<.025?.62:1.;
+  /* (The sand table 7.406) a small brick's joint is small too (a wall that says its own, box-geom.ts o.bond) */
+  bool fine=bh<.115;float ju=fine?bw*.058:.035,jv=fine?bh*.13:.025;
+  float j=fu<ju||fv<jv?.62:1.;
   /* (Pristan 7.10) joints and blocks a third of a pixel apart shimmered at map zoom: faded to what they average to */
   if(lookOn){float px=max(max(fwidth(vUV.x),fwidth(vUV.y)),1e-5);
-   vec3 avg=mat>2.5?(uSandbag[0]+uSandbag[1]+uSandbag[2])/3.:masonryAvg()*vColor.rgb;
-   base=mix(base*j,avg*(1.-.38*(.035/bw+.025/bh)),smoothstep(.012,.04,px));}
+   vec3 avg=masonryAvg()*vColor.rgb;
+   base=mix(base*j,avg*(1.-.38*(ju/bw+jv/bh)),smoothstep(.012,.04,px));}
   else base*=j;
-  refl=mat<1.5?.68:mat<2.5?.78:.65;
+  refl=mat<1.5?.68:.78;
  }else if(mat>3.5&&mat<4.5&&abs(n.z)<.5){
   // Timber: three dark uprights across the long face.
   float third=max(.05,vMat.y*25.5);

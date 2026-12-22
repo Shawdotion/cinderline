@@ -405,6 +405,8 @@ vec4 walk(vec2 px,ivec2 fp){
  }
  vec3 pw=vec3(0.);float ws=0.;vec3 Slast=uSkyCol;
  /* (In the smoke) the smoke's own colour, weighed as its light is, for the lamps to light it by (below); and whether this
+ /* (The sand table 7.406) the flashes' own part of it, which no roof keeps out (below) */
+ vec3 Lf=vec3(0.),Flast=vec3(0.);
     is the one light, where the flashes light each step of it */
  vec3 tw=vec3(0.),tLast=vec3(1.);bool oneL=uLookFx.x>.5&&uLook.w>0.;
  /* (One light) the sun's own part of what the walk gathers, kept apart: the one light's beam is whole, and each thing
@@ -523,20 +525,22 @@ vec4 walk(vec2 px,ivec2 fp){
      vec3 Ss=tint.rgb*(uSunCol*uSun.w*ms);SlastS=Ss;
      float Ts=exp(-sig*dl);
      float wgt=T*(1.-Ts);
-     L+=wgt*S;Ls+=wgt*Ss;pw+=p*wgt;ws+=wgt;tw+=wgt*tint.rgb;
+     L+=wgt*S;Ls+=wgt*Ss;Lf+=wgt*Flast;pw+=p*wgt;ws+=wgt;tw+=wgt*tint.rgb;
      T*=Ts;
     }
     t+=dt;
    }
    /* The rest of the way through the field's plain mean, four samples: for a ray that ran out of steps, and (7.37.3) for
+     vec3 open=Lin;
       one that stopped because it was 98% smoke already ((Plume) 95%). That one still has the smoke between there and
+     Flast=tint.rgb*(Lin-open);
       what it shows to go through; left at 2%, a door or a man thirty metres into a screen showed through it as a faint
       outline that the men, by the same law, could not see. */
    if(t<t1){
     float tau=0.,sg=(t1-t)/4.;
     for(int k=0;k<4;k++){vec3 p=ro+rd*(t+sg*(float(k)+.5));float h;vec4 f=field(p,1.5,h);tau+=profile(f.xyz,h)*sg;}
     float Tr=exp(-tau);vec3 p=ro+rd*((t+t1)*.5);
-    float wgt=T*(1.-Tr);L+=wgt*Slast;Ls+=wgt*SlastS;pw+=p*wgt;ws+=wgt;tw+=wgt*tLast;T*=Tr;
+    float wgt=T*(1.-Tr);L+=wgt*Slast;Ls+=wgt*SlastS;Lf+=wgt*Flast;pw+=p*wgt;ws+=wgt;tw+=wgt*tLast;T*=Tr;
    }
   }
  }
@@ -552,8 +556,12 @@ vec4 walk(vec2 px,ivec2 fp){
      their lux where the smoke's light comes from (staticLux, as the battle's own light below takes it in bodyLux, 1.2
      with it), on the smoke's own colour, as finish lights a face of that colour in this light (E uLookLux). It had only
      the sun, the sky and the ground's light, so at night a burst's dust in a lit street was a black veil over the lamps'
-     light and a live line's arc behind it. */
-  if(oneL){c-=Ls/max(1.-T,1e-4)*(1.-cloudSunT(P));c+=tw/ws*(staticLux(P,vec3(0.))+fillLux(P))*1.2*uLookLux;c=lookEnc(max(c,vec3(0.)));}else c=finish(c,bodyLux(P)*1.2);
+     light and a live line's arc behind it.
+     (The sand table 7.406) And under a roof the sun and the sky reach it as they reach the floor, by the room's daylight
+     factor (staticLux leaves it in gDF), with the flashes in the room left as they are. It was lit as if it stood in the
+     open: in the training hall, two parts in a hundred of the day, a screen was fifty times too bright, and an eye set
+     for the lamps saw it as a lamp. */
+  if(oneL){vec3 E=staticLux(P,vec3(0.))+fillLux(P);c-=Ls/max(1.-T,1e-4)*(1.-cloudSunT(P));if(gDF<.999){vec3 f=Lf/max(1.-T,1e-4);c=(c-f)*gDF+f;}c+=tw/ws*E*1.2*uLookLux;c=lookEnc(max(c,vec3(0.)));}else c=finish(c,bodyLux(P)*1.2);
   c=haze(c,P);
   L=c*(1.-T);
  }

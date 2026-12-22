@@ -110,6 +110,7 @@ function waysPaint(){if(!W.on)return;for(const w of W.list){T.arrow(w.p,T.SIDE[w
 
 /* ---- what is wrong with it ------------------------------------------------------------------------------------------------------------------- */
 T.checks=()=>{
+ S.mapFindRooms(sim);
  const D=T.doc,out: any[]=[],bad=(text: string,ids?: any,fix?: any)=>out.push({k:'bad',text,ids,fix}),note=(text: string,ids?: any,fix?: any)=>out.push({k:'note',text,ids,fix}),own=D.base.how!=='battle',groups=D.items.filter((i: any)=>i.t==='men'),name=(t: number)=>D.sides[t].name;
  const men=[0,1].map(t=>(own?D.sides[t].men:0)+groups.filter((i: any)=>i.side===t).reduce((s: number,i: any)=>s+i.n,0)),theirs=!own&&D.base.men==='theirs';
  for(let t=0;t<2;t++)if(!men[t]&&!theirs)note(name(t)+' has nobody.',null,['Give it men',()=>T.tab('fight')]);
@@ -141,8 +142,13 @@ T.on('doc',()=>{checkAt=0;});
 
 /* ---- fought many times over -------------------------------------------------------------------------------------------------------------------- */
 const F: any=T.trials={n:20,show:'falls',now:null,was:null};
+const clock=(s: number)=>{s=Math.round(s);return s<120?s+' s':Math.floor(s/60)+' min'+(s%60?' '+s%60+' s':'');};
 let crew: any[]=[],idle: any=0;
-const hands=()=>clamp(Math.floor((navigator.hardwareConcurrency||4)/4),1,3);
+/* How many are fought at once: as the cores allow, and as the memory does. Each thread holds the whole of a battle, some
+   120 MB and 16.5 kB for each thing on the map (measured: 52,379 things, three kilometres, 865 MB by its eighth second), and
+   three of those beside the page's own were more than a browser gives one page: it was shut down. A sixteenth of the machine's memory
+   is theirs: the page needs its own. */
+const byCores=()=>clamp(Math.floor((navigator.hardwareConcurrency||4)/4),1,3),hands=()=>clamp(Math.floor(((navigator as any).deviceMemory||8)*64/(120+sim.objects.length*.0165)),1,byCores());
 const send=()=>{clearTimeout(idle);for(const w of crew)w.terminate();crew=[];};
 function hire(){clearTimeout(idle);while(crew.length<hands()){const w: any=new Worker('map-trials.js');w.free=false;w.onmessage=(e: any)=>hear(w,e.data);w.onerror=(e: any)=>{w.dead=true;const r=F.now;if(r&&r.on){r.on=false;r.fault='A thread stopped: '+(e&&e.message||'it could not be loaded');T.sideNow();}};crew.push(w);}}
 function give(w: any){const r=F.now;if(!w.free||!r||!r.on)return;if(r.next>=r.n)return;w.free=false;w.postMessage({t:'fight',job:r.job,settings:r.settings,seeds:[r.first+r.next++],cap:r.cap});}
@@ -150,7 +156,8 @@ function hear(w: any,m: any){
  const r=F.now;
  if(m.t==='ready'){w.free=true;give(w);return;}
  if(m.t==='done')return;
- w.free=true;
+ if(m.t==='at'){if(r&&r.on&&m.job===r.job){w.at=m.at;if(r.shown!==Math.floor(performance.now()/900)){r.shown=Math.floor(performance.now()/900);T.sideNow();}}return;}
+ w.free=true;w.at=null;
  if(m.t==='error'){if(r&&r.on){r.fault=m.message;r.lost++;}}
  else if(m.t==='round'&&r&&m.job===r.job){const q=m.round;r.rounds.push(q);r.rounds.sort((a: any,b: any)=>a.seed-b.seed);
   if(!r.grid){r.grid=q.grid;const n=q.grid.nx*q.grid.ny;r.went=[new Float32Array(n),new Float32Array(n)];r.fired=[new Float32Array(n),new Float32Array(n)];}
@@ -160,7 +167,7 @@ function hear(w: any,m: any){
 }
 let jobs=0;
 F.run=(n?: number)=>{const D=T.doc;if(F.now&&F.now.on)return;if(F.now&&F.now.rounds.length&&F.now.doc!==D)F.was=F.now;
- F.now={job:++jobs,doc:D,n:n||F.n,first:1,next:0,lost:0,on:true,rounds:[],settings:JSON.parse(JSON.stringify({...S.settings,...S.mapLaunch(D)})),cap:D.rule.limit?D.rule.limit+30:D.rule.how==='none'?120:900,at:Date.now()};
+ F.now={job:++jobs,doc:D,n:n||F.n,first:1,next:0,lost:0,on:true,rounds:[],settings:JSON.parse(JSON.stringify({...S.settings,...S.mapLaunch(D)})),cap:D.base.how==='battle'?1200:D.rule.limit?D.rule.limit+30:D.rule.how==='none'?120:900,at:Date.now()};
  hire();for(const w of crew)give(w);T.sideNow();};
 F.stop=()=>{if(F.now){F.now.on=false;F.now.job=-1;}send();T.sideNow();};
 T.on('close',()=>{send();if(F.now&&F.now.on){F.now.on=false;}});T.on('loaded',(_: any,back?: boolean)=>{if(!back){F.now=null;F.was=null;}C.done=C.job=null;W.ver=-1;});   // (back from watching a round: the count stands)
@@ -191,12 +198,14 @@ T.studyPanel=(b: any,K: any)=>{
  /* the trials */
  const r=F.now,s=r&&F.sum(r);b.append(h('Fight it many times over'),p('The battle itself, start to finish, on other threads while you go on drawing.'));
  const go=el('div','st-row');if(r&&r.on)go.append(btn('Stop',F.stop,'on'),el('span','st-note',r.rounds.length+' of '+r.n+' fought'+(crew.length&&!r.rounds.length?', getting ready':'')));else go.append(chips([[10,'10'],[20,'20'],[50,'50'],[100,'100']],F.n,(v: number)=>{F.n=v;T.sideNow();}),btn(r&&r.doc===D?'Again':'Fight them',()=>F.run(),'on'));b.append(go);
+ /* a long battle says how far it has got, so that nobody takes it for one that has stopped */
+ if(r&&r.on){for(const w of crew)if(w.at)b.append(p('No. '+w.at.seed+' is '+clock(w.at.time)+' in, '+w.at.left[0]+' and '+w.at.left[1]+' left.'));if(crew.length<byCores())b.append(p((crew.length>1?crew.length+' at once':'One at a time')+': each holds the whole of a battle this size in memory.'));}
  if(r&&r.fault)b.append(el('p','st-err',r.fault));
  const bar=(q: any,name: string)=>{const z=F.sum(q);if(!z)return null;const w=el('div','st-card'),t=el('div','');t.style.cssText='display:flex;height:18px;border-radius:3px;overflow:hidden;margin:6px 0';const c=[INK.blue,INK.red,'#59646c'];z.share.forEach((v: number,k: number)=>{if(!v)return;const e=el('div','',v>.09?Math.round(v*100)+'%':'');e.style.cssText='flex:'+v+';background:'+c[k]+';color:#0d1114;font:700 10px/18px var(--st-mono);text-align:center';t.append(e);});
-  w.append(el('div','st-l',name),t,p(D.sides[0].name+' wins '+z.k[0]+' of '+z.n+', '+D.sides[1].name+' '+z.k[1]+(z.k[2]?', '+z.k[2]+' drawn':'')+'. From this many the true share for '+D.sides[0].name+' is somewhere from '+Math.round(z.range[0][0]*100)+' to '+Math.round(z.range[0][1]*100)+'%.'),p('Half are over by '+Math.round(z.time)+' s (most between '+Math.round(z.from)+' and '+Math.round(z.to)+'). Left on their feet: '+Math.round(z.left[0]*100)+'% of '+D.sides[0].name+', '+Math.round(z.left[1]*100)+'% of '+D.sides[1].name+'.'));return w;};
+  w.append(el('div','st-l',name),t,p(D.sides[0].name+' wins '+z.k[0]+' of '+z.n+', '+D.sides[1].name+' '+z.k[1]+(z.k[2]?', '+z.k[2]+' drawn':'')+'. From this many the true share for '+D.sides[0].name+' is somewhere from '+Math.round(z.range[0][0]*100)+' to '+Math.round(z.range[0][1]*100)+'%.'),p((z.n<5?(z.n<2?'It was over in ':'The middle one took ')+clock(z.time):'Half are over by '+clock(z.time)+', most between '+clock(z.from)+' and '+clock(z.to))+'. Left on their feet: '+Math.round(z.left[0]*100)+'% of '+D.sides[0].name+', '+Math.round(z.left[1]*100)+'% of '+D.sides[1].name+'.'));return w;};
  if(s){const now=bar(r,r.doc===D?'This map':'The map before your last change');if(now)b.append(now);if(F.was&&F.was!==r){const o=bar(F.was,'The one before it');if(o)b.append(o);}
   b.append(field('Show',chips([['falls','Who fell'],['went','Where they were'],['fired','Where from'],['none','Nothing']],F.show,(v: string)=>{F.show=v;T.sideNow();})));
-  const rows=el('ul','st-list');for(const q of r.rounds.slice(0,60)){const li=el('li',q.win===0?'':q.win===1?'bad':'');const dot=el('b');dot.style.background=q.win===0?INK.blue:q.win===1?INK.red:'#59646c';li.append(dot,el('span','','No. '+q.seed+' · '+Math.round(q.time)+' s · '+q.left[0]+' and '+q.left[1]+' left'));li.lastChild.style.flex='1';li.title=q.why;const x=btn('Watch',()=>T.play({seed:q.seed}));x.style.height='22px';li.append(x);rows.append(li);}b.append(h('The rounds'),rows);}
+  const rows=el('ul','st-list');for(const q of r.rounds.slice(0,60)){const li=el('li',q.win===0?'':q.win===1?'bad':'');const dot=el('b');dot.style.background=q.win===0?INK.blue:q.win===1?INK.red:'#59646c';li.append(dot,el('span','','No. '+q.seed+' · '+clock(q.time)+' · '+q.left[0]+' and '+q.left[1]+' left'));li.lastChild.style.flex='1';li.title=q.why;const x=btn('Watch',()=>T.play({seed:q.seed}));x.style.height='22px';li.append(x);rows.append(li);}b.append(h('The rounds'),rows);}
 };
 T.on('checked',()=>{if(F.seen)T.sideNow&&T.sideNow();});
 })();

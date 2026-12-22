@@ -1525,6 +1525,10 @@ P.stepSections=function(){
 /* Whether a man's section is somewhere it can spare him for work — digging, building — rather than
    moving or fighting through something. */
 P.sectionAllowsWork=function(u: any){const s=this.sectionAI?.[u.squad];return !s||!s.task||['DEFEND','HOLD','RESERVE','CONSOLIDATE'].includes(s.drill);};
+/* (The sand table 7.406) The place a man was given to fight from, if he was given one. An order to defend may name its
+   places (the holes of a dug position, a house's windows, the spots a map's maker stood a group in) and lineSlots gives
+   each man his. A line worked out from the cover there is the section's own choosing, and is not this. */
+P.placeGiven=function(u: any){const s=this.sectionAI?.[u.squad],t=s&&s.task,p=u.slot;return t&&t.type==='DEFEND'&&t.positions&&t.positions.length&&p&&p.task===s.defendKey?p:null;};
 P.sectionHasTask=function(key: any){const n=this.commandNet?.squads?.[key];return !!(n&&n.order&&n.order.task);};
 /* (7.380) reinsOf answers 'auto' for any side the player does not hold, red's included */
 P.sectionUnderAI=function(key: any,team: any){return !this.reinsOf||this.reinsOf(key,team)==='auto';};

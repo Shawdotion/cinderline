@@ -111,8 +111,9 @@ function late(){
 }
 if(document.readyState==='loading')addEventListener('DOMContentLoaded',late);else late();
 W.CinderMaps={list,get,put,remove,draft,setDraft,newId,text,load,open,play,get disk(){return disk;}};
-/* ?edit in the address opens it at once: the editor on its own, for whoever only wants to draw */
-if(/[?&]edit\b/.test(location.search))addEventListener('load',()=>setTimeout(()=>open(null),400));
+/* ?edit in the address opens it at once: the editor on its own, for whoever only wants to draw (?edit=kept past the shelf, to
+   the map that was on it) */
+if(/[?&]edit\b/.test(location.search))addEventListener('load',()=>setTimeout(()=>open(/[?&]edit=kept\b/.test(location.search)?{kept:true}:null),400));
 })();
 
 export type {};

@@ -43,7 +43,7 @@ function piece(C     ,cx        ,cy        ,len        ,t        ,h        ,yaw 
  const o=ax?sim.object(cx,cy,len,t,h,mat,hp,z):ay?sim.object(cx,cy,t,len,h,mat,hp,z):sim.object(cx,cy,len,t,h,mat,hp,z);
  if(!ax&&!ay)o.yaw=yaw;
  if(D.look){o.look=q.look||D.look;o.tint=q.tint||D.tint;o.lookSeed=clamp(Math.round((z+h)*20),0,255);}
- else{if(D.fixture)o.fixture=D.fixture;if(D.shape)o.shape=D.shape;if(D.partition)o.partition=true;if(q.tint)o.tint=q.tint;}
+ else{if(D.fixture)o.fixture=D.fixture;if(D.shape)o.shape=D.shape;if(D.partition)o.partition=true;if(q.tint||D.tint)o.tint=q.tint||D.tint;if(D.bond)o.bond=D.bond;}
  if(q.building!=null)o.building=q.building;
  if(q.nc)o.noCross=true;
  return o;
@@ -157,8 +157,12 @@ function men(C     ,it     ){
    sim.arenaGrade(u,it.grade||sd.grade);sim.arenaArm(u,arms);
    if(S.arenaKit.on===true&&sim.scenario==='arena'){u.teamKit=S.arenaKit.sides[t]||null;}
    if(it.job&&it.job.how==='still')u.mapStill=true;
+   if(j===S.mapWho[it.who].lead)u.isCommander=true;   // (ai-net.ts: he keeps the appointment)
+   if(/^(SNIPER|MARKSMAN|ANTIMAT)$/.test(roles[i])){u.hide={x:p.x,y:p.y};u.hideSince=sim.time||0;}   // (where he is put is where he fires from, until he is told otherwise: marksmanship.ts)
    if(sim.menMoved)sim.menMoved(u);
   }
+  /* (a section gives the first of its places to its gun, ai-section.ts lineSlots: so the gun's own is put first) */
+  const g=made.slice(-n).findIndex((u     )=>u.weapon==='MG');if(g>0)pos.unshift(pos.splice(g,1)[0]);
  }
  return made;
 }
@@ -177,6 +181,12 @@ function vehicle(C     ,it     ){
  return v;
 }
 
+/* a plan given whole is used while the walls are the ones it was taken from (map-doc.ts mapWallSign); after that its rooms
+   are found, with those of every other building drawn here (rooms) */
+function planned(C     ,i     ,b     ){
+ b._raw=i.raw===true&&i.of===S.mapWallSign(C.m.items,i);if(!b._raw)return;   // (a shed the problem gave no rooms has none in a copy either)
+ if(i.rooms)b.rooms=i.rooms.map((r     ,k        )=>C.A.room(k,r.x0,r.y0,r.x1,r.y1,r.kind));if(i.doors)b.doors=i.doors.map((d     )=>({...d,rooms:d.rooms.slice()}));
+}
 /* ---- each kind, and when it is laid: the land, what lies on it, what stands on it, what grows, what is left lying about ---- */
 const MAKE     ={
  hill:[0,(C     ,i     )=>{C.sim.relief.push({x:i.x,y:i.y,r:i.r,h:i.h});}],
@@ -184,15 +194,14 @@ const MAKE     ={
  river:[1,river],trench:[1,trench],
  road:[1,(C     ,i     )=>{const r     ={points:S.mapLine(i).map((p     )=>[p[0],p[1]]),width:i.w};if(i.track)r.track=true;else r.surface=i.surface;if(i.pave)r.pave=i.pave;C.sim.roads.push(r);}],
  patch:[1,(C     ,i     )=>{C.sim.zones.push({x:i.x,y:i.y,r:i.r,type:i.k});}],
- plan:[2,(C     ,i     )=>{const b=C.A.building(i.x,i.y,i.w,i.d,i.kind,i.roof===true);b._raw=i.raw===true;C.plans[i.id]=b;
-  if(i.raw&&i.rooms)b.rooms=i.rooms.map((r     ,k        )=>C.A.room(k,r.x0,r.y0,r.x1,r.y1,r.kind));if(i.raw&&i.doors)b.doors=i.doors.map((d     )=>({...d,rooms:d.rooms.slice()}));}],
+ plan:[2,(C     ,i     )=>{planned(C,i,C.plans[i.id]=C.A.building(i.x,i.y,i.w,i.d,i.kind,i.roof===true));}],
  wall:[2,wall],prop:[2,prop],car:[2,car],house:[2,house],
  block:[2,(C     ,i     )=>{const b=planOf(C,i);piece(C,i.x,i.y,i.w,i.d,i.h,i.yaw,STUFF[i.stuff],{z:i.z,tint:i.tint,hp:i.hp,building:b?b.id:undefined});}],
  tree:[3,(C     ,i     )=>{C.sim.makeTree(i.x,i.y,i.k,lcg(i.seed*2654435761>>>0^0x74726565),treeRow(C.sim));}],
  wood:[3,wood],
  bush:[3,(C     ,i     )=>{const s=C.sim;s.foliage.push({id:s.foliage.length,x:i.x,y:i.y,r:i.r,z0:0,z1:i.h,density:.7+.55*(s.leafShare?s.leafShare(treeRow(s)):1),bush:true,gone:false,shape:3});}],
  lamp:[4,(C     ,i     )=>{C.sim.addLight({x:i.x,y:i.y,z:i.z,kind:i.k,yaw:i.yaw,colour:i.colour,on:i.on!==false});}],
- thing:[4,(C     ,i     )=>{if(C.sim.thingAdd)C.sim.thingAdd(i.k,{x:i.x,y:i.y,yaw:i.yaw});}],
+ thing:[4,(C     ,i     )=>{const s=C.sim,at={x:i.x,y:i.y,yaw:i.yaw};if(i.k==='stick'&&s.stickAdd){let h=7;for(const c of String(i.id))h=Math.imul(h,31)+c.charCodeAt(0)|0;s.stickAdd(h>>>0,at,{});}else if(s.thingAdd)s.thingAdd(i.k,at);}],
  wire:[4,(C     ,i     )=>{for(let k=0;k+1<i.p.length;k++)C.sim.layWireBelt(i.side<0?null:i.side,i.p[k][0],i.p[k][1],i.p[k+1][0],i.p[k+1][1],k===0?i.gaps||[]:[]);}],
  mines:[4,(C     ,i     )=>{C.sim.layMinefield(i.side<0?null:i.side,{x:i.x,y:i.y,angle:i.yaw,length:i.w,depth:i.d,count:i.n,marked:i.marked,mix:{AP:.7*(1-i.tank),APB:.3*(1-i.tank),AT:i.tank},label:i.name||null});}],
  vehicle:[5,vehicle],men:[6,men]
@@ -242,9 +251,9 @@ function rooms(C     ){
  for(const it of m.items)if(it.t==='wall'&&!(it.b&&C.plans[it.b]&&C.plans[it.b]._raw))for(const l of S.mapLegs(it))legs.push(l);
  const found=legs.length?S.mapRooms(legs):[];
  for(const f of found){
-  const p=plans.find((q     )=>!q.raw&&f.x>q.x-q.w/2&&f.x<q.x+q.w/2&&f.y>q.y-q.d/2&&f.y<q.y+q.d/2),b=p?C.plans[p.id]:C.A.building(f.x,f.y,f.w,f.d,'house',false);
+  const p=plans.find((q     )=>C.plans[q.id]&&!C.plans[q.id]._raw&&f.x>q.x-q.w/2&&f.x<q.x+q.w/2&&f.y>q.y-q.d/2&&f.y<q.y+q.d/2),b=p?C.plans[p.id]:C.spare&&C.spare.length?C.spare.shift():C.A.building(f.x,f.y,f.w,f.d,'house',false);
   if(p&&b.rooms)continue;
-  b.x=f.x;b.y=f.y;b.w=f.w;b.d=f.d;b.rooms=f.rooms;b.doors=f.doors;b.windows=f.windows;b._found=true;
+  b.x=f.x;b.y=f.y;b.w=f.w;b.d=f.d;b.rooms=f.rooms;b.doors=f.doors;b.windows=f.windows;b._found=true;if(b.gone)b.gone=false;
   for(const o of sim.objects)if(o.building==null&&(o.z||0)<2&&Math.abs(o.x-f.x)<=f.w/2+.6&&Math.abs(o.y-f.y)<=f.d/2+.6&&(o.look||o.material==='brick'||o.material==='wood'||o.material==='concrete'||o.material==='frame'))o.building=b.id;
  }
  for(const b of sim.buildings)b._raw=undefined;
@@ -327,7 +336,7 @@ function settle(C     ){
  A.drawn=m.id;A.label=m.name;A.asks=m.note||A.asks;
  A.names=[m.sides[0].name,m.sides[1].name];
  A.late=m.items.filter((i     )=>i.t==='men'&&i.late&&!C.by).map((i     )=>({id:i.id,side:i.side,n:i.n}));
- A.awake={};A.route={};A.since=null;
+ A.awake={};A.route={};A.since=null;A.brief=sim.squads.filter((q     )=>q.drawn&&q.drawn.from&&stays(q.drawn.job||m.sides[q.team].job)).map((q     )=>q.key);A.led=[m.sides[0].job,m.sides[1].job,...m.items.map((i     )=>i.t==='men'?i.job:null)].some((j     )=>j&&(j.wake||j.how==='patrol'));
  A.match=[0,1].map(t=>sim.units.filter((u     )=>u.team===t&&!u.civilian).length);
  if(m.rule.limit)sim.operationLimit=m.rule.limit;if(m.rule.how==='none')sim.operationLimit=1e9;
  if(m.style==='battle')sim.scenario='drawn';
@@ -336,6 +345,8 @@ function settle(C     ){
 }
 
 /* ---- orders ---------------------------------------------------------------------------------------------------------------- */
+/* told to stay where it was put: until what it waits for has come, or for good */
+function stays(j     ){return !!j&&(!!j.wake||(j.how==='hold'||j.how==='still')&&!j.at);}
 const secOf=(sim     ,key        )=>sim.squads.find((q     )=>q.key===key);
 /* What a group waits for, by what its side knows: the picture its commander has of the others. `truth` for the map's own
    hand (a group that comes on), which reads the field. */
@@ -357,7 +368,7 @@ function orders(sim     ,team        ,free       ,picture       ,tasks     ,why 
  const C=FROM.get(sim);if(!C)return false;
  const m=C.m,A=sim.arena,T=S._newTask,D=S.sectionDrill,seekers       =[],say=(s        )=>{if(!why.includes(s))why.push(s);};
  const holdAt=(q     ,sq     ,reason        ,more      )=>{
-  const d=sq&&sq.drawn,pos=d&&d.pos&&d.pos.length?d.pos:(A.route['p:'+q.key]||(A.route['p:'+q.key]=sim.units.filter((u     )=>u.squad===q.key&&u.team===team&&u.alive).map((u     )=>({x:u.x,y:u.y}))));
+  const d=sq&&sq.drawn,pos=d&&d.pos&&d.pos.length?d.pos:(A.route['p:'+q.key]||(A.route['p:'+q.key]=sim.units.filter((u     )=>u.squad===q.key&&u.team===team&&u.alive).sort((a     ,b     )=>(a.weapon==='MG'?-1:0)-(b.weapon==='MG'?-1:0)).map((u     )=>({x:u.x,y:u.y}))));   // (the gun's place first, as above)
   const s=A.starts[team],rd=(v        )=>Math.round(v*1e6)/1e6,at=d&&d.from?sq.placed:{x:rd((s[0]+s[2])/2),y:rd((s[1]+s[3])/2)};
   const face=d&&d.yaw!=null?{x:at.x+Math.cos(d.yaw)*40,y:at.y+Math.sin(d.yaw)*40}:S.arenaStartOf(A,1-team);
   tasks[q.key]=T('DEFEND',at,{face,positions:pos.length?pos:undefined,reason,...(more||{})});
@@ -365,11 +376,9 @@ function orders(sim     ,team        ,free       ,picture       ,tasks     ,why 
  let k=0;const n=free.length;
  for(const q of free){
   const sq=secOf(sim,q.key),d=sq&&sq.drawn,job=d&&d.job||m.sides[team].job||{how:'seek'};
-  /* one that waits stays where it was put, its fire held if it was told to, until what it waits for has come */
-  if(job.wake&&!A.awake[q.key]){
-   if(met(sim,team,job.wake,q.at,picture,false)){A.awake[q.key]=sim.time;for(const u of sim.units)if(u.squad===q.key&&u.team===team){u.roeOrder='free';u.stanceOrder='auto';}}
-   else{holdAt(q,sq,'Waiting');say('Waiting');continue;}
-  }
+  /* one that waits stays where it was put, its fire held if it was told to, until what it waits for has come (its own to
+     say: map.leaders, below) */
+  if(job.wake&&!A.awake[q.key]){holdAt(q,sq,'Waiting');say('Waiting');continue;}
   const pl=job.at?C.plans[job.at]:null,z=job.at?S.mapPlaceOf(m,job.at):null;
   if(job.how==='hold'||job.how==='still'){
    if(pl&&pl.rooms&&pl.rooms.length){const rm=pl.rooms.length>1?pl.rooms.slice().sort((a     ,b     )=>b.area-a.area)[k%pl.rooms.length]:null;
@@ -394,8 +403,7 @@ function orders(sim     ,team        ,free       ,picture       ,tasks     ,why 
   if(job.how==='patrol'&&job.path&&job.path.length){
    /* along his points at a walk; whoever they meet on the way they fight */
    if(!picture.some((r     )=>sim.time-r.time<20&&Math.hypot(r.x-q.at.x,r.y-q.at.y)<80)){
-    const key='r:'+q.key;let i=A.route[key]|0,p=job.path[i];
-    if(p&&Math.hypot(q.at.x-p[0],q.at.y-p[1])<4.5){i++;if(i>=job.path.length)i=job.loop?0:job.path.length;A.route[key]=i;p=job.path[i];}
+    const p=job.path[A.route['r:'+q.key]|0];   // (the corner he makes for: map.leaders counts them off)
     if(p){tasks[q.key]=T('MOVE',{x:p[0],y:p[1]},{pace:job.pace||'walk',arrive:3,label:'the route',reason:'On patrol'});say('On patrol');}
     else{const e=job.path[job.path.length-1];tasks[q.key]=T('DEFEND',{x:e[0],y:e[1]},{face:sim.faceFor?sim.faceFor(team,q.at,picture):S.arenaStartOf(A,1-team),reason:'At the end of the route'});say('Holding');}
     k++;continue;}
@@ -433,6 +441,55 @@ function timeUp(sim     ,a       ,b       ){
 /* men not yet on the field, by side; a map with no end is never decided by who is down */
 function due(sim     ){const m=S.mapOf(sim),A=sim.arena;if(!m)return null;if(m.rule.how==='none')return[1,1];const n=[0,0];for(const l of A.late||[])n[l.side]+=l.n;return n;}
 
+/* What a group was told beforehand its leader does of himself. "Wait for the first shot, then come in at the back" and
+   "round by these four corners" are orders he already has: the next of them is his to give, at once, by what he and his men
+   see and have been told. It is not the company commander's, who thinks every eight seconds, lets an order stand for
+   twenty-two (ai-company.ts), and may be down: two men told to come in at the first shot stood outside for fifty-four
+   seconds, since the man who would have sent them was the first to fall. */
+if(root.CinderEngine)root.CinderEngine.system({name:'map.leaders',reads:['men.state'],writes:['men.state'],phase:'end',
+ when:(sim     )=>!!(sim.arena&&sim.arena.led)&&!sim.result,
+ run(sim     ){
+  const A=sim.arena;if(sim.time<(A.ledAt||0))return;A.ledAt=sim.time+.25;
+  const C=FROM.get(sim);if(!C)return;
+  for(const sq of sim.squads){
+   const d=sq.drawn,job=d&&d.job||C.m.sides[sq.team].job,waits=!!(job&&job.wake)&&!A.awake[sq.key],round=!!job&&!waits&&job.how==='patrol'&&!!job.path&&job.path.length>0;if(!waits&&!round)continue;
+   const men=sim.sectionMembers(sq.key),node=sim.commandNet&&sim.commandNet.squads&&sim.commandNet.squads[sq.key];if(!men.length||!node)continue;
+   const at={x:men.reduce((s        ,u     )=>s+u.x,0)/men.length,y:men.reduce((s        ,u     )=>s+u.y,0)/men.length},picture=sim.sectionPicture(sq.key)||[];
+   if(waits){
+    if(!met(sim,sq.team,job.wake,at,picture,false))continue;
+    A.awake[sq.key]=sim.time;for(const u of sim.units)if(u.squad===sq.key&&u.team===sq.team){u.roeOrder='free';u.stanceOrder='auto';}
+   }else{
+    /* a corner is reached by whoever leads: a section in travelling overwatch has its other half thirty metres behind
+       (pace.ts), and its middle never comes to the corner while it waits there for the next */
+    const key='r:'+sq.key,i=A.route[key]|0,p=job.path[i];if(!p||!men.some((u     )=>Math.hypot(u.x-p[0],u.y-p[1])<6))continue;
+    A.route[key]=i+1<job.path.length?i+1:job.loop?0:job.path.length;
+   }
+   /* (a section a player holds the reins of is freed to fire, and goes where he says; one whose leader is down waits for the next) */
+   if(sim.sectionUnderAI&&!sim.sectionUnderAI(sq.key,sq.team)||sim.time<(node.successionUntil||0))continue;
+   told(sim,sq,men,at,picture,node);
+  }}
+});
+/* the order its leader gives himself: his men have it at once, and the company's commander knows of it */
+function told(sim     ,sq     ,men       ,at     ,picture       ,node     ){
+ const tasks     ={};orders(sim,sq.team,[{key:sq.key,squad:sq,at,men:men.length,ammo:1}],picture,tasks,[]);
+ const t=tasks[sq.key];if(!t)return;t.issued=sim.time;t.by='section';
+ const co=sim.companyNode(sq.team);if(co){co.issued??={};co.issued[sq.key]=t;}
+ node.order={squad:sq.key,intent:t.type,task:t,objective:t.objectiveId??null,goal:{x:t.at.x,y:t.at.y},issued:sim.time,commander:null,received:sim.time};
+}
+/* A group placed by hand and told to stay there knows it before anything begins, and has it before its men first think.
+   The company's first word is a second or two in coming, and by then they had gone looking for cover of their own, a sniper
+   from his window, two riflemen into each other's places. A side's own men, set out in their start as the arena sets them
+   out, hear it from their commander as they do there: an unchanged floor is the arena's round. */
+if(root.CinderEngine)root.CinderEngine.system({name:'map.briefed',reads:['men.state'],writes:['men.state'],phase:'start',
+ when:(sim     )=>!!(sim.arena&&sim.arena.brief&&sim.arena.brief.length)&&!sim.result,
+ run(sim     ){
+  const l=sim.arena.brief;sim.arena.brief=null;if(!FROM.get(sim))return;
+  for(const key of l){
+   const sq=secOf(sim,key),men=sq?sim.sectionMembers(key):[],node=sim.commandNet&&sim.commandNet.squads&&sim.commandNet.squads[key];if(!men.length||!node||sim.sectionUnderAI&&!sim.sectionUnderAI(key,sq.team))continue;
+   told(sim,sq,men,{x:men.reduce((s        ,u     )=>s+u.x,0)/men.length,y:men.reduce((s        ,u     )=>s+u.y,0)/men.length},[],node);
+  }}
+});
+
 /* The groups that come on later, looked at four times a second: made then, where they were drawn, by the same maker as
    the rest. */
 if(root.CinderEngine)root.CinderEngine.system({name:'map.arrivals',reads:['men.state'],writes:['men.state'],phase:'end',
@@ -444,7 +501,7 @@ if(root.CinderEngine)root.CinderEngine.system({name:'map.arrivals',reads:['men.s
    if(!it){sim.arena.late=sim.arena.late.filter((q     )=>q!==l);continue;}
    if(!met(sim,it.side,it.late,it,[],true))continue;
    sim.arena.late=sim.arena.late.filter((q     )=>q!==l);
-   for(const u of men(C,it)){sim.arena.match[it.side]++;S.arenaRecordMan(sim,u);}
+   for(const u of men(C,it)){sim.arena.match[it.side]++;S.arenaRecordMan(sim,u);if(stays(it.job||C.m.sides[it.side].job)&&!(sim.arena.brief||(sim.arena.brief=[])).includes(u.squad))sim.arena.brief.push(u.squad);}
    if(sim.resetCommandNet)sim.resetCommandNet();sim.rebuildSpatial();sim.planAt=0;
    sim.log(it.side?'RED':'BLUE',(it.name||WHO[it.who].label)+' on the field, '+it.n+' strong.');
   }}
@@ -515,9 +572,22 @@ S.mapLift=function(sim     ,id        ){
   for(const l of r.lights||[]){l.on=false;l.broken=true;}if(r.lights&&sim.power)sim.power.dirty=true;
   C.by.delete(id);
  }
- delete C.plans[id];return true;
+ delete C.plans[id];C.moved=true;return true;
 };
-S.mapPut=function(sim     ,it     ){const C=FROM.get(sim);if(!C||!C.by)return false;if(it.t==='gone'){C.by.set(it.id,{back:gone(sim,it)});return true;}if(!MAKE[it.t])return false;lay(C,it);return true;};
+S.mapPut=function(sim     ,it     ){const C=FROM.get(sim);if(!C||!C.by)return false;if(it.t==='gone'){C.by.set(it.id,{back:gone(sim,it)});return true;}if(!MAKE[it.t])return false;lay(C,it);C.moved=true;return true;};
+/* The rooms of the walls as they now stand. The table lays a changed wall on its own, and what rooms it makes is asked for
+   when somebody wants to know (its checks, sand-study.ts): a few milliseconds, too many for each frame of a wall being pulled. */
+S.mapFindRooms=function(sim     ){
+ const C=FROM.get(sim);if(!C||!C.by||!C.moved)return false;C.moved=false;
+ const drawn=C.m.items.filter((i     )=>i.t==='plan'&&C.plans[i.id]),kept=new Set(drawn.map((i     )=>C.plans[i.id]));
+ /* those that no plan was drawn over are put by and used again, the first first: a house that has not changed keeps its number */
+ const spare=C.spare||(C.spare=[]),was=new Set        ();
+ for(const b of sim.buildings)if(b._found&&!kept.has(b)){b.w=0;b.d=0;b.gone=true;b.rooms=[];b.doors=[];b.windows=[];b._found=false;spare.push(b);was.add(b.id);}
+ if(was.size)for(const o of sim.objects)if(was.has(o.building))o.building=undefined;
+ spare.sort((p     ,q     )=>p.id-q.id);
+ for(const i of drawn){const b=C.plans[i.id];b.rooms=undefined;b.doors=undefined;b.windows=undefined;planned(C,i,b);}
+ rooms(C);return true;
+};
 S.mapReindex=function(sim     ){sim.rebuildSpatial();if(sim.rebuildFoliage&&sim.foliage)sim.rebuildFoliage();if(sim.indexMines&&sim.mines)sim.indexMines();sim._sightField=undefined;sim._sightWorld=undefined;};
 S.mapPieces=(sim     ,id        )=>{const C=FROM.get(sim);return C&&C.by?C.by.get(id)||null:null;};
 /* the record the table's battle was made from, told of a change the table has made to it in place */

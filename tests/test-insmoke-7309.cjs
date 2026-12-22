@@ -24,7 +24,7 @@ check(smoke.includes('bool oneL=uLookFx.x>.5&&uLook.w>0.;') &&
   'each step of the smoke\'s walk takes the flashes\' light where it is, in the one light');
 
 /* 2. The lamps at the walk's mean point, on its colour; the battle's own light as before */
-check(smoke.includes('if(oneL){c-=Ls/max(1.-T,1e-4)*(1.-cloudSunT(P));c+=tw/ws*(staticLux(P,vec3(0.))+fillLux(P))*1.2*uLookLux;c=lookEnc(max(c,vec3(0.)));}else c=finish(c,bodyLux(P)*1.2);'),
+check(smoke.includes('if(oneL){vec3 E=staticLux(P,vec3(0.))+fillLux(P);c-=Ls/max(1.-T,1e-4)*(1.-cloudSunT(P));') && smoke.includes('c+=tw/ws*E*1.2*uLookLux;c=lookEnc(max(c,vec3(0.)));}else c=finish(c,bodyLux(P)*1.2);'),
   'the smoke takes the lamps\' light where its light comes from; the battle\'s own light lights it as it did');
 
 /* 3. The numbers: the arc as the page draws it (gl-world.js lights: a twentieth of its eye's share as light at 60 lm/W

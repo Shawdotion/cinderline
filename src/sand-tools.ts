@@ -93,7 +93,10 @@ const roomWalls=(r: any,h: any)=>{const D=S.mapStuff[h.stuff],L=[[r.x0,r.y0,r.x1
  if(free.every(Boolean)){const p=[[r.x0,r.y0],[r.x1,r.y0],[r.x1,r.y1],[r.x0,r.y1]],at=[0,r.w,r.w+r.d,2*r.w+r.d][near],dq=door(near);return[{t:'wall',p,closed:true,stuff:h.stuff,h:h.h,th:h.th,open:dq&&dq.map((q: any)=>({...q,s:q.s+at}))}];}
  return L.map((l,k)=>free[k]?{t:'wall',p:[[l[0],l[1]],[l[2],l[3]]],stuff:h.stuff,h:h.h,th:h.th,open:k===near?door(k):undefined}:null).filter(Boolean);};
 boxer('room',{label:'Room',what:'a room',size:[5,4],min:.8,how:{stuff:'panel',door:true},make:roomWalls,hint:'Press and pull out a room · walls already there are shared · SHIFT for a square'});
-boxer('house',{label:'House',what:'a house',size:(h: any)=>h.kind==='church'?[10,16]:h.kind==='factory'||h.kind==='warehouse'?[20,14]:h.kind==='office'||h.kind==='school'||h.kind==='apartment'?[16,12]:[10,8],min:3.5,whole:true,ends:false,pick:'stay',how:{kind:'house',stuff:'brick',storeys:1,seed:1},
+/* each kind the size the towns build it (district-gen.ts `sizes`, the middle of them), and as many floors as it mostly has */
+const BUILT: any={apartment:[22,12,3],office:[20,14,3],school:[24,16,2],factory:[24,18,1],warehouse:[22,14,1],station:[26,12,1],courtyard:[22,20,2],church:[20,12,1],house:[10,8,1]};
+T.built=(k: string)=>BUILT[k]||BUILT.house;
+boxer('house',{label:'House',what:'a house',size:(h: any)=>T.built(h.kind).slice(0,2),min:3.5,whole:true,ends:false,pick:'stay',how:{kind:'house',stuff:'brick',storeys:1,seed:1},
  make:(r: any,h: any)=>[{t:'house',x:r.x,y:r.y,w:Math.round(r.w),d:Math.round(r.d),kind:h.kind,stuff:h.stuff,storeys:h.storeys,ruin:h.ruin,front:h.front||'s',seed:h.seed}],
  hint:'Press and pull out its walls, or click for one of a usual size · R for another plan of it',press:(c: string,t: any)=>{if(c==='KeyR'){t.how={...t.how,seed:(t.how.seed*7+13)%99991};t.show();return true;}return false;}});
 {const t=X.house,up=t.up;t.up=(e: any)=>{up(e);t.how={...t.how,seed:(t.how.seed*7+13)%99991};};}

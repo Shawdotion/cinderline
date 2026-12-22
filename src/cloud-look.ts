@@ -1962,7 +1962,9 @@ function battleLight(L: any,POV: any,thermal: any){
 /* whether the battle is at dusk (its picture then darkened by the dusk fill) */
 const SIMDUSK=()=>{const S=battleSim();return !!S&&S.timeOfDay==='dusk';};
 /* the page's battle (the page keeps it as a top-level binding, `sim`, as the other scene passes read it) */
-function battleSim(){try{return typeof sim!=='undefined'&&sim&&sim.map?sim:null;}catch(e){return null;}}
+/* (The sand table) a battle on the drawing table under its work light has a clear sky: its eye is a kilometre up, which
+   is inside the cloud on any dull day */
+function battleSim(){try{return typeof sim!=='undefined'&&sim&&sim.map&&!(sim.onTable===true&&root.CinderGL&&root.CinderGL.fairSky===true)?sim:null;}catch(e){return null;}}
 const MCW=new Float32Array(16),EYE3=[0,0,0];
 function hookBattle(){
  const GL=root.CinderGL;if(!GL||!GL.scene||!GL.internal)return false;

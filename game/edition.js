@@ -3293,7 +3293,15 @@
    yelp, the grunt and the groan are the scream's own model in a chest voice, the pitch falling and the mouth closing
    on it, and no cry opens on a click any more (gunaudio.ts). In the same 28 battles 51 screams are 13. The odds of
    each sound are in notes/CHEATSHEET.md. See UPDATE-TEETH-7404.md and test-teeth-7404.cjs. */
-const EDITION='7.404';
+/* The sand table 7.406: the map editor (sand-table.ts and its tools, panels, study and samples, fetched when it is first
+   opened). A map is a plain record (map-doc.ts) that the battle raises itself from with the makers it already has
+   (map-build.ts), so an arena floor drawn as a map and fought is the arena's battle to the bit, and a changed one is a
+   new battle: walls, houses, land, water, men, their orders and what they wait for, and how it is won. The shelf, PLAY
+   and the way back are map-shelf.ts; rounds counted on other threads map-trials.ts. In every battle: a placed group acts
+   on its own orders without waiting for the company, logs are drawn, sandbags and rubble are what they are (in full where
+   a square is big on the screen), and the haze holds from any height. See UPDATE-SANDTABLE-7406.md and
+   test-sandtable-7406.cjs. */
+const EDITION='7.406';
 window.CINDERLINE_EDITION=EDITION;
 function show(folder     ){
  /* The interface shell (ui-shell.js) draws its own brand in the header; the page's original one is

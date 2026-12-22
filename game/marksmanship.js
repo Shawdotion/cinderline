@@ -237,9 +237,14 @@ P.thinkUnit=function(u     ){
     that has been located is a firing point that is about to be shelled — or when there is
     nothing left to see from it. Seen is what he can tell: rounds arriving round him. He does
     not know who is looking at him, only who is shooting at him. */
- const spotted=u.suppression>.3||this.time-(u.nearMissAt||-99)<4;
- const stale=this.time-(u.hideSince||0)>70;
- if(u.hide&&!spotted&&!stale&&dist(u,u.hide)<2.5){
+ /* (The sand table 7.406) A place he was given is his firing point, and he holds it as the riflemen beside him hold
+    theirs: he does not look for a better one, nor leave it when he is fired at or when there is nothing yet to see. A
+    sniper put at a window used to walk off to a point of his own, ten to forty metres behind it. */
+ const own=this.placeGiven?this.placeGiven(u):null;
+ if(own){if(!u.hide||u.hide.x!==own.x||u.hide.y!==own.y)u.hide={x:own.x,y:own.y};u.hideSince=this.time;}
+ const spotted=!own&&(u.suppression>.3||this.time-(u.nearMissAt||-99)<4);
+ const stale=this.time-(u.hideSince||0)>70,by=own?.9:2.5;
+ if(u.hide&&!spotted&&!stale&&dist(u,u.hide)<by){
   const lie=u.stanceOrder==='auto'?this.marksmanPosture(u):u.stanceOrder;
   u.path=[];u.errand={until:this.time+2,at:u.hide,stay:true,posture:lie,why:'Marksman in position'};
   u.posture=lie;
@@ -249,7 +254,7 @@ P.thinkUnit=function(u     ){
  /* A shot in front of him now is worth more than a better place to take one from later: a marksman who
     can see a man well inside his reach, and has not been found, goes down where he is and takes it rather
     than walking off across the enemy's front to his firing point (The War 4.0). */
- if(!spotted&&!(u.hide&&dist(u,u.hide)<2.5)){
+ if(!spotted&&!(u.hide&&dist(u,u.hide)<by)){
   const reach=(this.weaponSpec?this.weaponSpec(u,'range').range:400)*.7;
   if((u.seen||[]).some((id     )=>{const e=this.entity(id);return e&&!e.vehicle&&e.alive&&!e.incapacitated&&dist(u,e)<reach;})){
    u.hide={x:u.x,y:u.y};u.hideSince=this.time;u.path=[];u._lieAt=null;

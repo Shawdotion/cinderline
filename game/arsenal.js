@@ -185,7 +185,7 @@ P.thinkUnit=function(u     ){
  /* A sniper does not manoeuvre. He finds ground, goes down on it, and stays. */
  if(u.weapon==='SNIPER'&&u.stanceOrder==='auto'){
   if(!u.path.length)u.posture='prone';
-  if(target&&dist(u,target)<80&&this.time>(u.displaceAt||0)){
+  if(target&&dist(u,target)<80&&this.time>(u.displaceAt||0)&&!(this.placeGiven&&this.placeGiven(u))){   // (one told where to hold holds: marksmanship.ts)
    u.displaceAt=this.time+20;u.commitUntil=0;
    const away={x:clamp(u.x+(u.x-target.x)*.6,3,this.map.w-3),y:clamp(u.y+(u.y-target.y)*.6,3,this.map.h-3)};
    this.assignTactical(u,away,'Compromised: breaking to a new firing position');u.errand={until:this.time+15,at:away,why:'Sniper displacing'};

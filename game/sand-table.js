@@ -126,8 +126,9 @@ const LAND=new Set        (S.mapGroundKinds),STAND=new Set(['wall','house','plan
 const seedOf=(d     )=>d.base.how==='battle'?d.base.seed:T.seed;
 /* the whole of it: a new battle, set up as PLAY sets one up, and never let go */
 /* The work light: a map of the night, of dusk or of bad weather is drawn on by day, unless its own light is asked for. Only
-   the table's: it is played, tried and kept as it says. */
-T.dim=(d     )=>{const L=d.base.how==='battle'?{time:d.base.settings.timeOfDay,weather:d.base.settings.weather}:d.look;return L.time==='night'||L.time==='dusk'||!!L.weather&&L.weather!=='CLEAR';};
+   the table's: it is played, tried and kept as it says. A battle's ground is a real place at a real hour, with that day's
+   sky over it, so it always has a light of its own. */
+T.dim=(d     )=>{const L=d.look;return d.base.how==='battle'||L.time==='night'||L.time==='dusk'||!!L.weather&&L.weather!=='CLEAR';};
 const lit=(d     )=>{const o=S.mapLaunch(d);if(T.opts.work&&T.dim(d)){o.timeOfDay='day';o.weather='CLEAR';}return o;};
 function raise(d     ){
  const t0=performance.now();S.mapTables.next=true;
@@ -405,9 +406,13 @@ function paint(){
  if(!T.doc||T.bare)return;
  c2.lineJoin='round';c2.lineCap='round';
  if(!on)T.drawing();
+ const [mw,mh]=T.size(),rim=V.mode!=='walk'?T.lay([[0,0],[mw,0],[mw,mh],[0,mh]],true):null;
+ /* what is past the map's edge is only its edge's own ground carried on, for a man to look out over: from above it is in
+    shade, so that the map stands out of it. Not where the eye is low enough to see the sky */
+ const shade=rim?clamp((-V.pitch-.35)/.3,0,1)*.5:0;if(shade>.01){area(rim );c2.rect(0,0,W,H);c2.fillStyle='rgba(13,17,20,'+shade.toFixed(3)+')';c2.fill('evenodd');}
  if(T.opts.grid&&V.mode!=='walk')gridLines();
  contours();
- if(V.mode!=='walk'){const [w,h]=T.size();T.line3(T.lay([[0,0],[w,0],[w,h],[0,h]],true),'rgba(226,232,236,.5)',1.2,{close:true,under:false});}
+ if(rim)T.line3(rim,'rgba(226,232,236,.5)',1.2,{close:true,under:false});
  for(const l of T.layers)if(l.under)try{l.paint(c2);}catch(e){console.error(e);}
  if(T.opts.areas)areas();
  if(T.opts.orders)orders();
@@ -449,7 +454,9 @@ function tick(now        ){
  else{const f=FC();if(f&&!f.active()&&!G.preparing){f.enter();if(f.state)f.state.held=true;}}
 }
 /* the free camera is the table's eye: its own step stands aside while the table is open */
-{const f=FC(),F=f&&f.state;if(F){const own=F.step;F.step=function(          t        ){if(!T.open)return own.apply(this,arguments       );const c=T.cam;F.x=c.e[0];F.y=c.e[1];F.z=c.e[2];F.yaw=C.yaw;F.pitch=C.pitch;F.fovY=C.fov;F.roll=0;F.vx=F.vy=F.vz=0;F.t=t;F.speed=0;paint();};}}
+{const f=FC(),F=f&&f.state;if(F){const own=F.step;F.step=function(          t        ){if(!T.open)return own.apply(this,arguments       );const c=T.cam;F.x=c.e[0];F.y=c.e[1];F.z=c.e[2];F.yaw=C.yaw;F.pitch=C.pitch;F.fovY=C.fov;F.roll=0;F.vx=F.vy=F.vz=0;F.t=t;F.speed=0;
+ /* how near and how far is worth drawing from here: half way down to the tallest thing there could be, and the map's far corner */
+ const [w,h]=T.size(),e=c.e,q=(x        ,y        )=>Math.hypot(e[0]-x,e[1]-y,e[2]-zlo);F.near=clamp((e[2]-zhi-60)*.5,.05,600);F.far=Math.max(2600,Math.max(q(0,0),q(w,0),q(0,h),q(w,h))*1.1+100);paint();};}}
 
 /* ---- the pointer ------------------------------------------------------------------------------------------------------------------------- */
 let drag     =null;T.over=false;T.at=null;
@@ -518,6 +525,9 @@ T.ear=(e     )=>{
 };
 addEventListener('blur',()=>held.clear());
 addEventListener('beforeunload',()=>{if(T.open&&T.doc)M.setDraft(T.doc);});
+/* the card can drop its 3D view (a driver started again, a machine short of memory), and only a fresh page has it back: the
+   map is kept first, and the page that opens goes straight to it */
+document.addEventListener('webglcontextlost',()=>{if(!T.open)return;if(T.doc)M.setDraft(T.doc);const w=document.createElement('div');w.id='stLost';w.className='st-ui';w.innerHTML='<b>The graphics card has dropped the 3D view</b><p>The map is kept as it stands. Load the page again and it opens as you left it, or go on with it as a plan.</p>';const b=document.createElement('button');b.type='button';b.className='st-b on';b.textContent='Load it again';b.onclick=()=>{location.href=location.pathname+'?edit=kept';};const g=document.createElement('button');g.type='button';g.className='st-b';g.textContent='Go on as a plan';g.style.marginLeft='8px';g.onclick=()=>w.remove();w.append(b,g);document.body.append(w);b.focus();},true);
 
 /* ---- which tool is in the hand --------------------------------------------------------------------------------------------------------------------- */
 T.take=(k        ,how      )=>{const t=T.tools[k];if(!t)return;const was=T.cur;if(was&&was!==t){was.stop&&was.stop();was.leave&&was.leave();}T.cur=t;t.key=k;if(how)t.how={...(t.how||{}),...how};t.enter&&t.enter();cv.style.cursor=t.cursor||'';T.hover=null;tell('tool');};
@@ -538,15 +548,18 @@ T.make=(what     )=>{
 T.start=async(what      )=>{
  if(!sim.onTable)before={sim,settings:S.settings,paused};
  const hub=WN.CinderPlayHub;if(hub)hub.close();if(WN.CinderArena)WN.CinderArena.close();
- const back=what&&what.back,d=back?T.doc:what?T.make(what):T.doc||M.draft()||null;
- if(!T.open){T.open=true;document.body.classList.add('sand-on');document.body.append(cv);tell('open');const G=GL();if(G)G.roofsOff=!T.opts.roofs;if(G&&G.available&&!G.active&&G.setActive)G.setActive(true);last=performance.now();requestAnimationFrame(tick);}
+ const back=what&&what.back,d=back?T.doc:what&&!what.kept?T.make(what):T.doc||M.draft()||null;
+ if(!T.open){T.open=true;document.body.classList.add('sand-on');document.body.append(cv);tell('open');const G=GL();eyes(true);if(G&&G.available&&!G.active&&G.setActive)G.setActive(true);last=performance.now();requestAnimationFrame(tick);}
  if(back){const v={...V};T.again();stale=false;raise(d);Object.assign(V,v);snapTo();tell('sel');tell('loaded',d,true);}
  else{T.load(d||S.mapFromArena({floor:'cell',problem:'house',match:'4:2',tiers:['regular','regular'],arms:'rifles'},1),{seed:1,saved:!d});if(!what)tell('shelf');}
  const f=FC();if(f&&GL()&&GL().active){if(!f.active())f.enter();f.state.held=true;}
 };
 /* the houses cut down to a man's waist, to see into them (gl-world.ts draws them so for a drill in a house) */
-T.roofs=(on         )=>{T.opts.roofs=on;const G=GL();if(G)G.roofsOff=!on;tell('view');};
-function leave(){T.open=false;{const G=GL();if(G)G.roofsOff=false;}held.clear();drag=null;if(T.cur&&T.cur.stop)T.cur.stop();document.body.classList.remove('sand-on');cv.remove();tell('close');const f=FC();if(f&&f.state)f.state.held=false;}
+T.roofs=(on         )=>{T.opts.roofs=on;eyes(true);tell('view');};
+T.workLight=(on         )=>{T.opts.work=on;eyes(true);T.again();};
+/* what the drawing does for the table and for nothing else: roofs off, and a fair sky */
+function eyes(on         ){const G=GL();if(G){G.roofsOff=on&&!T.opts.roofs;G.fairSky=on&&T.opts.work;}const f=FC();if(!on&&f&&f.state)f.state.near=f.state.far=0;}
+function leave(){T.open=false;eyes(false);held.clear();drag=null;if(T.cur&&T.cur.stop)T.cur.stop();document.body.classList.remove('sand-on');cv.remove();tell('close');const f=FC();if(f&&f.state)f.state.held=false;}
 T.close=()=>{if(T.doc)M.setDraft(T.doc);leave();const f=FC();if(f&&f.active())f.exit(true);
  /* back to the battle that was on before the table was opened, as it stood */
  if(before){S.settings=before.settings;sim=before.sim;sim.onSound=playSound;paused=true;acc=0;selected=[];districtKey='';reliefKey='';winterSprites.clear();const G=GL();if(G&&G.fineTerrain&&G.fineTerrain.rebuild)G.fineTerrain.rebuild();rebuildRoster();sync();before=null;}};

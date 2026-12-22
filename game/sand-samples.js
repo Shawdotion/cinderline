@@ -31,7 +31,6 @@ const P     =T.pieces={
  facade:{label:'Shot-out front',note:'A house front with nothing behind it',items:[wall([[-7,0],[7,0]],'brick',{h:5.6,open:[win(2,1.4),{how:'door',s:5.5,w:1.2,top:2.2},win(9,1.4),win(12,1.4)]}),wall([[-7,0],[-7,4]],'brick',{h:3.2}),wall([[7,0],[7,2.4]],'brick',{h:2}),prop('rubble',4,2.6),prop('rubble',-3,3,.8,{s:.8}),prop('rubble',0,-2.4,.3,{s:.7})]},
  lanes:{label:'Cover, staggered',note:'Something to run to every six metres',items:[[-9,-4],[-3,0],[-9,4],[3,-4],[9,0],[3,4],[-15,0],[15,-4],[15,4]].map(([x,y],k)=>prop(k%3?'barrier':'crates',x,y,k%3?Q:0))}
 };
-void P;
 
 /* ---- maps to play, and to pull apart --------------------------------------------------------------------------------------- */
 const doc=(name        ,note        ,o     )=>({format:'cinderline-map',v:1,name,note,look:{biome:'summer',time:'day',weather:'CLEAR'},ground:{},rule:{how:'last'},...o});
@@ -48,7 +47,7 @@ T.samples=[
   if(spine)spine.open=[gap(4.4,2.6)];                                   // knocked through
   if(mid)mid.open=[door(1.4),win(5.2,1.6)];
   d.items.push(wall([[42,19],[42,24]],'low'),wall([[43.5,27],[43.5,32]],'low'),prop('crates',41,34),prop('barrel',44.5,21),
-   men(1,'fireteam',45.4,22,PI,{n:2,form:'file',name:'The two outside',job:{how:'clear',at:'b0',wake:{how:'shot'}}}),{t:'text',x:45.4,y:18.4,s:'They come in at the back once they hear a shot'});
+   men(1,'fireteam',45.4,22,PI,{n:2,form:'file',name:'The two outside',job:{how:'clear',at:'b0',wake:{how:'shot'}}}),{t:'text',x:44.6,y:13.6,s:'They come in at the back once they hear a shot'});
   return{...d,id:'map',name:'The kill house, with a back way in',note:'Six of blue clear the house. Two of red are in it, and two more wait outside for the first shot.'};}},
  {line:'A river in summer, one bridge and a ford upstream. A section holds the far bank from a house and a trench; two come for it, one down the road with a gun truck and one by the ford.',doc:()=>{
   const w=230,h=150,D=doc('The bridge','Take the far end of the bridge and keep it twenty seconds. The ford upstream is slower, and out of sight of the gun.',{base:{how:'open',w,h,edge:'open'},style:'battle',
