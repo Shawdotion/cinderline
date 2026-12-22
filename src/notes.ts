@@ -27,6 +27,7 @@ const NOTES=root.CinderNotes=[
  {edition:'7.401',title:'Steps across',date:'2026-12-21',lines:[
   'A man walking or running with his rifle pointed well off to one side of where he is going now steps sideways properly. Before, the recorded steps he was drawn from twisted his hips up to 46 degrees away from his chest and crossed his feet in about a third of the pictures.',
   'The recorded walks and runs only reach so far across: about 38 degrees between his chest and his way. Past that, the stepping that works out each foot takes over, with his hips square to his chest and his feet never crossing. When his way comes back within reach, the recording takes him again.',
+  'A landing that has lost a craft runs at its proper speed again. The game had been sinking her again thirty times a second, with another hole and two more lines in the log each time.',
   'The change between the two is eased, so his body does not jump: his trunk moves no faster than a man changes how he carries himself, and a foot in the air is put right gently or lands where it was going.',
   'Try it: any battle. Watch a man moving along a wall or a hedge while he covers the open ground beside him, or a runner crossing in front of the enemy with his rifle on them. The free camera from above shows his hips and feet best.']},
  {edition:'7.400',title:'Planted',date:'2026-12-21',lines:[

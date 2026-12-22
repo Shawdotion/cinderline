@@ -4,8 +4,8 @@
    Shape and direction: that an assault boat's speed is what the world's resistance gives her power, about her rated
    speed laden and more light; that the reversed screw pushes less once she has way astern; that her coxswain brings her
    in onto the sand where her own bow takes the ground and her men go off over her ramp where her bow is; that, emptied,
-   full astern brings her off again; that with the model off the craft are as they were; and that the page's changed
-   scripts compile. */
+   full astern brings her off again; that one lost on the way in goes down once; that with the model off the craft are as
+   they were; and that the page's changed scripts compile. */
 const GAME = require('node:path').join(__dirname, '..', 'game');   // the game's folder: index.html and what it loads
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), vm = require('node:vm');
@@ -61,6 +61,19 @@ test('Emptied, full astern brings her off the beach again, and she turns about f
   assert.ok(gone, 'she came off: ' + c.state);
   assert.ok(c.state === 'SUNK' || c.about || c.state === 'GONE', 'about and away');
   assert.ok(!c.stranded, 'not stranded');
+});
+
+test('A craft that is lost goes down once: one hole in her, one line in the log, and the sea does the rest', () => {
+  const s = landing(46), said = [], log = s.log;
+  run(s, 1);
+  s.log = function (kind, text) { if (/going down|knocked out|undelivered/.test(text)) said.push(text); return log.apply(this, arguments); };
+  const c = s.landing.craft[0], v = c.hull, z0 = v._ch.pz;
+  c.hp = 0; run(s, 20);
+  const holes = v.flood.holes.filter((h) => h.why === 'a shell').length, lost = s.landing.craft.filter((q) => q.state === 'SUNK').length;
+  assert.equal(c.state, 'SUNK', 'her end is the landing\'s: ' + c.state);
+  assert.equal(holes, 1, 'holed once, not ' + holes + ' times');
+  assert.equal(said.length, lost, said.length + ' lines for ' + lost + ' lost');
+  assert.ok(v.flood.water > 1 && v._ch.pz < z0 - 0.1, 'and she fills by it: ' + v.flood.water.toFixed(1) + ' m3 in her, ' + (z0 - v._ch.pz).toFixed(2) + ' m lower');
 });
 
 test('With the model off the craft are boxes slid along their lanes, as before', () => {

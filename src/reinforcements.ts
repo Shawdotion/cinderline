@@ -619,7 +619,8 @@ P.updateConvoys=function(dt: any){
   /* The special-operations recovery vehicle is driven by extraction.js, the whole way in and out.
      Moved here as well, it was driven twice on the way in and then parked "unloading" for good. */
   if(t.extraction)continue;
-  if(t.hp<=0){if(t.state!=='DESTROYED'){t.state='DESTROYED';t.path=[];t.roles=[];t.cargoVehicle=null;t.cargoKey=null;this.log('CONVOY LOST','Transport '+t.id+' and its undelivered cargo lost');}continue;}
+  /* (a landing craft's end is the landing's own: trucks.ts says what came of marking it here) */
+  if(t.hp<=0){if(!t.landingCraft&&t.state!=='DESTROYED'){t.state='DESTROYED';t.path=[];t.roles=[];t.cargoVehicle=null;t.cargoKey=null;this.log('CONVOY LOST','Transport '+t.id+' and its undelivered cargo lost');}continue;}
   if(t.state==='WAITING ROUTE'&&this.time>=(t.retryAt||0)){t.retryAt=this.time+5;const l=this.deliveryLocation(t.team,t.key);if(l){Object.assign(t,{x:l.entry.x,y:l.entry.y,entry:l.entry,drop:l.drop,path:l.route,state:'ARRIVING'});if(l.angle!=null)t.angle=l.angle;}continue;}
   /* (the chassis 7.26) on its wheels, driven by its driver: the old rule's decisions, carried out through the pedals */
   if(this.chassisBody(t)){

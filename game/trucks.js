@@ -267,7 +267,10 @@ P.updateTrucks=function(dt     ){
   }
   if(t.hp<=0&&!t.burnedOut){
    t.alive=false;t.hp=0;                       // blast and shared object damage can overshoot
-   if(t.state!=='DESTROYED'){t.state='DESTROYED';t.path=[];t.roles=[];t.cargoVehicle=null;t.cargoKey=null;
+   /* A landing craft's end is the landing's own, SUNK (landing.ts sinkCraft). Marked DESTROYED here too, she was not
+      SUNK any more when the landing next looked, and was sunk again: at every step another hole in her and another line
+      in the log, until a battle that had lost one craft took three seconds over each second of it. */
+   if(!t.landingCraft&&t.state!=='DESTROYED'){t.state='DESTROYED';t.path=[];t.roles=[];t.cargoVehicle=null;t.cargoKey=null;
     this.log('CONVOY LOST','Transport '+(t.squad||t.id)+' knocked out');}
    continue;
   }
