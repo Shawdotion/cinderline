@@ -3286,7 +3286,14 @@
    in the ground's frame, a foot in the air put right no faster than 1.5 m/s (ragdoll.ts handOverPose, HOLD.steer),
    and the recording takes him back from his feet as the gait drew them and the stride's phase it was in (moves.ts
    drive, query). See UPDATE-ACROSS-7401.md and test-across-7401.cjs. */
-const EDITION='7.401';
+/* Through his teeth 7.404: what a hurt man says is short and low, and the scream is for pain past bearing (cry.ts). He
+   answers a hit at once with the breath he has, a yelp if it is more than he can hold in (his mask) and a grunt if it
+   is not; after it he groans through his teeth, and then calls; a dressing pulled tight, a tourniquet wound up or a
+   bone set is a hurt too (cryHandled). A scream takes half as much again as he can hold in (CRY.scream, 1.5). The
+   yelp, the grunt and the groan are the scream's own model in a chest voice, the pitch falling and the mouth closing
+   on it, and no cry opens on a click any more (gunaudio.ts). In the same 28 battles 51 screams are 13. The odds of
+   each sound are in notes/CHEATSHEET.md. See UPDATE-TEETH-7404.md and test-teeth-7404.cjs. */
+const EDITION='7.404';
 window.CINDERLINE_EDITION=EDITION;
 function show(folder     ){
  /* The interface shell (ui-shell.js) draws its own brand in the header; the page's original one is

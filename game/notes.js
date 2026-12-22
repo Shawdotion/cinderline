@@ -12,6 +12,11 @@
 (function(root){
 'use strict';
 const NOTES=root.CinderNotes=[
+ {edition:'7.404',title:'Through his teeth',date:'2026-12-22',lines:[
+  'Hurt men scream far less often: in the same 28 battles there were 51 screams before and there are 13 now. The scream itself has not changed. It is kept for pain past bearing, such as several bad wounds at once.',
+  'In its place a man yelps or grunts as he is hit and groans through his teeth after it, short and low. He grunts again when the dressing is pulled tight on his wound.',
+  'The shot that hits a man covers most of what he says at that moment. What you hear is in the lulls: the groans, and men seeing to their wounds.',
+  'Try it: Section against section in the arena, with the camera down close to the men. Listen between the shots.']},
  {edition:'7.401',title:'Steps across',date:'2026-12-21',lines:[
   'A man walking or running with his rifle pointed well off to one side of where he is going now steps sideways properly. Before, the recorded steps he was drawn from twisted his hips up to 46 degrees away from his chest and crossed his feet in about a third of the pictures.',
   'The recorded walks and runs only reach so far across: about 38 degrees between his chest and his way. Past that, the stepping that works out each foot takes over, with his hips square to his chest and his feet never crossing. When his way comes back within reach, the recording takes him again.',
