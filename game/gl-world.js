@@ -187,15 +187,19 @@ const B     ={
  strike:new C.Batch(gl,22,[[1,4,'f',0],[2,4,'f',4],[3,4,'f',8],[4,4,'u8n',12],[5,4,'f',13],[6,4,'f',17],[7,1,'f',21]]),
  /* (Aboard 7.37.16) panes of glass: boxes drawn after the men and everything solid, writing no depth, so what is behind
     a vehicle's windows (its men in their seats) shows through them */
- glass:new C.Batch(gl,12,[[2,4,'f',0],[3,3,'f',4],[4,4,'f',7],[5,4,'u8n',11]])
+ glass:new C.Batch(gl,12,[[2,4,'f',0],[3,3,'f',4],[4,4,'f',7],[5,4,'u8n',11]]),
+ /* (Lit red 7.396) the player's men again, as red glow, laid over the finished picture with nothing tested against them
+    (litDraw): their round parts as they were drawn, their bodies where their skin was, their heads */
+ litSeg:new C.Batch(gl,10,[[1,4,'f',0],[2,4,'f',4],[3,4,'u8n',8],[4,1,'f',9]]),
+ litDisc:new C.Batch(gl,9,[[1,4,'f',0],[2,4,'f',4],[3,4,'u8n',8]])
 };
 const cubeLayout=[[0,3,0],[1,3,12]];
 const quadLayout=[[0,2,0]];
 const VAO     ={};
 for(const k of ['box','glass'])VAO[k]=C.instancedVAO(gl,core.cube,cubeLayout,24,B[k]);
 gl.bindVertexArray(VAO.glass);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,core.cubeIndex);gl.bindVertexArray(null);
-for(const k of ['seg','segGlow','segStatic'])VAO[k]=C.instancedVAO(gl,core.segQuad,quadLayout,8,B[k]);
-for(const k of ['disc','discGlow','discStatic','soft','glow','decal','wall','strike'])VAO[k]=C.instancedVAO(gl,core.quad,quadLayout,8,B[k]);
+for(const k of ['seg','segGlow','segStatic','litSeg'])VAO[k]=C.instancedVAO(gl,core.segQuad,quadLayout,8,B[k]);
+for(const k of ['disc','discGlow','discStatic','soft','glow','decal','wall','strike','litDisc'])VAO[k]=C.instancedVAO(gl,core.quad,quadLayout,8,B[k]);
 // The cube's index buffer belongs to its VAO.
 gl.bindVertexArray(VAO.box);
 gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,core.cubeIndex);
@@ -5978,11 +5982,15 @@ function oneMoon(SL     ,spec     ,lux     ){
    (senses.js at night, lost in 1.5 s and come back over 60 s; interior-light.js by day, into a room in 9 s and out of
    it in 1.1 s). The eye sees by the brighter of the two: so a man firing in a dark room sees the room in each flash and
    less of it between, and more of it again a minute after the last. */
-const EYE={sim:null,lc:null,lr:null,t:0,x:0,y:0,z:0,L:0,now:0};
+const EYE={sim:null,lc:null,lr:null,t:0,x:0,y:0,z:0,L:0,now:0,baked:null       };
 function oneEye(Lg     ){
  const S=CinderSim.Simulation,SL=window.CinderSkylight,e=POV.eye,t=typeof dT==='function'?dT():sim.time;
  const amb=typeof sim.ambientLux==='function'?sim.ambientLux():ambLux;
- let E=amb,df=1;try{if(typeof sim.luxAt==='function'){const q={x:e.x,y:e.y,z:Math.max(.1,e.z-hAt(e.x,e.y))};E=sim.luxAt(q);const I=sim.interiorAt?sim.interiorAt(q.x,q.y,q.z):null;if(I)df=I.df;}}catch(err){}
+ /* (The sand table 7.406) a free eye over a hall whose roof is cut away for it (glHallRoof) looks into the hall: it sees by
+    the light where it looks, as a camera is set by what is in its picture. Held to the daylight it hangs in, it saw a
+    floor under 400 lux of lamps as black. */
+ const Fv=POV.free,over=!!(sim._hallRoof&&Fv.on&&!sim.underHallRoof(e)&&sim.underHallRoof({x:Fv.fx,y:Fv.fy}));
+ let E=amb,df=1;try{if(typeof sim.luxAt==='function'){const q=over?{x:Fv.fx,y:Fv.fy,z:1.6}:{x:e.x,y:e.y,z:Math.max(.1,e.z-hAt(e.x,e.y))};E=sim.luxAt(q);const I=sim.interiorAt?sim.interiorAt(q.x,q.y,q.z):null;if(I)df=I.df;}}catch(err){}
  /* (Lit inside) the share of the open light the eye stands in, in the film light's own measure: the day through the
     room's factor, and what is not the day (a lamp, a fire, a torch) over what a meter on level ground reads under this
     sky (skylight.ts lux.all: some 100,000 lux at noon), not over the battle's own day of 2,000 lux (power.js ambientLux,
@@ -6012,7 +6020,8 @@ function oneEye(Lg     ){
  /* the eye a step on (skylight.ts eyeStep: the cones at once and back in a tenth of a second, the dark by the battle's own
     man's eye, senses.js at night and interior-light.js by day; never below the rods' own dark light): adapted at once
     where the camera has jumped to */
- const jump=EYE.sim!==sim||Math.hypot(e.x-EYE.x,e.y-EYE.y,e.z-EYE.z)>25||t<EYE.t-.5||t-EYE.t>30;
+ const baked=over?sim.interiorLight:null;   // (and at once where the hall's light has only now been worked out: its first step)
+ const jump=EYE.sim!==sim||EYE.baked!==baked||Math.hypot(e.x-EYE.x,e.y-EYE.y,e.z-EYE.z)>25||t<EYE.t-.5||t-EYE.t>30;EYE.baked=baked;
  if(jump){EYE.lc=null;EYE.lr=null;}
  const dark=sim.isDark?sim.isDark():sim.timeOfDay==='night',SE=S.senseModel||{},IE=(S.interiorLightModel&&S.interiorLightModel.eye)||{};
  EYE.L=SL.eyeStep(EYE,now,jump?0:t-EYE.t,dark?(SE.adaptDown||1.5):(IE.up||1.1),dark?(SE.adaptUp||60):(IE.down||9));
@@ -7154,7 +7163,12 @@ function motionOf(u     ,stance     ,aim     ,moving     ,x     ,y     ,trunk   
    rk:0,rkv:0,rr:0,rrv:0,rb:0,rbv:0,shot:u.shotAt,vx:0,vy:0,
    life:stance,    // (From life 7.336) the stance he last rested at (0 standing, 1 on a knee, 2 flat): from-life.ts between
    hurry:u._pq!=null?u._pq:1,   // how hurried the change of posture he is making is (locomotion.ts u._pq), followed
-   heelL:0,heelR:0};            // how far up each heel is, rad (ragdoll.ts plantFeet), for his boots
+   heelL:0,heelR:0,             // how far up each heel is, rad (ragdoll.ts plantFeet), for his boots
+   sd:null                 ,across:0,rec:false,   // (Square hips 7.398) the way he steps in his legs' frame, its sideways share; drawn from the recording
+   far:false,farT:0,farS:1e9,farAt:null               ,   // (Steps across 7.401) his way further across his chest than the recorded steps go (draw-tween.ts farStep)
+   xf:{rec:false,at:-1,t0:0,T:0,P:new Float32Array(RD.JOINTS*3),D:new Float32Array(RD.JOINTS*3),F:new Float64Array(6),Z:new Float64Array(2)},   // (Steps across 7.401) his body let go from where it was drawn at a hand-over (ragdoll.ts handOverPose)
+   hold:{on:false,at:-1,lx:0,ly:0,lz:0,rx:0,ry:0,rz:0,rd:[0,0],yaw:[0,0],off:0,air:0,dip:0,   // (Planted 7.400) his gait's feet held where they came down (ragdoll.ts holdFeet): his
+    f:[{lk:0,dn:0,wx:0,wy:0,th:0,ex:0,ey:0,et:0,t0:0,p:0,early:0,cx:0,cy:0},{lk:0,dn:0,wx:0,wy:0,th:0,ex:0,ey:0,et:0,t0:0,p:0,early:0,cx:0,cy:0}]}};   // feet as last drawn, each boot's heading
 
   MOTION.set(u,m);return m;
  }
@@ -7192,9 +7206,24 @@ function motionOf(u     ,stance     ,aim     ,moving     ,x     ,y     ,trunk   
  let D;
  /* (Over the snow 7.281) on skis or snowshoes, his stride is theirs (ragdoll.ts GAIT.ski, GAIT.shoe) */
  const SFT=SNOW_FEET(u);
- if(SPD.on){const ps=u.posture;D=ps==='prone'?.9:RD.strideLength(u.pace||'walk',ps==='crouch',b,m.stride,SFT);}   // (Speed 7.3: read once)
- else D=u.posture==='prone'?.9:RD.strideLength(u.pace||'walk',u.posture==='crouch',b,m.stride,SFT);
- m.gp=(m.gp+(d+Math.min(turn,1)*.16)/D)%1;
+ /* (Square hips 7.398) stepping across, his steps are shorter (m.across, poseLiving) */
+ if(SPD.on){const ps=u.posture;D=ps==='prone'?.9:RD.strideLength(u.pace||'walk',ps==='crouch',b,m.stride,SFT,m.across);}   // (Speed 7.3: read once)
+ else D=u.posture==='prone'?.9:RD.strideLength(u.pace||'walk',u.posture==='crouch',b,m.stride,SFT,m.across);
+ /* (Planted 7.400) With his feet held where they come down (ragdoll.ts holdFeet), he steps for a turn. Moving, a foot
+    stays down for no more of the turn than his hip turns his leg over it (HOLD.turn), as fast as a leg swings through
+    (HOLD.swing: its share in the air, 1 - duty, in no less than that): his stride goes on by its share on the ground
+    (duty) for each such turn, or by the ground he covers, whichever is more. Standing still, he steps at the swing's pace
+    while a foot down is out of its place by more than HOLD.settle, or a step is half done, and not otherwise: his feet
+    come back under him after a turn and when he stops, and a slow turn is a step now and then, not a step drawn out
+    over seconds. The stride went on by 0.16 m of ground a radian of turn on top of the ground covered: a man turning
+    where he stood kept a foot down through 90 degrees of it, his body going round over it. Without the swing's time men
+    snapping round took six steps a second; the sum, at a walk, five. */
+ const HO=RD.HOLD,GT=HO&&HO.on&&!SFT&&u.posture!=='prone'?(u.posture==='crouch'?RD.GAIT.crouch:RD.GAIT[u.pace||'walk']||RD.GAIT.walk):null;
+ let gi;
+ if(GT){const sw=Math.max(0,dt)*(1-GT.duty)/HO.swing,Hd=m.hold;
+  gi=moving?Math.max(d/D,Math.min(Math.min(turn,1)*GT.duty/HO.turn,sw)):Hd&&Hd.on&&(Hd.air||Hd.off>HO.settle*(b&&b.h||1))?sw:0;}
+ else gi=(d+Math.min(turn,1)*.16)/D;
+ m.gp=(m.gp+gi)%1;
  /* The shot. */
  if(u.shotAt!=null&&u.shotAt!==m.shot){
   m.shot=u.shotAt;
@@ -8180,12 +8209,18 @@ function poseLiving(u     ,out     )     {
  let legs=null;
  /* (Over the snow 7.281) his skis across the slope: his legs along it (the way nearer his trunk), whichever way he steps */
  const across=SFT0==='side'?contourYaw(x,y,trunk):null;
+ /* (Square hips 7.398) On his boots his hips stay with his chest (draw-tween.ts LEGS.twist) and he steps the way he goes
+    (stepDir below; ragdoll.ts ACROSS), backwards too, with his stride run forwards: it is no longer turned round as he
+    changes to going backwards. Skis and snowshoes go the way they point: his legs turn to his way as before. */
+ const sq=!SFT0&&!!TW&&!!TW.LEGS&&TW.LEGS.square;
  if(body&&TW){
   const dt=m.legT!=null?Math.max(0,Math.min(.25,now-m.legT)):0;m.legT=now;
-  const r=across!=null?TW.legsStep(m,Math.cos(across)*.5,Math.sin(across)*.5,across,moving,dt):TW.legsStep(m,m.vx||0,m.vy||0,trunk,moving,dt);
-  if(r.flipped)m.gp=(1-m.gp)%1;
+  /* drawn from the recording the picture before (m.rec), his legs turn as far as keeps his way within the steps it has */
+  const r=across!=null?TW.legsStep(m,Math.cos(across)*.5,Math.sin(across)*.5,across,moving,dt):
+   TW.legsStep(m,m.vx||0,m.vy||0,trunk,moving,dt,SFT0&&TW.LEGS?TW.LEGS.fwd:undefined,sq&&m.rec?TW.LEGS.cover:undefined);
+  if(r.flipped&&!sq)m.gp=(1-m.gp)%1;
   legs=r.yaw;
-  if(m.back)phase=-phase;
+  if(m.back&&!sq)phase=-phase;
  }else if(across!=null)legs=across;
  else if(moving&&body){
   const off=wrapYaw(u._travel-trunk);
@@ -8199,7 +8234,9 @@ function poseLiving(u     ,out     )     {
  if(SFT0==='side'){
   const l=m.legYaw,vx=m.vx||0,vy=m.vy||0,v=Math.hypot(vx,vy);stepDir=SIDE_DIR;
   if(v>.03){SIDE_DIR[0]=(vx*Math.cos(l)+vy*Math.sin(l))/v;SIDE_DIR[1]=(vx*Math.sin(l)-vy*Math.cos(l))/v;}else{SIDE_DIR[0]=0;SIDE_DIR[1]=0;}
- }
+ }else if(sq&&body)stepDir=TW.stepDirOf(m,m.legYaw,m.sd||(m.sd=[1,0]));
+ /* the sideways share of his step, for the length of his stride the next picture (ragdoll.ts strideLength) */
+ m.across=sq&&stepDir?Math.abs(stepDir[1]):0;
  const b=buildOf(u);
  const A     =POSE_ARGS;
  A.x=x;A.y=y;A.g=g;A.facing=trunk;A.legs=legs;A.headYaw=body?dHead(u):null;
@@ -8238,7 +8275,13 @@ function poseLiving(u     ,out     )     {
  A.life=L_ARG;
  /* (In step 7.372) on his feet and going, his legs and trunk are the recorded man's, played in step with the battle's own
     footfalls (moves.ts drive, movesOf below) */
- A.rec=movesOf(u,A,m,body,SFT0,now);
+ A.rec=movesOf(u,A,m,body,SFT0,now);m.rec=!!A.rec;
+ /* (Planted 7.400) drawn from the recording, the gait keeps to the recorded stride's phase (moves.ts st.gp, 0 at the left
+    heel's fall, as the gait's), so that when the gait takes his feet over the foot that was down is still down */
+ if(A.rec&&RD.HOLD&&RD.HOLD.on){const MV=window.CinderMoves,st=MV&&MV.manOf?MV.manOf(u):null;
+  if(st&&st.gp>=0&&st.gp<1){m.gp=st.gp;G_ARG.p=legs!=null&&phase<0?1-m.gp:m.gp;}
+  /* (Steps across 7.401) and which foot he was drawn standing on, for the hold to keep it there if the gait takes him */
+  const on=!!(st&&st.feet&&TW&&TW.LEGS.far.on);m.hold.rd[0]=on&&st.feet[0].lk?1:0;m.hold.rd[1]=on&&st.feet[1].lk?1:0;}
  const aimW=Math.max(0,Math.min(1,m.aim));
  /* (Raise 7.124) The weapon where the battle has it (raise.ts): with nothing in his hands but the weapon, the pose is
     his raise, his own carry (the last one that was not up) into the high ready, the high ready into the sights. */
@@ -8254,11 +8297,14 @@ function poseLiving(u     ,out     )     {
   if(blended)fixGun(out,u);
   cornerPose(u,out,m);
   reflexPose(u,out,trunk,now,m);   // (Weight and flinch 7.126) the startle, over the raise's pose too
+  holdLiving(out,m,A,now);   // (Planted 7.400) the gait's feet held where they came down
   plantLiving(out,g,m);   // (Clearance 7.127) his feet on the ground under them
+  overLiving(out,m,A,x,y,g,trunk,now);   // (Steps across 7.401) from the recording to the gait or back, eased
   clearLiving(u,out,m,carry,r>=RM.high,trunk,x,y,now);   // (Clearance 7.127) nothing through anything
   handLiving(out,m,trunk,g);   // (Rush 7.132) a hand to the ground
   if(m.stance>1)drapeOnGround(out,g,Math.min(1,m.stance-1));
   handsLiving(u,out,m,trunk,now,carry,false,x,y,g,r>=RM.high);   // (From life 7.336) a change of hold is a reach
+  feetDrawn(out,m,now);
   return g;
  }
  const posed     =SPD.on?null:(dst     ,stance     )=>{
@@ -8279,7 +8325,9 @@ function poseLiving(u     ,out     )     {
  if(blended)fixGun(out,u);
  cornerPose(u,out,m);
  reflexPose(u,out,trunk,now,m);
+ holdLiving(out,m,A,now);   // (Planted 7.400) the gait's feet held where they came down
  plantLiving(out,g,m);   // (Clearance 7.127) his feet on the ground under them
+ overLiving(out,m,A,x,y,g,trunk,now);   // (Steps across 7.401) from the recording to the gait or back, eased
  clearLiving(u,out,m,carry,aiming,trunk,x,y,now);   // (Clearance 7.127) nothing through anything
  handLiving(out,m,trunk,g);   // (Rush 7.132) a hand to the ground
  /* Lying down he lies on the ground, not on a level plane through the ground under his middle: the pose is made level at
@@ -8291,6 +8339,7 @@ function poseLiving(u     ,out     )     {
  /* (The throw 7.205) throwing: his whole body from the throwing body's record (throwing.ts), over this pose */
  if(u.throwing){const TS=CinderSim.Simulation;if(TS.throwPoseAt)TS.throwPoseAt(sim,u,now,out);}
  handsLiving(u,out,m,trunk,now,carry,!!H,x,y,g,aiming);   // (From life 7.336) a change of hold is a reach
+ feetDrawn(out,m,now);
  return g;
 }
 /* (In step 7.372) The recorded man's legs and trunk for a man some of whom is drawn standing (the stand pose is drawn at
@@ -8298,9 +8347,21 @@ function poseLiving(u     ,out     )     {
    and not afloat. GL.moves=false, or CinderMoves.K.on=false, is the drawing as it was. */
 function movesOf(u     ,A     ,m     ,body     ,feet     ,now     ){
  const MV=window.CinderMoves;
+ A.feetWere=null;
  if(!MV||!MV.K.on||GL.moves===false||!body||feet||u.board||u.swimming||(m.stance||0)>=.999)return null;
+ /* (Steps across 7.401) his way further across his chest than the recorded steps go: the gait steps him across, his hips
+    with his chest (draw-tween.ts farStep). The recording is not asked; it takes him again from where his feet are */
+ if(TW&&TW.farStep&&TW.farStep(m,A.facing,now))return null;
+ /* drawn by the gait the picture before, his feet as it drew them, for the recording to take him from (moves.ts drive) */
+ const H=m.hold;
+ if(TW&&TW.LEGS.far.on&&!m.rec&&H&&H.at>=0&&now-H.at<=.1){
+  const W=FEET_WERE;W.lx=H.lx;W.ly=H.ly;W.lz=H.lz;W.rx=H.rx;W.ry=H.ry;W.rz=H.rz;
+  W.dl=H.on?!!H.f[0].dn:true;W.dr=H.on?!!H.f[1].dn:true;W.gp=m.gp;A.feetWere=W;
+ }
  return MV.drive(u,A,now);
 }
+/* (Steps across 7.401) a man's feet as the gait drew them the picture before (world, metres) and whether each was down */
+const FEET_WERE={lx:0,ly:0,lz:0,rx:0,ry:0,rz:0,dl:true,dr:true,gp:0};
 /* Each joint of a body lying at g raised or lowered by the ground under it, w of the way (0 standing, 1 lying). Held to
    half a metre a joint, so a man lying at a wall's foot or a trench's lip is not stood up on it. */
 function drapeOnGround(p     ,g     ,w     ){
@@ -8475,10 +8536,26 @@ function handLiving(out     ,m     ,trunk     ,g     ){
  RD.handDown(out,w,trunk,g,m.handAt);
  if(!m.handAt&&w>.9&&RD.handSpot&&out[J.lHa*3+2]-g<RD.HAND_DOWN.lift+.03)m.handAt=[RD.handSpot[0],RD.handSpot[1]];
 }
+/* (Planted 7.400) his feet held where they came down, on the gait's pose alone (ragdoll.ts holdFeet): standing or
+   crouched outright (between the two the poses are mixed), and not drawn from the recording, which holds its own (moves.ts
+   poseNow). His feet as drawn are kept each picture, for a hold that starts from them the next. */
+function holdLiving(out     ,m     ,A     ,now        ){
+ const H=m.hold,st=m.stance||0;
+ if(!RD.holdFeet||A.rec||!(st<=.001||st>=.999&&st<=1.001)){H.on=false;return;}
+ RD.holdFeet(out,A,H,st>=.999,now);
+}
+/* (Steps across 7.401) the picture he goes from the recording to the gait or back, and after it, his body let go from where it
+   was drawn (ragdoll.ts handOverPose); his feet as they are */
+function overLiving(out     ,m     ,A     ,x        ,y        ,g        ,trunk        ,now        ){
+ if(RD.handOverPose&&m.xf)RD.handOverPose(out,m.xf,!!A.rec,x,y,g,trunk,now);
+}
+function feetDrawn(out     ,m     ,now        ){
+ const H=m.hold;H.lx=out[J.lFo*3];H.ly=out[J.lFo*3+1];H.lz=out[J.lFo*3+2];H.rx=out[J.rFo*3];H.ry=out[J.rFo*3+1];H.rz=out[J.rFo*3+2];H.at=now;
+}
 function plantLiving(out     ,g     ,m     ){
  m.heelL=m.heelR=0;
  if(GL.feet===false||!RD.plantFeet)return;
- RD.plantFeet(out,g,hAt,1-Math.max(0,Math.min(1,(m.stance||0)-1)),m.legYaw);
+ RD.plantFeet(out,g,hAt,1-Math.max(0,Math.min(1,(m.stance||0)-1)),m.legYaw,m.hold&&m.hold.on?m.hold.yaw:undefined);
  /* (From life 7.336) a heel that came up, for his boot's drawing (drawKit) */
  const H=RD.heelUp;if(H){m.heelL=H[0];m.heelR=H[1];}
 }
@@ -9261,7 +9338,10 @@ function rigMan(p     ,K     ,L     ,skin     ,hand     ,handW     ){
  if(!RG||TAP||TILT||VM||CRSUB||!RG.ready())return -1;
  const px=kitPx(p[0],p[1],p[2]);
  if(!(px>=RG.min))return -1;
- return RG.man(p,px,K.jacket,K.trousers,K.boot,skin,hand,K.camoJ||0,K.camoT||0,!!K.rolled,K.who&&K.who.id||0,RG.widths(L,!!K.rolled,handW));
+ const k=RG.man(p,px,K.jacket,K.trousers,K.boot,skin,hand,K.camoJ||0,K.camoT||0,!!K.rolled,K.who&&K.who.id||0,RG.widths(L,!!K.rolled,handW));
+ /* (Lit red 7.396) one of the player's men while his men are lit: his body where his skin is, for the red (litBody) */
+ if(k>=0&&LIT.rec)litBody(p,L);
+ return k;
 }
 function wholeBody(bones     ){for(const b of bones)if(b.hidden||b.cut)return false;return true;}
 function drawKit(p     ,K     ,opts     ){
@@ -9389,7 +9469,9 @@ function drawKit(p     ,K     ,opts     ){
  for(const j of SPD.on?FEET2:[J.lFo,J.rFo]){
   if(!has(j))continue;
   let tx,ty,tz;
-  if(legYaw!=null){tx=Math.cos(legYaw);ty=Math.sin(legYaw);tz=0;}else{tx=fx;ty=fy;tz=fz;}
+  const FYk=opts.feetYaw?opts.feetYaw[j===J.lFo?0:1]:null;   // (Planted 7.400) a held boot's own heading
+  if(FYk!=null){tx=Math.cos(FYk);ty=Math.sin(FYk);tz=0;}
+  else if(legYaw!=null){tx=Math.cos(legYaw);ty=Math.sin(legYaw);tz=0;}else{tx=fx;ty=fy;tz=fz;}
   const x=X(j),y=Y(j),z=Z(j)-.02;
   /* (Clearance 7.127) the boot along the ground under it, toe and heel each over their own ground, as far as the foot
      is down on it (a foot in the air keeps the line it had) */
@@ -9654,7 +9736,7 @@ function drawSkeletonIn(p     ,team     ,dead     ,opts     ){
   ST(J.rSh,J.rEl,u0,u1,1,T,FJ);foreHand(p,J.rEl,J.rHa,f0,f1,fore,FF,HC,HW);
   S(J.chest,J.head,L.neck*bk,1,skin);
   }
-  if(K)drawKit(p,K,{legYaw:opts.legYaw,pack:opts.pack,footSlope:opts.footSlope,heel:opts.heel,rig:RG,aboard:opts.aboard});
+  if(K)drawKit(p,K,{legYaw:opts.legYaw,pack:opts.pack,footSlope:opts.footSlope,heel:opts.heel,rig:RG,aboard:opts.aboard,feetYaw:opts.feetYaw});
   if(K&&K.tape)drawTape(p,K,null);
  }
  if(ZT&&!(opts&&opts.headGone)){
@@ -10839,8 +10921,9 @@ function glLiving(u     ){
  /* A broken limb is not used (injuries.js): it trails, or is held against him. Over the pose as it is drawn: it is placed
     from where he is drawn. */
  if(!role&&!R&&u.injury)injuryPose(u,POSE);
- /* a listener for his pose as drawn (a measure, a film's marks) */
- if(GL.poseSeen)GL.poseSeen(u,POSE,cr);
+ /* a listener for his pose as drawn (a measure, a film's marks); (Planted 7.400) with his motion record, for the hold's
+    boots (mo.hold) */
+ if(GL.poseSeen)GL.poseSeen(u,POSE,cr,mo);
  // A soft contact shadow and a longer one along the sun (that one only where the sun's beam is: 7.38, p3 one).
  groundDecal(x,y,.34,.3,f,LIVE.shadow,1,u.id,1,0,0,g);
  groundDecal(x+SUN.x*h*.5,y+SUN.y*h*.5,h*.5+.15,.2,Math.atan2(SUN.y,SUN.x),LIVE.shadow,1,u.id+7,.8,EDGE.sunDecals?1:0,0,hAt(x+SUN.x*h*.5,y+SUN.y*h*.5)+(u.perchZ>0?u.perchZ:0));
@@ -10856,7 +10939,9 @@ function glLiving(u     ){
   /* (Using it 7.233) and put down on the ground before an assault, or to get into it: not on his back (gl-things.ts draws it
      where it lies) */
   pack:inWay&&WAYD.pk?WAYD.pk:CinderSim.Simulation.packAway&&CinderSim.Simulation.packAway(u)?'off':undefined,footSlope:inWay&&(WAYD.fs[0]===WAYD.fs[0]||WAYD.fs[1]===WAYD.fs[1])?WAYD.fs:undefined,
-  heel:mo&&!inWay&&!role&&!R&&(mo.heelL>0||mo.heelR>0)?(HEEL_ARG[0]=mo.heelL,HEEL_ARG[1]=mo.heelR,HEEL_ARG):undefined});
+  heel:mo&&!inWay&&!role&&!R&&(mo.heelL>0||mo.heelR>0)?(HEEL_ARG[0]=mo.heelL,HEEL_ARG[1]=mo.heelR,HEEL_ARG):undefined,
+  /* (Planted 7.400) each boot its own heading where the gait holds his feet (ragdoll.ts holdFeet) */
+  feetYaw:mo&&!inWay&&!role&&!R&&mo.hold&&mo.hold.on?mo.hold.yaw:undefined});
  /* (a frame carries nothing on it: no sling, no holster, no pouches) */
  if(!bare&&!u.mech)kitOnHim(u,POSE);
  /* Kit 6.7.3: the rest of what he carries (a man at his desk at the base has it put away) */
@@ -15036,6 +15121,9 @@ function drawGL(){
   MVP.set(saved);RT=null;
  }
  if(post)postFinish();else if(vol)GL.volume.end();
+ /* (Lit red 7.396) the player's men, red, over the finished picture and everything in it */
+ GL.stats.lit={men:LIT.men,parts:B.litSeg.count+B.litDisc.count};LIT.men=0;
+ if(!shut&&(B.litSeg.count||B.litDisc.count))litDraw();
  LENSQ.length=0;
  gl.bindVertexArray(null);
 }
@@ -15312,7 +15400,8 @@ function drawScene(scope     ){
     are drawn cut down to waist height on the map (CUT_H), rather than made translucent: a translucent wall still
     stood between the watcher and the room, and a drill with nobody selected was watched through solid walls — two
     men who vanished at the first door. Never through a man's eyes. */
- const inside=!POV.on&&(selected.some((id     )=>sim.unitById(id)&&sim.indoors(sim.unitById(id)))||!!(sim.drill&&(sim.drill.kind==='house'||sim.drill.kind==='lane'))||
+ /* (The sand table 7.406) or the table's own eye, with the roofs asked off: a house is furnished and manned from above */
+ const inside=GL.roofsOff===true&&sim.onTable===true||!POV.on&&(selected.some((id     )=>sim.unitById(id)&&sim.indoors(sim.unitById(id)))||!!(sim.drill&&(sim.drill.kind==='house'||sim.drill.kind==='lane'))||
   !!(sim.exercise&&(sim.exercise.ground==='shoothouse'||sim.exercise.ground==='fibua'))||!!sim.duelCut||!!sim.stronghold||!!(sim.arena&&sim.arena.cut));   // a melee duel's room, hallway or alley (duel-arenas.js); the Stronghold's house
  if(sq){if(inside&&SQS.stores .cut.count)sqTris(SQS.stores .cut);else sqTris(SQS.stores .tall);}
  else if(inside&&M.cut)gl.drawArrays(gl.TRIANGLES,M.cutStart,M.cut);
@@ -15684,8 +15773,130 @@ terrain=function(){
 };
 const legacyRing=typeof ring==='function'?window.ring||ring:null;
 const LABELLED=['hq','barracks','factory','depot','generator','aid'];
+/* ---- (Lit red 7.396) the player's men lit red, seen through everything -------------------------------------------------
+
+   With the switch on (lit-red.ts, the button in the view tools), each of the player's men is drawn again over the finished
+   picture, in red, with the depth test off. Nothing is drawn that the battle did not draw: while he is drawn (soldier), the
+   round parts he is drawn with go into the batches as always, and are copied afterwards, as they were written, into red
+   batches of their own (litKeep: from the count each batch had before him to the count after); where his skin is drawn
+   (rigMan), his body is laid as round parts on his own joints at his own limbs' widths (litBody); his head, a mesh, is a
+   ball where it was drawn (HEADS_DRAWN). A box (a pouch, a radio, a gun's flat parts) is a square-ended part along its
+   longest side, as wide as the wider of the other two.
+   Each copy is the renderer's glow (SEG_GLOW, DISC_GLOW): a light of its own, no sun, no shade, no exposure, so the red is
+   one red by day and by night, in the real light or the flat. Its alpha falls across a limb from its axis to its edge,
+       a = 1 - 0.7 |s|          (s: -1 at one edge, 0 on the axis, 1 at the other; gl-core.ts SEG_FS glow)
+   which is what makes a red tube read as round. They are laid over the screen's picture once it is finished, after the
+   real light's grade and bloom (drawn before, the night's rods would take the red out of it), each pixel premultiplied over
+   what is under it:
+       out = red * a + under * (1 - a)
+   and with no depth test, a part behind a wall passes as a part in front of it: nothing hides them. Off, none of this runs. */
+const LIT     ={rec:false,red:0,key:'',minPx:2.5,men:0};
+function litWants(u     ){
+ const S0=CinderSim.Simulation,M=S0.litRedModel;
+ if(!M||!M.on||!S0.litRedOf||PROBE.drawing||!S0.litRedOf(sim,u))return false;
+ /* not the man whose eyes the camera is: his own body would be the screen */
+ if(POV.on&&POV.target===u)return false;
+ const key=M.colour+'|'+M.alpha;
+ if(LIT.key!==key){LIT.key=key;LIT.red=col(M.colour+Math.round(255*Math.max(0,Math.min(1,M.alpha))).toString(16).padStart(2,'0'));}
+ LIT.minPx=M.minPx>0?M.minPx:2.5;
+ return true;
+}
+/* a red part from (ax,ay,az) to (bx,by,bz), wA wide at a and wB at b (m); round ends or square */
+function litPart(ax        ,ay        ,az        ,bx        ,by        ,bz        ,wA        ,wB        ,round         ){
+ const D=B.litSeg,o=D.alloc(),f=D.f;
+ f[o]=ax;f[o+1]=ay;f[o+2]=az;f[o+3]=wA;f[o+4]=bx;f[o+5]=by;f[o+6]=bz;f[o+7]=LIT.minPx;D.u[o+8]=LIT.red;
+ f[o+9]=taperF((round?SEG_ROUND:0)|SEG_GLOW,wA,wB);
+}
+function litBall(x        ,y        ,z        ,r        ){
+ const D=B.litDisc,o=D.alloc(),f=D.f;
+ f[o]=x;f[o+1]=y;f[o+2]=z;f[o+3]=r;f[o+4]=LIT.minPx;f[o+5]=1;f[o+6]=DISC_GLOW;f[o+7]=0;D.u[o+8]=LIT.red;
+}
+/* his body on his joints (p, 17 of them) at his limbs' widths (L: limbsFor), where his skin was drawn in its place: his
+   trunk as trunk3 lays it (its middle and its two sides), his shoulders, his seat, his limbs and his neck */
+function litBody(p     ,L     ){
+ const j=(a        ,b        ,wA        ,wB        )=>litPart(p[a*3],p[a*3+1],p[a*3+2],p[b*3],p[b*3+1],p[b*3+2],wA,wB,true);
+ const w2=(v     ,d0        ,d1        )=>v&&v.length>1?v:[d0,d1];
+ const T=L&&L.trunk||(RD.trunkStd?RD.trunkStd():RD.TRUNK_SHAPE),pi=J.pelvis*3,ci=J.chest*3,ls=J.lSh*3,rs=J.rSh*3;
+ if(T&&T.mid&&T.side){
+  let ux=p[ci]-p[pi],uy=p[ci+1]-p[pi+1],uz=p[ci+2]-p[pi+2];const tl=Math.hypot(ux,uy,uz)||1;ux/=tl;uy/=tl;uz/=tl;
+  let lx=p[ls]-p[rs],ly=p[ls+1]-p[rs+1],lz=p[ls+2]-p[rs+2];const dp=lx*ux+ly*uy+lz*uz;lx-=ux*dp;ly-=uy*dp;lz-=uz*dp;
+  const ll=Math.hypot(lx,ly,lz)||1;lx/=ll;ly/=ll;lz/=ll;
+  j(J.pelvis,J.chest,T.mid[0],T.mid[1]);
+  for(const sg of [-1,1]){const o=sg*(T.spread||0);
+   litPart(p[pi]+lx*o,p[pi+1]+ly*o,p[pi+2]+lz*o,p[ci]+lx*o,p[ci+1]+ly*o,p[ci+2]+lz*o,T.side[0],T.side[1],true);}
+ }else j(J.pelvis,J.chest,.3,.3);
+ const th=w2(L&&L.thigh,.18,.15),sh=w2(L&&L.shin,.13,.1),up=w2(L&&L.upper,.12,.1),fo=w2(L&&L.fore,.1,.08),nk=L&&L.neck||.12;
+ j(J.chest,J.lSh,.15,.15);j(J.chest,J.rSh,.15,.15);
+ j(J.lHi,J.rHi,L&&L.hips||.3,L&&L.hips||.3);
+ j(J.lHi,J.lKn,th[0],th[1]);j(J.rHi,J.rKn,th[0],th[1]);
+ j(J.lKn,J.lFo,sh[0],BOOT_W);j(J.rKn,J.rFo,sh[0],BOOT_W);
+ j(J.lSh,J.lEl,up[0],up[1]);j(J.rSh,J.rEl,up[0],up[1]);
+ j(J.lEl,J.lHa,fo[0],fo[1]);j(J.rEl,J.rHa,fo[0],fo[1]);
+ j(J.chest,J.head,nk,nk);
+}
+/* the round parts written for him from s0, d0 and b0 to each batch's count now, copied red; and his head */
+function litKeep(u     ,s0        ,d0        ,b0        ,t0        ){
+ const red=LIT.red,mp=LIT.minPx;
+ {const S0=B.seg,sf=S0.f,D=B.litSeg;
+  for(let i=s0;i<S0.count;i++){
+   const s=i*10,o=D.alloc(),f=D.f;
+   for(let k=0;k<8;k++)f[o+k]=sf[s+k];
+   if(f[o+7]<mp)f[o+7]=mp;
+   D.u[o+8]=red;
+   /* its shape kept (round or square ends, and the far end's width, carried in the flags from 256 up); its light its own */
+   const fl=sf[s+9];
+   f[o+9]=(fl>=256?Math.floor(fl/256)*256:0)+(fl&SEG_ROUND)+SEG_GLOW;
+  }}
+ {const S0=B.disc,sf=S0.f,D=B.litDisc;
+  for(let i=d0;i<S0.count;i++){
+   const s=i*9,o=D.alloc(),f=D.f;
+   for(let k=0;k<8;k++)f[o+k]=sf[s+k];
+   if(f[o+4]<mp)f[o+4]=mp;
+   f[o+6]=DISC_GLOW;D.u[o+8]=red;
+  }}
+ {const S0=B.box,sf=S0.f;
+  for(let i=b0;i<S0.count;i++){
+   const s=i*12,w=Math.abs(sf[s+4]),d=Math.abs(sf[s+5]),h=Math.abs(sf[s+6]);
+   const qx=sf[s+7],qy=sf[s+8],qz=sf[s+9],qw=sf[s+10],cx=sf[s],cy=sf[s+1],cz=sf[s+2]+h/2;
+   /* its longest side, the box's own x, y or z turned by its quaternion (as BOX_VS turns it, about its middle) */
+   let ax        ,ay        ,az        ,len        ,wid        ;
+   if(w>=d&&w>=h){len=w;wid=Math.max(d,h);ax=1-2*(qy*qy+qz*qz);ay=2*(qx*qy+qw*qz);az=2*(qx*qz-qw*qy);}
+   else if(d>=h){len=d;wid=Math.max(w,h);ax=2*(qx*qy-qw*qz);ay=1-2*(qx*qx+qz*qz);az=2*(qy*qz+qw*qx);}
+   else{len=h;wid=Math.max(w,d);ax=2*(qx*qz+qw*qy);ay=2*(qy*qz-qw*qx);az=1-2*(qx*qx+qy*qy);}
+   const hl=len/2;
+   litPart(cx-ax*hl,cy-ay*hl,cz-az*hl,cx+ax*hl,cy+ay*hl,cz+az*hl,wid,wid,false);
+  }}
+ /* his head as it was drawn this picture (headDrawn keeps where: its middle and when) */
+ const F=HEADS_DRAWN.get(u);
+ if(F&&F.t>=t0)litBall(F.c[0],F.c[1],F.c[2],.14);
+ LIT.men++;
+}
+/* Laid over the screen's finished picture: no depth test, nothing written but colour, each part premultiplied over what is
+   under it; no haze (uHaze w, uLook w nought), so a man a kilometre off is as red as one at hand */
+function litDraw(){
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,glCanvas.width,glCanvas.height);
+ gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.disable(gl.STENCIL_TEST);gl.disable(gl.CULL_FACE);
+ gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+ const e     =POV.eye;
+ for(const [p,vao,b] of [[PR.seg,VAO.litSeg,B.litSeg],[PR.disc,VAO.litDisc,B.litDisc]]         ){
+  if(!b.count)continue;
+  gl.useProgram(p.p);setCommon(p,true);
+  if(p.u.uHaze)gl.uniform4f(p.u.uHaze,POV.on?e.x:0,POV.on?e.y:0,POV.on?e.z:0,0);
+  if(p.u.uLook)gl.uniform4f(p.u.uLook,0,0,0,0);
+  gl.bindVertexArray(vao);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,b.count);
+ }
+ gl.bindVertexArray(null);gl.disable(gl.BLEND);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);
+}
 soldier=function(u     ){
  if(!GL.active)return legacy.soldier(u);
+ /* (Lit red 7.396) one of the player's men while his men are lit: what he is drawn with is kept for the red (litKeep) */
+ if(!litWants(u))return soldierGL(u);
+ const s0=B.seg.count,d0=B.disc.count,b0=B.box.count,t0=performance.now();
+ LIT.rec=true;
+ try{return soldierGL(u);}finally{LIT.rec=false;litKeep(u,s0,d0,b0,t0);}
+};
+function soldierGL(u     ){
  // A man aboard a vehicle is carried in it, not drawn beside it.
  if(u.editorRemoved||!visible(u))return;
  /* (Pristan 7.10) a man in the water is drawn at its surface by pristan-ui.js's swimmers' pass (GL.swimmers), not on
@@ -15729,7 +15940,7 @@ soldier=function(u     ){
  if(sel){ctx.fillStyle='#479dbb';ctx.fillRect(p.x-4,p.y,8*u.hp/100,1.5);}
  if(u.suppression>.65){ctx.fillStyle='#b77838';ctx.font='bold 7px Arial';ctx.textAlign='center';ctx.fillText('PINNED',p.x,p.y-4);}
  if(debug&&sel){ctx.font='9px monospace';ctx.fillStyle='#364b59';ctx.fillText(u.intent,p.x,p.y-15);if(u.memory)line(project(dX(u),dY(u),1),project(u.memory.x,u.memory.y,1),u.memory.source==='sound'?'#a3823688':'#be655588',1,[3,4]);}
-};
+}
 effects=function(){
  if(!GL.active)return legacy.effects();
  glEffects();

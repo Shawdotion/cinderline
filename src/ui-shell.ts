@@ -521,7 +521,7 @@ setInterval(()=>{
   option.disabled=sim.mode==='survival'&&(!!Simulation.modeCatalog[option.value]?.roles||['armor','tank'].includes(option.value));
  if(q('#buyChoice').selectedOptions[0]?.disabled)q('#buyChoice').value='ammo';
  const siege=sim.siegeStatus?.(),after=sim.aftermathStatus?.();
- q('.mission .eyebrow').textContent=(sim.scenario||sim.mode).toUpperCase()+' · '+sim.map.w+' × '+sim.map.h+' M';
+ q('.mission .eyebrow').textContent=(sim.arena&&sim.arena.problem==='drawn'?sim.arena.label:sim.scenario||sim.mode).toUpperCase()+' · '+sim.map.w+' × '+sim.map.h+' M';
  /* The card's length line was written once at load ("9 minute operation", the first battlefield's limit) and never
     again, while a generated skirmish runs a limit of its own (1200 s on a 1 km map). Where the line is still the sector
     fight's words, its minutes are the battle's (The brief 7.298); a mode that writes a line of its own is left alone. */
@@ -537,7 +537,7 @@ setInterval(()=>{
  for(const event of sim.events.slice(0,3)){const row=document.createElement('div');row.className='report';const title=document.createElement('b'),time=document.createElement('time'),text=document.createElement('p');title.textContent=event.title;time.textContent=Math.floor(event.time/60)+':'+String(Math.floor(event.time%60)).padStart(2,'0');text.textContent=event.body;row.append(title,time,text);reports.append(row);}
  const phase=after?after.phase:siege?siege.state:sim.result||'ENGAGEMENT';
  const wave=siege?'Wave '+siege.wave+(siege.target?' / '+siege.target:' · endless')+' · '+siege.held+' held':sim.mode==='survival'?'Wave '+sim.modeState.wave+' / '+sim.modeState.maxWaves:'';
- const detail=after?'Evacuated '+after.lifted+' · withdrawn '+after.withdrawn.join(' / ')+(after.helicopter?' · helicopter '+after.helicopter:''):siege?(siege.nextIn!=null?'Next assault in '+siege.nextIn+'s':siege.bombardIn!=null?'Barrage lifts in '+siege.bombardIn+'s':siege.attackers+' attackers')+' · '+siege.defenders+' defenders':sim.scenario||sim.mapStyle;
+ const detail=after?'Evacuated '+after.lifted+' · withdrawn '+after.withdrawn.join(' / ')+(after.helicopter?' · helicopter '+after.helicopter:''):siege?(siege.nextIn!=null?'Next assault in '+siege.nextIn+'s':siege.bombardIn!=null?'Barrage lifts in '+siege.bombardIn+'s':siege.attackers+' attackers')+' · '+siege.defenders+' defenders':sim.arena&&sim.arena.problem==='drawn'?sim.arena.label:sim.scenario||sim.mapStyle;
  const pw=sim.prisonerState;
  const prisoners=pw?pw.captured[0]+pw.captured[1]:0;
  /* The trench fight, in the terms it is fought in: whose guns are firing, who is attacking what,

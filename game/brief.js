@@ -197,7 +197,7 @@
     const note = s.biome && s.biome.note ? String(s.biome.note).split(/(?<=\.)\s/)[0] : '';
     return {
       time: s.time || 0,
-      eyebrow: lower(s.scenario || s.mode || 'operation').toUpperCase() + (s.map ? ' · ' + s.map.w + ' × ' + s.map.h + ' M' : ''),
+      eyebrow: lower(s.arena && s.arena.problem === 'drawn' ? s.arena.label : s.scenario || s.mode || 'operation').toUpperCase() + (s.map ? ' · ' + s.map.w + ' × ' + s.map.h + ' M' : ''),
       ours: side(US, ours), theirs: side(THEM, theirs),
       when: W.when, where: W.where,
       ground: { style: country ? (country.place ? 'The country round ' + country.place : 'Open country') : s.mapStyle ? cap(lower(s.mapStyle)) : s.biome && s.biome.label ? s.biome.label : 'The ground',

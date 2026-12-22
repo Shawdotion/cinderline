@@ -31,6 +31,14 @@ body.ui-shell .view-tools>.ui-close{position:static!important;order:99;margin-le
 #cvTools{display:none}
 body.ui-shell.cv-clear #cvTools{display:block;order:98}
 body.ui-shell.cv-clear:not(.cv-tools-open) .view-tools>:not(#rotateL):not(#rotateR):not(#zoomOut):not(#zoomIn):not(#home):not(#cvTools):not(.cv-fold){display:none!important}
+/* (Lit red 7.396) the button that lights the player's men red (lit-red.ts), in the top bar, where closing a panel cannot
+   take it away. Its figure lit when his men are; off, the same figure in a grey that reads on the bar, by day or night. */
+#litRed{display:flex!important;align-items:center;justify-content:center;flex:0 0 auto;padding:2px 5px!important;min-width:32px}
+#litRed img{display:block;width:22px;height:19px;filter:grayscale(1) opacity(.8);transition:filter .12s}
+html.cv-night #litRed img{filter:grayscale(1) brightness(2.3)}
+#litRed:hover img,html.cv-night #litRed:hover img{filter:none}
+#uiTop #litRed.on,.view-tools #litRed.on{background:#ed1c241f!important;border-color:#ed1c2488!important}
+#litRed.on img,html.cv-night #litRed.on img{filter:drop-shadow(0 0 3px #ed1c24aa)}
 
 /* ---------------------------------------------------------------- the top bar's own controls */
 

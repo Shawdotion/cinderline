@@ -660,8 +660,19 @@
     if (!ix || ix.a !== a || ix.n !== a.length) ix = null;
     else { const o = ix.m.get(id); if (o !== undefined && o[key] === id) return o; ix = null; }
     const m = new Map          (); for (const x of a) if (x && typeof x === 'object') m.set(x[key], x);
-    IXg[f] = { a, n: a.length, m };
+    IXg[f] = { a, n: a.length, m, at: applies };
     return m.get(id);
+  }
+  /* (Already fought) Whether a list has this very record. Most records laid are in none, and have ids of their own (an order
+     on the command net, 't10'): each look for one made every list's index again, 0.7 s to lay the net at 880 men. An index
+     made since this apply began says so by itself. `applies`: how many there have been. */
+  let applies = 0;
+  function fleetHas(g     , f        , id     , t     )          {
+    if (f.indexOf('>') < 0) {
+      const a = listAt(g, f), IXg = IX.get(g), ix = IXg && IXg[f]; if (!Array.isArray(a)) return false;
+      if (ix && ix.a === a && ix.n === a.length) { if (ix.m.get(id) === t) return true; if (ix.at === applies) return false; }
+    }
+    return fleetFind(g, f, id) === t;
   }
   /* (7.355) A record of a listed record's own roll (GH.held, 'vehicles>crew') by its id, across the list: one index of all
      of them, looked through again when an id is not found or is no longer the record's. A record out of every crew stays
@@ -678,8 +689,8 @@
   /* whether a record is one of the ghost's listed craft (GH.fleets) or of its rolls (GH.rolls) */
   function isCraft(g     , t     )          {
     const id = t.id;
-    if (id !== undefined && id !== null) for (const f of GH.fleets) if (fleetFind(g, f, id) === t) return true;
-    for (const f in GH.rolls) { const k = t[GH.rolls[f]]; if (k !== undefined && k !== null && fleetFind(g, f, k) === t) return true; }
+    if (id !== undefined && id !== null) for (const f of GH.fleets) if (fleetHas(g, f, id, t)) return true;
+    for (const f in GH.rolls) { const k = t[GH.rolls[f]]; if (k !== undefined && k !== null && fleetHas(g, f, k, t)) return true; }
     return false;
   }
   /* A copy laid back into live data on the ghost: ids back to its own men. */
@@ -1604,7 +1615,7 @@
     if (w !== t && w !== null && typeof w === 'object' && !OWNER.has(w)) OWNER.set(w, u);
     return w;
   }
-  P.ghostApply = function (           D     )       {
+  P.ghostApply = function (           D     )       { applies++;
     for (const row of D.men) {
       if (this.units[row.id]) continue;
       while (this.units.length < row.id) this.units.push(null);

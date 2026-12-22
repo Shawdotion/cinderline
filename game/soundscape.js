@@ -110,7 +110,9 @@ const LEVEL     ={
  /* (The blast) a reload at a metre by its loudest act, the carrier slammed home on an empty chamber (EST; 78 had been the
     level of four clicks) */
  ricochet:112,reload:88,glass:104,arc:132,melee:92,casing:76,
- scream:{male:112,zombie:108,hurt:102,gasp:86,moan:80,
+ /* hurt is the yelp and groan the groan through shut teeth (7.404): cry.ts's levels at a metre and some 8 dB, as the rest.
+    The gasp was 86, and the loudest of it the click it opened on; without the click it is as loud as it was at 80 */
+ scream:{male:112,zombie:108,hurt:102,groan:88,gasp:80,moan:80,
   /* (Struggle 7.236) the effort's voice, on this scale as the cries are (the battle's level at a metre and some 8 dB; EST:
      a hard grunt near a shout, a held groan under it, a breath blown hard near a quiet voice) */
   grunt:92,strain:86,breath:70},

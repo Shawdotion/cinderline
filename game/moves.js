@@ -238,18 +238,27 @@ function searchAll(q                   ,cur              ,mask              ){
                                           out of step); rate (its bounds); warp (the step's); hold (s stopped before he
                                           is let go to the old pose if the recording has not come to rest: with both
                                           feet down he comes to rest as he is); gap (s
-                                          missed that begins him again)
+                                          missed that begins him again); speeds (Even keel 7.397: a man going is asked
+                                          for as he is, and as he would be drawn from a recording 1/w as fast, its
+                                          steps drawn in by the step's warp w: the best of them is taken; a man at a
+                                          run only); ease (Even keel 7.397: m/s, the fastest a join's difference in
+                                          his trunk is eased away)
      CinderMoves.trace                    null, or an array the playback pushes what it does into (the measures)
      CinderMoves.manOf(u)                 the playback's own record of a man (tests and measures) */
-const K     ={on:true,long:.5,quick:1/15,reach:.1,keep:.75,knee:.03,near:3,lock:1,rate:[.8,1.25],play:[.5,2],warp:[.75,1.35],hold:2.5,gap:.25,span:[6,30]};
+const K     ={on:true,long:.5,quick:1/15,reach:.1,keep:.75,knee:.03,near:3,lock:1,rate:[.8,1.25],play:[.5,2],warp:[.75,1.35],hold:2.5,gap:.25,span:[6,30],speeds:[1,.875,.75],ease:.35};
 const JP=0,JC=1,JH=2,JLS=3,JRS=6,JLH=9,JLK=10,JLF=11,JRH=12,JRK=13,JRF=14;
 const LOWER_J=[JP,JLH,JLK,JLF,JRH,JRK,JRF],UPPER_J=[JC,JH,JLS,JRS];
+/* (Even keel 7.397) the arms' joints: each elbow and hand, kept in the figure as shares of the arm's reach from its
+   shoulder (rawFig), eased over a join as the trunk is (join, poseNow) */
+const JLEL=4,JLHA=5,JREL=7,JRHA=8,ARM_J=[JLEL,JLHA,JREL,JRHA];
 /* the joints a join or a hand-over moves (the knees follow their hips; the feet are held in the world) */
 const TRUNK_J=[JP,JC,JH,JLS,JRS,JLH,JRH];
 const wrapA=(a        )=>{a=(a+Math.PI)%(Math.PI*2);if(a<0)a+=Math.PI*2;return a-Math.PI;};
 let PR     =null,MEN=new WeakMap         (),LOADING     =null;
 let LEGL=0;
 const S45=new Float64Array(45),S2=new Float64Array(45),RAW=new Float64Array(45),QN=new Float64Array(NF),W2=new Float64Array(2);
+/* (Even keel 7.397) the best over the speeds asked for (drive), and the one speed asked for where there is no step */
+const RB     ={best:-1,cost:-1,curCost:-1,costed:0,w:1},ONE=[1];
 
 /* PREPARED once from the recording: his legs against the recorded legs, the floor a recorded foot stands on, each
    recorded man's own standing, and for every row the end of its take, how far into the take's last step it is, whether
@@ -320,9 +329,49 @@ function prepare(db     ){
    for(const r0 of rows){const r=(r0+half*F)*45;for(let q=0;q<45;q++)rest[o+q]+=(P[r+q]-P[r+q%3])/rows.length;}
   }
  }
+ /* (Even keel 7.397) each row's pelvis velocity less its root's, in the row's own frame (forward, his right): what the
+    recording adds to the way its root goes. Drawn, his root goes the battle's way at the battle's speed and his pelvis
+    goes with it, and this on top (query). The same neighbours as the features' own differences (moves-db.ts read) */
+ const relV=new Float32Array(N*2),ftN=db.ft,mean=db.mean,scale=db.scale,dt=db.dt;
+ for(let r=0;r<N;r++){
+  const a=db.frame[r]>0?r-1:r,b=db.nx[r]>=0?r+1:r,h=(b-a)*dt;
+  if(!(h>0)||!scale[12]||!scale[13])continue;
+  const th=RT[r*3+2],cs=Math.cos(th),sn=Math.sin(th),vx=(RT[b*3]-RT[a*3])/h,vy=(RT[b*3+1]-RT[a*3+1])/h;
+  relV[r*2]=ftN[r*NF+12]/scale[12]+mean[12]-(vx*cs+vy*sn);
+  relV[r*2+1]=ftN[r*NF+13]/scale[13]+mean[13]-(vy*cs-vx*sn);
+ }
+ /* (Even keel 7.397) HOW THE RECORDED MEN CARRY THE TRUNK at a walk and at a run: the head forward of the pelvis (the
+    trunk feature as the recording keeps it: since A jog, 2026-12-21, less each recorded man's own standing, moves-db.ts)
+    as c0 + c1 v + c2 a over every row of the gait that steps, v the root's speed and a its rate of change over 5 frames
+    either side in the take; least squares. On walk.bin, CMU's jogger in it: walking 0.040 + 0.0080 v + 0.031 a,
+    running 0.159 + 0.0021 v + 0.030 a (m, m/s, m/s^2): a runner's head 16 cm further forward of his hips than when he
+    stands, and 3 cm more for each m/s^2 he is speeding up, as a man leans into his start and back on his brakes (at
+    7.397, the head from the pelvis as recorded and the ACCAD men alone: 0.091 + 0.0063 v + 0.028 a and 0.226 - 0.0004 v
+    + 0.027 a). The query asks for it (query) */
+ const carry=new Float64Array(6).fill(NaN);
+ for(let g=1;g<=2;g++){
+  const M=[0,0,0,0,0,0,0,0,0],B=[0,0,0];let n=0;
+  for(let r=0;r<N;r++){
+   if(db.gait[r]!==g||db.phase[r]<0||!scale[29])continue;
+   const f=db.frame[r],n0=clips[db.take[r]].n,a0=Math.max(0,f-5),b0=Math.min(n0-1,f+5);
+   if(b0-a0<4)continue;
+   const x1=db.speed[r],x2=(db.speed[r-f+b0]-db.speed[r-f+a0])/((b0-a0)*dt),y=ftN[r*NF+29]/scale[29]+mean[29],X=[1,x1,x2];
+   for(let p=0;p<3;p++){B[p]+=X[p]*y;for(let q=0;q<3;q++)M[p*3+q]+=X[p]*X[q];}
+   n++;
+  }
+  if(n<30)continue;
+  /* the normal equations by elimination (three unknowns) */
+  for(let c=0;c<3;c++){
+   let pv=c;for(let r=c+1;r<3;r++)if(Math.abs(M[r*3+c])>Math.abs(M[pv*3+c]))pv=r;
+   if(pv!==c){for(let q=0;q<3;q++){const t=M[c*3+q];M[c*3+q]=M[pv*3+q];M[pv*3+q]=t;}const t=B[c];B[c]=B[pv];B[pv]=t;}
+   if(!(Math.abs(M[c*3+c])>1e-12))break;
+   for(let r=0;r<3;r++)if(r!==c){const k=M[r*3+c]/M[c*3+c];for(let q=0;q<3;q++)M[r*3+q]-=k*M[c*3+q];B[r]-=k*B[c];}
+  }
+  for(let p=0;p<3;p++)carry[(g-1)*3+p]=B[p]/M[p*3+p];
+ }
  /* the stand to begin a man from: the middle of the first standing take */
  const sc=clips.find((c     )=>c.kind==='stand');
- PR={lam,zc,leg,end,endW,last,toFall,actor,rest,nA,stepLen,standRow:sc?sc.first+(sc.n>>1):0,rows:N};
+ PR={lam,zc,leg,end,endW,last,toFall,actor,rest,nA,stepLen,relV,carry,standRow:sc?sc.first+(sc.n>>1):0,rows:N};
  MEN=new WeakMap();
  return PR;
 }
@@ -366,6 +415,25 @@ function rawFig(S     ,i        ,sig        ,dd        ,stand     ,O     ){
   const j=UPPER_J[n],o=j*3;
   const dx=S[o]-S[0]-R[ro+o],dy=S[o+1]-S[1]-R[ro+o+1],dz=S[o+2]-S[2]-R[ro+o+2];
   O[o]=px+stand[o]-stand[0]+dx;O[o+1]=py+stand[o+1]-stand[1]-dy;O[o+2]=pz+stand[o+2]-stand[2]+dz;
+ }
+ /* (Even keel 7.397) the arms: each elbow and hand from its shoulder over the arm's reach in this frame (shoulder to
+    elbow to hand: the recorded bones stretch 1 to 3 per cent from one frame to the next, and the reach is taken with
+    them, so the share keeps the frame's own bend). Not drawn out to his legs: holdWeapon puts them on his own reach
+    (ragdoll.ts freeHand) */
+ for(let k=0;k<2;k++){
+  const s=(k?JRS:JLS)*3,e=(k?JREL:JLEL)*3,h=(k?JRHA:JLHA)*3;
+  const q=1/(Math.hypot(S[e]-S[s],S[e+1]-S[s+1],S[e+2]-S[s+2])+Math.hypot(S[h]-S[e],S[h+1]-S[e+1],S[h+2]-S[e+2])||1);
+  O[e]=(S[e]-S[s])*q;O[e+1]=(S[s+1]-S[e+1])*q;O[e+2]=(S[e+2]-S[s+2])*q;
+  O[h]=(S[h]-S[s])*q;O[h+1]=(S[s+1]-S[h+1])*q;O[h+2]=(S[h+2]-S[s+2])*q;
+ }
+}
+/* (Even keel 7.397) a figure's arms at rest (ragdoll.ts freeArm), for a man set off from the game's own standing: the
+   first join eases his arms from there */
+function armsAtRest(o     ){
+ const F=root.CinderRagdoll.freeArm;
+ for(let k=0;k<2;k++){
+  const s=k?-1:1,e=(k?JREL:JLEL)*3,h=(k?JRHA:JLHA)*3;
+  o[e]=F.elbow[0];o[e+1]=s*F.elbow[1];o[e+2]=F.elbow[2];o[h]=F.hand[0];o[h+1]=s*F.hand[1];o[h+2]=F.hand[2];
  }
 }
 /* The step's warp at row i: the battle's step (his speed over his footfall rate) over the recorded one drawn to his
@@ -444,8 +512,19 @@ function drivePush(u     ){
 /* THE QUERY, normalised as the rows are: his pose and the step's phase as they are drawn (the playing row's own,
    or the standing row's setting off), and where the battle has him going: his route ahead at his speed, sped up or
    slowed as the battle is speeding or slowing him (to a stop at its end), in his legs' frame and the recorded man's
-   metres, and the way it turns. */
-function query(st     ,u     ,A     ,legs        ,sp        ,hasPath         ,path     ){
+   metres, and the way it turns.
+   (Even keel 7.397) w: the warp he would be drawn at, his speed as a recording's 1/w as fast would be (1: his own). The
+   recording has no steady run under 3.06 m/s (Male2's C3_Run; Male1's is 4.3 and more), and the battle runs a loaded
+   man at 1.5 to 3. At his own speed only the starts, stops and turns pass through his, and he was drawn from them:
+   leaning on into a start, or back on the brakes, and back and forth between them, 9 degrees back to 27 forward in
+   eight seconds of a straight run. Asked as well for a run 1/w as fast, the steady run is found, and played with its
+   steps drawn in by w, which the playback does to every step it plays (warpAt).
+   (A jog, 2026-12-21) The recording now has a steady jog: CMU's jogger at 2.7 to 2.9 m/s (his 06_StandToJog after its
+   first step) and 3.3 to 3.4 (04_Jog). Asked at his own speed, a man run straight at 2.8 m/s is drawn from it as it was
+   recorded (on a bare field, 06's frames 44 to 67 over and over, the recorded man at 2.64 to 2.90 m/s). The slower asks
+   stay: a man runs slower than the jog too, and turns at a run, and one join in five is still made at w under 1 (seed
+   23, 30-40 s); asked at his own speed alone, a runner was drawn from a stop in 7% of running pictures, not 4% */
+function query(st     ,u     ,A     ,legs        ,sp        ,hasPath         ,path     ,w        ,gm        ){
  const db=DB,pr=PR,ft=db.ft,mean=db.mean,scale=db.scale;
  const src=(st.t>=0?Math.floor(st.t):pr.standRow)*NF;
  for(let d=0;d<15;d++)QN[d]=ft[src+d];
@@ -459,12 +538,53 @@ function query(st     ,u     ,A     ,legs        ,sp        ,hasPath         ,pa
  /* setting off: his push (the lean-filtered acceleration is behind it for a step) */
  if(hasPath&&sp<=.5){const p=drivePush(u)*(1-sp/2);if(p>a)a=p;}
  const dir0=Math.atan2(uy,ux),cl=Math.cos(legs),sl=Math.sin(legs),lam=pr.lam;
+ /* (Even keel 7.397) the pelvis's velocity as he is drawn: the battle's (his root's), in his legs' frame and the recorded
+    man's metres, and the recorded pelvis's own about its root (PR.relV). It was the playing row's own, which is the
+    recorded man's speed, not his: a man the battle ran at 2.82 m/s straight on, put once into the braking end of a run
+    to a stand (2.3 m/s and slowing), asked at every footfall for a pelvis at 2.3 and a trunk leaning back as that one
+    leant, and that end of that take was what came nearest, every time, for as long as he ran: his trunk 8 degrees back
+    where a runner's leans 15 forward. Up the trunk sits on a speed that is his own */
+ {
+  const r=(st.t>=0?Math.floor(st.t):pr.standRow)*2,bx=(vx*cl+vy*sl)/(lam*w),by=(vy*cl-vx*sl)/(lam*w);
+  QN[12]=(bx+pr.relV[r]-mean[12])*scale[12];QN[13]=(by+pr.relV[r+1]-mean[13])*scale[13];
+ }
+ /* (Steps across 7.401) setting off from the gait's stride (A.feetWere, gl-world.ts movesOf): his feet where the gait
+    drew them, and the gait's phase (0 at the left heel's fall; a step's phase is twice it, the foot that fell the half
+    it is in), so that the step found is the one he is in, the same foot down and the other as far through its swing.
+    Asked for a stand's feet and phase, as at every other start, the walker handed back from the gait was found a row
+    with his planted foot late in its swing: it flew from where it stood to the row's in 0.15 s, along the ground and
+    a centimetre into it (9 m/s; the drill of a man walking east, his chest swung 70 degrees either side of 50). The
+    heights: the standing row's ankle under the lower foot, the other as far above it as drawn. The feet's velocities
+    stay the stand's: a foot planted is still and a foot swinging is in the air, which the places already say */
+ const W=st.t<0?A.feetWere:null;
+ if(W){
+  const sr=pr.standRow*NF,zlo=Math.min(W.lz,W.rz);
+  for(let k=0;k<2;k++){
+   const d=k*3,dx=(k?W.rx:W.lx)-x0,dy=(k?W.ry:W.ly)-y0,z=ft[sr+d+2]/scale[d+2]+mean[d+2]+((k?W.rz:W.lz)-zlo)/lam;
+   QN[d]=((dx*cl+dy*sl)/lam-mean[d])*scale[d];QN[d+1]=((dy*cl-dx*sl)/lam-mean[d+1])*scale[d+1];QN[d+2]=(z-mean[d+2])*scale[d+2];
+  }
+  const p=(2*W.gp)%1;
+  QN[27]=(Math.cos(2*Math.PI*p)-mean[27])*scale[27];QN[28]=(Math.sin(2*Math.PI*p)-mean[28])*scale[28];
+ }
+ /* (Even keel 7.397) going, the trunk asked for is the one the recorded men carry at his gait, speed and speeding up
+    (PR.carry), not the playing row's. Asked for as it was, the trunk held him in whatever he was playing: a runner in
+    the braking end of a run to a walk asked for its upright trunk, the steady run's (23 cm forward) cost 10 to 14 more
+    than the brake's own at every footfall, and he played the take from its frame 18 into the brake at 29 to 39 and
+    back to 18, a step at a time, for as long as he ran: 29 of every 100 pictures of a man running on drew his trunk
+    back, as on the brakes. A jump still keeps its trunk where the carriage stays: a walk's (9 cm forward) asks for no
+    sprinter's start (40). Standing and setting off, the row's own */
+ if(sp>.5){
+  const i0=st.t>=0?Math.floor(st.t):-1,g=(gm&RUN)&&!(gm&WALK)?1:(gm&WALK)&&!(gm&RUN)?0:i0>=0&&db.gait[i0]===2?1:0;
+  const c0=pr.carry[g*3],c1=pr.carry[g*3+1],c2=pr.carry[g*3+2];
+  if(c0===c0&&c1===c1&&c2===c2)QN[29]=(c0+c1*sp/(lam*w)+c2*a/(lam*w)-mean[29])*scale[29];
+ }
  for(let k=0;k<3;k++){
   const tk=root.CinderMovesDb.AHEAD[k]*db.dt;
   let s;
   if(a>=0)s=sp*tk+.5*a*tk*tk;
   else{const ts=sp/-a;s=tk<ts?sp*tk+.5*a*tk*tk:sp*sp/(-2*a);}
-  along(x0,y0,ux,uy,hasPath?path:null,s);
+  /* (a recording 1/w as fast goes 1/w as far in the time, its stop the same time off) */
+  along(x0,y0,ux,uy,hasPath?path:null,s/w);
   const dx=PX-x0,dy=PY-y0,lx=(dx*cl+dy*sl)/lam,ly=(dy*cl-dx*sl)/lam,turn=PD-dir0;
   const o=15+k*2,p=21+k*2,ct=Math.cos(turn),stn=Math.sin(turn);
   QN[o]=(lx-mean[o])*scale[o];QN[o+1]=(ly-mean[o+1])*scale[o+1];
@@ -523,7 +643,16 @@ function join(st     ,b        ,dd        ,stand     ,sp        ,hz        ,u   
  if(ew>0){st.endAt=-1;const ef=endFigOf(st,PR.end[b],dd,stand);for(let n=0;n<TRUNK_J.length;n++){const o=TRUNK_J[n]*3;for(let c=0;c<3;c++)RAW[o+c]+=ew*(stand[o+c]-ef[o+c]);}}
  let big=0,bj=-1;
  for(let n=0;n<TRUNK_J.length;n++){const o=TRUNK_J[n]*3;for(let c=0;c<3;c++){const d=st.fig[o+c]-RAW[o+c];st.off[o+c]=d;if(Math.abs(d)>big){big=Math.abs(d);bj=TRUNK_J[n]*3+c;}}}
+ /* (Even keel 7.397) the arms' difference too, eased away as the trunk's (not counted in the trunk's jump, traced) */
+ for(let n=0;n<4;n++){const o=ARM_J[n]*3;for(let c=0;c<3;c++)st.off[o+c]=st.fig[o+c]-RAW[o+c];}
  st.o0=b;const tf=PR.toFall[b];st.span=tf<K.span[0]?K.span[0]:tf>K.span[1]?K.span[1]:tf;
+ /* (Even keel 7.397) and no quicker than the recorded men change their carriage (K.ease: 0.35 m/s, as fast as nine
+    in ten frames of the recorded starts move a man's head forward of his hips, taken over a third of a second so that
+    his stride's own sway is left out; turning 0.25, braking 0.14). Asked for his carriage (query), a join can move his
+    trunk 20 cm and more, from a brake's upright to a run's lean; eased by the next footfall alone, 6 frames off, his
+    head went at a metre a second and more, and 45 in every 1000 pictures of a man running turned his trunk more than
+    1.5 degrees from the last (27 in 7.396, whose runners were drawn upright from brakes); eased so, 31 */
+ const need=big/(K.ease*db.dt);if(need>st.span)st.span=need>K.span[1]?K.span[1]:need;
  for(let k=0;k<2;k++){
   const j=(k?JRF:JLF)*3,ft=st.feet[k];
   const fz=st.fig[j+2]-RAW[j+2];
@@ -556,6 +685,7 @@ function poseNow(st     ,A     ,dd        ,stand     ,sp        ,hz        ,u   
   const o=TRUNK_J[n]*3;
   for(let c=0;c<3;c++){let v=O[o+c]+st.off[o+c]*(1-w);if(ew>0)v+=ew*(stand[o+c]-ef[o+c]);O[o+c]=v;}
  }
+ for(let n=0;n<4;n++){const o=ARM_J[n]*3;for(let c=0;c<3;c++)O[o+c]+=st.off[o+c]*(1-w);}
  /* the knees: the way each leg bends, from his hip, a little forward (K.knee): the knee is only that way
     (livingPose's two-bone reach), and a knee recorded nearly straight gives no way, or a way that flips from one frame
     to the next; a man's knee bends forward.
@@ -626,6 +756,10 @@ function drive(u     ,A     ,now        ){
  if(st.outAt===now)return st.on?st.out:null;
  const dt=now-st.at;st.at=now;st.outAt=now;
  if(!(dt>=0&&dt<=K.gap))st.on=false;
+ /* (Steps across 7.401) drawn by the gait the picture before (gl-world.ts A.feetWere: his way went further across his
+    chest than the recorded steps go, or the game stood him), he is taken again from there, however short the gap */
+ const W=A.feetWere;
+ if(W)st.on=false;
  /* his lower body's frame: livingPose turns it to his legs past 0.02 rad off his trunk */
  const f=A.facing||0,legs=A.legs!=null?A.legs:f,dl=wrapA(legs-f),turned=Math.abs(dl)>.02,yawL=turned?legs:f,dd=turned?dl:0;
  const B=A.build;FX=A.x;FY=A.y;CL=Math.cos(yawL);SL=Math.sin(yawL);HS=B&&B.h||1;WS=B&&B.w||1;
@@ -633,14 +767,25 @@ function drive(u     ,A     ,now        ){
  const vx=u._vx||0,vy=u._vy||0,sp=Math.hypot(vx,vy),hz=u._strideHz>0?u._strideHz:0,phB=u._stride||0;
  const path=u.path,hasPath=!!(path&&path.length),going=hasPath&&sp>.05||sp>.3;
  const T=api.trace;
- let posed=false,joined=false;
+ let posed=false,joined=false,fromGait=false;
  if(!st.on){
   if(!going)return null;
-  /* setting off from the game's own standing, his feet where it puts them */
+  /* setting off from the game's own standing, his feet where it puts them. (Steps across 7.401) From the gait, his feet
+     where it drew them: one down held where it stands, one in the air flown on from there (join), at its height over the
+     other. Put where the game's standing has them, they jumped as far as a stride from where the gait had them, in a
+     picture */
   st.on=true;st.rest=false;st.t=-1;st.still=0;st.sAt=-1e9;st.ask=true;st.fell=false;
   for(let q=0;q<45;q++)st.fig[q]=stand[q];
-  for(let k=0;k<2;k++){const j=(k?JRF:JLF)*3,ft=st.feet[k];toW(stand[j],stand[j+1],W2,0);ft.lk=1;ft.fresh=0;ft.stay=0;ft.wx=W2[0];ft.wy=W2[1];ft.ex=ft.ey=ft.rx=ft.ry=0;}
-  if(T)T.push({k:'start',id:u.id,t:now});
+  armsAtRest(st.fig);
+  const zlo=W?Math.min(W.lz,W.rz):0;
+  for(let k=0;k<2;k++){
+   const j=(k?JRF:JLF)*3,ft=st.feet[k];
+   if(W){ft.wx=k?W.rx:W.lx;ft.wy=k?W.ry:W.ly;toF(ft.wx,ft.wy,st.fig,j);st.fig[j+2]+=Math.max(0,(k?W.rz:W.lz)-zlo)/HS;const dn=k?W.dr:W.dl;ft.lk=dn?1:0;ft.fresh=dn?0:1;}
+   else{toW(stand[j],stand[j+1],W2,0);ft.lk=1;ft.fresh=0;ft.wx=W2[0];ft.wy=W2[1];}
+   ft.stay=0;ft.ex=ft.ey=ft.rx=ft.ry=0;
+  }
+  fromGait=!!W;
+  if(T)T.push({k:'start',id:u.id,t:now,fromGait:!!W});
  }
  if(going)st.still=0;else st.still+=dt>0?dt:0;
  if(st.rest){
@@ -681,12 +826,30 @@ function drive(u     ,A     ,now        ){
  const wrong=i0>=0&&(db.fits[i0]&gm)===0;
  const idle=i0>=0&&db.phase[i0]<0&&now-st.sAt>=(sp>.3?K.quick:K.long);
  if(st.t<0||st.ask||st.fell||atEnd||idle){
-  query(st,u,A,legs,sp,hasPath,path);
   const cur=i0;
   let us=0;const t0=T&&root.performance?root.performance.now():0;
-  /* (a tool's) the search as it is asked, for tools/moves/searchbench.cjs to replay against the core alone */
-  if(api.onSearch)api.onSearch(QN,cur,gm);
-  const r=search(QN,cur,gm);
+  /* (Even keel 7.397) the best row at each speed asked for (K.speeds: his own, and a recording 1/w as fast, query),
+     and the best of those; the row playing at whichever it fits best. Standing, setting off or coming to rest, his
+     own alone: there the warp has no step to draw in */
+  /* The slower speeds for a man at a run alone (gm: his stride's cadence a run's, or near it). The recording walks
+     steadily at every speed a man walks at (its steady walking from 0.75 to 1.75 m/s); its steady runs went from 3.06
+     m/s, faster than a loaded man runs (2.3 to 2.9 m/s), and only the run has to be asked for slower. Asked of every
+     man going, the search cost 16 to 29 us a man a picture. (A jog, 2026-12-21) With CMU's jog from 2.7 m/s the slower
+     asks are kept (query); asked once, not three times, the drive costs 7% fewer rows (tools/moves/drivebench.cjs:
+     2.56 million against 2.86) and a runner is drawn from a stop nearly twice as often */
+  const ws=going&&sp>.5&&(gm&RUN)?K.speeds:ONE;
+  let r     =null;
+  for(let n=0;n<ws.length;n++){
+   query(st,u,A,legs,sp,hasPath,path,ws[n],gm);
+   /* (a tool's) the search as it is asked, for tools/moves/searchbench.cjs to replay against the core alone */
+   if(api.onSearch)api.onSearch(QN,cur,gm);
+   const q=search(QN,cur,gm);
+   if(!q)break;
+   if(!r){r=RB;RB.best=q.best;RB.cost=q.cost;RB.curCost=q.curCost;RB.costed=q.costed;RB.w=ws[n];continue;}
+   r.costed+=q.costed;
+   if(q.best>=0&&(r.best<0||q.cost<r.cost)){r.best=q.best;r.cost=q.cost;r.w=ws[n];}
+   if(q.curCost>=0&&!(r.curCost>=0&&r.curCost<=q.curCost))r.curCost=q.curCost;
+  }
   if(T&&root.performance)us=(root.performance.now()-t0)*1000;
   st.sAt=now;
   const must=st.t<0||st.ask||atEnd||lastFall||wrong;
@@ -703,8 +866,11 @@ function drive(u     ,A     ,now        ){
       where it is) */
    const agree=cur<0||!(db.contact[b*2]&&!db.contact[cur*2])&&!(db.contact[b*2+1]&&!db.contact[cur*2+1]);
    if(!same&&(must||agree&&(!(r.curCost>=0)||r.cost<K.keep*r.curCost))){st.from=cur;join(st,b,dd,stand,sp,hz,u,now);joined=true;}
+   /* (Steps across 7.401) taken from the gait: his trunk and arms the frame's own from the first, not eased from the game's
+      standing; the drawing lets his body go from where the gait drew it (ragdoll.ts handOverPose) */
+   if(joined&&fromGait)st.off.fill(0);
   }
-  if(T)T.push({k:'search',id:u.id,t:now,us,best:r?r.best:-1,cost:r?r.cost:-1,curCost:r?r.curCost:-1,costed:r?r.costed:0,must,joined,
+  if(T)T.push({k:'search',id:u.id,t:now,us,best:r?r.best:-1,cost:r?r.cost:-1,curCost:r?r.curCost:-1,costed:r?r.costed:0,w:r?r.w:1,must,joined,
    why:st.fell?(wrong?'gait':lastFall?'last fall':'fall'):atEnd?'end':idle?'idle':'start',gait:gm,
    agree:r&&r.best>=0&&cur>=0?!(db.contact[r.best*2]&&!db.contact[cur*2])&&!(db.contact[r.best*2+1]&&!db.contact[cur*2+1]):true});
  }

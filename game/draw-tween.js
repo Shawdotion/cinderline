@@ -373,9 +373,25 @@ function headTurn(s     ,bearing     ,dt     ,o     ){
    hysteresis band (on past 2.35, off under 1.95) so a man on the line does not flicker between the two, and the
    legs' yaw itself follows on a critically damped spring (w 22/s). `m` holds the state: lvx, lvy (filtered
    velocity), legs (yaw), lvl (its rate), back, ltr (last travel). Returns {yaw, flipped}: `flipped` is true
-   on the frame he changes between forwards and backwards, so the stride's phase can be carried over. */
-const LEGS={tau:.08,moveSpeed:.15,fwd:.9,back:2.35,unback:1.95,w:22};
-function legsStep(m     ,vx     ,vy     ,trunk     ,moving     ,dt     ){
+   on the frame he changes between forwards and backwards, so the stride's phase can be carried over.
+   (Square hips 7.398) His legs turn toward the way he goes by no more than LEGS.twist, 0.13 rad: the most the recorded
+   men's hips turned against their chests, 24 degrees over every frame of theirs with a step in it, less the 16 that a
+   man's own stride turns them walking straight on. Going off the way his chest faces, the recorded men keep their hips
+   with it (the median within 4 degrees, whatever the angle) and step across or sideways (stepDirOf; ragdoll.ts ACROSS;
+   moves.ts asks for such steps in the legs' frame); LEGS.fwd, 0.9, turned his hips 52 degrees under a chest held where
+   it was, and swung them round under it as his way wandered. `most`, where given, is the turn allowed in place of it
+   (gl-world.ts gives LEGS.fwd on skis and snowshoes, which go the way they point). `cover`, given for a man drawn from
+   the recording, is how far off his legs it can step him: past LEGS.twist his legs turn toward his way as far as keeps it
+   within `cover`, and never further than LEGS.fwd allowed (eased back as before). The recording has few steps across
+   (nine in ten of its steps forward of sideways go within 20 degrees of the way the hips face; walk.bin), and a step it
+   does not have is drawn with his feet crossed: the playback holds the foot that is down where it was put and lands the
+   other where a straight step would. 0.25 rad, 14 degrees: the widest that drew no crossed feet with his chest held 30
+   to 60 degrees off his way, walking and running (0.3 crossed them in one picture in twelve walking, 0.35 in one in
+   five). LEGS.square false is the drawing as it was.
+   (Steps across 7.401) `far`: past what the recorded steps can take him, the gait steps him (farStep, below). */
+const LEGS={tau:.08,moveSpeed:.15,fwd:.9,back:2.35,unback:1.95,w:22,square:true,twist:.13,cover:.25,
+ far:{on:true,lo:.667,hi:2.79,gap:.14,dwell:.35}};
+function legsStep(m     ,vx     ,vy     ,trunk     ,moving     ,dt     ,most         ,cover         ){
  if(m.legs==null){m.legs=trunk;m.lvl=0;m.lvx=0;m.lvy=0;m.back=false;m.ltr=trunk;}
  if(dt>0){const k=1-Math.exp(-dt/LEGS.tau);m.lvx+=(vx-m.lvx)*k;m.lvy+=(vy-m.lvy)*k;}
  const sp=Math.hypot(m.lvx,m.lvy);
@@ -386,7 +402,9 @@ function legsStep(m     ,vx     ,vy     ,trunk     ,moving     ,dt     ){
   const back=m.back?a>LEGS.unback:a>LEGS.back;
   if(back!==m.back){m.back=back;flipped=true;}
   if(!back){
-   const f=a<=LEGS.fwd?a:LEGS.fwd*Math.max(0,(LEGS.back-a)/(LEGS.back-LEGS.fwd));
+   const fw=most!=null?most:LEGS.square?LEGS.twist:LEGS.fwd;
+   let f=a<=fw?a:fw*Math.max(0,(LEGS.back-a)/(LEGS.back-fw));
+   if(cover!=null&&a-cover>f)f=Math.min(a-cover,LEGS.fwd*Math.max(0,(LEGS.back-a)/(LEGS.back-LEGS.fwd)));
    want=trunk+Math.sign(off)*f;
   }
  }else if(m.back){m.back=false;flipped=true;}
@@ -397,13 +415,61 @@ function legsStep(m     ,vx     ,vy     ,trunk     ,moving     ,dt     ){
  }
  return{yaw:m.legs,flipped};
 }
+/* (Square hips 7.398) The way he steps, in his legs' frame: his drawn velocity as legsStep filters it, turned into the
+   frame of legs at `yaw`, as [forward, to his left] (ragdoll.ts's figure, whose left is (sin, -cos) of his heading), a
+   unit vector written into `out`. Backwards too, as it is: a step back is a step along the way he goes, the stride run
+   forwards (turning it round as he changed to going backwards would throw each foot to the other side of his hip).
+   Null below LEGS.moveSpeed, where the way he goes is too uncertain to step along. */
+function stepDirOf(m     ,yaw        ,out          ){
+ const vx=m.lvx||0,vy=m.lvy||0,v=Math.hypot(vx,vy);
+ if(!(v>LEGS.moveSpeed))return null;
+ const c=Math.cos(yaw),s=Math.sin(yaw);
+ out[0]=(vx*c+vy*s)/v;out[1]=(vx*s-vy*c)/v;
+ return out;
+}
+
+/* (Steps across 7.401) Whether his way goes further across his chest than the recorded steps can take him, so that the
+   gait steps him (gl-world.ts movesOf does not ask the recording). Going ahead of his chest, the recording reaches as far
+   as his hips may turn under it and its steps go off his hips: 23.9 degrees (the most a recorded pelvis turns off its
+   chest, every walk.bin row with a step in it) and LEGS.cover's 14.3, 0.667 rad (38.2 degrees). Further, it turned his
+   hips past what any recorded man's turn to follow his way (46 degrees at 60 off), and from 70 off it lands a step
+   ahead of his hips that crosses his feet in a third of pictures. Going back past his chest, its backward steps reach
+   20 degrees either side of straight back, 2.79 rad (160 degrees: none crossed walking, one picture in twenty running;
+   at 155, one in four and one in five). Between, the gait keeps his hips within a few degrees of his chest and never
+   crosses his feet. Read off the way legsStep filters (m.lvx, m.lvy), and held: he goes back to the recording only when
+   his way comes `gap` (8 degrees) back inside what it reaches, so that a way wandering about an edge does not hand him
+   to and fro. Nor does he change again before he has stepped one way `dwell` s, as long as a leg takes to swing through a
+   step at the quickest (ragdoll.ts HOLD.swing): without it, half his turns with the gait in a battle lasted under half a
+   second (seed 23), the shortest two pictures, his way swinging past an edge and back at a corner of his route or a quick
+   turn of his chest, and nobody changes how he steps for less than a step. Going to the gait he does not wait for his way
+   to stay over the edge: a chest turning at a man's quickest goes from 38 to past 100 degrees in that time, and the
+   recording crossed his feet on the way (a third of the gait's runners' first half second had them crossed, waiting).
+   Coming back he waits until his way has been inside `dwell` s, so a way that only touched the edge keeps him with the
+   gait. Below LEGS.moveSpeed his way is too uncertain to read, and he stays as he was. m.far, m.farT (how long his way
+   has been over the edge), m.farS (how long since he last changed), m.farAt. LEGS.far.on false, with ragdoll.ts
+   HANDOVER.on false and HOLD.steer 0, is the drawing as it was: no hand-over for his way, and the recording and the
+   hold start as they did (gl-world.ts movesOf's feet, the hold's H.rd). */
+function farStep(m     ,trunk        ,now        ){
+ const F=LEGS.far;
+ if(!F.on){m.far=false;return false;}
+ const dt=m.farAt!=null&&now>m.farAt?Math.min(.25,now-m.farAt):0;m.farAt=now;
+ m.farS=(m.farS==null?1e9:m.farS)+dt;
+ const vx=m.lvx||0,vy=m.lvy||0;
+ if(Math.hypot(vx,vy)>LEGS.moveSpeed){
+  const a=Math.abs(wrap(Math.atan2(vy,vx)-trunk));
+  const over=m.far?a<F.lo-F.gap||a>F.hi+F.gap:a>F.lo&&a<F.hi;
+  m.farT=over?(m.farT||0)+dt:0;
+  if(over&&m.farS>=F.dwell&&(!m.far||m.farT>=F.dwell)){m.far=!m.far;m.farT=0;m.farS=0;}
+ }
+ return !!m.far;
+}
 
 const API={
  before,after,frame,hold,
  get alpha(){return VALID?ALPHA:1;},get time(){return TIME;},get valid(){return VALID;},get step(){return H;},get frameNo(){return FRAME;},
  get on(){return on;},set on(v){on=!!v;if(!on){VALID=false;SIM=null;}},
  x,y,z,angle,head,travel,turret,heading,at,round,rotor,
- wrap,lerp,lerpAngle,runSteps,headInit,headStep,headTurn,legsStep,
+ wrap,lerp,lerpAngle,runSteps,headInit,headStep,headTurn,legsStep,stepDirOf,farStep,
  LIMIT,SNAP,HEAD,LEGS
 };
 if(typeof module!=='undefined'&&module.exports)module.exports=API;

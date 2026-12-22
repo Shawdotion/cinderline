@@ -548,6 +548,9 @@ function shell(sim: any,F: any){
 /* ---- the round ------------------------------------------------------------------------------------------------------ */
 const matchOf=(m: any)=>{const k=String(m||'1:1').split(/[:v]/).map(Number);return[clamp(k[0]|0||1,1,40),clamp(k[1]|0||1,1,40)];};
 S.arenaMatch=matchOf;
+/* (The sand table 7.406) the floor a round is on: one of the three, or the record a drawn map carries of its own ground
+   (map-doc.ts: any size, any shape), which the board and the review read as they read the others. */
+S.arenaFloorOf=(A: any)=>A&&A.floorRec||FLOORS[A&&A.floor]||FLOORS.cell;
 /* Each side's start where its problem gives none: a box against its own wall in the middle of it, deep enough for its men.
    (Bound 7.347) One rule for the round and for a problem that lays something by it (the gauntlet's start line). */
 const startBox=(L: number,team: number,n: number)=>{const d=Math.min(L*.18,2+Math.ceil(n/4)*1.4),h=Math.min(L*.6,4+n*1.1),y0=L/2-h/2;
@@ -588,7 +591,7 @@ P.arenaBuild=function(spec: any){
  const wh=F.indoor?3:3.6,t=.3,o=(look: string)=>({h:wh,t,look,tint:PAL.bound,noCross:true});
  A.wall(-t/2,-t/2,L+t/2,-t/2,o('panel'));A.wall(-t/2,L+t/2,L+t/2,L+t/2,{...o('panel'),gaps:staffed?[[G.door.x+t/2,G.door.w]]:[]});
  A.wall(-t/2,-t/2,-t/2,L+t/2,o('panelBlue'));A.wall(L+t/2,-t/2,L+t/2,L+t/2,o('panelRed'));
- const [nA,nB]=matchOf(spec.match);
+ const [nA,nB]=spec.men||matchOf(spec.match);   // (The sand table) a drawn map gives its numbers outright: a side of placed groups only has none here
  this.arena={floor:F.key,problem:Pb.key,L,match:[nA,nB],tiers:(spec.tiers||['regular','regular']).slice(0,2),
   arms:spec.arms||'rifles',lights:spec.lights||'on',cut:!!Pb.cut,starts:null,zones:[],asks:Pb.asks,label:Pb.label,rec:null,
   /* what the floor is drawn as (ground-kind.ts: 18 the courts' sealed floor, 19 the yard's concrete pad) */
@@ -697,7 +700,7 @@ P.arenaSides=function(nA: number,nB: number){
    already set down, and in the box if the box has room (the floor anywhere near it if not), looked for in rings out
    from the place. */
 P.arenaFreeSpot=function(b: any,x: number,y: number,taken: any[]){
- const L=this.arena.L,ok=(px: number,py: number,inBox: boolean)=>px>.8&&py>.8&&px<L-.8&&py<L-.8&&(!inBox||px>=b[0]&&px<=b[2]&&py>=b[1]&&py<=b[3])&&
+ const L=this.arena.L,W=this.arena.w||L,H=this.arena.h||L,ok=(px: number,py: number,inBox: boolean)=>px>.8&&py>.8&&px<W-.8&&py<H-.8&&(!inBox||px>=b[0]&&px<=b[2]&&py>=b[1]&&py<=b[3])&&
   !(this.blocked&&this.blocked(px,py,.4))&&taken.every((p: any)=>Math.hypot(p.x-px,p.y-py)>.75);
  /* the box first, searched at 15 cm (a big side spilled past a lanes screen when the box was searched at 30 cm), then the
     floor at large */
@@ -753,7 +756,7 @@ P.arenaArm=function(u: any,arms: string){
    them come, and goes for them once it has found them. A problem may give its own orders (the box held, the gauntlet
    run, the house cleared). */
 (S.missionHooks??=[]).push(function(this: any,team: number){
- if(this.scenario!=='arena'||!this.arena)return null;
+ if(!roundOf(this))return null;
  return{type:'CUSTOM',press:{ordered:true},reason:'The arena',
   plan(this: any,tm: number,free: any[],picture: any[],tasks: any,why: any[]){
    /* a section broken by its losses has nowhere to reorganise in the hall (a side is one squad or a few, and no break-off):
@@ -769,16 +772,27 @@ P.arenaArm=function(u: any,arms: string){
     if(t&&tasks[k].type!=='WITHDRAW'&&co.issued[k]&&co.issued[k].id===t.id&&(sec.phase==='failed'||sec.cqc&&sec.cqc.task===t.id&&sec.cqc.done&&sec.cqc.failed))delete co.issued[k];}
   }};
 });
+/* (The sand table 7.406) A round is the arena's, or a drawn map's fought as a battle is ('drawn': its medics, its
+   reorganising and its minute after, which the hall leaves out): the same orders and the same end. */
+function roundOf(sim: any){return !!sim.arena&&(sim.scenario==='arena'||sim.scenario==='drawn');}
 function startOf(A: any,team: number){const b=A.starts[team];return{x:(b[0]+b[2])/2,y:(b[1]+b[3])/2};}
 S.arenaStartOf=startOf;
 function planArena(sim: any,team: number,free: any[],picture: any[],tasks: any,why: any[]){
- const A=sim.arena,Pb=PROBLEMS[A.problem],L=A.L,T=S._newTask;
+ const A=sim.arena,Pb=PROBLEMS[A.problem];
  if(!free.length)return;
  if(Pb&&Pb.plan&&Pb.plan(sim,team,free,picture,tasks,why))return;
+ seek(sim,team,free,picture,tasks,why);
+}
+/* The general order: find them and put them down. (The sand table 7.406) On its own, so a drawn map can give it to a side
+   whose placed groups have orders of their own (map-doc.ts); its bounds the floor's own, square or not. */
+S.arenaSeek=seek;
+function seek(sim: any,team: number,free: any[],picture: any[],tasks: any,why: any[]){
+ const A=sim.arena,L=A.L,W=A.w||L,H=A.h||L,T=S._newTask;
+ if(!free.length)return;
  const co=sim.companyNode(team);
  const seen=picture.filter((r: any)=>r.id!=null&&sim.time-r.time<20).sort((a: any,b: any)=>b.time-a.time);
  const heard=picture.slice().sort((a: any,b: any)=>b.time-a.time)[0];
- const inside=(p: any)=>({x:clamp(p.x,2,L-2),y:clamp(p.y,2,L-2)});
+ const inside=(p: any)=>({x:clamp(p.x,2,W-2),y:clamp(p.y,2,H-2)});
  const small=A.match[1-team]>=3*A.match[team];
  /* found: every squad goes for them, the first straight at the nearest, the others round its flanks */
  if(seen.length){
@@ -832,7 +846,7 @@ const up=(u: any)=>u.alive&&!u.civilian&&!u.incapacitated&&!u.prisoner&&!u.broke
 S.arenaUp=up;
 const resolve=P.resolveObjectives;
 P.resolveObjectives=function(dt: any){
- if(this.scenario!=='arena'||!this.arena)return resolve.call(this,dt);
+ if(!roundOf(this))return resolve.call(this,dt);
  /* decided once: in the page the field runs on after a result (run-on.ts), and the round's end must not be decided again */
  if(this.result||this.arena.endedAt!=null)return;
  const A=this.arena,Pb=PROBLEMS[A.problem];
@@ -840,9 +854,11 @@ P.resolveObjectives=function(dt: any){
  const end=(res: string,why: string)=>{this.result=res;A.endedAt=this.time;A.winner=res==='VICTORY'?0:res==='DEFEAT'?1:-1;this.endReason=this.arenaSummary?this.arenaSummary(why):why;};
  const r=Pb&&Pb.resolve?Pb.resolve(this,a,b):null;
  if(r){end(r[0],r[1]);return;}
- if(!a.length&&!b.length)end('DRAW','Both sides are down.');
- else if(!b.length)end('VICTORY','Blue wins in '+Math.round(this.time)+' s, '+a.length+' of '+A.match[0]+' standing.');
- else if(!a.length)end('DEFEAT','Red wins in '+Math.round(this.time)+' s, '+b.length+' of '+A.match[1]+' standing.');
+ /* (The sand table 7.406) a side with men still to come is not beaten (map-build.ts: a group that arrives later) */
+ const due=Pb&&Pb.due?Pb.due(this):null,al=a.length||due&&due[0],bl=b.length||due&&due[1];
+ if(!al&&!bl)end('DRAW','Both sides are down.');
+ else if(!bl)end('VICTORY','Blue wins in '+Math.round(this.time)+' s, '+a.length+' of '+A.match[0]+' standing.');
+ else if(!al)end('DEFEAT','Red wins in '+Math.round(this.time)+' s, '+b.length+' of '+A.match[1]+' standing.');
  else if(this.time>=this.operationLimit){const t=Pb&&Pb.timeUp?Pb.timeUp(this,a,b):null;end(t?t[0]:'DRAW',t?t[1]:'Time: '+a.length+' blue and '+b.length+' red still standing.');}
 };
 
@@ -902,11 +918,16 @@ function recOf(sim: any){
  const A=sim.arena;
  if(!A.rec){
   A.rec={men:{},first:{sight:null,shot:null,hit:null},log:[],review:REV.on?{dt:REV.dt,next:0,tracks:{},sight:[],fire:[],hits:[],strokes:[],sk:new WeakSet()}:null};
-  for(const u of sim.units){if(u.civilian)continue;const p=sim.ensurePerson?sim.ensurePerson(u):null;
-   A.rec.men[u.id]={id:u.id,team:u.team,name:p?p.name:'#'+u.id,grade:A.tiers[u.team]||'regular',sightAt:null,sightOf:null,sightRange:null,
-    seenAt:null,shotAt:null,reactAt:null,shots:0,hits:0,blows:0,bursts:0,ff:0,taken:0,downAt:null,downBy:null,downs:0,fired0:p?p.roundsFired||0:0,w:0};}
+  for(const u of sim.units)manRec(sim,u);
  }
  return A.rec;
+}
+/* one man's row in it. (The sand table 7.406) On its own, for a man who comes on after the round has begun. */
+S.arenaRecordMan=(sim: any,u: any)=>{if(sim.arena&&sim.arena.rec&&!sim.arena.rec.men[u.id])manRec(sim,u);};
+function manRec(sim: any,u: any){
+ const A=sim.arena;if(u.civilian)return;const p=sim.ensurePerson?sim.ensurePerson(u):null;
+   A.rec.men[u.id]={id:u.id,team:u.team,name:p?p.name:'#'+u.id,grade:A.tiers[u.team]||'regular',sightAt:null,sightOf:null,sightRange:null,
+    seenAt:null,shotAt:null,reactAt:null,shots:0,hits:0,blows:0,bursts:0,ff:0,taken:0,downAt:null,downBy:null,downs:0,fired0:p?p.roundsFired||0:0,w:0};
 }
 P.arenaRecord=function(){
  if(!this.arena)return null;

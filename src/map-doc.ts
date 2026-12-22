@@ -1,0 +1,479 @@
+/* The map document (The sand table 7.406): a battle's ground, and the situation on it, drawn by hand and kept as data.
+
+   WHY. Every place the battle has is made by code: a district by its generator, a hall by its problem (arena.ts), a town
+   by its grammar. To change one wall of the kill house was to change its source, and there was no way to say "this floor,
+   but with a second door, and two of them on the roof side who wait until they hear a shot". Here a map is a plain
+   record that a hand can draw (the sand table, sand-table.ts), a file can hold and a message can carry, and the battle
+   makes itself from it (map-build.ts) with the makers it already has: a wall is the arena's wall, a house the
+   district's, a river the waters', a section the company's. Nothing in here is a second model of anything.
+
+   THE RECORD. {format, v, id, name, note, base, look, ground, items, sides, rule, style}
+     base    what it stands on: {how:'floor', floor} an arena floor and its hall; {how:'open', w, h, edge} country of its
+             own size; {how:'battle', settings, seed} any battle the game can make, changed on top
+     look    {biome, time, weather, light, month}
+     ground  {h: {s, nx, ny, d}} heights in centimetres on a grid of s metres (base64 of 16-bit numbers), {paint: [..]}
+             the kinds of ground laid over it, in order (ground-kind.ts's names)
+     items   what stands on it and who, in order, each {id, t, ...} (KIND below says what each kind keeps)
+     sides   blue and red: {name, army, men, grade, arms, job}
+     rule    how it is won: {how, side, at, need, secs, limit}
+
+   It is JSON and nothing else, because the battle's settings are: the page, the battle's own thread and a run with no
+   page at all are each handed the same settings and seed and must raise the same ground (ghost-thread.ts compares them).
+
+   A MAP CAN COME FROM ANYWHERE (a file, a message), so S.mapClean makes a new record of what it knows and drops the
+   rest: every number in its range, every name in its table, no list past its limit. The battle is only ever built from
+   what that hands back.
+
+   ROOMS ARE FOUND, NOT DRAWN (S.mapRooms). The battle's men clear a house by its plan: its rooms, which doors join
+   which, where its windows are (cqc.ts). Asking a hand to draw the walls and then the plan of the same walls would be
+   asking twice and getting two answers. So the walls are laid on a fine grid with every door taken as shut, the outside
+   is flooded in from the edge, and whatever the flood cannot reach is a room; each opening then joins whatever lies on
+   either side of it. */
+(function(root: any){
+'use strict';
+const S=root.CinderSim&&root.CinderSim.Simulation;if(!S||!S.arenaApi)return;
+const PAL=S.arenaPalette;
+const clamp=(v: number,a: number,b: number)=>v<a?a:v>b?b:v;
+
+/* ---- what a wall can be made of ------------------------------------------------------------------------------------
+   Each with the battle's own material and strength for it: the arena's panels and barriers (arena.ts), a house's walls
+   (district-gen.ts), the fixtures of the field (battlefield.ts S.fixtures). `look` is the arena's surface; a stuff
+   without one is drawn by its material, as a district's walls are. hp is a wall's; one that a round comes through keeps
+   the figure its own maker gives it. */
+const STUFF: any={
+ panel:{label:'Hall panel',material:'concrete',hp:9000,h:2.6,th:.2,look:'panel',tint:PAL.wall,note:'The arena\'s own. Nothing comes through it.'},
+ barrier:{label:'Low barrier',material:'concrete',hp:9000,h:1.05,th:.35,look:'barrier',tint:PAL.barrier,note:'Waist high: fire over it, go over it.'},
+ steel:{label:'Steel plate',material:'steel',hp:9000,h:1.15,th:.12,look:'steel',tint:PAL.steel,note:'Bonded steel. Stops a round, takes a stroke.'},
+ brick:{label:'Brick',material:'brick',hp:300,h:2.8,th:.4,note:'A house\'s outer wall. A cannon opens it.'},
+ block:{label:'Concrete',material:'concrete',hp:420,h:2.8,th:.35,note:'Poured. Harder than brick.'},
+ timber:{label:'Timber',material:'wood',hp:60,h:2.4,th:.16,note:'Hides a man; does not save him.'},
+ stud:{label:'Plasterboard',material:'frame',hp:50,h:2.6,th:.14,partition:true,note:'A partition. Rounds go straight through.'},
+ low:{label:'Garden wall',material:'brick',hp:200,h:1.1,th:.35,fixture:'lowwall',note:'Brick, to kneel behind.'},
+ stone:{label:'Drystone',material:'stone',hp:260,h:1.2,th:.55,fixture:'drystone',note:'A field wall.'},
+ sandbags:{label:'Sandbags',material:'sand',hp:220,h:1,th:.7,fixture:'sandbags',note:'Stops rifle fire, and goes up in minutes.'},
+ bund:{label:'Earth bank',material:'sand',hp:900,h:1.3,th:2.2,fixture:'bund',note:'Pushed-up earth.'},
+ fence:{label:'Board fence',material:'wood',hp:40,h:1.8,th:.1,fixture:'fence',shape:'boards',note:'Hides, and no more.'},
+ hedge:{label:'Hedge',material:'hedge',hp:60,h:1.7,th:.9,fixture:'hedge',note:'Hides, and a vehicle drives through it.'}
+};
+S.mapStuff=STUFF;
+
+/* ---- what stands on the ground on its own -------------------------------------------------------------------------
+   Sizes, material and strength are what the battle's generators give the same thing (measured off their own battles:
+   containers, boulders, hay, logs, crates, sheds), and S.fixtures for the field's. `cap` as S.fixtures' own rows. */
+const PROPS: any={
+ crates:{label:'Crates',w:1.6,d:1.6,h:1.3,material:'wood',hp:90,fixture:'crates',of:'cover'},
+ barrier:{label:'Road barrier',w:3,d:.6,h:.85,material:'concrete',hp:700,fixture:'barrier',of:'cover'},
+ sandbags:{label:'Sandbags',w:3,d:.7,h:1,material:'sand',hp:220,fixture:'sandbags',of:'cover'},
+ barricade:{label:'Barricade',w:3,d:.6,h:1.5,material:'wood',hp:100,fixture:'barricade',of:'cover'},
+ hedgehog:{label:'Hedgehog',w:2,d:2,h:1.7,material:'steel',hp:300,fixture:'hedgehog',of:'cover'},
+ container:{label:'Container',w:6,d:2.4,h:2.6,material:'steel',hp:600,fixture:'container',of:'cover'},
+ rubble:{label:'Rubble heap',w:2.9,d:2.4,h:1.1,material:'concrete',hp:400,fixture:'rubble',of:'cover'},
+ boulder:{label:'Boulder',w:2,d:1.8,h:1.7,material:'concrete',hp:900,fixture:'boulder',of:'country'},
+ log:{label:'Log',w:4,d:.7,h:.6,material:'wood',hp:120,fixture:'log',of:'country'},
+ hay:{label:'Hay',w:2.2,d:1.6,h:1.5,material:'wood',hp:40,fixture:'hay',of:'country'},
+ woodpile:{label:'Woodpile',w:2.6,d:.9,h:1.4,material:'wood',hp:160,fixture:'woodpile',of:'country'},
+ well:{label:'Well',w:1.6,d:1.6,h:1,material:'concrete',hp:400,fixture:'well',of:'country'},
+ cart:{label:'Cart',w:2.6,d:1.4,h:1.2,material:'wood',hp:80,fixture:'cart',of:'country'},
+ shed:{label:'Shed',w:2.6,d:2.2,h:2.4,material:'wood',hp:90,fixture:'shed',of:'country'},
+ bench:{label:'Bench',w:1.8,d:.6,h:.85,material:'wood',hp:30,fixture:'bench',of:'street'},
+ bin:{label:'Bin',w:.6,d:.6,h:.9,material:'steel',hp:40,fixture:'bin',of:'street'},
+ bollard:{label:'Bollard',w:.3,d:.3,h:.9,material:'steel',hp:300,fixture:'bollard',of:'street'},
+ kiosk:{label:'Kiosk',w:2.2,d:1.8,h:2.5,material:'wood',hp:80,fixture:'kiosk',of:'street'},
+ stall:{label:'Market stall',w:2.6,d:1.4,h:2.3,material:'wood',hp:50,fixture:'stall',of:'street'},
+ monument:{label:'Monument',w:2.4,d:2.4,h:4.2,material:'concrete',hp:2000,fixture:'monument',of:'street'},
+ garage:{label:'Garage',w:3.2,d:5.8,h:2.6,material:'concrete',hp:420,fixture:'garage',of:'street'},
+ tank:{label:'Fuel tank',w:4.6,d:2.2,h:2.4,material:'steel',hp:260,fixture:'fuel tank',of:'works'},
+ silo:{label:'Silo',w:4,d:4,h:9,material:'steel',hp:700,fixture:'silo',of:'works'},
+ wagon:{label:'Rail wagon',w:12,d:2.9,h:3.4,material:'steel',hp:700,fixture:'wagon',of:'works'},
+ machine:{label:'Machine',w:2.2,d:1.4,h:1.6,material:'steel',hp:320,furniture:'machine',of:'works'},
+ pallet:{label:'Pallet load',w:1.2,d:1.2,h:.9,material:'wood',hp:60,furniture:'pallet',of:'works'},
+ barrel:{label:'Barrel',w:.6,d:.6,h:.9,material:'steel',hp:60,furniture:'barrel',of:'works'},
+ emplacement:{label:'Gun position',w:4,d:.8,h:1.1,material:'sand',hp:320,fixture:'emplacement',of:'war'},
+ aidpost:{label:'Aid post',w:2.5,d:2.5,h:2,material:'wood',hp:140,fixture:'aidpost',of:'war'},
+ table:{label:'Table',w:1.6,d:.9,h:.78,material:'wood',hp:60,furniture:'table',of:'room'},
+ desk:{label:'Desk',w:1.6,d:.8,h:.76,material:'wood',hp:60,furniture:'desk',of:'room'},
+ cabinet:{label:'Cabinet',w:1,d:.5,h:1.9,material:'wood',hp:70,furniture:'cabinet',of:'room'},
+ sofa:{label:'Sofa',w:2,d:.9,h:.85,material:'wood',hp:50,furniture:'sofa',of:'room'},
+ bunk:{label:'Bunk',w:2,d:.9,h:1.7,material:'steel',hp:80,furniture:'bunk',of:'room'},
+ stove:{label:'Stove',w:.8,d:.7,h:.9,material:'steel',hp:160,furniture:'stove',of:'room'},
+ rack:{label:'Rack',w:2,d:.6,h:2,material:'steel',hp:140,furniture:'rack',of:'room'},
+ counter:{label:'Counter',w:2.4,d:.7,h:1.05,material:'wood',hp:80,furniture:'counter',of:'room'},
+ safe:{label:'Safe',w:.8,d:.8,h:1.4,material:'steel',hp:2000,furniture:'safe',of:'room'}
+};
+S.mapProps=PROPS;
+
+/* ---- who a group is ------------------------------------------------------------------------------------------------
+   By the roles the battle makes men of (modes.ts newInfantry; arsenal.js's rows), in the order they are made. A group
+   of more men than its list goes round it again after the first (a section has one gunner to every four or five). */
+const WHO: any={
+ rifles:{label:'Riflemen',roles:['RIFLE'],n:4},
+ section:{label:'A section',roles:['RIFLE','MG','RIFLE','RIFLE','MEDIC','RIFLE','AT','RIFLE'],n:8},
+ fireteam:{label:'A fire team',roles:['RIFLE','MG','RIFLE','GRENADIER'],n:4},
+ gun:{label:'Machine gun team',roles:['MG','RIFLE'],n:2},
+ antitank:{label:'Anti-tank team',roles:['AT','RIFLE'],n:2},
+ sniper:{label:'Sniper pair',roles:['SNIPER','SCOUT'],n:2},
+ marksman:{label:'Marksman',roles:['MARKSMAN'],n:1},
+ breachers:{label:'Breachers',roles:['BREACHER','ENGINEER','RIFLE','RIFLE'],n:4},
+ scouts:{label:'Scouts',roles:['SCOUT'],n:2},
+ sappers:{label:'Sappers',roles:['ENGINEER'],n:3},
+ pistols:{label:'Pistols only',roles:['PISTOL'],n:2},
+ medics:{label:'Medics',roles:['MEDIC'],n:2}
+};
+S.mapWho=WHO;
+const ROLES=()=>new Set(['RIFLE','MG','AT','MARKSMAN','SCOUT','MEDIC','ENGINEER',...Object.keys(S.roleArsenal||{})]);
+
+/* what a side, or a group on its own, is told to do (map-build.ts gives each its task from the battle's own list) */
+const JOBS: any={
+ seek:{label:'Find them and fight',at:null},
+ hold:{label:'Hold where they stand',at:null},
+ clear:{label:'Clear a building',at:'plan'},
+ take:{label:'Take a place and keep it',at:'goal'},
+ cross:{label:'Get to a place',at:'goal'},
+ patrol:{label:'Walk a route',at:'path'},
+ still:{label:'Stand still (a target)',at:null}
+};
+S.mapJobs=JOBS;
+/* how it is won. `side` is whose it is; `at` the goal or the building it is read at */
+const RULES: any={
+ last:{label:'Last side standing',at:false,note:'The side with nobody left able to fight has lost. Time up is a draw.'},
+ hold:{label:'Hold it until time',at:true,note:'One side wins if any of it still stands in the place when time is up.'},
+ take:{label:'Take it',at:true,note:'One side wins once it stands in the place, with none of the other in it, for so long.'},
+ cross:{label:'Get across',at:true,note:'One side wins once every man it has on his feet is in the place.'},
+ last_out:{label:'Outlast',at:false,note:'One side wins if any of it still stands when time is up.'},
+ none:{label:'No end',at:false,note:'It runs until you stop it.'}
+};
+S.mapRules=RULES;
+/* what sets off a group that waits, and what brings on one that is not there yet */
+const WAKES: any={
+ time:{label:'after so many seconds'},
+ shot:{label:'at the first shot'},
+ seen:{label:'once their side has seen one of the others'},
+ near:{label:'once one of the others comes near'},
+ zone:{label:'once one of the others is in a place'},
+ down:{label:'once their side has lost so many'}
+};
+S.mapWakes=WAKES;
+
+/* ---- a map's limits ------------------------------------------------------------------------------------------------ */
+const LIM=S.mapLimits={items:6000,men:400,vehicles:24,points:400,open:60,paint:2000,min:24,max:2000,floor:-30,top:120,text:240};
+
+/* ---- cleaning ---------------------------------------------------------------------------------------------------------
+   Each maker below takes what it was given and hands back a new record with only what it knows, or null where there is
+   nothing to keep. Numbers are held in their ranges and not rounded: a map taken from an arena problem is built to the
+   same figures as the problem itself. */
+const isO=(v: any)=>!!v&&typeof v==='object'&&!Array.isArray(v);
+const num=(v: any,a: number,b: number,d: number)=>{const n=typeof v==='number'?v:typeof v==='string'&&v.trim()!==''?Number(v):NaN;return Number.isFinite(n)?clamp(n,a,b):d;};
+const int=(v: any,a: number,b: number,d: number)=>Math.round(num(v,a,b,d));
+const str=(v: any,n: number)=>typeof v==='string'?v.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g,'').slice(0,n):'';
+const idOf=(v: any)=>typeof v==='string'&&/^[\w.-]{1,32}$/.test(v)?v:null;
+const col=(v: any)=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v)?v.toLowerCase():null;
+const has=(T: any,k: any)=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(T,k);
+const pts=(v: any,least: number)=>{if(!Array.isArray(v))return null;const out: number[][]=[];
+ for(const q of v.slice(0,LIM.points)){const x=Array.isArray(q)?q[0]:q&&q.x,y=Array.isArray(q)?q[1]:q&&q.y;if(typeof x==='number'&&typeof y==='number'&&Number.isFinite(x)&&Number.isFinite(y))out.push([clamp(x,-50,LIM.max+50),clamp(y,-50,LIM.max+50)]);}
+ return out.length>=least?out:null;};
+const at=(i: any)=>({x:num(i.x,-50,LIM.max+50,0),y:num(i.y,-50,LIM.max+50,0)});
+const side=(v: any)=>+v===1?1:0;
+const put=(o: any,k: string,v: any)=>{if(v!==null&&v!==undefined&&v!==false)o[k]=v;};
+
+const HOWS: any={door:1,gap:1,window:1,port:1};
+function opening(q: any,L: number){
+ if(!isO(q))return null;
+ const how=has(HOWS,q.how)?q.how:'door',w=num(q.w,.3,40,how==='window'?1.6:how==='port'?.8:1.2),s=num(q.s,0,L,L/2),o: any={s,w,how};
+ if(how==='window'||how==='port'){o.sill=num(q.sill,0,6,how==='port'?1.1:.95);o.head=num(q.head,.2,8,how==='port'?1.5:2.05);if(o.head<=o.sill)o.head=o.sill+.3;if(q.glass===true)o.glass=true;}
+ else if(q.top!=null)o.top=num(q.top,1.9,8,2.15);
+ return o;
+}
+/* The line a road, a river or a trench is really laid along: its points as they are, or a curve through them (Catmull and
+   Rom's), a point every few metres, so that a road drawn with four clicks bends as a road does. */
+S.mapLine=(it: any)=>{
+ const p=it.p;if(!it.curve||p.length<3)return p;
+ const out: number[][]=[],step=clamp((it.w||4)*.8,2.5,8),at=(i: number)=>p[i<0?0:i>=p.length?p.length-1:i];
+ for(let i=0;i+1<p.length;i++){const a=at(i-1),b=at(i),c=at(i+1),d=at(i+2),n=Math.max(1,Math.ceil(Math.hypot(c[0]-b[0],c[1]-b[1])/step));
+  for(let k=0;k<n;k++){const t=k/n,f=(q: number)=>b[q]+.5*t*(c[q]-a[q]+t*(2*a[q]-5*b[q]+4*c[q]-d[q]+t*(3*(b[q]-c[q])+d[q]-a[q])));out.push([Math.round(f(0)*100)/100,Math.round(f(1)*100)/100]);}}
+ out.push([p[p.length-1][0],p[p.length-1][1]]);return out;};
+S.mapLen=(p: number[][],closed?: boolean)=>{let L=0;for(let i=0;i+1<p.length;i++)L+=Math.hypot(p[i+1][0]-p[i][0],p[i+1][1]-p[i][1]);if(closed)L+=Math.hypot(p[0][0]-p[p.length-1][0],p[0][1]-p[p.length-1][1]);return L;};
+function jobOf(q: any){
+ if(!isO(q))return null;
+ const how=has(JOBS,q.how)?q.how:'seek',o: any={how};
+ put(o,'at',idOf(q.at));put(o,'path',pts(q.path,1));if(q.loop===true)o.loop=true;
+ if(q.pace==='walk'||q.pace==='run'||q.pace==='sneak')o.pace=q.pace;
+ if(isO(q.wake)&&has(WAKES,q.wake.how)){const w: any={how:q.wake.how,n:num(q.wake.n,0,36000,q.wake.how==='near'?20:q.wake.how==='down'?1:10)};put(w,'at',idOf(q.wake.at));o.wake=w;}
+ return o;
+}
+/* a plan's rooms and doors as drawn by whoever made it: an arena problem's own, or a house's drawn on the table */
+const RK=/^[a-z][a-z ]{0,23}$/;
+function roomsOf(v: any){if(!Array.isArray(v))return null;const out: any[]=[];
+ for(const r of v.slice(0,200)){if(!isO(r))continue;const x0=num(r.x0,-50,LIM.max+50,NaN),y0=num(r.y0,-50,LIM.max+50,NaN),x1=num(r.x1,-50,LIM.max+50,NaN),y1=num(r.y1,-50,LIM.max+50,NaN);
+  if(!(x1-x0>.8&&y1-y0>.8))continue;const o: any={x0,y0,x1,y1};if(typeof r.kind==='string'&&RK.test(r.kind))o.kind=r.kind;out.push(o);}
+ return out.length?out:null;}
+function doorsOf(v: any,n: number,glass?: boolean){if(!Array.isArray(v))return[];const out: any[]=[];
+ for(const d of v.slice(0,400)){if(!isO(d))continue;const axis=d.axis==='v'?'v':'h',o: any={axis,x:num(d.x,-50,LIM.max+50,0),y:num(d.y,-50,LIM.max+50,0),w:num(d.w,.5,12,1.2)};
+  if(glass){o.room=int(d.room,-1,n-1,0);put(o,'sill',d.sill!=null?num(d.sill,0,6,.95):null);put(o,'head',d.head!=null?num(d.head,.2,8,2.05):null);}
+  else{const r=Array.isArray(d.rooms)?d.rooms:[0,-1];o.rooms=[int(r[0],-1,n-1,0),int(r[1],-1,n-1,-1)];if(o.rooms[1]<0||d.exterior===true)o.exterior=true;}
+  out.push(o);}
+ return out;}
+
+const HOUSES=['house','apartment','office','school','factory','warehouse','station','church','courtyard'];
+S.mapHouses=HOUSES;
+const HMAT: any={brick:1,concrete:1,wood:1,frame:1,steel:1};
+const TREES=()=>S.treeModel&&S.treeModel.kinds?Object.keys(S.treeModel.kinds):['broadleaf'];
+const SURF: any={asphalt:1,setts:1,gravel:1,concrete:1,dirt:1};
+const PATCH: any={mud:'Mud',rubble:'Rubble',grove:'Undergrowth'};
+S.mapPatches=PATCH;
+/* the loose things a man can take up (things.ts), and the lamps (power.ts) */
+const THINGS: any=S.mapThings={chest:'Chest',crate:'Crate',stores:'Stores box',ammo:'Ammunition box',jerrycan:'Jerrycan',sandbag:'Filled sandbag',drum:'Drum',carton:'Carton',pack:'Pack',chair:'Chair',stick:'Stick'};
+const LAMPS: any=S.mapLamps={work:'Work lamp',flood:'Floodlight',street:'Street lamp',room:'Room lamp'};
+
+/* what each kind of item keeps; the order of a map's items is the order they are built in */
+const KIND: any={
+ wall(i: any){const p=pts(i.p,2);if(!p)return null;const k=has(STUFF,i.stuff)?i.stuff:'panel',D=STUFF[k],closed=i.closed===true&&p.length>2;
+  const o: any={t:'wall',p,stuff:k,h:num(i.h,.15,14,D.h),th:num(i.th,.03,6,D.th)};if(closed)o.closed=true;
+  put(o,'z',i.z?num(i.z,0,14,0):null);put(o,'tint',col(i.tint));put(o,'look',i.look==='panelBlue'||i.look==='panelRed'?i.look:null);put(o,'hp',i.hp!=null?num(i.hp,5,1e7,D.hp):null);
+  put(o,'b',idOf(i.b));if(i.nc===true)o.nc=true;
+  const L=S.mapLen(p,closed),open=Array.isArray(i.open)?i.open.slice(0,LIM.open).map((q: any)=>opening(q,L)).filter(Boolean).sort((a: any,b: any)=>a.s-b.s):[];
+  if(open.length)o.open=open;return o;},
+ block(i: any){const k=has(STUFF,i.stuff)?i.stuff:'barrier',D=STUFF[k],o: any={t:'block',...at(i),w:num(i.w,.05,80,2),d:num(i.d,.05,80,.6),h:num(i.h,.1,30,1.1),yaw:num(i.yaw,-1e3,1e3,0),stuff:k};
+  put(o,'z',i.z?num(i.z,0,20,0):null);put(o,'tint',col(i.tint));put(o,'hp',i.hp!=null?num(i.hp,5,1e7,D.hp):null);put(o,'b',idOf(i.b));return o;},
+ prop(i: any){if(!has(PROPS,i.k))return null;const D=PROPS[i.k],o: any={t:'prop',k:i.k,...at(i),yaw:num(i.yaw,-1e3,1e3,0)};
+  if(i.s!=null&&num(i.s,.4,3,1)!==1)o.s=num(i.s,.4,3,1);put(o,'z',i.z?num(i.z,0,20,0):null);put(o,'tint',col(i.tint));if(i.hp!=null)o.hp=num(i.hp,5,1e7,D.hp);return o;},
+ car(i: any){const o: any={t:'car',...at(i),yaw:num(i.yaw,-1e3,1e3,0)};put(o,'tint',col(i.tint));return o;},
+ house(i: any){const kind=HOUSES.includes(i.kind)?i.kind:'house',o: any={t:'house',...at(i),w:int(i.w,4,80,10),d:int(i.d,4,80,8),kind,stuff:has(HMAT,i.stuff)?i.stuff:'brick',storeys:int(i.storeys,1,5,1),seed:int(i.seed,0,1e9,1),front:'nsew'.includes(i.front)&&String(i.front).length===1?i.front:'s'};
+  if(i.ruin===true)o.ruin=true;const r=roomsOf(i.rooms);if(r){o.rooms=r;o.doors=doorsOf(i.doors,r.length);o.windows=doorsOf(i.windows,r.length,true);}return o;},
+ /* a building's plan over walls drawn on the table: its kind, whether it has a roof, and the plan where one is given */
+ plan(i: any){const o: any={t:'plan',...at(i),w:num(i.w,1,200,8),d:num(i.d,1,200,8),kind:typeof i.kind==='string'&&RK.test(i.kind)?i.kind:'house'};if(i.roof===true)o.roof=true;
+  if(i.raw===true){o.raw=true;const r=roomsOf(i.rooms);if(r){o.rooms=r;o.doors=doorsOf(i.doors,r.length);}}return o;},
+ tree(i: any){const T=TREES();return{t:'tree',...at(i),k:T.includes(i.k)?i.k:T[0],seed:int(i.seed,0,1e9,1)};},
+ wood(i: any){const T=TREES(),o: any={t:'wood',...at(i),r:num(i.r,2,200,12),seed:int(i.seed,0,1e9,1),dens:num(i.dens,.1,3,1)};if(T.includes(i.k))o.k=i.k;return o;},
+ bush(i: any){return{t:'bush',...at(i),r:num(i.r,.3,6,1.2),h:num(i.h,.3,4,1.6)};},
+ road(i: any){const p=pts(i.p,2);if(!p)return null;const o: any={t:'road',p,w:num(i.w,1.5,30,6)};if(i.track===true)o.track=true;else o.surface=has(SURF,i.surface)?i.surface:'asphalt';if(i.pave>0)o.pave=num(i.pave,.5,8,2);if(i.curve===true)o.curve=true;return o;},
+ river(i: any){const p=pts(i.p,2);if(!p)return null;const o: any={t:'river',p,w:num(i.w,3,120,14),depth:num(i.depth,.3,8,2)};
+  const f=(v: any)=>Array.isArray(v)?v.slice(0,12):[];
+  const fords=f(i.fords).map((q: any)=>num(isO(q)?q.s:q,0,1,NaN)).filter((n: number)=>n===n);if(fords.length)o.fords=fords;
+  const br=f(i.bridges).filter(isO).map((q: any)=>({s:num(q.s,0,1,.5),w:num(q.w,1.5,20,6)}));if(br.length)o.bridges=br;if(i.curve===true)o.curve=true;return o;},
+ trench(i: any){const p=pts(i.p,2);if(!p)return null;return{t:'trench',p,w:num(i.w,.8,8,1.4),depth:num(i.depth,.4,4,1.7),...(i.parapet===false?{parapet:false}:null),...(i.curve===true?{curve:true}:null)};},
+ crater(i: any){return{t:'crater',...at(i),r:num(i.r,.8,20,3),h:num(i.h,.2,6,1)};},
+ hill(i: any){return{t:'hill',...at(i),r:num(i.r,2,900,30),h:num(i.h,-30,120,3)};},
+ patch(i: any){return{t:'patch',...at(i),r:num(i.r,1,120,6),k:has(PATCH,i.k)?i.k:'mud'};},
+ thing(i: any){return has(THINGS,i.k)?{t:'thing',...at(i),k:i.k,yaw:num(i.yaw,-1e3,1e3,0)}:null;},
+ lamp(i: any){const o: any={t:'lamp',...at(i),k:has(LAMPS,i.k)?i.k:'work',yaw:num(i.yaw,-1e3,1e3,0)};if(i.z!=null)o.z=num(i.z,.3,30,3);put(o,'colour',col(i.colour));if(i.on===false)o.on=false;return o;},
+ wire(i: any){const p=pts(i.p,2);if(!p)return null;const o: any={t:'wire',p,side:i.side==null||i.side===-1?-1:side(i.side)};
+  const g=Array.isArray(i.gaps)?i.gaps.slice(0,12).map((q: any)=>num(q,0,1,NaN)).filter((n: number)=>n===n):[];if(g.length)o.gaps=g;return o;},
+ mines(i: any){return{t:'mines',...at(i),yaw:num(i.yaw,-1e3,1e3,0),w:num(i.w,3,200,24),d:num(i.d,2,80,8),n:int(i.n,1,400,20),side:i.side==null||i.side===-1?-1:side(i.side),marked:i.marked===true,tank:num(i.tank,0,1,0)};},
+ men(i: any){const who=has(WHO,i.who)?i.who:'rifles',R=ROLES(),o: any={t:'men',...at(i),yaw:num(i.yaw,-1e3,1e3,0),side:side(i.side),who,n:int(i.n,1,60,WHO[who].n)};
+  const roles=Array.isArray(i.roles)?i.roles.filter((r: any)=>R.has(r)).slice(0,60):[];if(roles.length)o.roles=roles;
+  o.form=i.form==='file'||i.form==='loose'||i.form==='ring'?i.form:'line';o.gap=num(i.gap,.8,20,2);
+  if(has(S.arenaGrades,i.grade))o.grade=i.grade;if(has(S.arenaArms,i.arms))o.arms=i.arms;
+  if(i.stance==='stand'||i.stance==='crouch'||i.stance==='prone')o.stance=i.stance;if(i.roe==='hold'||i.roe==='free')o.roe=i.roe;
+  put(o,'job',jobOf(i.job));
+  if(isO(i.late)&&has(WAKES,i.late.how)){const w: any={how:i.late.how,n:num(i.late.n,0,36000,10)};put(w,'at',idOf(i.late.at));o.late=w;}
+  return o;},
+ vehicle(i: any){const T=S.vehicleClasses||{};if(!has(T,i.k))return null;const o: any={t:'vehicle',...at(i),yaw:num(i.yaw,-1e3,1e3,0),side:side(i.side),k:i.k};put(o,'job',jobOf(i.job));if(i.empty===true)o.empty=true;return o;},
+ start(i: any){return{t:'start',...at(i),w:num(i.w,1.5,300,6),d:num(i.d,1.5,300,8),side:side(i.side)};},
+ goal(i: any){const o: any={t:'goal',...at(i),w:num(i.w,1,300,8),d:num(i.d,1,300,8)};put(o,'tint',col(i.tint));return o;},
+ text(i: any){const s=str(i.s,LIM.text);return s?{t:'text',...at(i),s}:null;},
+ /* on a battle's own ground: something of that battle's taken away, named by where it stands and how big it is */
+ gone(i: any){const k=['object','tree','building','man','vehicle','bush'].includes(i.k)?i.k:null;return k?{t:'gone',k,...at(i),...(i.w!=null?{w:num(i.w,0,2000,1),d:num(i.d,0,2000,1)}:null)}:null;}
+};
+S.mapKinds=Object.keys(KIND);
+/* one item made good, with what every kind may carry: its name, the group it is of, how often it is there, its lock */
+const whole=(i: any,id: string)=>{
+ if(!isO(i)||!has(KIND,i.t))return null;const q=KIND[i.t](i);if(!q)return null;
+ const r: any={id,...q};put(r,'g',idOf(i.g));if(typeof i.n==='string'&&q.t!=='men'&&q.t!=='mines')put(r,'n',str(i.n,40)||null);if((q.t==='men'||q.t==='mines')&&typeof i.name==='string')put(r,'name',str(i.name,40)||null);
+ if(typeof i.odds==='number'&&i.odds<1&&i.odds>=0)r.odds=i.odds;if(i.lock===true)r.lock=true;return r;};
+S.mapItem=(i: any)=>whole(i,idOf(i&&i.id)||'i0');
+
+/* heights: 16-bit centimetres, base64. Read once a map; the same bytes on every side of the battle. */
+const B64='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+S.mapPackHeights=(a: ArrayLike<number>)=>{let out='';const n=a.length*2,by=(i: number)=>{const v=(a[i>>1]|0)&0xffff;return i&1?v>>8:v&255;};
+ for(let i=0;i<n;i+=3){const x=by(i),y=i+1<n?by(i+1):0,z=i+2<n?by(i+2):0;out+=B64[x>>2]+B64[(x&3)<<4|y>>4]+(i+1<n?B64[(y&15)<<2|z>>6]:'=')+(i+2<n?B64[z&63]:'=');}
+ return out;};
+S.mapReadHeights=(s: string,n: number)=>{const out=new Int16Array(n),b=new Uint8Array(n*2);let k=0,acc=0,bits=0;
+ for(let i=0;i<s.length&&k<b.length;i++){const v=B64.indexOf(s[i]);if(v<0)continue;acc=acc<<6|v;bits+=6;if(bits>=8){bits-=8;b[k++]=acc>>bits&255;}}
+ for(let i=0;i<n;i++)out[i]=(b[2*i]|b[2*i+1]<<8)<<16>>16;return out;};
+
+const PAINT=()=>S.groundKinds||{};
+const cleanBase=(b: any)=>{
+ if(isO(b)&&b.how==='open')return{how:'open',w:int(b.w,LIM.min,LIM.max,120),h:int(b.h,LIM.min,LIM.max,120),edge:b.edge==='walls'?'walls':'open'};
+ if(isO(b)&&b.how==='battle'&&isO(b.settings)){const st: any={};
+  /* the settings as the setup screen makes them: plain values one or two deep, and never a map inside a map */
+  for(const k of Object.keys(b.settings).slice(0,120)){const v=b.settings[k];if(k==='map'||k==='__proto__'||typeof v==='function')continue;try{const j=JSON.stringify(v);if(j!==undefined&&j.length<20000)st[k]=JSON.parse(j);}catch(e){}}
+  return{how:'battle',settings:st,seed:int(b.seed,0,4294967295,1),label:str(b.label,60),men:b.men==='mine'?'mine':'theirs'};}
+ const F=S.arenaFloors;return{how:'floor',floor:isO(b)&&has(F,b.floor)?b.floor:'cell'};};
+const sideOf=(q: any,t: number)=>{q=isO(q)?q:{};const o: any={name:str(q.name,24)||(t?'Red':'Blue'),army:S.factions&&has(S.factions,q.army)?q.army:'baseline',men:int(q.men,0,40,3),
+ grade:has(S.arenaGrades,q.grade)?q.grade:'regular',arms:has(S.arenaArms,q.arms)?q.arms:'rifles',job:jobOf(q.job)||{how:'seek'}};return o;};
+
+S.mapBlank=function(base?: any,name?: string){
+ return S.mapClean({format:'cinderline-map',v:1,name:name||'A new map',base:base||{how:'floor',floor:'cell'},look:{},ground:{},items:[],sides:[{},{}],rule:{}});
+};
+/* A map's record made good: what is known and in range, in a new record; `lost` counts what was dropped, for a hand that
+   wrote it in the code tab and wants to know. */
+S.mapClean=function(d: any){
+ d=isO(d)?d:{};
+ const o: any={format:'cinderline-map',v:1,id:idOf(d.id)||'map',name:str(d.name,60)||'A map',note:str(d.note,1200),base:cleanBase(d.base)};
+ const L=isO(d.look)?d.look:{},E=S.environmentOptions||{timeOfDay:{day:1},weather:{CLEAR:1}},B=root.CinderBiomes||S.biomes||{};
+ o.look={biome:has(B,L.biome)?L.biome:'summer',time:has(E.timeOfDay,L.time)?L.time:'day',weather:has(E.weather,L.weather)?L.weather:'CLEAR'};
+ if(L.month>=1&&L.month<=12)o.look.month=int(L.month,1,12,7);
+ if(L.lights==='dim'||L.lights==='off')o.look.lights=L.lights;
+ const G=isO(d.ground)?d.ground:{};o.ground={};
+ if(isO(G.h)&&typeof G.h.d==='string'){const s=num(G.h.s,.5,16,2),nx=int(G.h.nx,2,1100,2),ny=int(G.h.ny,2,1100,2);if(nx*ny<=1300000&&G.h.d.length<=nx*ny*3)o.ground.h={s,nx,ny,d:G.h.d.replace(/[^A-Za-z0-9+/=]/g,'')};}
+ const K=PAINT();
+ if(Array.isArray(G.paint)){const P2: any[]=[];for(const q of G.paint.slice(0,LIM.paint)){if(!isO(q)||!has(K,q.kind))continue;const line=pts(q.line,1),poly=line?null:pts(q.poly,3);if(line)P2.push({kind:q.kind,line,width:num(q.width,.3,120,4)});else if(poly)P2.push({kind:q.kind,poly});}if(P2.length)o.ground.paint=P2;}
+ o.items=[];const seen=new Set<string>();let lost=0,men=0,veh=0,k=0;
+ for(const i of Array.isArray(d.items)?d.items.slice(0,LIM.items):[]){
+  const q=whole(i,'i0');if(!q){lost++;continue;}
+  if(q.t==='men'){if(men+q.n>LIM.men){lost++;continue;}men+=q.n;}
+  if(q.t==='vehicle'){if(veh>=LIM.vehicles){lost++;continue;}veh++;}
+  let id=idOf(i.id);if(!id||seen.has(id))do{id='i'+(k++);}while(seen.has(id));
+  seen.add(id);
+  q.id=id;o.items.push(q);
+ }
+ o.sides=[0,1].map(t=>sideOf(Array.isArray(d.sides)?d.sides[t]:null,t));
+ const R=isO(d.rule)?d.rule:{};
+ o.rule={how:has(RULES,R.how)?R.how:'last',side:side(R.side),need:num(R.need,.05,1,.5),secs:num(R.secs,0,3600,10),limit:int(R.limit,0,14400,0)};put(o.rule,'at',idOf(R.at));
+ o.style=d.style==='battle'?'battle':'arena';
+ if(lost)o.lost=lost;
+ return o;
+};
+
+/* ---- the rooms in the walls -------------------------------------------------------------------------------------------
+   legs: [{x0, y0, x1, y1, th, h, open: [{s, w, how, sill, head}]}] with s along the leg. Hands back buildings:
+   [{x, y, w, d, rooms: [{id, x0, y0, x1, y1, area, ..}], doors, windows}] in the shape house-plan.ts lays one and cqc.ts
+   reads one. A wall under a man's height closes nothing: he sees and steps over it. */
+const RM=S.mapRoomModel={cell:.25,wallH:1.7,least:2.4,most:420,side:.9,cells:1500000};
+S.mapRooms=function(legs: any[]){
+ const W=legs.filter(l=>l.h>=RM.wallH&&Math.hypot(l.x1-l.x0,l.y1-l.y0)>.05);
+ if(W.length<2)return[];
+ let bx0=1e9,by0=1e9,bx1=-1e9,by1=-1e9;for(const l of W){bx0=Math.min(bx0,l.x0,l.x1);by0=Math.min(by0,l.y0,l.y1);bx1=Math.max(bx1,l.x0,l.x1);by1=Math.max(by1,l.y0,l.y1);}
+ bx0=Math.floor(bx0)-1;by0=Math.floor(by0)-1;bx1=Math.ceil(bx1)+1;by1=Math.ceil(by1)+1;
+ let c=RM.cell;while((bx1-bx0)/c*((by1-by0)/c)>RM.cells)c*=2;
+ const nx=Math.ceil((bx1-bx0)/c),ny=Math.ceil((by1-by0)/c),g=new Int32Array(nx*ny);   // 0 not reached, -1 wall, -2 outside, n a room's cells
+ /* the walls, their doors shut: every cell whose middle lies within half a wall and a hair of the run */
+ for(const l of W){const dx=l.x1-l.x0,dy=l.y1-l.y0,L=Math.hypot(dx,dy),ux=dx/L,uy=dy/L,r=Math.max(l.th/2,c*.5)+c*.25;
+  const i0=Math.max(0,Math.floor((Math.min(l.x0,l.x1)-r-bx0)/c)),i1=Math.min(nx-1,Math.ceil((Math.max(l.x0,l.x1)+r-bx0)/c)),j0=Math.max(0,Math.floor((Math.min(l.y0,l.y1)-r-by0)/c)),j1=Math.min(ny-1,Math.ceil((Math.max(l.y0,l.y1)+r-by0)/c));
+  for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const px=bx0+(i+.5)*c-l.x0,py=by0+(j+.5)*c-l.y0,s=px*ux+py*uy,o=Math.abs(px*uy-py*ux);if(o<=r&&s>=-r&&s<=L+r)g[j*nx+i]=-1;}}
+ const flood=(start: number,mark: number)=>{const st=[start];g[start]=mark;let n=0;while(st.length){const k=st.pop() as number;n++;const i=k%nx;
+  if(i>0&&g[k-1]===0){g[k-1]=mark;st.push(k-1);}if(i<nx-1&&g[k+1]===0){g[k+1]=mark;st.push(k+1);}if(k>=nx&&g[k-nx]===0){g[k-nx]=mark;st.push(k-nx);}if(k<nx*(ny-1)&&g[k+nx]===0){g[k+nx]=mark;st.push(k+nx);}}return n;};
+ for(let i=0;i<nx;i++){if(g[i]===0)flood(i,-2);const k=(ny-1)*nx+i;if(g[k]===0)flood(k,-2);}
+ for(let j=0;j<ny;j++){if(g[j*nx]===0)flood(j*nx,-2);const k=j*nx+nx-1;if(g[k]===0)flood(k,-2);}
+ const space: any[]=[null];   // each closed space: its cells, and the rectangles it is cut into
+ for(let k=0;k<nx*ny;k++)if(g[k]===0){const n=space.length,cells=flood(k,n);space.push({n,cells,area:cells*c*c,rects:[]});}
+ /* a space into rectangles, the largest first, until what is left is a corner: a plain room is one, an L two */
+ const mine=(k: number,n: number)=>g[k]===n;
+ for(let n=1;n<space.length;n++){const q=space[n];if(q.area<RM.least||q.area>RM.most)continue;
+  let i0=nx,j0=ny,i1=-1,j1=-1;for(let j=0;j<ny;j++)for(let i=0;i<nx;i++)if(mine(j*nx+i,n)){if(i<i0)i0=i;if(i>i1)i1=i;if(j<j0)j0=j;if(j>j1)j1=j;}
+  const w=i1-i0+1,h=j1-j0+1,free=new Uint8Array(w*h);let left=0;for(let j=0;j<h;j++)for(let i=0;i<w;i++)if(mine((j+j0)*nx+i+i0,n)){free[j*w+i]=1;left++;}
+  for(let pass=0;pass<5&&left*c*c>RM.least&&left>q.cells*.08;pass++){
+   /* the largest rectangle of free cells, by the heights over each row (a stack of rising heights) */
+   const H=new Int32Array(w+1);let best=0,B=[0,0,0,0];
+   for(let j=0;j<h;j++){for(let i=0;i<w;i++)H[i]=free[j*w+i]?H[i]+1:0;
+    const st: number[]=[];for(let i=0;i<=w;i++){while(st.length&&H[st[st.length-1]]>=H[i]){const t=st.pop() as number,wd=st.length?i-st[st.length-1]-1:i,a=wd*H[t];if(a>best){best=a;B=[i-wd,j-H[t]+1,i,j+1];}}st.push(i);}}
+   if(!best||(B[2]-B[0])*c<RM.side||(B[3]-B[1])*c<RM.side)break;
+   for(let j=B[1];j<B[3];j++)for(let i=B[0];i<B[2];i++)free[j*w+i]=0;left-=best;
+   q.rects.push({x0:bx0+(B[0]+i0)*c,y0:by0+(B[1]+j0)*c,x1:bx0+(B[2]+i0)*c,y1:by0+(B[3]+j0)*c,n});
+  }
+ }
+ /* each room out to the middle of its walls, as a plan's rooms run (house-plan.ts; the inside is half a metre less a side) */
+ const rooms: any[]=[];
+ const wallAt=(x: number,y: number)=>{const i=Math.floor((x-bx0)/c),j=Math.floor((y-by0)/c);return i>=0&&j>=0&&i<nx&&j<ny&&g[j*nx+i]===-1;};
+ for(const q of space)if(q)for(const r of q.rects){const mx=(r.x0+r.x1)/2,my=(r.y0+r.y1)/2;
+  const out=(x: number,y: number,dx: number,dy: number)=>{let t=0;while(t<1.2&&wallAt(x+dx*(t+c/2),y+dy*(t+c/2)))t+=c;return t/2;};
+  const o: any={id:rooms.length,space:q.n,ix0:r.x0,iy0:r.y0,ix1:r.x1,iy1:r.y1,x0:r.x0-out(r.x0,my,-1,0),x1:r.x1+out(r.x1,my,1,0),y0:r.y0-out(mx,r.y0,0,-1),y1:r.y1+out(mx,r.y1,0,1)};
+  o.cx=(o.x0+o.x1)/2;o.cy=(o.y0+o.y1)/2;rooms.push(o);}
+ if(!rooms.length)return[];
+ const inR=(x: number,y: number)=>rooms.find(r=>x>r.ix0-.05&&x<r.ix1+.05&&y>r.iy0-.05&&y<r.iy1+.05);
+ const parent=rooms.map((_,i)=>i),find=(i: number): number=>parent[i]===i?i:(parent[i]=find(parent[i])),join=(a: number,b: number)=>{parent[find(a)]=find(b);};
+ const doors: any[]=[],windows: any[]=[];
+ for(const l of W){const L=Math.hypot(l.x1-l.x0,l.y1-l.y0),ux=(l.x1-l.x0)/L,uy=(l.y1-l.y0)/L,nxn=-uy,nyn=ux,axis=Math.abs(ux)>=Math.abs(uy)?'h':'v';
+  for(const q of l.open||[]){const x=l.x0+ux*q.s,y=l.y0+uy*q.s;let a: any=null,b: any=null;
+   for(let e=l.th/2+c*.75;e<1.3&&!(a&&b);e+=c/2){a=a||inR(x+nxn*e,y+nyn*e);b=b||inR(x-nxn*e,y-nyn*e);}
+   if(!a&&!b||a===b)continue;
+   if(q.how==='window'||q.how==='port'){const r=a||b;windows.push({axis,x,y,w:q.w,room:r.id,sill:q.sill,head:q.head,c:axis==='h'?y:x,at:axis==='h'?x:y});if(a&&b)join(a.id,b.id);}
+   else{doors.push(a&&b?{axis,x,y,w:q.w,rooms:[a.id,b.id]}:{axis,x,y,w:q.w,rooms:[(a||b).id,-1],exterior:true});if(a&&b)join(a.id,b.id);}}}
+ /* two rectangles of one space: open to each other all along the edge they share */
+ for(let i=0;i<rooms.length;i++)for(let j=i+1;j<rooms.length;j++){const a=rooms[i],b=rooms[j];
+  const ox=Math.min(a.ix1,b.ix1)-Math.max(a.ix0,b.ix0),oy=Math.min(a.iy1,b.iy1)-Math.max(a.iy0,b.iy0);
+  if(a.space===b.space){
+   if(ox>.75&&Math.abs(oy)<c*1.5)doors.push({axis:'h',x:(Math.max(a.ix0,b.ix0)+Math.min(a.ix1,b.ix1))/2,y:a.cy<b.cy?a.iy1:a.iy0,w:Math.min(ox,4),rooms:[a.id,b.id],wide:true});
+   else if(oy>.75&&Math.abs(ox)<c*1.5)doors.push({axis:'v',x:a.cx<b.cx?a.ix1:a.ix0,y:(Math.max(a.iy0,b.iy0)+Math.min(a.iy1,b.iy1))/2,w:Math.min(oy,4),rooms:[a.id,b.id],wide:true});
+   join(a.id,b.id);}
+  /* rooms either side of one wall are of one building, door or no door */
+  else if((ox>.6&&oy>-1&&oy<=0)||(oy>.6&&ox>-1&&ox<=0))join(a.id,b.id);}
+ const by=new Map<number,any[]>();for(const r of rooms){const k=find(r.id);(by.get(k)||by.set(k,[]).get(k) as any[]).push(r);}
+ const out: any[]=[];
+ for(const list of by.values()){
+  const ix=new Map(list.map((r,i)=>[r.id,i])),x0=Math.min(...list.map(r=>r.x0)),y0=Math.min(...list.map(r=>r.y0)),x1=Math.max(...list.map(r=>r.x1)),y1=Math.max(...list.map(r=>r.y1));
+  const rd=(v: number)=>Math.round(v*100)/100;
+  out.push({x:rd((x0+x1)/2),y:rd((y0+y1)/2),w:rd(x1-x0),d:rd(y1-y0),
+   rooms:list.map((r,i)=>({id:i,x0:rd(r.x0),y0:rd(r.y0),x1:rd(r.x1),y1:rd(r.y1),kind:'room',roof:false,cx:rd(r.cx),cy:rd(r.cy),area:Math.max(1,rd((r.x1-r.x0-1)*(r.y1-r.y0-1)))})),
+   doors:doors.filter(d=>ix.has(d.rooms[0])).map(d=>({...d,x:rd(d.x),y:rd(d.y),rooms:[ix.get(d.rooms[0]),d.rooms[1]<0?-1:ix.get(d.rooms[1])]})),
+   windows:windows.filter(w=>ix.has(w.room)).map(w=>({...w,x:rd(w.x),y:rd(w.y),c:rd(w.c),at:rd(w.at),room:ix.get(w.room)}))});
+ }
+ return out;
+};
+
+/* a wall's legs, each with the openings that lie on it, along itself */
+S.mapLegs=function(w: any){
+ const out: any[]=[],p=w.p,n=w.closed?p.length:p.length-1;let s0=0;
+ for(let i=0;i<n;i++){const a=p[i],b=p[(i+1)%p.length],L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L<.05){s0+=L;continue;}
+  const open: any[]=[];for(const q of w.open||[]){const s=q.s-s0;if(s>=-1e-9&&(s<L||i===n-1&&s<=L+1e-9)){const e=clamp(s,0,L),hw=Math.min(q.w/2,e,L-e);open.push(hw>.1&&(e-q.w/2<-1e-9||e+q.w/2>L+1e-9)?{...q,s:e,w:hw*2}:{...q,s:e});}}
+  out.push({x0:a[0],y0:a[1],x1:b[0],y1:b[1],L,s0,th:w.th,h:w.h+(w.z||0),z:w.z||0,open});s0+=L;}
+ return out;
+};
+
+/* ---- a map made from an arena problem -----------------------------------------------------------------------------------
+   The problem's own build is run with a pen in its hand instead of a trowel: the same calls (A.wall, A.window, A.block)
+   write items down instead of laying walls, so every one of the arena's floors is a drawing to start from, laid from the
+   seed as the round is. What a problem says of itself (its house held, its box, its line to cross) becomes the map's own
+   orders and rule. */
+S.mapFromArena=function(spec: any,seed?: number){
+ const F=S.arenaFloors[spec&&spec.floor]||S.arenaFloors.cell,Q=S.arenaProblems[spec&&spec.problem],Pb=Q&&Q.sizes.includes(F.key)?Q:S.arenaProblems.open;
+ const [nA,nB]=S.arenaMatch(spec&&spec.match),items: any[]=[],bs: any[]=[];let k=0;
+ const plan=(b: any)=>b==null?undefined:'b'+b;
+ const stuff=(o: any)=>o.material==='steel'||o.look==='steel'?'steel':o.look==='barrier'?'barrier':'panel';
+ const wall=(x0: number,y0: number,x1: number,y1: number,o: any,open?: any[])=>{const st=stuff(o),D=STUFF[st],h=o.h??2.6,th=o.t??.2;
+  const it: any={id:'w'+(k++),t:'wall',p:[[x0,y0],[x1,y1]],stuff:st,h,th};if(o.tint&&o.tint!==D.tint)it.tint=o.tint;if(o.building!=null)it.b=plan(o.building);if(o.noCross)it.nc=true;if(open&&open.length)it.open=open;items.push(it);return[];};
+ const A: any={
+  wall:(x0: number,y0: number,x1: number,y1: number,o?: any)=>{o=o||{};if(Math.hypot(x1-x0,y1-y0)<.05)return[];return wall(x0,y0,x1,y1,o,(o.gaps||[]).map((g: any)=>({s:g[0],w:g[1],how:'door'})));},
+  window:(x0: number,y0: number,x1: number,y1: number,o?: any)=>{o=o||{};const L=Math.hypot(x1-x0,y1-y0),sill=o.sill??.95,head=o.head??2.05;return wall(x0,y0,x1,y1,o,[{s:L/2,w:L,how:head-sill<.6?'port':'window',sill,head}]);},
+  block:(x: number,y: number,w: number,d: number,h: number,o?: any)=>{o={look:'barrier',tint:PAL.barrier,...(o||{})};const st=stuff(o),it: any={id:'k'+(k++),t:'block',x,y,w,d,h,yaw:o.yaw||0,stuff:st};if(o.tint!==STUFF[st].tint)it.tint=o.tint;if(o.building!=null)it.b=plan(o.building);items.push(it);return it;},
+  building:(x: number,y: number,w: number,d: number,kind?: string,roofed?: boolean)=>{const b: any={id:bs.length,x,y,w,d,arenaRoom:true,roofless:!roofed,kind};bs.push(b);const it: any={id:'b'+b.id,t:'plan',x,y,w,d,kind:kind||'house',raw:true};if(roofed)it.roof=true;items.push(it);b.item=it;return b;},
+  room:(id: number,x0: number,y0: number,x1: number,y1: number,kind?: string)=>({id,x0,y0,x1,y1,kind}),
+  paint(){},box(){}
+ };
+ const sim: any={operationSeed:(seed==null?11:seed)>>>0,buildings:bs,dressing:[],arena:{match:[nA,nB],L:F.L}};
+ const made=Pb.build(sim,A,F,spec||{})||{};
+ for(const b of bs){if(b.rooms)b.item.rooms=b.rooms.map((r: any)=>({x0:r.x0,y0:r.y0,x1:r.x1,y1:r.y1,...(r.kind?{kind:r.kind}:null)}));if(b.doors)b.item.doors=b.doors;}
+ (made.starts||[]).forEach((b: any,t: number)=>{if(b)items.push({id:'s'+t,t:'start',side:t,x:(b[0]+b[2])/2,y:(b[1]+b[3])/2,w:b[2]-b[0],d:b[3]-b[1]});});
+ const tiers=spec&&spec.tiers||[],arms=spec&&spec.arms,d: any={format:'cinderline-map',v:1,name:Pb.label+', '+F.label.toLowerCase(),note:Pb.asks,base:{how:'floor',floor:F.key},look:{biome:'summer',time:spec&&spec.lights==='off'?'night':spec&&spec.lights==='dim'?'dusk':'day',lights:spec&&spec.lights},
+  ground:{},items,sides:[{men:nA,grade:tiers[0],arms},{men:nB,grade:tiers[1],arms}],rule:{how:'last',limit:Math.round(F.limit*(Pb.time||1))}};
+ const z=(made.zones||[])[0];
+ if(z){items.push({id:'z0',t:'goal',n:z.exit?'The green line':z.house!=null?'The house':'The box',x:(z.x0+z.x1)/2,y:(z.y0+z.y1)/2,w:z.x1-z.x0,d:z.y1-z.y0,tint:z.paint});
+  if(z.exit){d.rule={...d.rule,how:'cross',side:0,at:'z0'};d.sides[0].job={how:'cross',at:'z0'};d.sides[1].job={how:'hold'};}
+  else{const inside=z.house!=null?1:0,b=z.house!=null?z.house:z.box;d.rule={...d.rule,how:'hold',side:inside,at:'z0'};d.sides[inside].job={how:'hold',at:'b'+b};d.sides[1-inside].job={how:'clear',at:'b'+b};}}
+ return S.mapClean(d);
+};
+/* The pieces a problem lays one after another along a line (a wall, a window, a wall) made one wall with its openings, as
+   a hand would have drawn it: the same runs to within a rounding. */
+S.mapTidy=function(d: any){
+ const out: any[]=[],same=(a: any,b: any)=>a.stuff===b.stuff&&a.h===b.h&&a.th===b.th&&a.tint===b.tint&&a.b===b.b&&a.nc===b.nc&&a.look===b.look&&(a.z||0)===(b.z||0)&&a.p.length===2&&b.p.length===2;
+ for(const i of d.items){
+  const l=out[out.length-1];
+  if(i.t==='wall'&&l&&l.t==='wall'&&same(l,i)){
+   const [a,b]=l.p,[c,e]=i.p,L=Math.hypot(b[0]-a[0],b[1]-a[1]),M=Math.hypot(e[0]-c[0],e[1]-c[1]);
+   if(Math.hypot(b[0]-c[0],b[1]-c[1])<1e-6&&Math.abs((b[0]-a[0])*(e[1]-c[1])-(b[1]-a[1])*(e[0]-c[0]))<1e-6*L*M&&(b[0]-a[0])*(e[0]-c[0])+(b[1]-a[1])*(e[1]-c[1])>0){
+    l.p=[a,e];l.open=(l.open||[]).concat((i.open||[]).map((q: any)=>({...q,s:q.s+L})));if(!l.open.length)delete l.open;continue;}
+   /* laid the other way round, end to end (a gap between two windows is a door left as nothing) */
+   const g=Math.hypot(b[0]-c[0],b[1]-c[1]);
+   if(g>.5&&g<2.6&&l.b!=null&&Math.abs((b[0]-a[0])*(e[1]-a[1])-(b[1]-a[1])*(e[0]-a[0]))<1e-6*L*(L+M+g)&&(b[0]-a[0])*(c[0]-b[0])+(b[1]-a[1])*(c[1]-b[1])>0){
+    l.p=[a,e];l.open=(l.open||[]).concat([{s:L+g/2,w:g,how:'door'}],(i.open||[]).map((q: any)=>({...q,s:q.s+L+g})));continue;}
+  }
+  /* a wall that fills the opening left in another (a run of windows the arena stands in a doorway): the opening takes its place */
+  const host=i.t==='wall'&&i.p.length===2&&out.find((w: any)=>{if(w.t!=='wall'||!w.open||!same(w,i)||w.p.length!==2)return false;const [a,b]=w.p,L=Math.hypot(b[0]-a[0],b[1]-a[1]),ux=(b[0]-a[0])/L,uy=(b[1]-a[1])/L,at=(q: number[])=>(q[0]-a[0])*ux+(q[1]-a[1])*uy,off=(q: number[])=>Math.abs((q[0]-a[0])*uy-(q[1]-a[1])*ux);
+   if(off(i.p[0])>.01||off(i.p[1])>.01)return false;const s0=at(i.p[0]),s1=at(i.p[1]),lo=Math.min(s0,s1),hi=Math.max(s0,s1),k=w.open.findIndex((q: any)=>(q.how==='door'||q.how==='gap')&&Math.abs(q.s-q.w/2-lo)<.02&&Math.abs(q.s+q.w/2-hi)<.02);if(k<0)return false;
+   w.open.splice(k,1,...(i.open||[]).map((q: any)=>({...q,s:s0<s1?lo+q.s:hi-q.s})));if(!w.open.length)delete w.open;return true;});
+  if(host)continue;
+  out.push(i.t==='wall'?{...i,p:i.p.slice(),...(i.open?{open:i.open.slice()}:null)}:i);
+ }
+ return S.mapClean({...d,items:out});
+};
+})(typeof globalThis!=='undefined'?globalThis:this);

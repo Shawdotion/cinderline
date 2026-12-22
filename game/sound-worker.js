@@ -173,6 +173,7 @@ function near(pl     ,key     ,kind     ,extra     ){
  for(const [id,list] of pl.cache){
   if(!id.startsWith(pre)||!Array.isArray(list)||!list.length)continue;
   const parts=id.split(':');let d=parts[1]===key?0:1000;
+  if(kind==='scream'&&d)continue;                                 // (7.404) no voice for another: a groan not made yet came out a scream
   if(!Number.isNaN(ex)&&parts[2]!=='')d+=Math.abs(+parts[2]-ex);
   if(kind==='shot'&&parts[1]===STAND_KEY)d-=.5;
   if(d<bd){bd=d;best=list;}
@@ -225,6 +226,9 @@ SW.primeBattle=function(pl     ,s     ){
  let n=0;const ask=(key     ,kind     ,extra      )=>{const id=kind+':'+key+':'+(extra||'');if(!pl.cache.has(id)){want(pl,key,kind,extra);n++;}};
  for(const k of SW.fielded(s)){ask(k,'shot');ask(k,'reload');}
  ask('concrete','impact');ask('explosion','blast','1');ask('near','slap');
+ /* (7.404) men's voices: what a hurt man says he says at once, and a voice first asked for then is not there to say it
+    (about half a second's work for the worker, once a page, and 12 MB kept). The horde's own when there is one. */
+ for(const k in A().VOICES)if(k!=='zombie'||s&&s.outbreak)ask(k,'scream');
  for(const k in STANDIN)ask(k,k);
  for(const e in A().ENVIRONMENTS)if(wantIR(pl,e))n++;
  SW.stats.primed+=n;return n;

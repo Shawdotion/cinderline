@@ -12,6 +12,36 @@
 (function(root){
 'use strict';
 const NOTES=root.CinderNotes=[
+ {edition:'7.401',title:'Steps across',date:'2026-12-21',lines:[
+  'A man walking or running with his rifle pointed well off to one side of where he is going now steps sideways properly. Before, the recorded steps he was drawn from twisted his hips up to 46 degrees away from his chest and crossed his feet in about a third of the pictures.',
+  'The recorded walks and runs only reach so far across: about 38 degrees between his chest and his way. Past that, the stepping that works out each foot takes over, with his hips square to his chest and his feet never crossing. When his way comes back within reach, the recording takes him again.',
+  'The change between the two is eased, so his body does not jump: his trunk moves no faster than a man changes how he carries himself, and a foot in the air is put right gently or lands where it was going.',
+  'Try it: any battle. Watch a man moving along a wall or a hedge while he covers the open ground beside him, or a runner crossing in front of the enemy with his rifle on them. The free camera from above shows his hips and feet best.']},
+ {edition:'7.400',title:'Planted',date:'2026-12-21',lines:[
+  'A man who turns where he stands, or turns his body while he walks, no longer skates round on his feet. Before, a foot on the ground swung round with his legs as they turned, so his boots slid over the ground in almost every picture of a turn.',
+  'Now a foot stays where it came down. His hip turns his leg over it, and past what a hip allows the foot pivots on its ball, as a soldier\'s does in an about-turn. For a bigger turn he steps round, as quickly as a leg can swing.',
+  'Standing still after a turn, he steps until his feet are back under him, lifting each foot rather than sliding it. Pivoting with his feet wide, he comes down a little at the knees.',
+  'Try it: any battle. Watch a man turn to face a new threat, or a crouched man moving while he sweeps his rifle across his front. The free camera close in, from above, shows his feet best.']},
+ {edition:'7.399',title:'A jog',date:'2026-12-21',lines:[
+  'Running men are now drawn from a real recorded jog at the pace a soldier with his kit runs, about 2.7 to 2.9 m/s. Before, the recordings had steady runs only at 3.1 m/s and faster, so a runner was drawn from a faster run slowed down, or from a turn or a start that happened to pass through his speed.',
+  'The jog comes from the CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu; the database was created with funding from NSF EIA-0196217): a man setting off to a jog, jogging, and coming to a stand. In a battle, more than two running pictures in five now come from it, played at its own speed.',
+  'The jogger carries himself more upright than the faster recorded runners, so men at a jog lean a little less into it, as a jogging man does.',
+  'Try it: any battle, a section moving at a run across open ground. The free camera from the side shows the stride best.']},
+ {edition:'7.398',title:'Square hips',date:'2026-12-21',lines:[
+  'A man who walks one way while he looks or aims another, as a rifleman does moving along a flank with his rifle on it, keeps his hips with his chest and steps the way he is going, across or on the slant. Before, his legs pointed where he went and his hips turned up to 50 degrees against his chest, as if his body were wrung about a post, and his feet skated over the ground.',
+  'Crouched men moving sideways along a wall or a hedge step across, one foot past the other without crossing them, and their feet stand still on the ground while the body passes over them.',
+  'Men on their feet are mostly drawn from recordings of real people walking. They turn their hips with their chest as far as those recordings have steps for: about a third less twist on the slant, and the same as before when they walk almost sideways. That is for a later edition.',
+  'Try it: any battle. Watch a section moving across the enemy\'s front with their rifles toward him, or crouched men working along a wall. The free camera from above and behind shows it best.']},
+ {edition:'7.397',title:'Even keel',date:'2026-12-21',lines:[
+  'A man with his rifle slung or on his back now lets his arms hang and swing as a man\'s do. Before, one elbow was bent the wrong way, as if broken, and his right hand sat on his hip.',
+  'Running men no longer look as if they are leaning back on their heels. The recorded movement had few steady runs as slow as a loaded soldier runs, so a third of all running pictures were taken from the end of a run, a man braking. Now a runner leans into his run as the recorded runners do at his speed, more as he speeds up and less as he slows.',
+  'Where a man changes from one recorded movement to the next, his body now eases across no faster than a man moves.',
+  'Try it: any battle, a section on the move at a run; and a man with his rifle slung, as a pair carrying a wounded man or a man scrambling up a steep slope have theirs. The free camera from the side shows it best.']},
+ {edition:'7.396',title:'Lit red',date:'2026-12-21',lines:[
+  'A new button in the top bar, a little soldier, grey until pressed: click it and every one of your men is lit red, seen through walls, houses, rocks, trees, smoke and the ground, so you can see at a glance where each of them is. Click it again for the plain picture.',
+  'The red is each man as he stands: his body, his head, his rifle and his kit, kneeling, lying or running as he is. It is the same red by day and by night, in the real light or the flat, and a man a long way off is still a red mark.',
+  'Only your own side is lit, and only on your screen: none of your men can see any more than before, and the enemy is never lit.',
+  'Try it: in any battle, find the button beside the camera\'s turn and zoom buttons (bottom right), and click it while your sections move through a village or a wood.']},
  {edition:'7.395',title:'On sight',date:'2026-12-21',lines:[
   'Men fight what they see. An armed enemy who is looking their way, firing, coming at them or close now stops a man where he is, and he fires, out to the range he would choose to fight at. Before, a man on his way somewhere walked on with his rifle along his route and held his fire to about 25 m: two men could watch each other from 59 m to 22 m without a shot.',
   'The man with his rifle on you is shot first, before a nearer one looking the other way. And a man with an armed enemy in his sight does not leave the fight to run to a wounded mate: somebody out of the fight goes. His own dressing is still his first job.',
@@ -107,7 +137,8 @@ const NOTES=root.CinderNotes=[
   'The sportbike and the trail bike race on the circuit now, each ridden by the battle\'s own rider from untrained to elite, and none of them falls in two laps alone. Before, every one of them went down at the first corner.',
   'A rider leans into a bend as his bike lets him and keeps his lean as the bend asks. Through a slow hairpin his path is his lean, and the lean comes late, so he keeps a metre from the edge where a driver keeps forty centimetres.',
   'Every driver now slows for a crest. Over the top the road holds a car down with less than its weight, so its tyres have less grip; a crest with no bend is taken no faster than the car would leave the road.',
-  'A new course: Cinder Fell, a rally stage in the hills. It has gravel along the valley, a climb in four hairpins, an earth track over the col at about 100 m and a descent in two more hairpins. Cars run one at a time, a minute apart, each timed from his own start. Nothing is fenced: off the road is the hillside. Its roads are drawn as what the wheels feel, grey gravel and brown earth, with no kerbs or white lines.',
+  'A new course: Cinder Fell, a rally stage in the hills. It has gravel along the valley, a climb in four hairpins, an earth track over the col at about 100 m and a descent in two more hairpins.',
+  'Cars run one at a time, a minute apart, each timed from his own start. Nothing is fenced: off the road is the hillside. Its roads are drawn as what the wheels feel, grey gravel and brown earth, with no kerbs or white lines.',
   'Four days to race on: dry; rain; snow, packed on every road and deep off it; and mud, the thaw in the rain, when the hillside is wet clay with a third of a dry road\'s grip.',
   'Try it: PLAY, The circuit, then Cinder Fell, a stage and A rally on Cinder Fell, with a day under THE DAY. For the bikes: Motorcycles against the clock, riders sent off thirty seconds apart. They are not in the fast field or on the stage yet: in company they still come off at the hairpin, and the trail bike on the stage\'s gravel hairpins.']},
  {edition:'7.373',title:'At a word',date:'2026-12-15',lines:[

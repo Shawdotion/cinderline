@@ -272,12 +272,18 @@ function rowOf(){
  return row;
 }
 let cvW=0;
-function layout(){
- const n=UI.lights.length,kitW=UI.kit.length*(KW+KG),row=UI.row=rowOf();
+/* a light's width, and the whole row's, in a strip w wide */
+function rowFit(row     ,w     ){
+ const n=UI.lights.length,kitW=UI.kit.length*(KW+KG);
  let gaps=0;for(const g of row)if(g===GAP)gaps++;
  /* the lamps take the NOW line's room before the lights': the strip may grow to four fifths of the bar */
- const room=Math.max(60,Math.min(barW*.62,barW*.8-kitW,n*10+40));
+ const room=Math.max(60,Math.min(w*.62,w*.8-kitW,n*10+40));
  const lw=Math.max(2,Math.min(8,Math.floor((room-gaps*6)/Math.max(1,n))-2));
+ let wide=1;for(const g of row)wide+=g===GAP?6:g.kit?KW+KG:lw+2;
+ return {lw,wide};
+}
+function layout(){
+ const row=UI.row=rowOf(),lw=rowFit(row,barW).lw;
  let x=1;for(const g of row){if(g===GAP){x+=6;continue;}g.x=x;if(g.kit){g.w=KW;x+=KW+KG;}else{g.w=lw;x+=lw+2;}}
  cvW=Math.max(20,x);
  const d=Math.min(2,devicePixelRatio||1);
@@ -616,13 +622,21 @@ nowEl.addEventListener('click',()=>jumpTop(false));
 autoK.addEventListener('click',()=>setAuto(!UI.auto.on));
 dashK.addEventListener('click',()=>setDash(!UI.dash));
 
-/* Where the strip goes: over the top bar's spacer when there is room, under the bar when there is not. */
+/* Where the strip goes: over the top bar's spacer when there is room, under the bar when there is not. Room is for all of
+   it: the lights and the two keys do not shrink, and in a space too narrow for them they ran on over the bar's own
+   buttons and took their clicks. Once under the bar it goes back only with some room to spare, so a word changing its
+   length in the bar does not send it up and down. */
 let barW=300;
+const KEYS=84;   /* the strip's ends, its gaps and its two keys, px */
+function fitsBar(width     ){
+ const w=Math.min(640,width-16);
+ return width>=150&&w>=rowFit(rowOf(),w).wide+KEYS+(bar.classList.contains('below')?24:0);
+}
 function place(){
  const was=bar.style.left+bar.style.width+bar.className;
  const sp=document.querySelector('#uiTop .ui-spacer');
  const r=sp&&sp.getClientRects().length?sp.getBoundingClientRect():null;
- if(r&&r.width>=150){bar.classList.remove('below');barW=Math.min(640,r.width-16);bar.style.left=(r.left+8)+'px';bar.style.right='auto';bar.style.transform='none';bar.style.width=barW+'px';}
+ if(r&&fitsBar(r.width)){bar.classList.remove('below');barW=Math.min(640,r.width-16);bar.style.left=(r.left+8)+'px';bar.style.right='auto';bar.style.transform='none';bar.style.width=barW+'px';}
  /* A narrow screen: under the bar, to the right, the lights and the keys only (the view's own panel is on the left). */
  else if(innerWidth<700){bar.classList.add('below');barW=Math.max(120,Math.min(300,innerWidth-230));bar.style.left='auto';bar.style.right='8px';bar.style.transform='none';bar.style.width='auto';}
  else{bar.classList.add('below');barW=Math.min(560,innerWidth-16);bar.style.left='50%';bar.style.right='auto';bar.style.transform='translateX(-50%)';bar.style.width=barW+'px';}

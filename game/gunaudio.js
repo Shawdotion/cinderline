@@ -883,8 +883,19 @@ function renderExplosion(opt     ){
      (their own band limits are not copied). This is the one part bent toward data rather than built from a
      mechanism; it was chosen.
    Eight takes rather than four, so the mix shows; each levelled by its loudness, not its peak, under a soft limiter
-   (the recordings are mastered dense, with a crest of 7-9 dB). The horde, a grunt, a gasp and a moan are the breath
-   and folds alone, with numbers of their own, and render to the sample as they did.
+   (the recordings are mastered dense, with a crest of 7-9 dB). The horde, a gasp, a moan, a strain and a hard breath are
+   the breath and folds alone, with numbers of their own.
+
+   A MAN'S SHORT CRIES (7.404). A scream is the far end; most of what a hurt man says is short and low, and the two short
+   voices here were level, clean notes that no throat makes. Three now have the scream's own parts, each at a chest voice's
+   pitch: the yelp a hurt drives out of him, the grunt he shuts his teeth on, and the groan he lets through them. What sets
+   them apart from a small scream is how they move. The pitch comes down the whole length of the cry, four to eight
+   semitones, as he lets go of it; the jaw closes on the end of it; the false folds growl an octave or more under it; and
+   the tube over the folds is drawn tight, which brings the third, fourth and fifth formants together (2.2 to 3.6 kHz) and
+   gives a growl its edge without raising its pitch. Set beside eight recorded men (Valve's and Gearbox's short cries of
+   pain for Half-Life, read where they lie by tools/voice, none of them in the game): 0.36 to 0.95 s, the pitch falling six
+   to eight semitones, harmonics over noise by 4 to 9 dB. The pitches are lower than men's measured cries of mild pain (a
+   mean of 271 Hz, Pisanski, Raine and Reby 2020), by choice.
 
    Modelling choices for a game, not a model of any particular person or larynx. Recordings measured: Valve's
    Ricochet, sound/player/scream1-3.wav, read where they lie by tools/voice; none of them is in the game. */
@@ -906,7 +917,9 @@ const VOICES     ={
     time, its overshoot) and the arch; pitchExp: how far the pitch follows the pressure; fry: the push under which the
     folds drop into creak, and its pitch; head: the share of takes in the head register and its voice; sob: the share
     that take a second breath, its air (of the first), the sobs a second and their depth, the gasp's length, the second
-    cry's step in pitch; colour: peaking filters [Hz, Q, dB]. */
+    cry's step in pitch; colour: peaking filters [Hz, Q, dB]. The short cries add two (7.404): the contour's fall, the
+    semitones the pitch comes down over the cry; and jaw, how far the first formant falls as the push fails, a share (the
+    mouth closing; .07 where a voice does not say). */
  male   :{f0:400,spread:3,air:[.75,1.15],flow:.45,attack:.05,hold:.62,rd:[.32,1.2],doubling:[8,30],chaos:[4,25],dwell:.06,
           jitter:.03,breath:.7,formants:[[880,110],[1350,130],[2650,180],[3500,260],[4500,350]],
           takes:8,loud:-10,rough:{jit:.12,shim:.35,dwellMax:.3},tremorDepth:.03,wander:1.2,wanderTime:.08,
@@ -918,9 +931,21 @@ const VOICES     ={
  // The horde (FICTION): lower, wetter, and deliberately far into period doubling, nearly all of the time.
  zombie :{f0:190,spread:3,air:[.55,.8],flow:.5,attack:.06,hold:.55,rd:[.3,1.1],doubling:[18,30],chaos:[3,8],dwell:.08,
           jitter:.02,breath:2.5,formants:[[520,90],[1090,140],[2250,250],[3150,290],[4200,400]]},
- // A short grunt of pain rather than a full cry: a little air, pushed once.
- hurt   :{f0:240,spread:3,air:[.16,.24],flow:.5,attack:.03,hold:.4,rd:[.6,1.4],doubling:[2,6],chaos:[1,4],dwell:.025,
-          jitter:.012,breath:1.4,formants:[[650,95],[1220,135],[2500,250],[3400,300],[4400,400]]},
+ /* A yelp, "AGH" (7.404): the breath already in his chest driven out at once by the hurt, before he can draw another. It
+    opens on a wide jaw that shuts on it, and falls from about 240 Hz to 150 in under half a second. */
+ hurt   :{f0:225,spread:3,air:[.13,.22],flow:.5,attack:.02,hold:.3,rd:[.38,1.3],doubling:[5,16],chaos:[1,6],dwell:.03,
+          jitter:.015,breath:.8,formants:[[760,100],[1380,140],[2300,150],[2850,190],[3600,280]],jaw:.3,
+          takes:8,loud:-12.5,rough:{jit:.08,shim:.3,dwellMax:.12},tremorDepth:.015,wander:.7,wanderTime:.06,
+          falseFolds:{ratio:[2,3],depth:[.2,.6],from:.35,noise:1},
+          contour:{yelp:[1,4],time:.045,over:1,arch:[0,1],fall:[4,8]},pitchExp:.15,fry:{from:.25,f:[60,85]}},
+ /* A groan through shut teeth, "nnrgh" (7.404): pain past what he holds in, held in all the same. A slower push and a
+    slower flow than the yelp's (the throat nearly closed), the mouth shut on it (a low first formant), the growl deepest
+    of the three, swelling and then sinking. About a second. */
+ groan  :{f0:140,spread:3,air:[.23,.37],flow:.34,attack:.13,hold:.35,rd:[.42,1.4],doubling:[4,14],chaos:[2,8],dwell:.05,
+          jitter:.02,breath:1.7,formants:[[460,90],[1220,150],[2150,170],[2700,210],[3450,300]],jaw:.15,
+          takes:8,loud:-13,rough:{jit:.06,shim:.3,dwellMax:.15},tremorDepth:.025,wander:1.2,wanderTime:.12,
+          falseFolds:{ratio:[2,3],depth:[.35,.75],from:.3,noise:1.3},
+          contour:{yelp:[1,3],time:.2,over:.5,arch:[1,4],fall:[4,8]},pitchExp:.15,fry:{from:.25,f:[55,75]}},
  /* Air forced out past a wounded diaphragm. A chest or abdominal hit does not produce a sustained cry, because
     sustaining one needs the breath the wound just took: what comes out is short, breathy and barely voiced (the folds
     hardly closing, Rd near the top of the axis, and the air leaking fast past them). */
@@ -933,13 +958,18 @@ const VOICES     ={
  /* (Struggle 7.236) THE EFFORT'S VOICE (cry.ts P.effortVoice): breath held against a shut throat and let past folds pressed
     tight. All EST, by the same breath and folds:
     - grunt: the pent breath let go as a lift goes, at once (a fast attack, a quick flow): short, pressed (Rd well to the
-      pressed end), low in a man's chest voice, an "uh" with the jaw half shut, a little rough at the push;
+      pressed end), low in a man's chest voice, an "uh" with the jaw half shut, a little rough at the push. A blow or a
+      round that he can hold in drives out the same sound (7.404), so it is a man's short cry too, falling and growling as
+      the yelp does;
     - strain: a groan held through a lift that grinds or a hold that is going: the throat nearly shut, so the flow is slow and
       the breath lasts a second or two; pressed, a mouth near closed (a low first formant: "nnngh"), breaking into a lower
       note now and then as pressed folds do;
     - breath: blown hard or let go, the folds hardly closing (Rd at the breathy end, as the gasp's), a lot of air fast. */
- grunt  :{f0:150,spread:3,air:[.14,.26],flow:.6,attack:.015,hold:.35,rd:[.45,1.3],doubling:[2,8],chaos:[1,5],dwell:.03,
-          jitter:.015,breath:1.6,formants:[[560,90],[1180,130],[2450,220],[3350,300],[4300,400]]},
+ grunt  :{f0:155,spread:3,air:[.11,.2],flow:.6,attack:.015,hold:.25,rd:[.4,1.3],doubling:[3,12],chaos:[1,6],dwell:.03,
+          jitter:.015,breath:1.2,formants:[[560,90],[1280,140],[2250,160],[2800,200],[3500,290]],jaw:.25,
+          takes:8,loud:-13,rough:{jit:.07,shim:.3,dwellMax:.1},tremorDepth:.015,wander:.6,wanderTime:.06,
+          falseFolds:{ratio:[2,3],depth:[.2,.55],from:.3,noise:1},
+          contour:{yelp:[0,2],time:.04,over:.5,arch:[0,1],fall:[3,7]},pitchExp:.15,fry:{from:.25,f:[55,80]}},
  strain :{f0:165,spread:3,air:[.3,.5],flow:.22,attack:.08,hold:.7,rd:[.4,1.1],doubling:[4,14],chaos:[1,6],dwell:.05,
           jitter:.02,breath:1.2,formants:[[330,80],[1250,180],[2350,260],[3300,320],[4300,420]]},
  breath :{f0:120,spread:2,air:[.5,.8],flow:.9,attack:.05,hold:.3,rd:[2,2.7],doubling:[0,0],chaos:[0,0],dwell:.02,
@@ -968,13 +998,19 @@ function breathCurve(v     ,air     ,sob      ,rnd      ){
 }
 
 /* One breath's cry, sample by sample. Every part of the mix is read only where the voice gives it, so a voice without
-   them (the horde, a grunt, a gasp, a moan) draws the same numbers in the same order as before. */
+   them (the horde, a gasp, a moan) draws the same numbers in the same order as before. */
 function cryBreath(v     ,take     ,rnd     ,sr     ,P     ){
  const C=SCREAM,T=P.length*C.dt,n=Math.round((T+.04)*sr),out=new Float32Array(n);
  const Pat=(t     )=>{const x=t/C.dt,i=Math.min(P.length-2,Math.floor(x)),f=Math.min(1,x-i);return Math.max(0,P[i]+(P[i+1]-P[i])*f);};
  const gauss=()=>(rnd()+rnd()+rnd()-1.5)*2;
  const R=take.formants.map(()=>resonator()),J=v.jumps,FF=v.falseFolds,K=v.contour,FRY=v.fry,RO=v.rough;
  const wanderSt=v.wander==null?C.wander:v.wander,tremorDepth=v.tremorDepth==null?C.tremorDepth:v.tremorDepth,pitchExp=v.pitchExp==null?C.pitch:v.pitchExp;
+ /* the tract, shaped for each cycle of the folds, and before the first (7.404). It used to be shaped only as a cycle ended,
+    so a cry's first cycle went out as the bare pulse and hiss at the folds, past no mouth at all: a click. In a scream it
+    was lost in the slow rise; in a grunt, a gasp or a hard breath, which come on at once, it was the loudest thing in the
+    take, and since a take is levelled to its peak it held the voice itself down, a gasp by 15 to 19 dB. */
+ const tract=(p     )=>{for(let k=0;k<R.length;k++){const [f,bw]=take.formants[k];R[k].set(f*take.vowel*(k===0?(v.jaw==null?.93+.07*p:1-v.jaw*(1-p)):1),bw,sr);}};
+ tract(0);
  let L=lfTable(take.rd[0]),ph=0,per=sr/take.f0,amp=1,flip=1,mode=0,left=0,depth=0,wander=0,wantWander=0,wanderLeft=0,wPrev=0;
  let cyc=0,jump=0,jumpLeft=0,fry=0;
  for(let i=0;i<n;i++){
@@ -1000,7 +1036,8 @@ function cryBreath(v     ,take     ,rnd     ,sr     ,P     ){
    // the contour: the yelp at the onset with its overshoot, and the arch over the cry
    let st=wander+jump;
    if(K){const y=K.time,o=K.over;st+=t<y?-take.yelp+(take.yelp+o)*(.5-.5*Math.cos(Math.PI*t/y)):t<3*y?o*(.5+.5*Math.cos(Math.PI*(t-y)/(2*y))):0;
-    st+=take.arch*Math.pow(Math.sin(Math.PI*clamp(t/T,0,1)),1.5);}
+    st+=take.arch*Math.pow(Math.sin(Math.PI*clamp(t/T,0,1)),1.5);
+    if(K.fall)st-=take.fall*clamp(t/T,0,1);}                       // and the fall, all the way down it
    let fNow=take.f0*Math.pow(Math.max(p,C.pth),pitchExp)*tremor*Math.pow(2,st/12);
    // creak as the push fails: the pitch falls to a rattle of 60-80 Hz, the cycles irregular
    fry=FRY&&t>T*.5?clamp((FRY.from-p)/(FRY.from-C.pth),0,1):0;
@@ -1012,7 +1049,7 @@ function cryBreath(v     ,take     ,rnd     ,sr     ,P     ){
    // Rd from the pressure, and the tract for this cycle: the jaw opening a little further with the push
    const rd=(take.rd[0]+(take.rd[1]-take.rd[0])*clamp(1-p,0,1))*(1-fry)+.45*fry;
    if(Math.abs(rd-L.Rd)>.025)L=lfTable(rd);
-   for(let k=0;k<R.length;k++){const [f,bw]=take.formants[k];R[k].set(f*take.vowel*(k===0?.93+.07*p:1),bw,sr);}
+   tract(p);
    src=(flowAt(L,1)-flowAt(L,ph)+flowAt(L,p1)-flowAt(L,0))/d;
   }else src=(flowAt(L,p1)-flowAt(L,ph))/d;
   ph=p1;
@@ -1071,7 +1108,7 @@ function renderScream(kind     ,opt     ){
  if(v.head&&rnd()<v.head.share){take.f0*=v.head.f0/v.f0;take.rd=v.head.rd;take.formants=v.head.formants;take.head=true;}
  take.sob=!!(v.sob&&rnd()<v.sob.share);
  if(v.falseFolds){take.ffRatio=rnd()<.5?2:3;take.ffDepth=lerp(v.falseFolds.depth,rnd());}
- if(v.contour){take.yelp=lerp(v.contour.yelp,rnd());take.arch=lerp(v.contour.arch,rnd());}
+ if(v.contour){take.yelp=lerp(v.contour.yelp,rnd());take.arch=lerp(v.contour.arch,rnd());if(v.contour.fall)take.fall=lerp(v.contour.fall,rnd());}
  if(v.fry)take.fryF=lerp(v.fry.f,rnd());
  let P=breathCurve(v,take.air);
  if(opt.duration){take.air*=opt.duration/(P.length*C.dt);P=breathCurve(v,take.air);}   // a breath lasting about so long

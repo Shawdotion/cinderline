@@ -292,6 +292,7 @@ function wallLines(plan: any){
  }
  return lines;
 }
+S.districtWallLines=wallLines;   // (The sand table 7.406) a planned house as its walls, to be changed one by one
 
 P.raiseBuilding=function(spec: any,plan: any){
  const rnd=spec.rnd;

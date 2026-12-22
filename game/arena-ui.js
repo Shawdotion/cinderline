@@ -48,6 +48,7 @@ const css=`
 #arScreen .ar-foot{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-top:20px;padding-top:12px;border-top:1px solid #2c3338}
 #arScreen .ar-sum{color:#9aa6ae;font:600 11px/1.4 var(--ui-mono,monospace)}
 #arScreen button.ar-go{padding:10px 22px;border:0;border-radius:4px;background:#d8a634;color:#15181b;font:800 12px/1 var(--ui-font,system-ui);letter-spacing:.16em;cursor:pointer}
+#arScreen button.ar-st{margin-left:auto;padding:10px 16px;border:1px solid #d8a634;border-radius:4px;background:transparent;color:#f2d28a;font:700 11px/1 var(--ui-font,system-ui);letter-spacing:.12em;white-space:nowrap;cursor:pointer}#arScreen button.ar-st:hover{background:#d8a63422}
 #arScreen button.ar-x{padding:6px 11px;border:1px solid #3a444b;border-radius:4px;background:transparent;color:#cfd6db;cursor:pointer;font:600 10px/1 var(--ui-font,system-ui);letter-spacing:.1em}
 #arenaTally{position:fixed;right:10px;top:64px;z-index:8400;display:none;width:min(440px,46vw);max-height:76vh;overflow:auto;padding:8px 10px;border:1px solid var(--ui-line,#c3cfc8);border-left:3px solid #c8962a;border-radius:6px;
  background:var(--ui-panel,rgba(247,249,248,.94));color:var(--ui-ink,#24343b);font:11px/1.35 var(--ui-font,system-ui)}
@@ -114,18 +115,23 @@ function build(){
   '<div class="ar-g">FLOOR</div><div class="ar-grid ar-floors"></div><div class="ar-g">PROBLEM, BASIC TO INTRICATE</div><div class="ar-grid ar-problems"></div>'+
   '<div class="ar-g">MATCH</div><div class="ar-chips ar-match"></div><div class="ar-g">THE SIDES</div><div class="ar-sides"></div>'+
   '<div class="ar-g">ARMS AND LIGHT</div><div class="ar-chips ar-arms"></div>'+
-  '<div class="ar-foot"><div class="ar-sum"></div><button class="ar-go">START THE ROUND →</button></div></div>';
+  '<div class="ar-foot"><div class="ar-sum"></div><button class="ar-st" title="Change it before it is fought: its walls, its doors, who is where and what they are told">ON THE SAND TABLE</button><button class="ar-go">START THE ROUND →</button></div></div>';
  document.body.append(screen);
  screen.querySelector('.ar-x').onclick=close;
  screen.querySelector('.ar-go').onclick=()=>go(Object.assign({},pick));
+ /* (The sand table 7.406) this floor, problem and match laid out to be changed, or from the board the round that is on */
+ const T=(window       ).CinderMaps;
+ screen.querySelector('.ar-st').onclick=()=>{close();save();T.open({arena:{floor:pick.floor,problem:pick.problem,match:pick.match,tiers:pick.tiers.slice(),arms:pick.arms,lights:pick.lights},seed:1});};
+ if(!T)screen.querySelector('.ar-st').remove();
  const pc=screen.querySelector('.ar-pieces');
  for(const p of PIECES){const b=el('button','ar-t');b.innerHTML='<i>'+FL[p.s.floor].label.toUpperCase()+' · '+PR[p.s.problem].label.toUpperCase()+' · '+vs(p.s.match)+'</i><b></b><p></p>';
   b.querySelector('b') .textContent=p.t;b.querySelector('p') .textContent=p.l;b.onclick=()=>go(Object.assign({arms:'rifles',lights:'on'},p.s));pc.append(b);}
  /* the board: clear-view.ts frames it as it frames every *Tally (one fold, one close, one drag; registering it again gave
     it a second set, the review). Its button is built once, outside the part redrawn: a button rebuilt under a press
     swallows the click */
- board=el('div');board.id='arenaTally';board.innerHTML='<div class="ar-body"></div><div class="ar-row"><button class="ar-open">THE ARENA…</button><button class="ar-rv-open">REVIEW</button></div>';
+ board=el('div');board.id='arenaTally';board.innerHTML='<div class="ar-body"></div><div class="ar-row"><button class="ar-open">THE ARENA…</button><button class="ar-rv-open">REVIEW</button><button class="ar-st" title="This floor on the sand table, to be changed and fought again">SAND TABLE</button></div>';
  document.body.append(board);(board.querySelector('.ar-open')       ).onclick=open;
+ if(T)(board.querySelector('.ar-st')       ).onclick=()=>T.open({battle:true});else (board.querySelector('.ar-st')       ).remove();
  /* (The review) its own panel, beside the battle rather than in the board's column, where it would be a scroll */
  rv=el('div');rv.id='arenaReview';
  rv.innerHTML='<h3><span>THE REVIEW</span><button class="ar-rv-x">CLOSE</button></h3><canvas width="840" height="840"></canvas><div class="ar-rv-row"><button class="ar-rv-play">PLAY</button>'+
@@ -187,21 +193,23 @@ const mmss=(t        )=>{t=Math.max(0,Math.round(t));return String(Math.floor(t/
 const sec=(v     )=>v==null?'–':v.toFixed(1);
 function tick(){
  const s=(window       ).sim;
- if(!s||!s.arena||s.scenario!=='arena'){if(board)board.style.display='none';if(rv)rv.style.display='none';return;}
+ /* (The sand table 7.406) a drawn map's round is the arena's too, whichever of its two ways it is fought (map-doc.ts); the
+    one laid out on the table is not being fought at all */
+ if(!s||!s.arena||s.scenario!=='arena'&&s.scenario!=='drawn'||s.onTable){if(board)board.style.display='none';if(rv)rv.style.display='none';return;}
  if(rv&&RV.open)rv.style.display='block';
  if(!board)build();
  const A=s.arena,R=s.arenaRecord?s.arenaRecord():A.rec;if(!R)return;
  /* the series: every round of the same set-up the loop runs, counted once each, at its end */
  const mt=(s.minds||[]).map((m     )=>m?m.text:'new');
- const key=JSON.stringify([A.floor,A.problem,A.match,A.tiers,A.arms,A.lights,mt]);
+ const key=JSON.stringify([A.floor,A.problem,A.match,A.tiers,A.arms,A.lights,mt,A.drawn||null]);
  if(key!==SERIES.key){Object.assign(SERIES,{key,rounds:0,won:[0,0],drawn:0,secs:0,hits:[0,0],shots:[0,0],counted:new WeakSet()});}
  if(s.result&&!SERIES.counted.has(s)){SERIES.counted.add(s);SERIES.rounds++;
   if(A.winner===0||A.winner===1)SERIES.won[A.winner]++;else SERIES.drawn++;SERIES.secs+=A.endedAt!=null?A.endedAt:s.time;
   for(const k in R.men){const m=R.men[k];SERIES.hits[m.team]+=m.hits;SERIES.shots[m.team]+=m.shots;}}
- const F=SIM.arenaFloors[A.floor],up=SIM.arenaUp,f=R.first;
+ const F=SIM.arenaFloorOf(A),up=SIM.arenaUp,f=R.first;
  const nm=(id     )=>R.men[id]?R.men[id].name:'?';
  const men=Object.values     (R.men).sort((a,b)=>a.team-b.team||a.id-b.id);
- let html='<h3>THE ARENA · '+F.label.toUpperCase()+' · '+A.label.toUpperCase()+' · '+A.match[0]+' V '+A.match[1]+'</h3><div class="ar-asks"></div>'+
+ let html='<h3>'+(A.problem==='drawn'?'':'THE ARENA · '+F.label.toUpperCase()+' · ')+esc(A.label.toUpperCase())+' · '+A.match[0]+' V '+A.match[1]+'</h3><div class="ar-asks"></div>'+
   '<div class="ar-top"><span><b>'+mmss(s.time)+'</b> / '+mmss(s.operationLimit)+'</span><span>'+GR[A.tiers[0]].label.toUpperCase()+(mt.length?' ('+esc(mt[0])+')':'')+' v '+GR[A.tiers[1]].label.toUpperCase()+(mt.length?' ('+esc(mt[1])+')':'')+'</span>'+
   (s.result?'<span><b>'+(s.result==='MEDICAL STOP'?'MEDICAL STOP':A.winner===0?'BLUE WINS':A.winner===1?'RED WINS':'DRAWN')+'</b></span>':A.medical?'<span><b>MEDICAL STOP'+'</b></span>':'')+'</div>';
  html+='<div class="ar-first">'+(f.sight?'First sight: <b>'+esc(nm(f.sight.by))+'</b> at '+f.sight.range+' m, '+f.sight.t.toFixed(1)+' s':'Nobody has seen anybody yet')+
@@ -301,12 +309,12 @@ function reviewDraw(s     ){
  const g=cv.getContext('2d')                            ,W=cv.width,A=s.arena,R=A.rec;if(!R||!R.review)return;
  /* (Which side 7.238) drawn as the battle's maps are, x east to the right and y south down the page, north at the top: it
     had drawn y up the page, so with east to the right the arena was its own mirror image, south at the top */
- const V=R.review,L=A.L||Math.min(s.map.w,s.map.h),pad=16,k=(W-2*pad)/L,X=(x        )=>pad+x*k,Y=(y        )=>pad+y*k,t=RV.t;
+ const V=R.review,L=A.L||Math.min(s.map.w,s.map.h),pad=16,LX=A.w||L,LY=A.h||L,k=(W-2*pad)/Math.max(LX,LY),x0=(W-LX*k)/2,y0=(W-LY*k)/2,X=(x        )=>x0+x*k,Y=(y        )=>y0+y*k,t=RV.t;
  const BLUE='#4f8fe6',RED='#e2554a',col=(id     )=>R.men[id]&&R.men[id].team?RED:BLUE;
  g.setTransform(1,0,0,1,0,0);g.fillStyle='#15181b';g.fillRect(0,0,W,W);
- g.fillStyle='#1f2428';g.fillRect(X(0),Y(0),L*k,L*k);
+ g.fillStyle='#1f2428';g.fillRect(X(0),Y(0),LX*k,LY*k);
  g.strokeStyle='rgba(120,140,160,.12)';g.lineWidth=1;g.beginPath();
- for(let v=5;v<L;v+=5){g.moveTo(X(v),Y(0));g.lineTo(X(v),Y(L));g.moveTo(X(0),Y(v));g.lineTo(X(L),Y(v));}g.stroke();
+ const gr=Math.max(LX,LY)>120?10:5;for(let v=gr;v<LX;v+=gr){g.moveTo(X(v),Y(0));g.lineTo(X(v),Y(LY));}for(let v=gr;v<LY;v+=gr){g.moveTo(X(0),Y(v));g.lineTo(X(LX),Y(v));}g.stroke();
  /* the problem's zones and the two start boxes */
  g.setLineDash([6,4]);g.lineWidth=1.5;
  for(const z of A.zones||[]){g.strokeStyle='rgba(216,166,52,.75)';g.strokeRect(X(z.x0),Y(z.y0),(z.x1-z.x0)*k,(z.y1-z.y0)*k);}
@@ -314,7 +322,7 @@ function reviewDraw(s     ){
  g.setLineDash([]);
  /* what stands on the floor: a box a man cannot see over darker than one he can */
  for(const o of s.objects||[]){
-  if(!o||o.hp<=0||o.editorRemoved||(o.z||0)>1.2||o.x<-1||o.y<-1||o.x>L+1||o.y>L+1)continue;
+  if(!o||o.hp<=0||o.editorRemoved||(o.z||0)>1.2||o.x<-1||o.y<-1||o.x>LX+1||o.y>LY+1)continue;
   g.save();g.translate(X(o.x),Y(o.y));g.rotate(o.yaw||0);
   g.fillStyle=(o.h||0)+(o.z||0)>=1.6?'#6a7680':'#424c54';g.fillRect(-o.w/2*k,-o.d/2*k,o.w*k,o.d*k);g.restore();
  }
@@ -367,7 +375,7 @@ if(typeof rebuildDistrict==='function'){
  rebuildDistrict=function(         ){
   previous.apply(this,arguments       );
   const s=(window       ).sim,GK=(window       ).CinderGroundKind;
-  if(!s||!s.arena||s.scenario!=='arena'||typeof districtTexture==='undefined'||!districtTexture)return;
+  if(!s||!s.arena||s.scenario!=='arena'||s.arena.floorRec||typeof districtTexture==='undefined'||!districtTexture)return;   // (a drawn map on open ground has its own: map-shelf.ts)
   /* the kind over the whole map, to its edge, where the arena's walls stand outside it (gl-world.ts kindBeyond leaves the
      hall's floors out of what it carries past the map); the district's colour is left as it was, since the kind draws the
      floor in its own colour and the picture's coarse levels carried a painted floor out to the horizon */

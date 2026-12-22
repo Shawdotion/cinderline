@@ -61,7 +61,28 @@
    his drive times that belief over the one he began with; under a call he moans, or says nothing. His belief comes back
    as the ground around him changes, and at once with any sign of help. Calling also spends his voice, as screaming does,
    at a call's pressure, a third of a scream's: a minute of calling is two seconds of screaming, so calling barely tires
-   the voice. What quiets a man nobody comes for is that nobody came. */
+   the voice. What quiets a man nobody comes for is that nobody came.
+
+   7.404, Through his teeth. The scream was still the only sound a man had for pain past what he holds in, so every bad
+   wound was two or three seconds of it, and the worst hurt gave three or four in a row; while four in ten of the men who
+   could make a sound said nothing at all when they were hit (28 battles). It is the other way about. A hit drives out the
+   breath that is already in the chest, at once, short and low; a scream needs a breath drawn for it and pain that nobody
+   bears.
+
+     AT THE HURT    he answers it at once with the breath he has: a yelp if his pain is past his mask, a grunt if he can
+                    hold it in. A round that opens his chest does not take the air already in it (a lung comes down over
+                    some breaths, not at the hit), so he answers that one the same way and is short of breath from the next;
+                    hit again, he has only a gasp. It breaks into his rest between cries, not into a sound he is making. A
+                    hurt is pain new since the last look by as much as the quietest cry takes (`moan`).
+     HANDLED        a dressing pulled tight, a tourniquet wound up or a broken bone set, by his own hand or another's, is a
+                    hurt too, and he answers it the same way (P.cryHandled), if he has the breath: short of it, he spares
+                    none. At a hit his voice is mostly lost under the echo of the shot; this comes in a lull, for that is
+                    when men see to wounds.
+     AFTER IT       past his mask he groans through his teeth, and after each groan he has his voice back for a moment and
+                    calls for help with it, or moans if there is nobody to call.
+     THE SCREAM     is for pain half as much again as he holds in (`scream`). For a regular that is .98, where injuries.ts
+                    has pain past bearing (fight.pain .95, at which no man fights on): a smashed pelvis, a foot blown off,
+                    two or three bad wounds together. Hoarseness and bracing raise it as they did. */
 (function (root     ) {
   'use strict';
   const SIM = root.CinderSim;
@@ -78,9 +99,13 @@
        (EST there), its length one breath (The cry 7.30.1: 0.75-1.15 L of air at 0.45 L/s, 1.7-2.6 s; the recordings it
        was set against sound 2.1-2.5 s). The call is a shouted voice (Pearsons et al., about 89 dB(A) at a metre, as
        sound-level.js has it), "medic" or "help" about 0.9 s. The gasp and the moan EST: a breathy cry well under a raised
-       voice, and a low voiced moan about a conversational voice's level. */
+       voice, and a low voiced moan about a conversational voice's level. (7.404) The yelp a bark a little over a shout, the
+       grunt the effort's own (below), the groan a raised voice held behind his teeth, all EST. */
     voices: {
       scream: { L1: 105, air: [.75, 1.15], flow: .45 },
+      yelp: { L1: 94, len: .4 },
+      grunt: { L1: 84, len: .35 },
+      groan: { L1: 80, len: 1.2 },
       call: { L1: 90, len: .9 },
       gasp: { L1: 72, len: .6 },
       moan: { L1: 66, len: 1.6 },
@@ -88,9 +113,11 @@
     /* What he masks: melee-sound.js's numbers (S.meleeSoundModel.scream) are the rule; these stand in only if it is
        not loaded. */
     mask: { pain: .5, fear: .65, train: .3, composure: .3 },
-    /* The ladder, in units of his mask: past it he screams; over `call` of it he calls (or moans with nobody near);
-       over `moan` of it, lying hurt, he moans. Fear counts in full once his pain is `fearFrom` (EST). */
-    call: .55, moan: .3, fearFrom: .3,
+    /* The ladder, in units of his mask: past `scream` of it he screams; past it he groans; over `call` of it he calls (or
+       moans with nobody near); over `moan` of it, lying hurt, he moans. Fear counts in full once his pain is `fearFrom`
+       (EST). (7.404) `scream`: a regular's mask is .65, and 1.5 of it is pain .98, about where injuries.ts puts pain past
+       bearing (.95). A hurt he could not answer within `fresh` seconds (he was making a sound) has passed. */
+    scream: 1.5, call: .55, moan: .3, fearFrom: .3, fresh: 1,
     friends: 60,                      // m: a mate he believes within a shout's carry (EST; he knows where his section was)
     /* The push: his blood above the line where he cannot keep conscious (medical.js .62), over a voice's reach of it
        (EST: from .55 he has nothing behind it, by full blood all of it); a chest open to the air leaves a third; a voice
@@ -98,8 +125,9 @@
     push: { from: .55, span: .45, chest: .35, least: .12, tire: 20, tireTau: 60 },
     breathIn: .9,                     // s: the gasp before the next cry (EST)
     /* The rest after a cry, at a drive of 1 (s): shorter the harder it hurts (the rest over the drive), with his own
-       spread of a quarter either way (EST; a man in agony cries in bouts, breath after breath). */
-    rest: { scream: 4, call: 6, gasp: 3, moan: 8 },
+       spread of a quarter either way (EST; a man in agony cries in bouts, breath after breath). After what a hurt drove out
+       of him, little more than the breath in (7.404). */
+    rest: { scream: 4, yelp: 1, grunt: 1, groan: 5, call: 6, gasp: 3, moan: 8 },
     /* The ear (EST): a man awake and listening notices a voice about 6 dB over the din where he stands (sound-level.js's
        20 dB, a tuning knob, is what wakes a sleeper or draws the dead, not what an attentive ear takes in); a voice's
        bearing to 7 degrees and its range to a quarter; a report or a burst near him drowns a quarter or eight-tenths of
@@ -133,7 +161,7 @@
       grunt: { L1: 84, len: .35 }, strain: { L1: 78, len: 1.4 }, breath: { L1: 62, len: .8 }, yelp: { L1: 86, len: .3 },
       gap: .4,
     },
-    stats: { looks: 0, cries: 0, scream: 0, call: 0, gasp: 0, moan: 0, heardFriend: 0, heardEnemy: 0, masked: 0, held: 0, heardHelp: 0,
+    stats: { looks: 0, cries: 0, scream: 0, yelp: 0, grunt: 0, groan: 0, call: 0, gasp: 0, moan: 0, heardFriend: 0, heardEnemy: 0, masked: 0, held: 0, heardHelp: 0,
       answered: 0, unanswered: 0, hushed: 0 },
   });
   {
@@ -176,16 +204,44 @@
     const fear = clamp(this.fearNow ? this.fearNow(u) : u.suppression || 0, 0, 1);
     return Math.max(pain / m.pain, fear / m.fear);
   };
+  /* What a man's crying is kept in, made the first time he has any: his cries so far (n), when the next may come, how much
+     of his voice he has spent, his last, the pain he has borne (as of bt); and (7.404) the pain at the last look (felt) and
+     whether he was short of breath at it (short), when a hurt last came on top of that (hurtAt), and whether he had his
+     breath until it came (air). A man hurt before his battle began has felt that already. */
+  const cryOf = (u     , now        , pain = 0)      =>
+    u._cry || (u._cry = { n: 0, next: 0, spent: 0, last: null, borne: 0, bt: now, felt: now > CRY.every ? 0 : pain, short: false,
+      hurtAt: -1e9, air: true });
   /* What he has braced against (7.36.2): the pain he has borne, following his pain up over `brace.tau` seconds and down
      with it at once (morphine, a splint, a wound dressed). Kept every look, crying or not. */
   P.cryBorne = function (           u     )         {
-    const pain = this.painNow(u), me = u._cry;
-    if (!me && !(pain > .02)) return 0;
-    const c = me || (u._cry = { n: 0, next: 0, spent: 0, last: null, borne: 0, bt: this.time });
+    const pain = this.painNow(u);
+    if (!u._cry && !(pain > .02)) return 0;
+    const c = cryOf(u, this.time, pain);
+    /* (7.404) a hurt: pain new since the last look by as much as finds the quietest voice */
+    if (pain > c.felt && pain - c.felt >= CRY.moan * this.cryMask(u).pain) { c.hurtAt = this.time; c.air = !c.short; }
+    c.felt = pain; c.short = this.cryBreathless(u);
     const b = c.borne || 0, dt = Math.max(0, this.time - (c.bt ?? this.time));
     c.bt = this.time;
     c.borne = pain <= b ? pain : b + (pain - b) * (1 - Math.exp(-dt / CRY.brace.tau));
     return c.borne;
+  };
+  /* (7.404) A hand on the wound: he answers it there and then, before the care has eased it; if he is making a sound, at the
+     first look after it (cryFresh). */
+  P.cryHandled = function (           u     )       {
+    if (!on() || !u || !u.vitals || this.cryBreathless(u)) return;
+    const pain = this.painNow(u), c = cryOf(u, this.time, pain);
+    c.hurtAt = this.time; c.air = true; c.felt = pain;
+    const v = sounding(u, this.time) ? null : this.cryVoice(u);
+    if (v) this.cryRaise(u, v);
+  };
+  const care = P.applyCare, special = P.finishSpecialCare;
+  if (care) P.applyCare = function (           u     , tier     , wound     )      {
+    if (wound) this.cryHandled(u);
+    return care.apply(this, arguments);
+  };
+  if (special) P.finishSpecialCare = function (           by     , u     , need     )      {
+    if (need === 'splint' || need === 'traction' || need === 'binder') this.cryHandled(u);
+    return special.apply(this, arguments);
   };
   /* His pain over what he holds in: his mask, raised by the share of the pain he has already borne. */
   P.cryPainDrive = function (           u     )         {
@@ -210,11 +266,11 @@
     const I = u.injury, c = I && I.chest, v = u.vitals || {};
     return !!(c && (!c.sealed || c.tension && !c.decompressed)) || (v.chest || 0) > .35;
   };
-  /* What is behind his voice, 0..1. */
-  P.cryPush = function (           u     )         {
+  /* What is behind his voice, 0..1; `short`, whether he is short of breath, if it is not what cryBreathless says. */
+  P.cryPush = function (           u     , short          )         {
     const C = CRY.push, v = u.vitals || {}, me = u._cry;
     let p = clamp(((v.blood == null ? 1 : v.blood) - C.from) / C.span, 0, 1);
-    if (this.cryBreathless(u)) p *= C.chest;
+    if (short ?? this.cryBreathless(u)) p *= C.chest;
     if (me && me.spent > 0) p /= 1 + me.spent / C.tire / 2;
     return p;
   };
@@ -238,6 +294,18 @@
     if (this.cryHelpComing(u)) { me.hope = L0; if (asked) CRY.stats.answered++; }
     else if (asked) { me.hope = (me.hope ?? L0) + Math.log((1 - H.sign) / (1 - H.signAnyway)); CRY.stats.unanswered++; }
   };
+  /* (7.404) A hurt he has not answered: within the last `fresh` seconds, and since he last made a sound (one that came
+     while he was yelping or screaming is answered by that). */
+  P.cryFresh = function (           u     )          {
+    const me = u._cry, L = me && me.last;
+    if (!me || !(this.time - me.hurtAt < CRY.fresh)) return false;
+    return !L || me.hurtAt > L.t + (L.kind === 'yelp' || L.kind === 'scream' ? L.len : 0);
+  };
+  /* Whether he is making a sound now, a cry or an effort's: a man has one voice. */
+  const sounding = (u     , now        )          => {
+    const L = u._cry && u._cry.last, E = u._eff && u._eff.last;
+    return !!(L && now < L.t + L.len || E && now < E.t + E.len);
+  };
   /* What he does now, or null: {kind, push, L1, len, drive}. */
   P.cryVoice = function (           u     )      {
     /* a man down is not `alive` (that is fighting, in this battle) but he has a voice while he is conscious */
@@ -246,23 +314,28 @@
     const pd = this.cryPainDrive(u), fd = this.cryFearDrive(u);
     let drive = Math.max(pd, fd);
     if (drive < CRY.moan) return null;
-    const push = this.cryPush(u);
+    /* 7.404: a hurt he has yet to answer, and the breath he answers it with: what he had before it */
+    const fresh = this.cryFresh(u), breathless = this.cryBreathless(u) && !(fresh && u._cry.air);
+    const push = this.cryPush(u, breathless);
     if (push < CRY.push.least) return null;
-    const breathless = this.cryBreathless(u);
     /* a scream is pain's, and takes more the more of it his voice has given in the last minute */
     const hoarse = 1 + ((u._cry && u._cry.spent) || 0) / CRY.push.tire;
     let kind                = null;
     /* 7.37.2: what a call is worth to him, his drive times his belief he is heard over the one he began with */
     const hope = this.cryHope(u), worth = drive * hope;
-    if (pd >= hoarse || breathless && pd >= 1) { kind = breathless ? 'gasp' : 'scream'; drive = pd; }
+    if (fresh) { kind = breathless ? 'gasp' : pd >= 1 ? 'yelp' : 'grunt'; drive = pd; }
+    else if (breathless && pd >= 1) { kind = 'gasp'; drive = pd; }
+    else if (pd >= CRY.scream * hoarse) { kind = 'scream'; drive = pd; }
+    /* past his mask the sound is the pain's, a groan through his teeth; the one after it is his own (a call, below) */
+    else if (pd >= 1 && !(u._cry && u._cry.last && u._cry.last.kind === 'groan')) { kind = 'groan'; drive = pd; }
     else if (drive >= CRY.call) {
       if (!breathless && worth < CRY.call) CRY.stats.hushed++;
       kind = !breathless && worth >= CRY.call && this.cryFriendNear(u) ? 'call' : pd >= CRY.call ? 'moan' : null;
     }
     else if (u.incapacitated && pd >= CRY.moan) kind = 'moan';
-    /* 7.37.1: help is coming and he knows it; he holds the call in as he holds a scream, as far as his whole mask. What
-       is past that comes out anyway; a call of pain he holds comes out as a moan. */
-    if (kind === 'call' && drive < CRY.help.hold && this.cryHelpComing(u)) {
+    /* 7.37.1: help is coming and he knows it; he holds the call in as he holds a scream, as far as his whole mask. Fear
+       past that calls anyway; a call of pain he holds comes out as a moan (pain past it is a groan already, 7.404). */
+    if (kind === 'call' && fd < CRY.help.hold && this.cryHelpComing(u)) {
       kind = pd >= CRY.call ? 'moan' : null;
       CRY.stats.held++;
     }
@@ -318,18 +391,20 @@
           const L0 = logit(CRY.hope.heard);
           if (me.hope < L0) me.hope = L0 + (me.hope - L0) * Math.exp(-CRY.every / CRY.hope.tau);
         }
-        if (now < me.next) continue;
-        this.cryListen(u);
+        /* 7.404: a hurt breaks into his rest, not into a sound he is making */
+        if (now < me.next) { if (!this.cryFresh(u) || sounding(u, now)) continue; }
+        else this.cryListen(u);
       }
-      /* melee's scream is a breath too: not over it */
-      if (now - (u._scrAt ?? -99) < ((S.meleeSoundModel && S.meleeSoundModel.scream && S.meleeSoundModel.scream.again) || 3)) continue;
+      /* melee's scream is a breath too: not over it (but the blow it came with is answered: that yelp is the scream melee
+         told the living of, as the ear has it) */
+      if (now - (u._scrAt ?? -99) < ((S.meleeSoundModel && S.meleeSoundModel.scream && S.meleeSoundModel.scream.again) || 3) && !this.cryFresh(u)) continue;
       const c = this.cryVoice(u);
       if (!c) continue;
       this.cryRaise(u, c);
     }
   };
   P.cryRaise = function (           u     , c     )       {
-    const now = this.time, me = u._cry || (u._cry = { n: 0, next: 0, spent: 0, last: null, borne: 0, bt: this.time });
+    const now = this.time, me = cryOf(u, now);
     me.n++;
     const rest = (CRY.rest[c.kind] || 6) / clamp(c.drive, .6, 3) * (.75 + .5 * h(u, me.n * 2));
     me.next = now + c.len + CRY.breathIn + rest;
@@ -344,13 +419,14 @@
     const indoor = !!(u.vehicle || u.mounted || this.indoors && this.indoors(u));
     const ev = { kind: c.kind, x: u.x, y: u.y, L1: c.L1, single: c.L1, indoor, t: now, by: u.id, len: c.len };
     this.cryHear(u, ev);
-    /* the living hear it as they hear any scream or shout (the infected, the town) */
-    if ((c.kind === 'scream' || c.kind === 'call') && this.soundEvent && S.soundLevelModel && S.soundLevelModel.on)
-      this.soundEvent(c.kind === 'call' ? 'shout' : 'scream', u.x, u.y, { L1: c.L1, indoor, by: u.id });
+    /* the living hear it as they hear any scream or shout, or a grunt under a load (the infected, the town); a gasp and a
+       moan are too quiet to reach them */
+    const as = c.kind === 'scream' ? 'scream' : c.kind === 'call' || c.kind === 'yelp' ? 'shout' : c.kind === 'grunt' || c.kind === 'groan' ? 'grunt' : null;
+    if (as && this.soundEvent && S.soundLevelModel && S.soundLevelModel.on) this.soundEvent(as, u.x, u.y, { L1: c.L1, indoor, by: u.id });
     if (c.kind === 'call') this.cryCall(u, c);
     /* the page plays the battle's cry; the call is spoken (voices-out.js wraps cryCall) */
     else if (this.onSound) {
-      const voice = c.kind === 'scream' ? 'male' : c.kind;
+      const voice = c.kind === 'scream' ? 'male' : c.kind === 'yelp' ? 'hurt' : c.kind;      // gunaudio.ts VOICES
       const base = c.kind === 'gasp' ? .62 : c.kind === 'moan' ? .4 : 1;
       this.onSound('scream', {
         x: u.x, y: u.y, indoor, weaponId: null, soundKey: 'scream', size: 1, speed: null,
@@ -392,12 +468,12 @@
     if (this.conscious && !this.conscious(u)) { const I = u.injury; return I && I.out && this.time < I.out.until ? 'out' : 'faint'; }
     return this.cryBreathless(u) ? 'breath' : 'ok';
   };
-  /* His cry and his effort's voice, stopped where they are if `why` takes them (BREATH only what needs a full breath). */
+  /* His cry and his effort's voice, stopped where they are if `why` takes them (BREATH all but a gasp and a moan). */
   P.cryStop = function (           u     , why        )         {
     const now = this.time, all = why !== 'breath';
     let n = 0;
     const me = u._cry, L = me && me.last;
-    if (L && !L.cut && now < L.t + L.len && (all || L.kind === 'scream' || L.kind === 'call')) {
+    if (L && !L.cut && now < L.t + L.len && (all || L.kind !== 'gasp' && L.kind !== 'moan')) {
       const at = Math.max(0, now - L.t), left = L.len - at, V = CRY.voices[L.kind];
       if (V) me.spent = Math.max(0, me.spent - left * Math.pow(10, (V.L1 - CRY.voices.scream.L1) / 30));
       me.next -= left; L.len = at; L.cut = why; n++;
@@ -570,15 +646,14 @@
           /* the words: who is down and where the man saying it believes he is; to the man himself, that they know */
           if (!toHim) knowOf(this, v, ev.about, ev.at.x, ev.at.y, 'told');
           else {
-            const me = v._cry || (v._cry = { n: 0, next: 0, spent: 0, last: null, borne: 0, bt: now });
-            me.toldAt = now;
+            cryOf(v, now).toldAt = now;
             CRY.stats.heardHelp++;
           }
           CRY.stats.told++;
           continue;
         }
-        /* (Overheard 7.254) a mate's grunt under a load is no news */
-        if (ev.kind === 'effort') continue;
+        /* (Overheard 7.254) a mate's grunt under a load is no news; nor is one at a hit he can hold in (7.404) */
+        if (ev.kind === 'effort' || ev.kind === 'grunt') continue;
         const C = v.cries || (v.cries = {});
         const fresh = !this.knewCasualty(v, u.id);
         C[u.id] = { x: bx, y: by, t: now, kind: ev.kind, over: L - T, err: d * Math.max(E.range, E.bearing) * faint };
@@ -617,7 +692,7 @@
     remember: 300,                    // s a man seen down or told of is kept in mind
     bleedSeen: 20,                    // m: near enough and in sight, he sees the blood
     tellGap: 15, tellL1: 90, tellLen: 1.1,
-    urgency: { scream: 6, gasp: 5, call: 4, moan: 2 },
+    urgency: { scream: 6, yelp: 5, groan: 5, gasp: 5, call: 4, moan: 2 },
   });
   Object.assign(CRY.stats, { seenDown: 0, told: 0, tells: 0, known: 0, unknown: 0, reachEnemy: 0, maskedEnemy: 0 });
 

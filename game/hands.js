@@ -68,14 +68,18 @@ const HM     =S.handlingModel={on:true,
     the hip joint, where they had been 6 cm out, inside a thigh drawn 18.5 cm through. */
  sites:{grip:['shR',.25,.09,-.19],hang:['chest',.16,-.04,-.38],holsterLeg:['hipR',.03,-.115,-.18],holsterBelt:['hipR',-.02,-.115,0],
   compress:['chest',.2,-.06,-.1],eye:['chest',.62,-.03,.03],pouchChest:['chest',.2,.05,-.22],pouchBelt:['pelvis',.12,.14,0],
-  over:['head',.05,0,.2],back:['chest',-.2,0,-.1],guard:['shR',.32,.1,-.15],side:['hipR',.05,-.08,.05],
+  /* (Even keel 7.397) side: a hand at rest, where a free arm hangs (ragdoll.ts FREE_ARM: the recorded men standing, the
+     hand 0.123 of the arm's reach forward of the shoulder, 0.104 out, 0.973 under; on the standard man, reach 0.657 m,
+     16 cm out from the hip joint and 16 cm under it). It was 5 cm over the joint, on his hip: every man with a hand at
+     rest was drawn with it on his hip, his elbow bent a right angle, and a hand let go of went there to rest */
+  over:['head',.05,0,.2],back:['chest',-.2,0,-.1],guard:['shR',.32,.1,-.15],side:['hipR',.07,-.16,-.16],
   well:['chest',.36,.02,-.16],pistolWell:['chest',.28,-.02,-.12],dagger:['hipR',.04,-.07,.02],
   /* (By hand 7.37.9) a radio's handset held to his head by his left hand: the earpiece at his ear, the mouthpiece at his
      mouth (the handset itself rides on his chest: kit.js's 'handset') */
   ear:['head',.04,.09,-.04],
   /* (By hand 7.37.9) the left hand's own side: the plans name 'side' for either hand at rest, and the right hip is
      not where a left hand rests */
-  sideL:['pelvis',.05,.18,.01],
+  sideL:['pelvis',.07,.26,-.2],   // (Even keel 7.397) as side, the left hand's (it was at the left hip, ['pelvis',.05,.18,.01])
   /* (Alive aboard) the charging handle of a rifle held in at his chest for a press check: the back of the receiver,
      under his chin (EST, an M4's at the rear of its upper receiver) */
   charge:['chest',.22,.02,-.04]},

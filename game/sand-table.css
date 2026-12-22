@@ -1,0 +1,110 @@
+/* The sand table (7.406; sand-panels.ts). Loaded with it. While it is open everything of the game's own page but the two
+   canvases is put out of sight, by one rule, so that nothing has to know about the table to be out of its way. */
+body.sand-on>*:not(#battlefield):not(#world3d):not(.st-ui){display:none!important}
+#sandOver{position:fixed;inset:0;z-index:9000;touch-action:none;display:block}
+.st-ui{--st-bg:rgba(21,24,27,.95);--st-tile:#1c2125;--st-line:#2f373d;--st-line2:#46525b;--st-ink:#e3e7ea;--st-dim:#9aa6ae;--st-faint:#7d8a93;--st-gold:#d8a634;--st-blue:#5b9bff;--st-red:#ff6a5e;
+ --st-font:var(--ui-font,system-ui,sans-serif);--st-mono:var(--ui-mono,ui-monospace,Consolas,monospace)}
+.st-ui,.st-ui *{box-sizing:border-box}
+/* (the game's own page styles its fields by body.ui-shell: the table's say body.sand-on, to come before them) */
+:where(.st-ui) button{font:inherit;color:inherit}
+body.sand-on .st-ui input[type],body.sand-on .st-ui select,body.sand-on .st-ui textarea{font:inherit;color:var(--st-ink);width:auto;box-shadow:none}
+.st-ui button{cursor:pointer}
+.st-ui button:focus-visible,.st-ui input:focus-visible,.st-ui select:focus-visible,.st-ui textarea:focus-visible{outline:2px solid var(--st-gold);outline-offset:1px}
+
+/* the bar along the top */
+#stTop{position:fixed;left:0;right:0;top:0;height:42px;z-index:9100;display:flex;align-items:center;gap:6px;padding:0 10px;background:var(--st-bg);border-bottom:1px solid var(--st-line);color:var(--st-ink);font:600 11px/1 var(--st-font)}
+#stTop .st-name{min-width:90px;max-width:260px;padding:6px 8px;border:1px solid transparent;border-radius:4px;background:transparent;font:700 13px/1 var(--st-font);letter-spacing:.02em}
+#stTop .st-name:hover{border-color:var(--st-line)}#stTop .st-name:focus{border-color:var(--st-gold);background:#111417;outline:0}
+#stTop .st-state{color:var(--st-faint);font:600 10px/1 var(--st-mono);white-space:nowrap}
+.st-b{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:28px;padding:0 9px;border:1px solid var(--st-line);border-radius:4px;background:var(--st-tile);color:var(--st-ink);font:600 11px/1 var(--st-font);letter-spacing:.02em;white-space:nowrap}
+.st-b:hover{border-color:var(--st-line2);background:#232a2f}.st-b.on{border-color:var(--st-gold);background:#2a2416;color:#fff}.st-b:disabled{opacity:.38;cursor:default}
+.st-b svg{width:16px;height:16px;display:block}
+.st-b.quiet{background:transparent;border-color:transparent}.st-b.quiet:hover{border-color:var(--st-line)}.st-b.quiet.on{border-color:var(--st-gold);background:#2a2416}
+.st-go{display:inline-flex;align-items:center;gap:8px;white-space:nowrap;height:30px;padding:0 18px;border:0;border-radius:4px;background:var(--st-gold);color:#15181b;font:800 12px/1 var(--st-font);letter-spacing:.12em}.st-go:hover{background:#eabb4c}
+.st-seg{display:inline-flex}.st-seg .st-b{border-radius:0;margin-left:-1px}.st-seg .st-b:first-child{border-radius:4px 0 0 4px;margin-left:0}.st-seg .st-b:last-child{border-radius:0 4px 4px 0}.st-seg .st-b.on{z-index:1;position:relative}
+#stTop .st-gap{flex:1}
+#stTop select{height:28px;padding:0 4px;border:1px solid var(--st-line);border-radius:4px;background:var(--st-tile)}
+.st-sep{width:1px;height:20px;background:var(--st-line);margin:0 3px;flex:0 0 auto}
+
+/* the tools down the left, and the tray beside them */
+#stRail{position:fixed;left:0;top:42px;bottom:26px;width:58px;z-index:9100;display:flex;flex-direction:column;gap:2px;padding:6px 5px;background:var(--st-bg);border-right:1px solid var(--st-line);overflow-y:auto;scrollbar-width:none}
+#stRail button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:7px 0 6px;border:1px solid transparent;border-radius:5px;background:transparent;color:var(--st-dim);font:600 9.5px/1 var(--st-font);letter-spacing:.02em;flex:0 0 auto}
+#stRail button svg{width:21px;height:21px}
+#stRail button:hover{color:var(--st-ink);background:#20262b}#stRail button.on{color:#fff;background:#2a2416;border-color:var(--st-gold)}
+#stTray{position:fixed;left:58px;top:42px;bottom:26px;width:236px;z-index:9090;padding:10px 10px 14px;background:var(--st-bg);border-right:1px solid var(--st-line);color:var(--st-ink);overflow-y:auto;font:11px/1.4 var(--st-font);scrollbar-width:thin;scrollbar-color:#3a444b transparent}
+.st-h{margin:14px 0 6px;font:700 11px/1.2 var(--st-font);color:var(--st-ink)}.st-h:first-child{margin-top:0}
+.st-note{margin:4px 0 8px;color:var(--st-dim);font:11px/1.4 var(--st-font)}
+.st-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.st-tiles.two{grid-template-columns:repeat(2,1fr)}
+.st-tile{position:relative;display:flex;flex-direction:column;align-items:stretch;gap:0;padding:0;border:1px solid var(--st-line);border-radius:5px;background:var(--st-tile);color:var(--st-dim);font:600 10px/1.15 var(--st-font);overflow:hidden;text-align:center}
+.st-tile canvas,.st-tile .st-pic{display:block;width:100%;height:46px;background-color:#22282d;background-repeat:no-repeat}
+.st-tile span{padding:5px 3px 5px;min-height:20px}
+.st-tile:hover{border-color:var(--st-line2);color:var(--st-ink)}.st-tile.on{border-color:var(--st-gold);box-shadow:inset 0 0 0 1px var(--st-gold);color:#fff}
+.st-find{width:100%;height:30px;margin-bottom:10px;padding:0 9px;border:1px solid var(--st-line);border-radius:4px;background:#111417}
+
+/* what is chosen, on the right */
+#stSide{position:fixed;right:0;top:42px;bottom:26px;width:292px;z-index:9100;display:flex;flex-direction:column;background:var(--st-bg);border-left:1px solid var(--st-line);color:var(--st-ink);font:11px/1.4 var(--st-font)}
+#stSide .st-tabs{display:flex;border-bottom:1px solid var(--st-line);flex:0 0 auto}
+#stSide .st-tabs button{flex:1;padding:10px 0 9px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--st-dim);font:600 11px/1 var(--st-font)}
+#stSide .st-tabs button:hover{color:var(--st-ink)}#stSide .st-tabs button.on{color:#fff;border-bottom-color:var(--st-gold)}
+#stSide .st-body{flex:1;overflow-y:auto;padding:12px 12px 20px;scrollbar-width:thin;scrollbar-color:#3a444b transparent}
+.st-title{display:flex;align-items:center;gap:8px;margin:0 0 10px;font:700 14px/1.2 var(--st-font)}
+.st-title small{font:600 10px/1.2 var(--st-mono);color:var(--st-faint);margin-left:auto}
+.st-f{display:grid;grid-template-columns:86px minmax(0,1fr);align-items:center;gap:8px;margin:0 0 6px;min-height:26px}
+.st-f>label,.st-f>.st-l{color:var(--st-dim);font:600 11px/1.2 var(--st-font)}
+body.sand-on .st-f input[type=text],body.sand-on .st-f input[type=number],body.sand-on .st-f select,body.sand-on .st-f textarea{width:100%;height:26px;padding:0 7px;border:1px solid var(--st-line);border-radius:4px;background:#111417}
+body.sand-on .st-f textarea{height:auto;padding:6px 7px;resize:vertical;line-height:1.4}
+.st-num{display:flex;align-items:center;gap:6px;min-width:0}
+body.sand-on .st-num input[type=range]{flex:1 1 0;width:0;min-width:30px;accent-color:var(--st-gold);height:18px}
+body.sand-on .st-num input[type=number]{width:62px;flex:0 0 62px;text-align:right;font:600 11px/1 var(--st-mono)}
+.st-num i{font-style:normal;color:var(--st-faint);width:14px;font:600 10px/1 var(--st-mono)}
+.st-chips{display:flex;flex-wrap:wrap;gap:4px}
+.st-chips button{height:25px;padding:0 8px;border:1px solid var(--st-line);border-radius:4px;background:var(--st-tile);color:var(--st-dim);font:600 10.5px/1 var(--st-font)}
+.st-chips button:hover{border-color:var(--st-line2);color:var(--st-ink)}.st-chips button.on{border-color:var(--st-gold);background:#2a2416;color:#fff}
+.st-chips button.blue.on{border-color:var(--st-blue);background:#16243c}.st-chips button.red.on{border-color:var(--st-red);background:#3a1b1a}
+.st-sw{display:flex;gap:4px;flex-wrap:wrap}.st-sw button{width:20px;height:20px;border:1px solid #0009;border-radius:3px;padding:0}.st-sw button.on{outline:2px solid var(--st-gold)}.st-sw .none{background:linear-gradient(135deg,#1c2125 45%,#ff5548 46% 54%,#1c2125 55%)}
+.st-row{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}
+.st-card{margin:0 0 10px;padding:10px;border:1px solid var(--st-line);border-radius:5px;background:#191d21}
+.st-card.blue{border-left:3px solid var(--st-blue)}.st-card.red{border-left:3px solid var(--st-red)}
+.st-list{display:flex;flex-direction:column;gap:3px;margin:0;padding:0;list-style:none}
+.st-ui li::before{content:none!important}
+.st-list li{display:flex;gap:7px;align-items:flex-start;padding:6px 7px;border-radius:4px;background:#191d21;color:var(--st-ink)}
+.st-list li[role=button]{cursor:pointer}.st-list li[role=button]:hover{background:#232a2f}
+.st-list li b{flex:0 0 auto;width:8px;height:8px;margin-top:4px;border-radius:50%;background:var(--st-gold)}.st-list li.bad b{background:var(--st-red)}.st-list li.good b{background:#6fce8a}
+body.sand-on .st-ui .st-code{width:100%;min-height:260px;padding:8px;border:1px solid var(--st-line);border-radius:4px;background:#0f1214;color:#d5dde2;font:11px/1.45 var(--st-mono);resize:vertical;white-space:pre;overflow:auto;tab-size:1}
+.st-err{color:var(--st-red);font:600 11px/1.4 var(--st-mono);white-space:pre-wrap}
+
+/* along the bottom: what a click does now, and where the pointer is */
+#stFoot{position:fixed;left:0;right:0;bottom:0;height:26px;z-index:9100;display:flex;align-items:center;gap:14px;padding:0 12px;background:var(--st-bg);border-top:1px solid var(--st-line);color:var(--st-dim);font:600 11px/1 var(--st-font);white-space:nowrap;overflow:hidden}
+#stFoot .st-hint{flex:1;overflow:hidden;text-overflow:ellipsis}#stFoot .st-at{font:600 10.5px/1 var(--st-mono);color:var(--st-ink)}
+#stSay{position:fixed;left:50%;bottom:44px;transform:translateX(-50%);z-index:9200;padding:9px 15px;border:1px solid var(--st-line2);border-radius:5px;background:var(--st-bg);color:var(--st-ink);font:600 12px/1.3 var(--st-font);pointer-events:none;opacity:0;transition:opacity .16s;max-width:70vw}
+#stSay.on{opacity:1}#stSay.bad{border-color:var(--st-red);color:#ffd4d0}
+#stMenu{position:fixed;z-index:9300;min-width:196px;padding:4px;border:1px solid var(--st-line2);border-radius:6px;background:#1a1e22;box-shadow:0 10px 30px #000a;color:var(--st-ink);font:600 11.5px/1 var(--st-font)}
+#stMenu button{display:flex;justify-content:space-between;gap:22px;width:100%;padding:8px 9px;border:0;border-radius:4px;background:transparent;text-align:left}#stMenu button:hover{background:#2a3137}#stMenu button i{font-style:normal;color:var(--st-faint);font:600 10px/1.1 var(--st-mono)}#stMenu hr{border:0;border-top:1px solid var(--st-line);margin:4px 6px}
+body.sand-bare #stRail,body.sand-bare #stTray,body.sand-bare #stSide,body.sand-bare #stFoot{display:none}
+#stTray.shut{display:none}#stSide.shut{display:none}
+
+/* where a map is begun, and where the kept ones are */
+#stShelf{position:fixed;inset:0;z-index:9400;display:none;overflow:auto;background:rgba(17,20,23,.93);color:var(--st-ink);font:12px/1.45 var(--st-font)}
+#stShelf.on{display:block}
+#stShelf .in{max-width:1180px;margin:0 auto;padding:26px 24px 60px}
+#stShelf header{position:static;inset:auto;width:auto;height:auto;padding:0;border:0;background:none;backdrop-filter:none;display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin-bottom:6px}
+#stShelf h2{margin:0;font:800 26px/1.1 var(--st-font);letter-spacing:-.01em}#stShelf header p{margin:6px 0 0;max-width:640px;color:var(--st-dim)}
+#stShelf h3{margin:26px 0 9px;font:700 14px/1.2 var(--st-font)}#stShelf h3 small{font:600 11px/1.2 var(--st-font);color:var(--st-faint);margin-left:8px}
+#stShelf .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:10px}
+.st-map{position:relative;display:flex;flex-direction:column;padding:0;border:1px solid var(--st-line);border-radius:6px;background:var(--st-tile);text-align:left;overflow:hidden}
+.st-map:hover{border-color:var(--st-gold)}
+.st-map canvas,.st-map img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;background:#15181b}
+.st-map b{display:block;padding:8px 10px 2px;font:700 12px/1.25 var(--st-font)}.st-map p{margin:0;padding:0 10px 9px;color:var(--st-dim);font:11px/1.35 var(--st-font)}
+.st-map .x{position:absolute;right:5px;top:5px;display:none;width:24px;height:24px;border:0;border-radius:4px;background:#15181be0;color:#fff}.st-map:hover .x,.st-map:focus-within .x{display:block}
+#stShelf .make{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;padding:12px;border:1px solid var(--st-line);border-radius:6px;background:#191d21}
+#stShelf .make label{display:flex;flex-direction:column;gap:5px;color:var(--st-dim);font:600 11px/1 var(--st-font)}
+#stShelf .make select,#stShelf .make input{height:30px;padding:0 8px;border:1px solid var(--st-line);border-radius:4px;background:#111417;color:var(--st-ink)}
+
+/* anything, by its name */
+#stSeek{position:fixed;left:50%;top:84px;transform:translateX(-50%);width:min(520px,92vw);z-index:9350;border:1px solid var(--st-line2);border-radius:8px;background:#1a1e22;box-shadow:0 18px 50px #000c;color:var(--st-ink);overflow:hidden}
+#stSeek input{width:100%;height:46px;padding:0 16px;border:0;border-bottom:1px solid var(--st-line);background:transparent;font:600 15px/1 var(--st-font);outline:0}
+#stSeek div{max-height:340px;overflow:auto;padding:5px}
+#stSeek button{display:flex;justify-content:space-between;width:100%;padding:9px 11px;border:0;border-radius:5px;background:transparent;font:600 12px/1.2 var(--st-font);text-align:left}#stSeek button.on,#stSeek button:hover{background:#2a2416}#stSeek button i{font-style:normal;color:var(--st-faint);font-weight:600}
+@media (max-width:1180px){#stTray{width:200px}.st-tiles{grid-template-columns:repeat(2,1fr)}#stSide{width:262px}#stTop .st-hide{display:none}}
+@media (prefers-reduced-motion:reduce){#stSay{transition:none}}

@@ -3239,7 +3239,54 @@
    edition's mind (the arena's MIND row, tools/ai/bout.cjs, notes/ai/LADDER.md), and a developer's monitor, WHY, says
    of any man why he is or is not firing (why.ts, why-ui.ts; loaded with ?dev only). See UPDATE-ONSIGHT-7395.md and
    test-onsight-7395.cjs. (7.394 is the second part of Over the top.) */
-const EDITION='7.395';
+/* Lit red 7.396: a button in the top bar lights the player's own men red, seen through everything. Nothing new is
+   drawn: as each of his men is drawn, the round parts he is drawn with are copied as red glow, his body laid on his own
+   joints where his skin is, his head a ball where it was drawn, and all of it laid over the finished picture with the
+   depth test off (gl-world.ts litKeep, litBody, litDraw; the switch and who is lit, lit-red.ts). The picture only: no
+   man sees or knows anything more. See UPDATE-LITRED-7396.md and test-litred-7396.cjs. */
+/* Even keel 7.397: a man with both hands free hangs his arms as the recorded men do, each elbow bent its own way
+   (ragdoll.ts FREE_ARM, freeHand; the recorded arms in moves.ts rawFig, eased over a join as the trunk is); a slung
+   rifle no longer puts his right hand on his hip (handsHold rFree; the rest sites in hands.ts under the hip). A man at a
+   run is asked for with his trunk carried as the recorded men carry it at his speed and his rate of speeding up, and
+   at three warps of the recordings' speed, so he is drawn from a run, not from the end of one (moves.ts prepare carry,
+   query, drive); a join's difference eases no faster than a recorded trunk moves (K.ease). See UPDATE-EVENKEEL-7397.md
+   and test-evenkeel-7397.cjs. */
+/* Square hips 7.398: a man's hips stay with his chest and he steps the way he goes. His legs turn toward his way no
+   further than a recorded man's pelvis turns off his chest beyond the stride's own twist (draw-tween.ts LEGS.twist,
+   0.13 rad), and the gait lays each step along his way in the legs' own frame: the feet kept apart across it as the
+   recorded side steps keep them, the step shortened as it goes across, and the stride with it, so a planted foot stays
+   planted (ragdoll.ts ACROSS, acrossShare, strideLength; draw-tween.ts stepDirOf; gl-world.ts poseLiving). Going
+   backwards is the same step laid behind him, not the stride played in reverse. A man drawn from the recording keeps
+   his legs within LEGS.cover (0.25 rad) of his way, as far as its steps reach. LEGS.square false is the drawing as it
+   was. See UPDATE-SQUAREHIPS-7398.md and test-squarehips-7398.cjs. */
+/* A jog 7.399: a recorded steady jog at the pace a loaded man runs. The recording's steady runs went from 3.06 m/s and
+   a loaded man runs at 2.3 to 2.9, so a runner was drawn from a faster run played slower (Even keel's warps) or from a
+   start, a stop or a turn passing through his speed. CMU's subject 104 now jogs in it at 2.7 to 3.4 m/s: five takes
+   (jogging, setting off to a jog, coming to a stand), read through a BVH conversion whose faults are taken in hand
+   (the thorax put back, a held or broken take refused, his feet read at the capture's rate) and mirrored as the others
+   are (tools/moves/walkpack.cjs, bvh.cjs, life.cjs). The trunk is compared as the drawing takes it, from each recorded
+   man's own standing (moves-db.ts), since he stands 8 cm back where the ACCAD men stand 5 forward. Even keel's
+   slower asks are kept (moves.ts K.speeds). See UPDATE-AJOG-7399.md and test-ajog-7399.cjs. */
+/* Planted 7.400: a foot on the ground stays where it came down while his legs turn over it. The gait worked its feet out
+   in the legs' frame and the legs turn about his middle, so a planted foot went round with them, sliding in 99 pictures
+   in 100 while his legs turned. Now a foot down keeps its ball and its heading where it landed; the hip turns the leg
+   over it up to 35 degrees and past that the foot turns on its ball; at the lift what is out of place is eased away
+   through the step (ragdoll.ts HOLD, holdFeet; plantFeet takes each boot's own heading; gl-world.ts holdLiving, and
+   drawKit draws each boot along it). Turning, he steps as often as the turn needs, no faster than a leg swings
+   (HOLD.turn, HOLD.swing); standing, he steps until his feet are back under him (HOLD.settle), a step lifted as a step.
+   A foot out of reach brings his body down a little to it (HOLD.dip, HOLD.sag). Boots never meet. Recorded men hand
+   over to the gait in step. HOLD.on false is the drawing as it was. See UPDATE-PLANTED-7400.md and
+   test-planted-7400.cjs. */
+/* Steps across 7.401: a man whose chest is held well across his way is stepped by the gait, not by the recording. The
+   recorded steps reach only so far: the recorded man's hips go at most 24 degrees from his chest, and the playback
+   lets his legs be another 14 behind his way, so past 38 degrees (and short of straight back, 160) the recording
+   twisted his hips 25 to 46 degrees off his chest and crossed his feet in a third of its pictures. Past that edge the
+   gait, which steps across, takes him (draw-tween.ts farStep: at once going out, after a step's swing coming back);
+   the change is eased, his trunk let go from where it was drawn no quicker than a man changes his carriage, his feet
+   in the ground's frame, a foot in the air put right no faster than 1.5 m/s (ragdoll.ts handOverPose, HOLD.steer),
+   and the recording takes him back from his feet as the gait drew them and the stride's phase it was in (moves.ts
+   drive, query). See UPDATE-ACROSS-7401.md and test-across-7401.cjs. */
+const EDITION='7.401';
 window.CINDERLINE_EDITION=EDITION;
 function show(folder: any){
  /* The interface shell (ui-shell.js) draws its own brand in the header; the page's original one is

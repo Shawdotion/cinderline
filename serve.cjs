@@ -137,6 +137,45 @@ function savesRoute(req,res,name){
  return json(res,405,{ok:false,error:'GET, PUT or DELETE.'});
 }
 
+/* ---- maps ---------------------------------------------------------------------------------------------
+   A map drawn on the sand table (map-shelf.ts) is a plain JSON file in `maps/` beside the game, one item a line: it can
+   be read, changed by hand, copied and sent. The same rules as the saves: this machine only, PUT and DELETE alone change
+   anything, and a deleted map goes to `maps/trash/`. */
+const MAPS=process.env.CINDERLINE_MAPS?path.resolve(process.env.CINDERLINE_MAPS):path.join(__dirname,'maps'),MAX_MAP=16*1024*1024;
+function mapsRoute(req,res,name){
+ if(!isLocal(req))return json(res,403,{ok:false,error:'Maps are only kept for this machine.'});
+ const rest=name.slice('/__maps'.length).replace(/^\/+/,'');
+ if(!rest){
+  if(req.method!=='GET')return json(res,405,{ok:false,error:'List with GET.'});
+  return fs.readdir(MAPS,(err,files)=>{
+   const list=err?[]:files.filter(f=>f.endsWith('.json')),out=[];let left=list.length;
+   if(!left)return json(res,200,{ok:true,dir:MAPS,maps:[]});
+   for(const f of list)fs.readFile(path.join(MAPS,f),'utf8',(e,t)=>{
+    if(!e)try{const m=JSON.parse(t);if(m&&m.format==='cinderline-map')out.push({id:f.slice(0,-5),name:String(m.name||''),note:String(m.note||'').slice(0,300),
+     saved:m.saved||fs.statSync(path.join(MAPS,f)).mtime.toISOString(),thumb:typeof m.thumb==='string'&&m.thumb.length<200000?m.thumb:null,items:Array.isArray(m.items)?m.items.length:0,base:m.base||null,size:t.length});}catch(_){}
+    if(--left===0)json(res,200,{ok:true,dir:MAPS,maps:out});
+   });
+  });
+ }
+ if(!SAVE_ID.test(rest))return json(res,400,{ok:false,error:'Not a map name this server keeps.'});
+ const file=path.join(MAPS,rest+'.json');
+ if(req.method==='GET')return fs.readFile(file,(err,buf)=>{if(err)return json(res,404,{ok:false,error:'There is no such map.'});res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(buf);});
+ if(req.method==='PUT')return ensureDir(MAPS,err=>{
+  if(err)return json(res,500,{ok:false,error:err.message});
+  readBody(req,res,body=>{
+   if(body.length>MAX_MAP)return json(res,413,{ok:false,error:'That map is larger than the server will take.'});
+   let m;try{m=JSON.parse(body.toString('utf8'));}catch(e){return json(res,400,{ok:false,error:'That is not a map: it is not JSON.'});}
+   if(!m||m.format!=='cinderline-map'||!Array.isArray(m.items))return json(res,400,{ok:false,error:'That is not a map.'});
+   writeAtomic(file,body,e=>e?json(res,500,{ok:false,error:e.message}):json(res,200,{ok:true,dir:MAPS,size:body.length}));
+  });
+ });
+ if(req.method==='DELETE'){const bin=path.join(MAPS,'trash');return ensureDir(bin,err=>{
+  if(err)return json(res,500,{ok:false,error:err.message});
+  fs.rename(file,path.join(bin,rest+'.'+new Date().toISOString().replace(/[:.]/g,'-')+'.json'),e=>e&&e.code!=='ENOENT'?json(res,500,{ok:false,error:e.message}):json(res,200,{ok:true,trashed:!e}));
+ });}
+ return json(res,405,{ok:false,error:'GET, PUT or DELETE.'});
+}
+
 const server=http.createServer((req,res)=>{
  /* Isolated (Cores 5.4): the page may then share memory with its worker threads, which is what lets the next step wait
     for sight lines worked out on the machine's other cores (sight-workers.js). Everything the page loads is its own,
@@ -145,6 +184,7 @@ const server=http.createServer((req,res)=>{
  let name;try{name=decodeURIComponent(new URL(req.url,'http://localhost').pathname);}catch{res.writeHead(400);return res.end();}
  if(name==='/__cinderline'){res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});return res.end(JSON.stringify({folder:__dirname,saves:true}));}
  if(name==='/__saves'||name.startsWith('/__saves/'))return savesRoute(req,res,name);
+ if(name==='/__maps'||name.startsWith('/__maps/'))return mapsRoute(req,res,name);
  /* The game is game/. A developer's page helpers, in tools/ beside it when there is one, are served under /tools/. */
  const [dir,rel]=name.startsWith('/tools/')?[TOOLS,name.slice('/tools'.length)]:[root,name==='/'?'/index.html':name];
  const file=path.resolve(dir,'.'+rel);if(!file.startsWith(dir+path.sep)){res.writeHead(403);return res.end();}

@@ -829,7 +829,7 @@
   }
 
   root.CinderSmoke = {
-    KINDS, SEE, model: SF, isOn, airOf, putKind, putKindSquare, putKindCell, noteKind, solidsIn, solidity, colourAt, emitters, lineDepth, hiddenBeyond, trainingOf, thresholdOf, contrastOf,
+    KINDS, SEE, model: SF, isOn, airOf, fieldFor: fieldOf, putKind, putKindSquare, putKindCell, noteKind, solidsIn, solidity, colourAt, emitters, lineDepth, hiddenBeyond, trainingOf, thresholdOf, contrastOf,
     transmittance: (tau: number) => exp(-tau),
   };
   if (typeof module !== 'undefined') module.exports = root.CinderSmoke;

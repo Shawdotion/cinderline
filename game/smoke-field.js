@@ -1194,6 +1194,24 @@ if (typeof CinderSmokeBillows === 'undefined' && typeof require === 'function' &
     g.box.x1 = Math.max(g.box.x1, x0 + TILE); g.box.y1 = Math.max(g.box.y1, y0 + TILE);
   }
 
+  /* (Already fought) A tile laid as it was written down where the battle was fought (fought.ts), not stepped here: `v` its
+     cells' values, layer by layer, or null for a tile with nothing left in it, which is handed back. Its ground and its
+     walls are this field's own, so everything that asks of the smoke, and a battle taken up again from here, has them.
+     After the last of them `settle`: what is live, the box round it, and the field's time, by which every reader knows
+     that it has changed. */
+  function layValues(F            , tile        , v                          , dust          )       {
+    const g = dust ? F.dust : F.smoke;
+    if (!v) { const s = g.dir[tile]; if (s >= 0) freeTile(g, s); return; }
+    const s = ensureTile(F, g, tile); if (s < 0) return;
+    const b = s * PER_TILE; let live = 0;
+    for (let L = 0; L < LAYERS; L++) for (let c = L * CELLS, e = c + CELLS; c < e; c++) { const x = v[c]; g.cur[b + c] = x; if (x > 0) live |= 1 << L; }
+    g.live[s] = live; g.emptyFor[s] = 0;
+  }
+  function settle(F            , time        )       {
+    for (const g of [F.smoke, F.dust]) { g.liveCount = 0; let n = 0; for (let s = 0; s < g.count; s++) if (g.tileOf[s] >= 0 && g.live[s]) { widenBox(F, g, s); n++; } g.liveCount = n; }
+    F.time = time;
+  }
+
   /* Whether a cell is under a roof, for an emitter deciding where its hot smoke can go. */
   function roofedAt(F            , x        , y        )          {
     const g = F.smoke, s = g.dir[tileAt(F, x, y)];
@@ -1536,7 +1554,7 @@ if (typeof CinderSmokeBillows === 'undefined' && typeof require === 'function' &
 
   const CinderSmokeField = {
     TILE, LAYERS, LAYER_LO, LAYER_HI, LAYER_H, LAYER_MID, FLOOR,
-    create: createField, step, inject, injectSquare, injectCell, injectWeights, depth, densityAt, LINE, sigmaAt, total, eachBlock, checksum, eachTile, relay, stats,
+    create: createField, step, inject, injectSquare, injectCell, injectWeights, layValues, settle, depth, densityAt, LINE, sigmaAt, total, eachBlock, checksum, eachTile, relay, stats,
     layerWind, roofedAt, windShare, frictionVelocity, STATS, MODEL,
   };
   root.CinderSmokeField = CinderSmokeField;

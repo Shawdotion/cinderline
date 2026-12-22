@@ -1,0 +1,10 @@
+{
+  "battles": [
+    {
+      "id": "thousand-metres", "title": "A Thousand Metres", "seed": 2, "seconds": 300,
+      "line": "Two battalions, one wood, a kilometre between them.",
+      "about": "Sixty-four sections meet in woodland on a square kilometre, with armour, lorries and guns behind both sides.",
+      "settings": { "aiProfile": "tactical", "timeOfDay": "day", "weather": "CLEAR", "lighting": "natural", "fires": "off", "drones": 1, "factions": ["coalition", "federation"], "environment": "woodland", "mode": "skirmish", "mapSize": 1000, "squads": 64, "armour": "auto", "transport": "seeded", "fireSupport": "combined" }
+    }
+  ]
+}

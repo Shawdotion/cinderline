@@ -2,7 +2,7 @@
    each take draws, in the recordings' colour. Shape-and-direction checks on the renders themselves, read with a small
    pitch tracker of the test's own (YIN's dip, 25 ms frames every 10 ms):
    - the spoken voice and the scream are driven by one source, gunaudio.js's LF table;
-   - a man has eight takes, in the Player and in the sound worker; the other cries four;
+   - a man has eight takes, in the Player and in the sound worker, and so has each of his short cries (7.404); the others four;
    - the mix: among the eight, takes in the head register, takes with a second breath, and plain chest screams;
    - every take is levelled by its loudness and has died away by its end; one breath lasts 1.5-3.2 s, two 3-5.5 s;
    - none is a clean note (a clean period in under 45% of its frames: the first cut, the one he called pathetic, 66-97%;
@@ -44,11 +44,13 @@ test('the scream and the spoken voice are driven by one source',()=>{
  assert(G.dsp.lfTable(.42).te>0&&G.dsp.resonator,'gunaudio.js lacks the LF table or the resonator');
 });
 
-test('a man has eight takes, in the Player and in the sound worker; the other cries four',()=>{
- assert.equal(G.VOICES.male.takes,8);
+test('a man has eight takes, in the Player and in the sound worker, and his short cries too; the others four',()=>{
  const SW=globalThis.CinderSoundWorker;
- assert.equal(SW.count('scream','male',5),8,'the sound worker makes a different number of takes');
- for(const k of ['zombie','hurt','gasp','moan'])assert.equal(SW.count('scream',k,5),4,k);
+ for(const k of ['male','hurt','grunt','groan']){
+  assert.equal(G.VOICES[k].takes,8,k);
+  assert.equal(SW.count('scream',k,5),8,'the sound worker makes a different number of takes: '+k);
+ }
+ for(const k of ['zombie','gasp','moan'])assert.equal(SW.count('scream',k,5),4,k);
 });
 
 const male=[0,1,2,3,4,5,6,7].map(v=>take('male',v)),mf=male.map(frames);

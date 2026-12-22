@@ -374,6 +374,34 @@ function within(at: any,S: any,t: any,from: any,most=UPPER+FORE){
 const ARM={upper:.186*1.75,fore:(.146+.4*.108)*1.75};
 const SAME={to:(p: any)=>p,from:(p: any)=>p,a:ARM.upper,b:ARM.fore};
 const add=(a: any,d: any,t: any)=>[a[0]+d[0]*t,a[1]+d[1]*t,a[2]+d[2]*t];
+/* (Even keel 7.397) A FREE ARM, as a man's hangs: an arm with nothing in its hand (a gun slung or on his back, put down,
+   a launcher on his shoulder held by the other hand, a hand at rest in the middle of an act). The hand and the elbow are
+   shares of the arm's reach from its shoulder, in his frame (forward, his left, up; the right arm's left is its out).
+   At rest, the recorded men standing (walk.bin, the standing takes): the hand 0.123 of the reach forward of the shoulder,
+   0.104 out and 0.973 under it, the elbow 0.018 back, 0.1 out and 0.43 under; 0.986 of his reach, the elbow bent 19
+   degrees, behind the line from shoulder to hand as an elbow is. In step gives the recorded man's own arms each picture
+   (moves.ts rawFig, the same shares), so the arm swings as his did: up to 52 degrees at the elbow walking, more running.
+   The way the elbow goes is the recorded elbow's, and 0.03 of the reach back besides (back): where the recorded arm is
+   all but straight its elbow is all but on the line and its side could turn from one picture to the next (as the knee:
+   moves.ts K.knee).
+   It was a hand under the shoulder at 0.93 of his reach with the elbow's way forward ([0.3, 0.15, -1]): the elbow bent
+   43 degrees the wrong way, and every man with his rifle slung walked with an arm that looked broken. */
+const FREE_ARM={hand:[.123,.104,-.973],elbow:[-.018,.1,-.43],back:.03,swing:3};
+/* the free arm's hand (H, in his metres) and the way its elbow goes (Po), for arm k (0 his left, 1 his right) from
+   shoulder sh with reach most: as the recorded arms have it (arms: In step's s.rec, the arms' shares at 12-17 and 21-26),
+   else hanging at rest and swung with his stride (swing, as holdWeapon has it: forward with the other leg) */
+function freeHand(k: number,sh: any,most: number,swing: number,arms: any,H: any,Po: any){
+ const F=FREE_ARM,s=k?-1:1;
+ if(arms){
+  const h=k?24:15,e=k?21:12;
+  H[0]=sh[0]+arms[h]*most;H[1]=sh[1]+arms[h+1]*most;H[2]=sh[2]+arms[h+2]*most;
+  Po[0]=arms[e]-F.back;Po[1]=arms[e+1];Po[2]=arms[e+2];
+ }else{
+  H[0]=sh[0]+F.hand[0]*most+(k?swing:-swing)*F.swing;H[1]=sh[1]+s*F.hand[1]*most;H[2]=sh[2]+F.hand[2]*most;
+  Po[0]=F.elbow[0]-F.back;Po[1]=s*F.elbow[1];Po[2]=F.elbow[2];
+ }
+}
+const FA_H=[0,0,0],FA_P=[0,0,0];
 /* (Raise 7.124) THE HEAD ON ITS NECK. Aiming, the hold put the head wherever the eye had to be for the sights, and nothing
    asked whether a neck could put it there: a man standing on a rifle's sights had his neck bent 65 degrees forward and 31
    to the side and squashed to four-fifths of its length (on a pistol's, to a little over half), his head hanging in front
@@ -500,8 +528,8 @@ function holdWeapon(P: any,g: any,k: any){
   else{b=loc([k.shR[0]+.05+swing-kick,k.shR[1]+.06,k.shR[2]-.05]);d=norm([.8,.14,k.moving&&k.pace==='run'?-.72:-.56]);}
  }
  /* Hands 6.7.2 (hands.js): an act in his hands, drawn from the battle's own phases, and the carry the battle says. */
- let hd: any=null,gs: any=1;
- if(!prone&&(k.hands||k.hc&&k.hc!=='patrol'&&k.hc!=='aim'))({b,d,rHand,lHand,drop,head,hd,gs}=handsHold(g,k,{b,d,rHand,lHand,drop,head,aim,sprint,shR,shL,pocket,loc,most}));
+ let hd: any=null,gs: any=1,rFree: any=false;
+ if(!prone&&(k.hands||k.hc&&k.hc!=='patrol'&&k.hc!=='aim'))({b,d,rHand,lHand,drop,head,hd,gs,rFree}=handsHold(g,k,{b,d,rHand,lHand,drop,head,aim,sprint,shR,shL,pocket,loc,most}));
  gs=gs||1;
  /* (In the shoulder 7.243) his stock in his shoulder: the butt where the hold put it, in the pocket (on the sights, at
     the high ready, at the low ready, lying behind it), before his cheek brings it up to his eye. On his feet the gun's yaw
@@ -532,7 +560,7 @@ function holdWeapon(P: any,g: any,k: any){
      went out of his hand by 7 sin(theta), 3 cm at the swing's end. The line turns; then the butt goes where the grip on
      the turned line is back in his fist (b = H - grip(d)), which holds as well for a gun held steep, whose side is his
      own right (gunFrame) and does not turn with it. Anything else turns about its point on the bore (st), as before */
-  const st=swingAt(g,k.hc,inShoulder),H=!rHand&&k.gripPart&&st===g.grip?gripHand(k.gripPart,g,b,d,undefined,gs):null;
+  const st=swingAt(g,k.hc,inShoulder),H=!rHand&&!rFree&&k.gripPart&&st===g.grip?gripHand(k.gripPart,g,b,d,undefined,gs):null;
   const gx=b[0]+d[0]*st,gy=b[1]+d[1]*st,gz=b[2]+d[2]*st,gY=turret?0:k.gunY;
   /* (Right-handed) gunY is a turn in the world (gunWeight: the gun's yaw less his trunk's, growing east to south, to his
      right); in his own frame (forward, left, up) a turn that way is the negative one */
@@ -557,12 +585,14 @@ function holdWeapon(P: any,g: any,k: any){
     and home with a pump's fore-end. */
  const W=k.work;let fore=g.fore;
  if(W&&!k.hands&&g.cls!=='pistol'&&g.cls!=='tube'){
-  if(W.hand>0&&!rHand){const p=workHand(W,at(W.at-W.back),d),q=at(g.grip),w=W.hand;rHand=[q[0]+(p[0]-q[0])*w,q[1]+(p[1]-q[1])*w,q[2]+(p[2]-q[2])*w];}
+  if(W.hand>0&&!rHand&&!rFree){const p=workHand(W,at(W.at-W.back),d),q=at(g.grip),w=W.hand;rHand=[q[0]+(p[0]-q[0])*w,q[1]+(p[1]-q[1])*w,q[2]+(p[2]-q[2])*w];}
   if(W.fore>0)fore-=W.fore;
  }
- arm(J.rEl,J.rHa,shR,rHand||k.gripPart&&gripHand(k.gripPart,g,b,d,undefined,gs)||at(g.grip),poleR);   // (Drawn 7.135) on the grip as drawn
- // A free left arm: hanging, swinging a little with the stride.
- if(lHand===null)arm(J.lEl,J.lHa,shL,[shL[0]+.05-swing*3,shL[1]+.03,shL[2]-.93*most],[.3,.15,-1]);
+ /* (Even keel 7.397) a free right arm (handsHold: nothing in that hand) hangs as the left */
+ if(rFree){freeHand(1,shR,most,swing,k.arms,FA_H,FA_P);arm(J.rEl,J.rHa,shR,FA_H,FA_P);}
+ else arm(J.rEl,J.rHa,shR,rHand||k.gripPart&&gripHand(k.gripPart,g,b,d,undefined,gs)||at(g.grip),poleR);   // (Drawn 7.135) on the grip as drawn
+ // A free left arm: hanging, swinging with the stride (Even keel 7.397: freeHand)
+ if(lHand===null){freeHand(0,shL,most,swing,k.arms,FA_H,FA_P);arm(J.lEl,J.lHa,shL,FA_H,FA_P);}
  else{
   /* (Gunners 7.131) a gunner's own hold, the elbow out to his side and back (EST) */
   const gh=lHand?null:!sprint&&k.hc!=='port'&&fore===g.fore&&gunnerHand(g,b,d,gunnerSite(prone,aim,k.hc));
@@ -702,9 +732,11 @@ function handsHold(g: any,k: any,o: any){
  if(!H){
   /* the carry, no act */
   const c=k.hc;
-  if(c==='hang'||c==='back'){[r.b,r.d]=place(c,k.t||0);r.rHand=add(site('side'),[0,0,0],0);r.lHand=null;return r;}
+  /* (Even keel 7.397) slung or on his back, nothing is in his hands, and both arms hang free (holdWeapon, freeHand). His
+     right hand was put on the site 'side', on his hip, and he walked with it there, the elbow bent a right angle */
+  if(c==='hang'||c==='back'){[r.b,r.d]=place(c,k.t||0);r.rHand=null;r.rFree=true;r.lHand=null;return r;}
   /* Kit 6.7.3: his gun on the ground (put down, the pick-up cut short): empty hands at his sides (gl-world.js draws no gun) */
-  if(c==='none'){r.rHand=add(site('side'),[0,0,0],0);r.lHand=null;return r;}
+  if(c==='none'){r.rHand=null;r.rFree=true;r.lHand=null;return r;}
   /* (The base 7.92) the trail: a man running for his life with nothing to shoot at, the rifle in his right hand at the grip,
      hanging at his side, muzzle forward and down, swung with his stride; the other arm free to pump (EST, as men run for the
      vehicles in film of bases under attack; hands.js carryOf says when) */
@@ -793,7 +825,10 @@ function handsHold(g: any,k: any,o: any){
     if(H.R==='gun'){r.rHand=null;r.lHand=undefined;}
    }
   }
-  if(H.R&&H.R!=='gun'&&!(G&&(G[0]==='hand'||G[1]==='hand')))r.rHand=path(H.R,-1,'R');
+  /* (Even keel 7.397) a right hand at rest (from his side to his side) hangs free, as the left one does */
+  if(H.R&&H.R!=='gun'&&!(G&&(G[0]==='hand'||G[1]==='hand'))){
+   if(H.R[0]==='side'&&H.R[1]==='side'){r.rHand=null;r.rFree=true;}else r.rHand=path(H.R,-1,'R');
+  }
   if(H.L&&H.L!=='gun')r.lHand=H.L[1]==='side'&&H.L[0]==='side'?null:path(H.L,1,'L');
   else if(!H.L)r.lHand=null;
   if(H.L==='gun')r.lHand=undefined;
@@ -856,13 +891,34 @@ const LEG={thigh:.46,shin:.45};
 /* (In step 7.372) where a man standing puts his feet: a little forward of his hips, a little wider (FEET_WIDE for what is
    on them); the stand branches below and standFigure read these */
 const STAND_FEET={front:.02,wide:.13};
+/* (Square hips 7.398) Stepping across: his hips stay with his chest (draw-tween.ts LEGS.twist) and his stride goes the way
+   he goes in his legs' frame (s.stepDir, gl-world.ts poseLiving), shortened and widened so that his feet never pass side
+   by side. The recorded men never crossed their feet, at any angle off their hips (walk.bin: side steps, turns, steps
+   across); in their side steps the feet went from 0.11 m apart (gap: the narrowest, one frame in fifty) to 1.15 m, 0.53
+   m at the middle (side: half that), on a step of 0.34 m to their straight walk's 0.68. Half his stance goes from his
+   own, w, to `side` as the sideways share of his step does, |d1| (the sine of its angle off his legs); each foot's reach
+   along the way he goes, A, is then no more than keeps the feet `gap` apart when one is back and the other forward:
+   2w - 2A|d1| >= gap. That gives the recorded side step itself (a reach of 0.21 m, half the walk's), and straight on it
+   is his own stride and stance to the bit. CROUCH_WIDE: half the crouched walk's stance. */
+const ACROSS={gap:.11,side:.265},CROUCH_WIDE=.15;
+/* the share of his reach A (figure metres) left stepping across, with half his stance w, the step's sideways share sa */
+function acrossShare(A: number,w: number,sa: number){
+ if(!(sa>0))return 1;
+ const room=(w+(ACROSS.side-w)*sa-ACROSS.gap/2)/sa;
+ return A>room?room/A:1;
+}
 const gaitOf=(pace: any,crouch: any,feet?: any)=>crouch?GAIT.crouch:feet&&GAIT[feet]?GAIT[feet]:GAIT[pace]||GAIT.walk;
 /* One full stride — two steps — in metres of ground, for the renderer to turn ground covered into how far
    through it he is. `scale` is how far into his full stride he has got (a man setting off takes short
    steps), never so small that a few centimetres spin his legs round. */
-function strideLength(pace: any,crouch: any,build: any,scale: any,feet?: any){
+function strideLength(pace: any,crouch: any,build: any,scale: any,feet?: any,across?: number){
  const G=gaitOf(pace,crouch,feet);
- return 2*G.A*(build&&build.stride||1)*(build&&build.h||1)*Math.max(.3,Math.min(1,scale??1))/G.duty;
+ const L=2*G.A*(build&&build.stride||1)*(build&&build.h||1)*Math.max(.3,Math.min(1,scale??1))/G.duty;
+ /* (Square hips 7.398) stepping across (`across`, the sideways share of his step), shortened as the pose shortens it
+    (acrossShare, with the reach the pose has), so that the foot on the ground stays where it was put */
+ if(across==null||!(across>0)||feet)return L;
+ const A=G.A*(build&&build.stride||1)*Math.max(0,Math.min(1,scale??1));
+ return L*acrossShare(A,crouch?CROUCH_WIDE:STAND_FEET.wide*(build&&build.stance||1),across);
 }
 /* A foot `p` of the way through its stride: [forward of the hip, height]. On the ground for the first
    `duty` of it, going back under him exactly as fast as he goes forward; then up and through. */
@@ -1128,9 +1184,13 @@ function livingPoseTrunk(out: any,s: any){
    P(J.lHi,...hips[0]);P(J.rHi,...hips[1]);
    const kneel=[[[.34,.14,.42],[.3,.16,.05]],[[-.02,-.15,.07],[-.46,-.16,.06]]];
    const w=ss,Lp=(a: any,b: any)=>[a[0]+(b[0]-a[0])*w,a[1]+(b[1]-a[1])*w,a[2]+(b[2]-a[2])*w];
+   /* (Square hips 7.398) the way he goes off his legs, as standing (ACROSS); sideways in the figure over its width, so
+      that the foot down stays put once he is drawn his own width */
+   const sd=s.stepDir&&!s.feet?s.stepDir:null,sa=sd?Math.abs(sd[1]):0,kA=sa>0?acrossShare(A,CROUCH_WIDE,sa):1;
+   const wA=sa>0?CROUCH_WIDE+(ACROSS.side-CROUCH_WIDE)*sa:CROUCH_WIDE,dl=sd?sd[1]/ws:0;
    for(let k=0;k<2;k++){
-    const side=k?-1:1,[fx,fz]=footAt((GP+k*.5)%1,G,A);
-    const [knee,foot]=solve2(hips[k],[.12+fx,side*.15,.05+fz],[1,side*.2,.15],LEG.thigh,LEG.shin);
+    const side=k?-1:1,[fx,fz]=footAt((GP+k*.5)%1,G,A*kA);
+    const [knee,foot]=solve2(hips[k],[.12+(sd?fx*sd[0]:fx),side*wA+(sd?fx*dl:0),.05+fz],[1,side*.2,.15],LEG.thigh,LEG.shin);
     const K=Lp(kneel[k][0],knee),F=Lp(kneel[k][1],foot);
     P(k?J.rKn:J.lKn,K[0],K[1],K[2]);P(k?J.rFo:J.lFo,F[0],F[1],F[2]);
    }
@@ -1172,7 +1232,7 @@ function livingPoseTrunk(out: any,s: any){
     reach(P,k?J.rKn:J.lKn,k?J.rFo:J.lFo,hipR[k],[R[o],R[o+1],R[o+2]],[R[n]-R[h],R[n+1]-R[h+1],R[n+2]-R[h+2]],LEG.thigh,LEG.shin);
    }
    holdWeapon(P,gun,{shR:shRr,shL:shLr,pz:pel[2],front:cf*.5,posture,moving,pace,aiming,kick,sw:R[45],head:true,
-    bob:R[46],neck:{chest:[cf,cl,cz],head:nkR,pelvis:pel},...hold});
+    bob:R[46],arms:R,neck:{chest:[cf,cl,cz],head:nkR,pelvis:pel},...hold});
    return out;
   }
   const [drop,lat0,yaw]=hipsAt(GP,G,ss,runs),lat=lat0+shift;
@@ -1193,12 +1253,16 @@ function livingPoseTrunk(out: any,s: any){
   /* (Over the snow 7.281) side-stepping, the stride goes the way he steps (s.stepDir: forward and to his left in his legs'
      frame, a unit or nought): offset by half a stride, the leading foot lands out as the other leaves, and the other lands
      closed up to it as the leading one leaves, so the stance opens and closes and the feet never pass */
-  const sd=s.feet==='side'?s.stepDir:null;
+  /* (Square hips 7.398) on his boots too, the stride goes the way he goes in his legs' frame, shortened and widened so
+     that his feet never pass (ACROSS); sideways over the figure's width, so the foot down stays put. On skis across the
+     slope the step is the side-step's own, as it was. */
+  const sd=s.stepDir&&(s.feet==='side'||!s.feet)?s.stepDir:null,sa=sd&&!s.feet?Math.abs(sd[1]):0;
+  const kA=sa>0?acrossShare(A,wide,sa):1,wA=sa>0?wide+(ACROSS.side-wide)*sa:wide,dl=sd?(s.feet?sd[1]:sd[1]/ws):0;
   for(let k=0;k<2;k++){
    const side=k?-1:1,bad=limp&&k===0;
-   const [fx,fz]=footAt((GP+k*.5)%1,G,A*(bad?.35:1));
-   const ff=sd?fx*sd[0]:fx,fl=sd?fx*sd[1]:0;
-   reach(P,k?J.rKn:J.lKn,k?J.rFo:J.lFo,hips[k],[ff+side*stag+STAND_FEET.front*still,side*wide+fl,.05+fz*(bad?.15:1)*ss],[1,side*.15,0],LEG.thigh,LEG.shin);
+   const [fx,fz]=footAt((GP+k*.5)%1,G,A*(bad?.35:1)*kA);
+   const ff=sd?fx*sd[0]:fx,fl=sd?fx*dl:0;
+   reach(P,k?J.rKn:J.lKn,k?J.rFo:J.lFo,hips[k],[ff+side*stag+STAND_FEET.front*still,side*wA+fl,.05+fz*(bad?.15:1)*ss],[1,side*.15,0],LEG.thigh,LEG.shin);
   }
   if(s.carry){carryArms(P,s.carry,pz,cz,len);return out;}
   holdWeapon(P,gun,{shR,shL,pz,front:cf*.5,posture,moving,pace,aiming,kick,sw:Math.sin(GP*Math.PI*2)*ss,head:true,
@@ -1313,10 +1377,12 @@ const HEAD_J=[J.head];
 const qKNEEL=[[[.34,.14,.42],[.3,.16,.05]],[[-.02,-.15,.07],[-.46,-.16,.06]]];
 /* ...and holdWeapon's `k` that is not a number */
 let kPost='stand',kMoving=false,kPace='walk',kAiming=false,kHead=false,kHands: any=null,kHc: any=null,kWork: any=null,kGunY=0,kGunP=0;
+let kArms: any=null;   // (Even keel 7.397) the recorded arms (s.rec) where In step has him, for a free arm (freeHand)
 let kGrip: any=null,kGs: any=1;   // (Drawn 7.135) the model's grip (gripOf), and the side of it his fist is on
 const kGH=[0,0,0],kGO=[0,0,0];
 function livingPoseTrunkFast(out: any,s: any){
  if(s.carry||!s.gait)return false;
+ kArms=null;
  const f=s.facing||0,Fx=Math.cos(f),Fy=Math.sin(f);
  const B=s.build,hs=B&&B.h||1,ws=B&&B.w||1;
  const ls=B&&B.leg&&s.posture!=='prone'?B.leg:1,HIP=.93,ts=(1.75-HIP*ls)/(1.75-HIP);
@@ -1361,11 +1427,14 @@ function livingPoseTrunkFast(out: any,s: any){
   set3(F[J.lSh],l0,l1,l2);set3(F[J.rSh],r0,r1,r2);
   const hl=set3(F[J.lHi],-.08+yaw*.1,.1+lat,pz-.02),hr=set3(F[J.rHi],-.08-yaw*.1,-.1+lat,pz-.02);
   const w=ss;
+  /* (Square hips 7.398) stepping across, as livingPoseTrunk */
+  const sd=s.stepDir&&!s.feet?s.stepDir:null,sa=sd?Math.abs(sd[1]):0,kA=sa>0?acrossShare(A,CROUCH_WIDE,sa):1;
+  const wA=sa>0?CROUCH_WIDE+(ACROSS.side-CROUCH_WIDE)*sa:CROUCH_WIDE,dl=sd?sd[1]/ws:0;
   for(let k=0;k<2;k++){
    const side=k?-1:1,hp=k?hr:hl;
-   qFootAt((GP+k*.5)%1,G,A);
+   qFootAt((GP+k*.5)%1,G,A*kA);
    const fx=Q[qFootF_],fz=Q[qFootZ_];
-   set3(qS,hp[0],hp[1],hp[2]);set3(qH,.12+fx,side*.15,.05+fz);set3(qPo,1,side*.2,.15);qSolve2(false);
+   set3(qS,hp[0],hp[1],hp[2]);set3(qH,.12+(sd?fx*sd[0]:fx),side*wA+(sd?fx*dl:0),.05+fz);set3(qPo,1,side*.2,.15);qSolve2(false);
    const kn=qKNEEL[k][0],fo=qKNEEL[k][1];
    set3(F[k?J.rKn:J.lKn],kn[0]+(qE[0]-kn[0])*w,kn[1]+(qE[1]-kn[1])*w,kn[2]+(qE[2]-kn[2])*w);
    set3(F[k?J.rFo:J.lFo],fo[0]+(qT[0]-fo[0])*w,fo[1]+(qT[1]-fo[1])*w,fo[2]+(qT[2]-fo[2])*w);
@@ -1390,7 +1459,7 @@ function livingPoseTrunkFast(out: any,s: any){
    set3(F[k?J.rKn:J.lKn],qE[0],qE[1],qE[2]);set3(F[k?J.rFo:J.lFo],qT[0],qT[1],qT[2]);
   }
   Q[kShR0_]=r0;Q[kShR1_]=r1;Q[kShR2_]=r2;Q[kShL0_]=l0;Q[kShL1_]=l1;Q[kShL2_]=l2;Q[kPz_]=R[2];Q[kFront_]=cf*.5;Q[kSw_]=R[45];kHead=true;
-  Q[kBob_]=R[46];
+  Q[kBob_]=R[46];kArms=R;
   holdWeaponFast(gun);qFigure(out);
   return true;
  }
@@ -1408,12 +1477,14 @@ function livingPoseTrunkFast(out: any,s: any){
  const hl=set3(F[J.lHi],yaw*.1-shove*.2,.1+lat,pz-.04),hr=set3(F[J.rHi],-yaw*.1-shove*.2,-.1+lat,pz-.04);
  /* (nobody on his arm here: s.carry is not set, so no leg is the bad one and the factors for one are 1) */
  const wide=STAND_FEET.wide*(B&&B.stance||1)*(s.feet&&FEET_WIDE[s.feet]||1),stag=(B&&B.feet||0)*still;
- const sd=s.feet==='side'?s.stepDir:null;   // (Over the snow 7.281: side-stepping, as livingPoseTrunk)
+ /* (Over the snow 7.281: side-stepping; Square hips 7.398: stepping across on his boots; as livingPoseTrunk) */
+ const sd=s.stepDir&&(s.feet==='side'||!s.feet)?s.stepDir:null,sa=sd&&!s.feet?Math.abs(sd[1]):0;
+ const kA=sa>0?acrossShare(A,wide,sa):1,wA=sa>0?wide+(ACROSS.side-wide)*sa:wide,dl=sd?(s.feet?sd[1]:sd[1]/ws):0;
  for(let k=0;k<2;k++){
   const side=k?-1:1,hp=k?hr:hl;
-  qFootAt((GP+k*.5)%1,G,A*1);
+  qFootAt((GP+k*.5)%1,G,A*1*kA);
   const fx=Q[qFootF_],fz=Q[qFootZ_];
-  set3(qS,hp[0],hp[1],hp[2]);set3(qH,(sd?fx*sd[0]:fx)+side*stag+STAND_FEET.front*still,side*wide+(sd?fx*sd[1]:0),.05+fz*1*ss);set3(qPo,1,side*.15,0);qSolve2(false);
+  set3(qS,hp[0],hp[1],hp[2]);set3(qH,(sd?fx*sd[0]:fx)+side*stag+STAND_FEET.front*still,side*wA+(sd?fx*dl:0),.05+fz*1*ss);set3(qPo,1,side*.15,0);qSolve2(false);
   set3(F[k?J.rKn:J.lKn],qE[0],qE[1],qE[2]);set3(F[k?J.rFo:J.lFo],qT[0],qT[1],qT[2]);
  }
  Q[kShR0_]=r0;Q[kShR1_]=r1;Q[kShR2_]=r2;Q[kShL0_]=l0;Q[kShL1_]=l1;Q[kShL2_]=l2;Q[kPz_]=pz;Q[kFront_]=cf*.5;Q[kSw_]=Math.sin(GP*Math.PI*2)*ss;kHead=true;
@@ -1437,7 +1508,7 @@ function holdWeaponFast(g: any){
  const shR=qToIn(set3(hShR,Q[kShR0_],Q[kShR1_],Q[kShR2_])),shL=qToIn(set3(hShL,Q[kShL0_],Q[kShL1_],Q[kShL2_]));
  const pocket=qToIn(set3(hPk,Q[kShR0_]+.03-kick,Q[kShR1_]+.05,Q[kShR2_]+(prone?.03:aim?.025:0)));
  /* rHand: an array or null (hasR); lHand: undefined, null or an array (lMode 0, 1, 2); head: null or an array */
- let hasR=false,lMode=0,drop=.03,hasHead=false;
+ let hasR=false,lMode=0,drop=.03,hasHead=false,rFree=false;
  if(aim)set3(hPR,0,-.5,-1);else set3(hPR,-.15,-.35,-1);
  set3(hPL,0,.35,-1);
  if(g.cls==='pistol'){
@@ -1487,6 +1558,7 @@ function holdWeaponFast(g: any){
     aim,sprint,shR:[shR[0],shR[1],shR[2]],shL:[shL[0],shL[1],shL[2]],pocket:[pocket[0],pocket[1],pocket[2]],loc,most});
    set3(hB,r.b[0],r.b[1],r.b[2]);set3(hD,r.d[0],r.d[1],r.d[2]);kGs=r.gs||1;
    if(r.rHand){set3(hR,r.rHand[0],r.rHand[1],r.rHand[2]);hasR=true;}else hasR=false;
+   rFree=!!r.rFree;
    if(r.lHand===undefined)lMode=0;else if(r.lHand===null)lMode=1;else if(r.lHand){set3(hLh,r.lHand[0],r.lHand[1],r.lHand[2]);lMode=2;}else lMode=0;
    drop=r.drop;
    if(r.head){set3(hHead,r.head[0],r.head[1],r.head[2]);hasHead=true;}else hasHead=false;
@@ -1509,7 +1581,7 @@ function holdWeaponFast(g: any){
     stock in his shoulder pitched about its butt, its yaw his upper body's: In the shoulder 7.243) */
  if(kGunY||kGunP){
   /* (Drawn 7.135) about his fist on the drawn grip, as holdWeapon */
-  const gt=swingAt(g,kHc,inShoulder),onFist=!hasR&&kGrip&&gt===g.grip,gY=turret?0:kGunY;
+  const gt=swingAt(g,kHc,inShoulder),onFist=!hasR&&!rFree&&kGrip&&gt===g.grip,gY=turret?0:kGunY;
   if(onFist)gripHand(kGrip,g,hB,hD,kGH,kGs);
   const gx=hB[0]+hD[0]*gt,gy=hB[1]+hD[1]*gt,gz=hB[2]+hD[2]*gt;
   if(gY){const c=Math.cos(gY),s=-Math.sin(gY);set3(hD,hD[0]*c-hD[1]*s,hD[0]*s+hD[1]*c,hD[2]);}   // (Right-handed) as holdWeapon
@@ -1534,7 +1606,7 @@ function holdWeaponFast(g: any){
  /* Working parts 7.7.1: an action being worked, as holdWeapon has it */
  let fore=g.fore;
  if(kWork&&!kHands&&g.cls!=='pistol'&&g.cls!=='tube'){
-  if(kWork.hand>0&&!hasR){
+  if(kWork.hand>0&&!hasR&&!rFree){
    const t=kWork.at-kWork.back,p=workHand(kWork,set3(hWk,hB[0]+hD[0]*t,hB[1]+hD[1]*t,hB[2]+hD[2]*t-drop),hD,hWo),gt=g.grip,w=kWork.hand;
    const q0=hB[0]+hD[0]*gt,q1=hB[1]+hD[1]*gt,q2=hB[2]+hD[2]*gt-drop;
    set3(hR,q0+(p[0]-q0)*w,q1+(p[1]-q1)*w,q2+(p[2]-q2)*w);hasR=true;
@@ -1543,13 +1615,17 @@ function holdWeaponFast(g: any){
  }
  /* the right arm, to his hand or to the grip */
  set3(qS,shR[0],shR[1],shR[2]);
- if(hasR)set3(qH,hR[0],hR[1],hR[2]);else if(kGrip)gripHand(kGrip,g,hB,hD,qH,kGs);else{const t=g.grip;set3(qH,hB[0]+hD[0]*t,hB[1]+hD[1]*t,hB[2]+hD[2]*t-drop);}
- set3(qPo,hPR[0],hPR[1],hPR[2]);qSolve2(true);
+ if(rFree)freeHand(1,shR,most,swing,kArms,qH,qPo);   // (Even keel 7.397) free, as holdWeapon
+ else{
+  if(hasR)set3(qH,hR[0],hR[1],hR[2]);else if(kGrip)gripHand(kGrip,g,hB,hD,qH,kGs);else{const t=g.grip;set3(qH,hB[0]+hD[0]*t,hB[1]+hD[1]*t,hB[2]+hD[2]*t-drop);}
+  set3(qPo,hPR[0],hPR[1],hPR[2]);
+ }
+ qSolve2(true);
  set3(M[J.rEl],qE[0],qE[1],qE[2]);set3(M[J.rHa],qT[0],qT[1],qT[2]);
  /* the left: hanging, on his hand's place, or as far along the weapon as he reaches (within) */
  set3(qS,shL[0],shL[1],shL[2]);
  let gh=false;
- if(lMode===1){set3(qH,shL[0]+.05-swing*3,shL[1]+.03,shL[2]-.93*most);set3(qPo,.3,.15,-1);}
+ if(lMode===1)freeHand(0,shL,most,swing,kArms,qH,qPo);
  else{
   if(lMode===2)set3(qH,hLh[0],hLh[1],hLh[2]);
   else if(!sprint&&kHc!=='port'&&fore===g.fore&&gunnerHand(g,hB,hD,gunnerSite(prone,aim,kHc),qH))gh=true;   // (Gunners 7.131) a gunner's own hold
@@ -3433,16 +3509,17 @@ function heelShort(dx: number,dy: number,hz: number,z0: number,R: number,fx: num
  const ax=dx+fx*f,ay=dy+fy*f;
  return hz-(z0+r*(Math.sin(p0+th)-Math.sin(p0)))-Math.sqrt(Math.max(0,R*R-ax*ax-ay*ay));
 }
-function plantFeet(out: any,g: any,groundAt: any,w: any,yaw?: any){
+function plantFeet(out: any,g: any,groundAt: any,w: any,yaw?: any,yaws?: any){
  FT_UP[0]=FT_UP[1]=0;
  if(!FEET.on||!(w>0))return 0;
- /* the way his feet point: his legs' facing where the drawing gives it, else square to the line of his hips */
+ /* the way his feet point: his legs' facing where the drawing gives it, else square to the line of his hips; (Planted
+    7.399) each its own where a foot is held (yaws, holdFeet's) */
  let fx=0,fy=0;
  if(yaw!=null&&yaw===yaw){fx=Math.cos(yaw);fy=Math.sin(yaw);}
  else{const lx=out[J.rHi*3]-out[J.lHi*3],ly=out[J.rHi*3+1]-out[J.lHi*3+1],ll=Math.hypot(lx,ly)||1;fx=ly/ll;fy=-lx/ll;}
  let sink=0;
  for(let k=0;k<2;k++){
-  const [hi,kn,fo]=FT_LEG[k],fi=fo*3,ki=kn*3,hp=hi*3;
+  const [hi,kn,fo]=FT_LEG[k],fi=fo*3,ki=kn*3,hp=hi*3,ux=yaws?Math.cos(yaws[k]):fx,uy=yaws?Math.sin(yaws[k]):fy;
   /* the bones as they are, before anything moves */
   FT_A[k]=Math.hypot(out[ki]-out[hp],out[ki+1]-out[hp+1],out[ki+2]-out[hp+2]);FT_B[k]=Math.hypot(out[fi]-out[ki],out[fi+1]-out[ki+1],out[fi+2]-out[ki+2]);
   const d=groundAt(out[fi],out[fi+1])-g;FT_Z[k]=out[fi+2]+Math.max(-FEET.most,Math.min(FEET.most,d))*w;
@@ -3462,13 +3539,13 @@ function plantFeet(out: any,g: any,groundAt: any,w: any,yaw?: any){
     let over=hz-FT_Z[k]-reach-posed;
     if(over>0){
      /* a foot behind him: its heel up first, as far as the leg reaches or the heel goes */
-     const lean=-(dx*fx+dy*fy)/(Math.hypot(dx,dy,hz-FT_Z[k])||1),L0=FEET.lean[0],L1=FEET.lean[1];
+     const lean=-(dx*ux+dy*uy)/(Math.hypot(dx,dy,hz-FT_Z[k])||1),L0=FEET.lean[0],L1=FEET.lean[1];
      const tl=lean<=L0?0:lean>=L1?1:(lean-L0)/(L1-L0),cap=FEET.heel*tl*tl*(3-2*tl)*(1-on)*bears;
      if(cap>1e-4){
-      let th=cap,v=heelShort(dx,dy,hz,FT_Z[k],R,fx,fy,cap)-posed;
-      if(v<=0){let lo=0,hi=cap;for(let it=0;it<10;it++){th=(lo+hi)*.5;if(heelShort(dx,dy,hz,FT_Z[k],R,fx,fy,th)-posed>0)lo=th;else hi=th;}th=hi;v=0;}
+      let th=cap,v=heelShort(dx,dy,hz,FT_Z[k],R,ux,uy,cap)-posed;
+      if(v<=0){let lo=0,hi=cap;for(let it=0;it<10;it++){th=(lo+hi)*.5;if(heelShort(dx,dy,hz,FT_Z[k],R,ux,uy,th)-posed>0)lo=th;else hi=th;}th=hi;v=0;}
       const r=Math.hypot(FEET.ball,FEET.sole),p0=Math.atan2(FEET.sole,FEET.ball),f=r*(Math.cos(p0)-Math.cos(p0+th));
-      FT_UP[k]=th;FT_X[k]=out[fi]+fx*f;FT_Y[k]=out[fi+1]+fy*f;FT_HZ[k]=FT_Z[k]+r*(Math.sin(p0+th)-Math.sin(p0));
+      FT_UP[k]=th;FT_X[k]=out[fi]+ux*f;FT_Y[k]=out[fi+1]+uy*f;FT_HZ[k]=FT_Z[k]+r*(Math.sin(p0+th)-Math.sin(p0));
       over=v;
      }
      need=over*(1-on)*bears;
@@ -3519,6 +3596,193 @@ function plantFeet(out: any,g: any,groundAt: any,w: any,yaw?: any){
  }
  return sink;
 }
+/* (Planted 7.400) A foot down is held where it came down, and the way it points. The gait works its feet out in his
+   legs' frame, and his legs turn about his middle: a foot on the ground went round with them along an arc, at the
+   turn's rate times the foot's distance from his middle (0.2 m/s at 45 degrees a second a quarter of a metre out), and
+   his boots were drawn along his legs, so that held at the ankle alone its toe still swept round it. In the battle a
+   foot the gait had down slid in 96 pictures in 100 while his legs turned.
+   Now a foot that comes down keeps the ball of the foot where it came down and its own heading. His hip turns his leg
+   over it, about 35 degrees either way (HOLD.turn, the hip's rotation in a man standing on it); past that the foot
+   turns on its ball, the heading his legs' less the hip's turn, and the ankle goes round the ball (FEET.ball). As it
+   lifts, how far its ankle and heading are from where the gait has them is carried through the flight and eased away by
+   the landing, q = 1 - e(u) on the gait's own ease, as In step carries the recording's (moves.ts poseNow), so that
+   nothing kicks at the lift or the landing. It is moved only as it must be. Across his middle no further than his hip
+   lets the leg cross under him (HOLD.across, of his height): let across as the turn takes it, a foot went as much as
+   47 cm over, which no hip lets a man stand on; past that it is moved out with the turn, since his body would go round
+   the foot, and his body is where the battle has him (crouched men turning fast with one foot well ahead pay for it,
+   UPDATE-PLANTED-7400). Two boots never meet: the one moving (in the air, else the later down) goes round the other by
+   the gap two feet keep (ACROSS), where they come nearest; held at the ankle alone a boot turned in had trodden on the
+   other in 1 picture in 100. A foot out of his reach brings his body down to it, as a man pivoting with his feet apart
+   comes down a little (HOLD.dip of his height at most, no faster than HOLD.sag); what is still out of reach comes in
+   under him. Standing still, he steps until his feet are back under him (HOLD.settle, of his height, heel or toe out of
+   place), a stepping foot lifted by its share of a full stride and never less than HOLD.lift of the gait's lift, so a
+   short step is a step and not a glide along the ground. His knee is bent again to it the way it
+   was bent, turned with the foot (the hip turns the whole leg), the leg its own length (armTo). A stride that jumps (a
+   phase gone back, or on by more than a third; a man placed) starts the foot again where the gait has it; a man drawn
+   otherwise the picture before (from the recording, or between standing and crouched) starts from his feet as they
+   were drawn. `H` is the man's own record (gl-world.ts motionOf m.hold): H.yaw each boot's heading for the drawing and
+   plantFeet. Turning, his stride steps so that a foot is down for no more of the turn than HOLD.turn, as fast as a leg
+   swings through: HOLD.swing, about the least a leg takes even at a sprint, where fast and slow runners hardly differ
+   (gl-world.ts motionOf). (Steps across 7.401) A foot in the air is put right no faster than HOLD.steer (m/s) and comes
+   down where it is drawn when the gait lands it: a runner handed to the gait with a foot a few centimetres off the
+   ground and the gait's landing 32 to 39 cm away, at the end of its swing, had it put there in three pictures, 15 to
+   22 cm a picture along the ground. 1.5 m/s is a quick put-right: a foot set 20 cm aside over a 0.3 s swing goes at
+   0.7 on the way and 1 at its quickest. Put right in time, as every foot was before, it lands where the gait has it
+   (HOLD.steer 0: put right however fast, as before). HOLD.on false is the drawing as it was. */
+const HOLD={on:true,turn:.61,swing:.35,settle:.08,across:.13,jump:.6,heel:.05,toe:.16,dip:.05,sag:.3,lift:.2,steer:1.5};
+const HF_T=[0,0,0],HF_P=[0,0,0],HF_X=[0,0],HF_Y=[0,0],HF_Z=[0,0],HF_TH=[0,0],HF_A=[0,0],HF_B=[0,0];
+const hfWrap=(a: number)=>a-Math.round(a/(2*Math.PI))*2*Math.PI;
+/* how near the line from (ax,ay) to (bx,by) comes to the point (px,py); HF_Q the nearest point on it */
+const HF_Q=[0,0],HF_N=[0,0];
+function hfPt(px: number,py: number,ax: number,ay: number,bx: number,by: number){
+ const vx=bx-ax,vy=by-ay,l2=vx*vx+vy*vy,t=l2>1e-12?Math.max(0,Math.min(1,((px-ax)*vx+(py-ay)*vy)/l2)):0;
+ HF_Q[0]=ax+vx*t;HF_Q[1]=ay+vy*t;
+ return Math.hypot(px-HF_Q[0],py-HF_Q[1]);
+}
+/* how near two boots come, each its line from heel to toe (HOLD.heel behind the ankle, HOLD.toe ahead); HF_N the way
+   from the second to the first where they are nearest (none where they cross) */
+function hfBoots(x0: number,y0: number,t0: number,x1: number,y1: number,t1: number){
+ const c0=Math.cos(t0),s0=Math.sin(t0),c1=Math.cos(t1),s1=Math.sin(t1),hl=HOLD.heel,to=HOLD.toe;
+ const ax=x0-c0*hl,ay=y0-s0*hl,bx=x0+c0*to,by=y0+s0*to,cx=x1-c1*hl,cy=y1-s1*hl,dx=x1+c1*to,dy=y1+s1*to;
+ HF_N[0]=HF_N[1]=0;
+ /* crossed: they meet */
+ const d1=(bx-ax)*(cy-ay)-(by-ay)*(cx-ax),d2=(bx-ax)*(dy-ay)-(by-ay)*(dx-ax),d3=(dx-cx)*(ay-cy)-(dy-cy)*(ax-cx),d4=(dx-cx)*(by-cy)-(dy-cy)*(bx-cx);
+ if(d1*d2<0&&d3*d4<0)return 0;
+ let best=Infinity,nx=0,ny=0,d;
+ /* the first boot's heel and toe against the second, then the second's against the first */
+ d=hfPt(ax,ay,cx,cy,dx,dy);if(d<best){best=d;nx=ax-HF_Q[0];ny=ay-HF_Q[1];}
+ d=hfPt(bx,by,cx,cy,dx,dy);if(d<best){best=d;nx=bx-HF_Q[0];ny=by-HF_Q[1];}
+ d=hfPt(cx,cy,ax,ay,bx,by);if(d<best){best=d;nx=HF_Q[0]-cx;ny=HF_Q[1]-cy;}
+ d=hfPt(dx,dy,ax,ay,bx,by);if(d<best){best=d;nx=HF_Q[0]-dx;ny=HF_Q[1]-dy;}
+ if(best>1e-9){HF_N[0]=nx/best;HF_N[1]=ny/best;}
+ return best;
+}
+/* a foot within his reach along the ground, the bones as posed (most: the leg's length less a little); a held foot's hold
+   with it */
+function hfReach(out: any,k: number,h: number,most: number,ft: any){
+ const x=HF_X[k],y=HF_Y[k],vx=x-out[h],vy=y-out[h+1],vz=HF_Z[k]-out[h+2],v2=vx*vx+vy*vy;
+ if(v2+vz*vz<=most*most)return;
+ const r=Math.sqrt(Math.max(0,most*most-vz*vz)/(v2||1e-9)),nx=out[h]+vx*r,ny=out[h+1]+vy*r;
+ if(ft.dn){ft.wx+=nx-x;ft.wy+=ny-y;}
+ HF_X[k]=nx;HF_Y[k]=ny;
+}
+function holdFeet(out: any,s: any,H: any,crouch: boolean,now: number){
+ const GP=s.gait?s.gait.p:null;
+ if(!HOLD.on||GP==null||!(GP>=0)||s.rec||s.feet||s.carry||s.stoop>0||s.scramble||s.posture==='prone'){H.on=false;H.dip=0;return false;}
+ const G=crouch?GAIT.crouch:gaitOf(s.pace,false,null),duty=G.duty,B=s.build,hs=B&&B.h||1,ball=FEET.ball;
+ const yaw=s.legs!=null?s.legs:s.facing||0,Fx=Math.cos(yaw),Fy=Math.sin(yaw),Lx=Fy,Ly=-Fx;
+ const cx=s.x||0,cy=s.y||0,from=!H.on&&now-H.at>=0&&now-H.at<.1;
+ /* the time since he was last drawn, for how far a foot in the air may be put right (HOLD.steer) */
+ const sdt=now-H.at>0&&now-H.at<.1?now-H.at:1/60;
+ const ss=s.moving?Math.max(0,Math.min(1,s.strideScale??1)):0,full=2*G.A*(B&&B.stride||1)*hs;
+ let pl=0,pr=0,air=0;
+ for(let k=0;k<2;k++){
+  const ft=H.f[k],p=(GP+k*.5)%1,fo=k?J.rFo:J.lFo,kn=k?J.rKn:J.lKn,hi=k?J.rHi:J.lHi,j=fo*3,n=kn*3,h=hi*3;
+  const fx=out[j],fy=out[j+1],fz=out[j+2],down=p<duty,t=down?0:(p-duty)/(1-duty);
+  if(k)pr=p;else pl=p;
+  let dp=p-ft.p;dp-=Math.round(dp);ft.p=p;ft.dn=down?1:0;
+  const far=ft.lk?Math.hypot(ft.wx-Math.cos(ft.th)*ball-fx,ft.wy-Math.sin(ft.th)*ball-fy)>HOLD.jump*hs:false;
+  if(!H.on||dp<-.02||dp>.34||far){
+   /* starting: from his foot as it was drawn the picture before, else where the gait has it; along his legs */
+   const ox=from?(k?H.rx:H.lx):fx,oy=from?(k?H.ry:H.ly):fy;
+   if(down){ft.lk=1;ft.th=yaw;ft.wx=ox+Fx*ball;ft.wy=oy+Fy*ball;}
+   /* (Steps across 7.401) a foot the recording had him standing on, that the gait has coming down (the later half of
+      its swing; the gait keeps the recorded stride's phase, but the recorded runner's foot is down longer than the
+      gait's duty): it stays where it stands until the gait has it down (ft.early). Eased from there to where the gait
+      would land it, over the little left of its swing, it went 30 to 50 cm along the ground in three pictures (the
+      drill's runner handed to the gait, 15 to 22 cm a picture). A foot early in its swing is lifted from where it
+      stood, as before: it has the swing to go. H.rd, from gl-world.ts as the recording last drew him */
+   else if(from&&H.rd&&H.rd[k]&&t>.5){ft.lk=1;ft.early=1;ft.th=yaw;ft.wx=ox+Fx*ball;ft.wy=oy+Fy*ball;}
+   else{ft.lk=0;ft.ex=ox-fx;ft.ey=oy-fy;ft.et=0;ft.t0=t;ft.cx=ft.ex;ft.cy=ft.ey;}
+  }
+  else if(down&&!ft.lk){ft.lk=1;ft.th=yaw;ft.wx=fx+ft.cx+Fx*ball;ft.wy=fy+ft.cy+Fy*ball;ft.cx=ft.cy=0;}
+  else if(!down&&ft.lk&&!ft.early){
+   /* lifting: where its ankle and heading are against the gait's, to be eased away through the flight */
+   ft.lk=0;ft.ex=ft.wx-Math.cos(ft.th)*ball-fx;ft.ey=ft.wy-Math.sin(ft.th)*ball-fy;ft.et=hfWrap(ft.th-yaw);ft.t0=t;ft.cx=ft.ex;ft.cy=ft.ey;
+  }
+  if(down)ft.early=0;
+  let x,y,th,z=fz;
+  if(down||ft.early){
+   /* the hip turns the leg over the foot so far; past that the foot turns on its ball */
+   const d=hfWrap(ft.th-yaw);if(d>HOLD.turn)ft.th=yaw+HOLD.turn;else if(d<-HOLD.turn)ft.th=yaw-HOLD.turn;
+   th=ft.th;x=ft.wx-Math.cos(th)*ball;y=ft.wy-Math.sin(th)*ball;
+   /* in under him no further than his hip lets the leg go, across his middle */
+   const side=k?-1:1,over=-side*((x-cx)*Lx+(y-cy)*Ly)-HOLD.across*hs;
+   if(over>0){x+=Lx*over*side;y+=Ly*over*side;ft.wx+=Lx*over*side;ft.wy+=Ly*over*side;}
+  }else{
+   const u=ft.t0<.999?Math.max(0,Math.min(1,(t-ft.t0)/(1-ft.t0))):1,q=1-u*u*(3-2*u);
+   /* the offset drawn (ft.cx, cy) goes after the eased one no faster than HOLD.steer */
+   const ax=ft.ex*q-ft.cx,ay=ft.ey*q-ft.cy,al=Math.hypot(ax,ay),am=HOLD.steer>0?HOLD.steer*sdt:1e9;
+   if(al>am){ft.cx+=ax*am/al;ft.cy+=ay*am/al;}else{ft.cx+=ax;ft.cy+=ay;}
+   x=fx+ft.cx;y=fy+ft.cy;th=yaw+ft.et*q;
+   /* a step of its own lifted as a step is, by its share of a full stride and no less than a fifth of the gait's lift (HOLD.lift;
+      2.6 cm walking: a foot clears the ground in a walk by 1.5 to 2 cm at the least): standing, the gait lifts a foot no
+      more than he strides (ss), and it went over the ground */
+   const el=Math.hypot(ft.ex,ft.ey);
+   if(el>1e-4&&ss<1)z+=Math.sin(Math.PI*u)*G.lift*(1-ss)*Math.max(HOLD.lift,Math.min(1,el/full));
+   air=1;
+  }
+  HF_X[k]=x;HF_Y[k]=y;HF_Z[k]=z;HF_TH[k]=th;
+  HF_A[k]=Math.hypot(out[n]-out[h],out[n+1]-out[h+1],out[n+2]-out[h+2]);HF_B[k]=Math.hypot(fx-out[n],fy-out[n+1],fz-out[n+2]);
+ }
+ /* his body down to a foot farther from its hip than the leg reaches, as a man comes down a little pivoting with his feet
+    apart: the sink plantFeet gives a leg short of the ground, everything above his feet lowered (HOLD.dip at most). Only
+    what the hold asks over what the posed leg lacks already, and over both feet, the one in the air too: its step starts
+    where it was held, so his hips come up again as the foot comes in, not all at once as it lifts. */
+ let dip=0;
+ for(let k=0;k<2;k++){
+  const h=(k?J.rHi:J.lHi)*3,j=(k?J.rFo:J.lFo)*3,R=HF_A[k]+HF_B[k]-.006,hx=out[h],hy=out[h+1],hz=out[h+2];
+  const held=hz-HF_Z[k]-Math.sqrt(Math.max(0,R*R-(HF_X[k]-hx)**2-(HF_Y[k]-hy)**2));
+  const posed=hz-out[j+2]-Math.sqrt(Math.max(0,R*R-(out[j]-hx)**2-(out[j+1]-hy)**2));
+  const need=held-Math.max(0,posed);if(need>dip)dip=need;
+ }
+ /* and no faster than a body goes down or up on its legs (HOLD.sag, m/s: his hips' own rise and fall in a walk is about a
+    quarter of a metre a second at its quickest); what it cannot reach yet comes in under him */
+ {const v=H.on?HOLD.sag*Math.max(0,Math.min(.1,now-H.at)):0;dip=Math.max(H.dip-v,Math.min(H.dip+v,Math.min(HOLD.dip*hs,dip)));}
+ H.dip=dip;
+ if(dip>0)for(let j=0;j<JOINTS;j++){if(j===J.lFo||j===J.rFo)continue;out[j*3+2]-=dip;}
+ /* within his reach along the ground; then two boots never meet: the one that is moving (the foot in the air, else the one
+    down the later) goes round the other, away from it where they come nearest (to the side it is on of it where they
+    cross), by the gap two feet keep (ACROSS) */
+ for(let k=0;k<2;k++)hfReach(out,k,(k?J.rHi:J.lHi)*3,HF_A[k]+HF_B[k]-.006,H.f[k]);
+ {const f0=H.f[0],f1=H.f[1],m=f0.dn!==f1.dn?(f0.dn?1:0):pl<pr?0:1,o=1-m,clear=ACROSS.gap;
+  let moved=false;
+  for(let it=0;it<4;it++){
+   const d=hfBoots(HF_X[m],HF_Y[m],HF_TH[m],HF_X[o],HF_Y[o],HF_TH[o]);
+   if(d>=clear-1e-6)break;
+   let nx=HF_N[0],ny=HF_N[1];
+   if(d<=1e-9){const w0=(HF_X[m]-HF_X[o])*Lx+(HF_Y[m]-HF_Y[o])*Ly,w=Math.abs(w0)>1e-4?Math.sign(w0):m?-1:1;nx=Lx*w;ny=Ly*w;}
+   const g=clear-d+1e-4;HF_X[m]+=nx*g;HF_Y[m]+=ny*g;moved=true;
+   if(H.f[m].dn){H.f[m].wx+=nx*g;H.f[m].wy+=ny*g;}
+  }
+  if(moved)hfReach(out,m,(m?J.rHi:J.lHi)*3,HF_A[m]+HF_B[m]-.006,H.f[m]);}
+ /* how far out of place the feet down are against the gait's (heel or toe, the farther), and whether one is stepping: a
+    man standing still steps until they are in place (gl-world.ts motionOf, HOLD.settle) */
+ let off=0;
+ for(let k=0;k<2;k++){
+  if(!H.f[k].dn)continue;
+  const j=(k?J.rFo:J.lFo)*3,dx=HF_X[k]-out[j],dy=HF_Y[k]-out[j+1],c=Math.cos(HF_TH[k])-Fx,sn=Math.sin(HF_TH[k])-Fy;
+  off=Math.max(off,Math.hypot(dx-c*HOLD.heel,dy-sn*HOLD.heel),Math.hypot(dx+c*HOLD.toe,dy+sn*HOLD.toe));
+ }
+ H.off=off;H.air=air;
+ for(let k=0;k<2;k++){
+  const fo=k?J.rFo:J.lFo,kn=k?J.rKn:J.lKn,hi=k?J.rHi:J.lHi,j=fo*3,n=kn*3,h=hi*3,fx=out[j],fy=out[j+1],fz=out[j+2],a=HF_A[k],b=HF_B[k],th=HF_TH[k];
+  const x=HF_X[k],y=HF_Y[k],z=HF_Z[k];
+  H.yaw[k]=th;
+  const turned=hfWrap(th-yaw);
+  if(x===fx&&y===fy&&z===fz&&turned===0&&dip===0)continue;
+  /* the knee the way the posed one bends, turned with the foot: its offset square to the posed leg's line, or forward where
+     the leg is straight */
+  {let lx=fx-out[h],ly=fy-out[h+1],lz=fz-out[h+2];const ll=Math.hypot(lx,ly,lz)||1;lx/=ll;ly/=ll;lz/=ll;
+   const ax=out[n]-out[h],ay=out[n+1]-out[h+1],az=out[n+2]-out[h+2],al=ax*lx+ay*ly+az*lz;
+   HF_P[0]=ax-lx*al;HF_P[1]=ay-ly*al;HF_P[2]=az-lz*al;
+   if(Math.hypot(HF_P[0],HF_P[1],HF_P[2])<.002){HF_P[0]=Fx;HF_P[1]=Fy;HF_P[2]=0;}
+   if(turned!==0){const c=Math.cos(turned),sn=Math.sin(turned),px=HF_P[0];HF_P[0]=px*c-HF_P[1]*sn;HF_P[1]=px*sn+HF_P[1]*c;}}
+  HF_T[0]=x;HF_T[1]=y;HF_T[2]=z;
+  armTo(out,hi,kn,fo,HF_T,HF_P,a,b);
+ }
+ H.on=true;return true;
+}
 
 /* ---- Weight and flinch 7.126: the reflex (startle.ts) -------------------------------------------------------------------
 
@@ -3531,6 +3795,65 @@ function plantFeet(out: any,g: any,groundAt: any,w: any,yaw?: any){
    the finished pose (gl-world.js poseLiving), so it is the same over any stance, carry or act. EST throughout: the duck
    7 cm, the hunch 2 cm, the muzzle 0.25 rad (0.45 in one hand), the forearm 13 cm before the eyes. */
 function reflexEnv(st: any,now: any){const x=(now-st.t0)/st.T;return x<0||x>=1?0:x<.15?x/.15:x<.5?1:1-(x-.5)/.5;}
+/* (Steps across 7.401) A HAND-OVER between the recording and the gait. A man goes from one to the other as his way swings
+   across his chest past what the recorded steps reach (draw-tween.ts farStep), and the two draw his trunk, arms and knees
+   each their own way: a walker's hips 3 cm apart (6 going back to the recording, which set him off from the game's
+   standing), a runner's 7 to 12, his knees 10 to 33 cm. In the picture he went from one to the other, all of that was a
+   jump. His body is let go from where it was drawn, eased in and out (a smoothstep, whose quickest is 1.5 times the jump
+   over the time) over as long as keeps it no quicker than a man changes his carriage at his quickest (moves.ts K.ease,
+   0.35 m/s), within HANDOVER.least and .most. His feet go over where they stand (the hold; moves.ts drive's start), but
+   a running foot in the air is drawn up to 48 cm high behind him by the recording and at 6 to 19 by the gait: a foot is
+   let go too, on the ground's frame (a foot down stays where it stood: let go about his place, it went on with him a
+   picture's way), no slower than a leg swings (HOLD.swing). His
+   knees are bent again between his eased hips and his eased feet, their bones as long as they are drawn, on the side
+   the eased knee is (kneeTo). X is the man's record of it (gl-world.ts m.xf): his pose as drawn the picture before, in
+   his trunk's frame (forward, his left, up) about his place, his feet where they were (X.F) and how high at the change (X.Z). HANDOVER.on false is
+   the drawing as it was. */
+const HANDOVER={on:true,ease:.35,least:.2,most:1};
+function handOverPose(out: any,X: any,rec: boolean,x: number,y: number,g: number,trunk: number,now: number){
+ if(!HANDOVER.on){X.at=-1;X.T=0;X.rec=rec;return;}
+ const c=Math.cos(trunk),s=Math.sin(trunk),D=X.D,P=X.P;
+ if(rec!==X.rec&&X.at>=0&&now-X.at<=.1){
+  let big=0;
+  for(let j=0;j<JOINTS;j++){
+   const i=j*3;
+   if(j===J.lFo||j===J.rFo){const f=j===J.lFo?0:3;D[i]=X.F[f]-out[i];D[i+1]=X.F[f+1]-out[i+1];D[i+2]=X.F[f+2]-out[i+2];X.Z[f/3]=X.F[f+2];continue;}
+   const dx=out[i]-x,dy=out[i+1]-y;
+   D[i]=P[i]-(dx*c+dy*s);D[i+1]=P[i+1]-(dx*s-dy*c);D[i+2]=P[i+2]-(out[i+2]-g);
+   if(j!==J.lKn&&j!==J.rKn){const d=Math.hypot(D[i],D[i+1],D[i+2]);if(d>big)big=d;}
+  }
+  X.t0=now;X.T=Math.max(HANDOVER.least,Math.min(HANDOVER.most,1.5*big/HANDOVER.ease));
+ }
+ X.rec=rec;
+ const u=X.T>0?(now-X.t0)/X.T:1;
+ if(u<1){
+  const w=1-u*u*(3-2*u),uf=Math.min(1,(now-X.t0)/Math.min(X.T,HOLD.swing)),wf=1-uf*uf*(3-2*uf);
+  const la=rxLen(out,J.lHi,J.lKn),lb=rxLen(out,J.lKn,J.lFo),ra=rxLen(out,J.rHi,J.rKn),rb=rxLen(out,J.rKn,J.rFo);
+  for(let j=0;j<JOINTS;j++){
+   const i=j*3;
+   /* a foot let down no lower than the lower of where it was drawn at the change and where it is drawn now: a foot
+      let go from 4 cm towards a swing that comes down to land would go under the ground (5 cm, the drill's runner) */
+   if(j===J.lFo||j===J.rFo){const z=out[i+2];out[i]+=D[i]*wf;out[i+1]+=D[i+1]*wf;out[i+2]=Math.max(z+D[i+2]*wf,Math.min(z,X.Z[j===J.lFo?0:1]));continue;}
+   const fw=D[i]*w,lf=D[i+1]*w;
+   out[i]+=fw*c+lf*s;out[i+1]+=fw*s-lf*c;out[i+2]+=D[i+2]*w;
+  }
+  kneeTo(out,J.lHi,J.lKn,J.lFo,la,lb);kneeTo(out,J.rHi,J.rKn,J.rFo,ra,rb);
+ }else X.T=0;
+ for(let j=0;j<JOINTS;j++){const i=j*3,dx=out[i]-x,dy=out[i+1]-y;P[i]=dx*c+dy*s;P[i+1]=dx*s-dy*c;P[i+2]=out[i+2]-g;}
+ for(let k=0;k<2;k++){const i=(k?J.rFo:J.lFo)*3;X.F[k*3]=out[i];X.F[k*3+1]=out[i+1];X.F[k*3+2]=out[i+2];}
+ X.at=now;
+}
+/* a knee between its hip and its foot, its bones a and b long, on the side of the line from hip to foot that it is on now;
+   the foot left where it is (out of reach, the knee goes on that line at the reach) */
+function kneeTo(out: any,hi: number,kn: number,fo: number,a: number,b: number){
+ const H=hi*3,K=kn*3,F=fo*3,hx=out[H],hy=out[H+1],hz=out[H+2];
+ const dx=out[F]-hx,dy=out[F+1]-hy,dz=out[F+2]-hz,d=Math.hypot(dx,dy,dz);
+ if(!(d>1e-6))return;
+ const ux=dx/d,uy=dy/d,uz=dz/d,r=Math.min(d,a+b-.004),q=(a*a-b*b+r*r)/(2*r),h=Math.sqrt(Math.max(0,a*a-q*q));
+ let px=out[K]-hx,py=out[K+1]-hy,pz=out[K+2]-hz;const pd=px*ux+py*uy+pz*uz;px-=ux*pd;py-=uy*pd;pz-=uz*pd;
+ const pl=Math.hypot(px,py,pz);if(!(pl>1e-6))return;
+ out[K]=hx+ux*q+px/pl*h;out[K+1]=hy+uy*q+py/pl*h;out[K+2]=hz+uz*q+pz/pl*h;
+}
 /* an arm to a point with its two bones `a` and `b` long (as they were before the shoulder moved), the elbow towards
    `pole` (the side of the line from shoulder to hand it bends out on) */
 function armTo(out: any,sh: any,el: any,ha: any,T: any,pole: any,a: any,b: any){
@@ -3659,7 +3982,10 @@ root.CinderRagdoll.gunWeight=gunWeight;root.CinderRagdoll.GUN_HOLD=GUN_HOLD;   /
 root.CinderRagdoll.MODELS=MODELS;root.CinderRagdoll.ROLE_MODEL=ROLE_MODEL;root.CinderRagdoll.MODEL_ALIAS=MODEL_ALIAS;root.CinderRagdoll.MODEL_LEN=MODEL_LEN;root.CinderRagdoll.modelOf=modelOf;root.CinderRagdoll.gripOf=gripOf;root.CinderRagdoll.gripHand=gripHand;root.CinderRagdoll.capsOf=capsOf;   // Drawn 7.135
 root.CinderRagdoll.clearPose=clearPose;root.CinderRagdoll.TRUNK_SHAPE=TRUNK_SHAPE;root.CinderRagdoll.trunkStd=trunkStd;root.CinderRagdoll.CLEAR=CLEAR;root.CinderRagdoll.gunFrame=gunFrame;   // Clearance 7.127
 root.CinderRagdoll.plantFeet=plantFeet;root.CinderRagdoll.FEET=FEET;root.CinderRagdoll.heelUp=FT_UP;   // Clearance 7.127: feet on the ground under them
+root.CinderRagdoll.holdFeet=holdFeet;root.CinderRagdoll.HOLD=HOLD;   // (Planted 7.400) the gait's feet held where they came down
+root.CinderRagdoll.handOverPose=handOverPose;root.CinderRagdoll.HANDOVER=HANDOVER;   // (Steps across 7.401) from the recording to the gait and back
 root.CinderRagdoll.handDown=handDown;root.CinderRagdoll.HAND_DOWN=HAND_DOWN;root.CinderRagdoll.handSpot=HD_AT;   // Rush 7.132: a hand to the ground
 root.CinderRagdoll.REST=REST;   // (On the plate 7.256) his stock rests on his carrier (REST.on)
+root.CinderRagdoll.freeArm=FREE_ARM;   // (Even keel 7.397) a free arm at rest, for In step to set off from (moves.ts)
 root.CinderRagdoll.LEG=LEG;root.CinderRagdoll.ARM=ARM;root.CinderRagdoll.standFigure=standFigure;root.CinderRagdoll.STAND_FEET=STAND_FEET;   // (The rig 7.349) the bones' lengths, for the skin's rest pose
 })(typeof globalThis!=='undefined'?globalThis:this);

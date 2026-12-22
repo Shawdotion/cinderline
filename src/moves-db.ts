@@ -2,11 +2,14 @@
    looks through for the one nearest how a man is moving and where he is going. Presentation only: it reads a file and
    does arithmetic, and nothing in it knows the battle.
 
-   WHAT IT READS. assets/moves/walk.bin, made by tools/moves/walkpack.cjs from eighty takes of two actors, forty each
-   (ACCAD's Male1, then Male2), standing, walking and running, with their starts, stops, turns, backwards and side
-   steps (11,740 frames at 30 a second; motion capture from the ACCAD Open Motion Project, The Ohio State University,
-   CC BY 3.0). The second actor is there for his pace: Male1 walks no faster than 1.18 m/s, Male2's walk is 1.65, near
-   the battle's 1.7. Little-endian: a u32, the length of a JSON header; the header; zero bytes to a multiple of four;
+   WHAT IT READS. assets/moves/walk.bin, made by tools/moves/walkpack.cjs from eighty-five takes of three actors: forty
+   each of ACCAD's Male1 and Male2, standing, walking and running, with their starts, stops, turns, backwards and side
+   steps, then five of CMU's subject 104 jogging, set off from standing, steady and brought to a stand (12,126 frames
+   at 30 a second; motion capture from the ACCAD Open Motion Project, The Ohio State University, CC BY 3.0, and from
+   the CMU Graphics Lab Motion Capture Database, mocap.cs.cmu.edu, created with funding from NSF EIA-0196217). The
+   second actor is there for his pace: Male1 walks no faster than 1.18 m/s, Male2's walk is 1.65, near the battle's
+   1.7. The third is there for a loaded man's run (A jog, 2026-12-21): the ACCAD men's steady runs go at 3.5 to 4.5
+   m/s, and he jogs at 2.7 to 3.4. Little-endian: a u32, the length of a JSON header; the header; zero bytes to a multiple of four;
    then each array its full length, frame by frame:
      joints  i16 x 45   pelvis to right foot (ragdoll.ts J 0-14), mm, in the take's own frame (x forward at its first
                         frame, y to his right, z up, from the floor under his hips there), at the game's standard man
@@ -16,8 +19,8 @@
      side    u8         the foot whose fall began the step (0 left, 1 right; 255 none)
      swing   f32 x 2    each foot's share of its swing's way over the ground (0 lifting, 1 landing; 1 while down)
    The header: {format:'cinder-moves/1', source, licence, dt, frames, joints, clips:[{name, take, actor, first, n, kind,
-   restStart, restEnd, speed, cadence, step, footfalls}], floor}; a clip's actor is 'Male1' or 'Male2' (a file made
-   before the second actor came has none, and is all Male1's).
+   restStart, restEnd, speed, cadence, step, footfalls}], floor}; a clip's actor is 'Male1', 'Male2' or 'CMU104' (a
+   file made before the second actor came has none, and is all Male1's).
 
    WHAT IT MAKES. A row is a frame: the takes' own in order, then each again mirrored (left for right: y and the facing
    negated, left and right swapped in the joints, contact, side and swing; the phase the same). Row i's mirror is row
@@ -27,7 +30,8 @@
              x the way it faces, y to his right): left foot place (3), right foot place (3), their velocities (3, 3),
              the pelvis's velocity (3), the root's place 10, 20 and 30 frames on (x, y each), its facing then (cos and
              sin of the turn from now, each), the step's phase (cos and sin of 2 pi phase; 0, 0 where he takes no step),
-             the head from the pelvis (forward and up: how he carries his trunk).
+             the head from the pelvis (forward and up: how he carries his trunk), less the recorded man's own
+             standing's (A jog, 2026-12-21: as the drawing takes it, so men built differently compare).
              Velocities are central differences in the take (one-sided at its ends) turned into the row's frame;
              places past the take's end are held at its last.
      pose    joints 0-14 in the row's own frame, metres: what is drawn
@@ -46,7 +50,7 @@
      fo                the order the search adds the features in, most telling first (FO below; speed, never the answer)
      blo/bhi, slo/shi   each run of 16 slots, and of 64: each feature's least and most over their rows (the search
              passes over a box whose nearest corner is further than the best row found)
-     and for the playback: take, frame, mirrored, actor (0 Male1, 1 Male2: a mirror is its take's actor's), phase,
+     and for the playback: take, frame, mirrored, actor (0 Male1, 1 Male2, 2 CMU104: a mirror is its take's actor's), phase,
      side, contact, swing, speed (the root's, m/s), rate (the step's own, steps/s, 0 where none) and root (x, y,
      facing in its take's frame, so a man can be moved along it).
 
@@ -73,7 +77,7 @@ const JOINTS=['pelvis','chest','head','lSh','lEl','lHa','rSh','rEl','rHa','lHi',
 const MIRROR=[0,1,2,6,7,8,3,4,5,12,13,14,9,10,11];
 const PELVIS=0,HEAD=2,LFO=11,RFO=14;
 /* the actors, numbered as a row's actor numbers them */
-const ACTORS=['Male1','Male2'];
+const ACTORS=['Male1','Male2','CMU104'];
 const NAMES=['lFoot.x','lFoot.y','lFoot.z','rFoot.x','rFoot.y','rFoot.z','lFootV.x','lFootV.y','lFootV.z','rFootV.x','rFootV.y','rFootV.z',
  'pelvisV.x','pelvisV.y','pelvisV.z','ahead10.x','ahead10.y','ahead20.x','ahead20.y','ahead30.x','ahead30.y',
  'turn10.cos','turn10.sin','turn20.cos','turn20.sin','turn30.cos','turn30.sin','phase.cos','phase.sin'];
@@ -225,6 +229,24 @@ function read(bytes: any){
    const hz=1/((e-f)*dt);
    for(let k=f;k<e;k++)rate[r0+k]=hz;
   }
+ }
+ /* (A jog, 2026-12-21) THE TRUNK AS IT IS DRAWN: the head from the pelvis less the recorded man's own standing's, as
+    the drawing takes it (moves.ts rawFig: the trunk moved as the recorded trunk moved from the recorded man's
+    standing). Two men built differently are then compared by how each carries his trunk, not by how each is built.
+    Standing, the ACCAD men's heads are 5.1 and 4.9 cm forward of their pelvises and CMU's jogger's 8.1 cm behind his
+    (his hip joints sit forward of the foot of his spine); at a steady run, 23.6, 20.4 and -2.0. Asked for the ACCAD
+    runners' carriage, every row of his jog was 25 to 30 cm out and never came near; from each man's standing they
+    are 18.5, 15.5 and 6.1 cm forward, and he is found. His standing as moves.ts takes it: over his standing takes, else the first
+    10 frames of the takes he begins at rest */
+ {
+  const nA=ACTORS.length,sf=new Float64Array(nA),su=new Float64Array(nA),sn=new Float64Array(nA),hasStand=new Uint8Array(nA);
+  const who=(c: any)=>c.actor==null?0:ACTORS.indexOf(c.actor);
+  for(const c of clips)if(c.kind==='stand')hasStand[who(c)]=1;
+  for(const c of clips){
+   const a=who(c),n=c.kind==='stand'?c.n:!hasStand[a]&&c.restStart?Math.min(10,c.n):0;
+   for(let f=0;f<n;f++){const q=(c.first+f)*NF;sf[a]+=raw[q+29];su[a]+=raw[q+30];sn[a]++;}
+  }
+  for(let r=0;r<N;r++){const a=actor[r];if(sn[a]>0){raw[r*NF+29]-=sf[a]/sn[a];raw[r*NF+30]-=su[a]/sn[a];}}
  }
  /* (In step 7.372) WHAT EACH ROW IS FOR, as the battle tells a walk from a run (locomotion.ts: by the step's rate at
     the speed, the walk's law below 2.55 steps a second and the run's from it), so that a man the battle has walking is
