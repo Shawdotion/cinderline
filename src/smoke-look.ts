@@ -404,9 +404,9 @@ vec4 walk(vec2 px,ivec2 fp){
   t0+=min(rd.z<-1e-4?over/-rd.z:1e4,14./max(length(rd.xy),1e-4));
  }
  vec3 pw=vec3(0.);float ws=0.;vec3 Slast=uSkyCol;
- /* (In the smoke) the smoke's own colour, weighed as its light is, for the lamps to light it by (below); and whether this
  /* (The sand table 7.406) the flashes' own part of it, which no roof keeps out (below) */
  vec3 Lf=vec3(0.),Flast=vec3(0.);
+ /* (In the smoke) the smoke's own colour, weighed as its light is, for the lamps to light it by (below); and whether this
     is the one light, where the flashes light each step of it */
  vec3 tw=vec3(0.),tLast=vec3(1.);bool oneL=uLookFx.x>.5&&uLook.w>0.;
  /* (One light) the sun's own part of what the walk gathers, kept apart: the one light's beam is whole, and each thing
@@ -520,7 +520,9 @@ vec4 walk(vec2 px,ivec2 fp){
      /* (In the smoke) a flash's light falls as the square of the distance, so the smoke a metre from an arc or a muzzle
         takes a hundred times what the smoke ten metres off does: each step takes its own (pointLux as a body takes it,
         bodyLux, 1.2 as the battle's light lights smoke), in the one light, where light adds as light */
+     vec3 open=Lin;
      if(oneL&&uLightCount>0)Lin+=pointLux(p,vec3(0.,0.,1.),0.,false)*1.2*uLookLux;
+     Flast=tint.rgb*(Lin-open);
      vec3 S=tint.rgb*Lin;Slast=S;tLast=tint.rgb;
      vec3 Ss=tint.rgb*(uSunCol*uSun.w*ms);SlastS=Ss;
      float Ts=exp(-sig*dl);
@@ -531,9 +533,7 @@ vec4 walk(vec2 px,ivec2 fp){
     t+=dt;
    }
    /* The rest of the way through the field's plain mean, four samples: for a ray that ran out of steps, and (7.37.3) for
-     vec3 open=Lin;
       one that stopped because it was 98% smoke already ((Plume) 95%). That one still has the smoke between there and
-     Flast=tint.rgb*(Lin-open);
       what it shows to go through; left at 2%, a door or a man thirty metres into a screen showed through it as a faint
       outline that the men, by the same law, could not see. */
    if(t<t1){

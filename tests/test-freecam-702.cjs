@@ -1,7 +1,7 @@
 /* The free camera 7.0.2: shapes and directions. free-cam.js is run in a stub page (no GL): it comes away from the map and
    from a man's eyes, its speed is its height, it never goes under the ground, its lens stays a camera's, and it goes back
-   to the eye it came from. gl-world.js's side is read from the source: the free eye before a man's, and an eye asked for
-   while it flies kept to go back to.
+   to the eye it came from. gl-world.js's side is read from the source: how near and how far is drawn set before it looks (it
+   builds its picture from them), the free eye before a man's, and an eye asked for while it flies kept to go back to.
    node tests/test-freecam-702.cjs */
 'use strict';
 const GAME = require('node:path').join(__dirname, '..', 'game');   // the game's folder: index.html and what it loads
@@ -37,7 +37,7 @@ test('1 the page loads it after the renderer and before a man\'s eyes, so its ke
  const at=f=>order.indexOf(f);
  assert.ok(at('gl-world.js')>=0&&at('gl-world.js')<at('free-cam.js')&&at('free-cam.js')<at('pov.js'),'gl-world.js, free-cam.js, pov.js');
  const src=fs.readFileSync(base+'gl-world.js','utf8');
- assert.match(src,/function camera\(\)\{\s*if\(POV\.free\.on&&povFreeCamera\(\)\)return;\s*if\(POV\.target&&povCamera\(\)\)return;/,'the free eye before a man\'s');
+ assert.match(src,/function camera\(\)\{\s*(?:\/\*(?:(?!\*\/)[\s\S])*\*\/\s*)?POV\.near=POV\.free\.on&&POV\.free\.near\|\|[^\n]*POV\.far=POV\.free\.on&&POV\.free\.far\|\|[^\n]*\n\s*if\(POV\.free\.on&&povFreeCamera\(\)\)return;\s*if\(POV\.target&&povCamera\(\)\)return;/,'its own near and far, then the free eye, and only then a man\'s');
  assert.match(src,/if\(POV\.free\.on\)\{POV\.free\.back=target\?/,'an eye asked for while it flies is kept to go back to');
 });
 

@@ -5112,10 +5112,10 @@ function sizeCanvas(){
  dprNow=d;
 }
 function camera(){
- if(POV.free.on&&povFreeCamera())return;
  /* (The sand table 7.406) how near and how far is drawn: as an eye among men needs, unless the free camera brings its own
     (sand-table.ts: from kilometres up there is nothing near, and the far side of the country is past 2,600 m) */
  POV.near=POV.free.on&&POV.free.near||.05;POV.far=POV.free.on&&POV.free.far||2600;
+ if(POV.free.on&&povFreeCamera())return;
  if(POV.target&&povCamera())return;
  POV.on=false;
  const shake=typeof blastShake==='function'?blastShake():{x:0,y:0};

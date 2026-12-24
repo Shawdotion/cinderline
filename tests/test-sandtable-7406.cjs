@@ -11,7 +11,8 @@
    - a thing lifted off the table and put back leaves everything where it was
    - a battle's own ground drawn over: its own number is that battle again, another number other luck on the same ground
    - a round of the trials is the round PLAY gives for that number
-   - smoke under a roof is lit by the room's share of the day
+   - smoke under a roof is lit by the room's share of the day, and every shader in the page is whole (one with a comment's words
+     left among its code will not compile, and the game only warns of it and draws something plainer)
    - a log no tree here ever dropped is drawn (it stopped rounds unseen), and rubble and sandbags lie inside their boxes
    The table itself (sand-table.ts and what hangs on it) runs in the page.   node tests/test-sandtable-7406.cjs */
 'use strict';
@@ -27,6 +28,8 @@ const S = CinderSim.Simulation, BASE = JSON.parse(JSON.stringify(S.settings || {
 let n = 0;
 function test(name, f) { const t = Date.now(); f(); console.log('PASS ' + name + '  (' + ((Date.now() - t) / 1000).toFixed(1) + ' s)'); n++; }
 
+/* a script with its comments blanked, line for line: what stands in one is not code, whatever it says */
+const bare = (f) => fs.readFileSync(path.join(GAME, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '));
 const settings = (o) => ({ ...JSON.parse(JSON.stringify(BASE)), ...o, aiProfile: 'tactical' });
 const start = (o, seed) => { S.settings = settings(o); const s = new S(seed); s.setAutoplay(true); return s; };
 const run = (s, secs, h) => { const end = s.time + secs; while (s.time < end - 1e-9 && !s.result) s.step(h || s.stepSeconds || 1 / 60); return s; };
@@ -188,8 +191,20 @@ test('a round of the trials is the round PLAY gives for that number', () => {
 });
 
 test('smoke under a roof takes the sky by the room\'s daylight factor, as the floor does, and its flashes whole', () => {
-  const g = fs.readFileSync(path.join(GAME, 'smoke-look.js'), 'utf8'), i = g.indexOf('vec3 E=staticLux(P,vec3(0.))+fillLux(P);'), j = g.indexOf('if(gDF<.999){vec3 f=Lf/max(1.-T,1e-4);c=(c-f)*gDF+f;}'), k = g.indexOf('c+=tw/ws*E*1.2*uLookLux;');
-  assert.ok(i > 0 && j > i && k > j, 'the factor is found, then the sun and the sky are taken by it, then the lamps are added'); assert.ok(g.includes('Flast=tint.rgb*(Lin-open);'), 'the flashes are kept apart');
+  const g = bare('smoke-look.js'), i = g.indexOf('vec3 E=staticLux(P,vec3(0.))+fillLux(P);'), j = g.indexOf('if(gDF<.999){vec3 f=Lf/max(1.-T,1e-4);c=(c-f)*gDF+f;}'), k = g.indexOf('c+=tw/ws*E*1.2*uLookLux;');
+  assert.ok(i > 0 && j > i && k > j, 'the factor is found, then the sun and the sky are taken by it, then the lamps are added');
+  let at = 0; for (const s of ['vec3 Lf=vec3(0.),Flast=vec3(0.);', 'vec3 open=Lin;', 'Lin+=pointLux(p', 'Flast=tint.rgb*(Lin-open);', 'Lf+=wgt*Flast;']) {
+    const to = g.indexOf(s, at); assert.ok(to > 0, 'the flashes are kept apart: ' + s + ' in its turn'); at = to;
+  }
+});
+
+test('every shader the page carries is whole: no words of a comment are left among its code', () => {
+  let shaders = 0;
+  for (const f of fs.readdirSync(GAME)) {
+    if (!f.endsWith('.js') || !/gl_Position|gl_FragCoord|void main *\(/.test(fs.readFileSync(path.join(GAME, f), 'utf8'))) continue;
+    const g = bare(f), k = g.indexOf('*/'); shaders++; assert.ok(k < 0, f + ' line ' + g.slice(0, k).split('\n').length + ': a comment ends there that had ended already');
+  }
+  assert.ok(shaders >= 10, 'they were looked for and found: ' + shaders + ' scripts');
 });
 
 test('a log no tree here dropped is drawn, and rubble and sandbags lie inside their boxes', () => {
