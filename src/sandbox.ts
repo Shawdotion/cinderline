@@ -230,7 +230,9 @@ const ADMIN: any={kinds:['walker','runner','bloater','pack','officer','sergeant'
  /* (At a word 7.373) the air by hand, a loose thing, a section, a vehicle and the wind: each said where it is made, below */
  'drop','jump','thing','wind','fire',
  /* the three of the infected's six kinds the tools had no button for (the pack already took any kind) */
- 'brute','crawler','screamer'],infected:['walker','runner','bloater','brute','crawler','screamer'],packMax:40,serial:0,
+ 'brute','crawler','screamer',
+ /* (By their own light 7.422) a searchlight with a man to work it (searchlight.ts) */
+ 'searchlight'],infected:['walker','runner','bloater','brute','crawler','screamer'],packMax:40,serial:0,
  /* A drop asked for by hand (P.adminDrop): the battle's own (paratroopers.ts requestDrop), by its kinds; how many go
     when nobody says, and the most a hand may ask for at once (a transport's seats: more go in aircraft in trail). */
  drops:{line:{say:'a stick on static lines',men:8,most:64},halo:{say:'a free-fall team',men:8,most:16},haho:{say:'a high-opening team',men:8,most:16},
@@ -278,7 +280,7 @@ P.adminKeep=function(mark: any,r: any,what: any){
     on the battle's lists of men and vehicles, which the marks read. */
  const e: any={what:what||r.said||'an edit',units:this.units.slice(mark.units),vehicles:(this.vehicles||[]).slice(mark.vehicles),
   squads:this.squads.slice(mark.squads),infected:(r.made||[]).filter((id: any)=>Zb!=null&&typeof id==='number'&&id>=Zb),back:r.back||null,partial:!!r.partial,
-  air:r.air||null,things:r.things||null,wind:r.wind||null};
+  air:r.air||null,things:r.things||null,wind:r.wind||null,lamps:r.lamps||null};
  if(!e.units.length&&!e.vehicles.length&&!e.infected.length&&!e.back&&!e.partial&&!e.air&&!e.things&&!e.wind)return;
  (this.adminUndos||(this.adminUndos=[])).push(e);
  if(this.adminUndos.length>200)this.adminUndos.shift();
@@ -293,6 +295,7 @@ P.adminUndo=function(){
  if(e.things&&this.thingRemove)for(const t of e.things)this.thingRemove(t);
  else if(e.things)lost+=' (the loose things stay: this battle cannot take one up)';
  if(e.wind)this.wind=e.wind;
+ if(e.lamps){for(const q of e.lamps){q.broken=q.gone=true;for(const id of [q.box,q.gen]){const o=id!=null?this.objects[id]:null;if(o){o.hp=0;o.editorRemoved=true;}}}this.rebuildSpatial?.();}
  /* Vehicles first, with no dismounting: their crews were made with them and go too. */
  for(const v of e.vehicles){if(v.police&&v.police.light)v.police.light.on=false;v.alive=false;v.hp=0;v.editorRemoved=true;v.path=[];}
  for(const u of e.units){u.alive=false;u.dead=false;u.editorRemoved=true;u.unmanned=true;u.path=[];u.mountTarget=null;}
@@ -344,6 +347,20 @@ P.adminSpawnNow=function(spec: any){
   log(kind);return{ok:true,made,said:kind==='gunshot'?'A shot, there.':'A scream, there.'};
  }
  if(kind==='remove')return this.adminRemove(at,log);
+ /* (By their own light 7.422) it looks toward the nearest of the other side, or the middle of the map; its man is six metres off, out of its glare */
+ if(kind==='searchlight'){
+  if(!this.placeSearchlight||!S.searchlightModel.on)return{error:'The searchlights are switched off.'};
+  if(this.blocked(x,y,1.3))return{error:'No room for it there.'};
+  const team=+spec.team===1?1:0;let to: any={x:this.map.w/2,y:this.map.h/2},bd=Infinity;
+  for(const u of this.units)if(u.alive&&!u.civ&&u.team!==team){const d=Math.hypot(u.x-x,u.y-y);if(d<bd&&d>5){bd=d;to=u;}}
+  const face=Math.hypot(to.x-x,to.y-y)>1?CinderDMath.atan2(to.y-y,to.x-x):0,c=CinderDMath.cos(face),s=CinderDMath.sin(face),key='SANDBOX '+(team?'RED':'BLUE')+' LIGHT '+k;
+  const p=this.standable({x:x-c*2+s*6,y:y-s*2-c*6}),q=this.placeSearchlight(at,face,{team,set:true});
+  if(!q)return{error:'No room for it there.'};
+  this.squads.push({key,team,type:'ASSAULT',initial:1,index:this.squads.length,aggression:0,flankSign:1,placed:{x:p.x,y:p.y},behavior:'hold',sandbox:true,noMerge:true});
+  const u=this.newInfantry(team,'RIFLE',key,p);u.sandboxBehavior='hold';u.angle=face;made.push(u.id);
+  this.resetCommandNet?.();const said=(team?'A red':'A blue')+' searchlight, and a man to work it from six metres off. It burns when it is dark.';log(said);
+  return{ok:true,made,said,lamps:[q]};
+ }
  if(S.airDefence?.known(kind)){
   const error=S.airDefence.room(this,kind,at);if(error)return{error};
   const team=+spec.team===1?1:0,v=S.airDefence.place(this,kind,team,at,'party-'+k);

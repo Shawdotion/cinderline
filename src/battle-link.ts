@@ -52,6 +52,7 @@
     watch(ids: number[]): void;
     ask(view: string, args?: any): Promise<any>;
     frame(now: number): { steps: number; ms: number };
+    release?(): Worker;             // (Already fought 7.407) the thread itself, to one who hears it and stops it from now on
     stop(): void;
   }
 
@@ -138,6 +139,7 @@
           return new Promise((ok, fail) => { asks.set(id, { ok, fail }); worker.postMessage({ t: 'ask', id, view, args }); });
         },
         frame() { return { steps: 0, ms: 0 }; },   // the worker paces itself
+        release() { worker.onmessage = worker.onerror = null; return worker; },
         stop() { try { worker.postMessage({ t: 'stop' }); } catch (e) { /* gone */ } setTimeout(() => { try { worker.terminate(); } catch (e) { /* gone */ } }, 1000); prewarmSoon(); },
       };
       worker.onerror = (e: ErrorEvent) => {

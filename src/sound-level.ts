@@ -46,7 +46,8 @@ const SND: any={
  /* Report peaks at a metre, dB, by the weapon's `sound` key (soundscape.js SHOT; that file is the page's). Police and
     town arms (police-arms.js) add theirs here by the same key. */
  peaks:{m9_9mm:154,m4a1_556:157,m249_556:157,m240b_762:160,m110_762:160,m2hb_127:166,mk19_40:150,
-  falconet_30:176,culverin_120:188,launcher_placeholder:172},
+  falconet_30:176,culverin_120:188,launcher_placeholder:172,
+  torus1:150},                // (Sparks) the plasma carbine: a pistol's energy let go in an arc, and no gas behind it (EST)
  /* By kind when the weapon is not known: the soundscape's own (LEVEL) for a rifle, a machine gun, a pistol. */
  peakByType:{rifle:157,mg:158,pistol:154,cannon:178},
  shortReport:13,           // dB: a report's tenth of a second against a second's average (61-sound §2.1)

@@ -62,9 +62,12 @@ function digest(s){
 function digests(s,secs){const out=[];let next=s.time+5;run(s,secs,x=>{if(x.time>=next-1e-9){out.push(Math.round(x.time)+':'+digest(x).slice(0,12));next+=5;}});return out;}
 
 /* What a call can leave behind: a man's own fields, his person's, his crew, his heart, his vehicle's systems, and the dice. */
-function shallow(o){if(!o||typeof o!=='object')return o;const r=new Map();for(const k of Object.keys(o))r.set(k,o[k]);return r;}
+function shallow(o,but){if(!o||typeof o!=='object')return o;const r=new Map();for(const k of Object.keys(o))if(!but||typeof but.has!=='function'||!but.has(k))r.set(k,o[k]);return r;}
 function same(a,b){if(!(a instanceof Map)||!(b instanceof Map))return Object.is(a,b);if(a.size!==b.size)return false;for(const [k,v] of a)if(!b.has(k)||!Object.is(v,b.get(k)))return false;return true;}
-function trace(s,u){return{seed:s.seed,dice:s._dice?s._dice.s:null,u:shallow(u),person:shallow(u.person),crew:u.crew,crewP:Array.isArray(u.crew)?u.crew.map(shallow):null,heart:u._heart,systems:shallow(u.systems)};}
+/* (the light on a man is kept with the tick and where he stood when it was asked, flares.ts luxOn, and the room he is in likewise,
+   strongpoints.ts roomAt: the same whoever asks first, so nothing a call can leave undone) */
+const KEPT=new Set(['_lxT','_lxE','_lxF','_lxX','_lxY','_lxP','_rmT','_rmX','_rmY','_rm']);
+function trace(s,u){return{seed:s.seed,dice:s._dice?s._dice.s:null,u:shallow(u,KEPT),person:shallow(u.person),crew:u.crew,crewP:Array.isArray(u.crew)?u.crew.map(shallow):null,heart:u._heart,systems:shallow(u.systems)};}
 function differs(a,b){
  if(!Object.is(a.seed,b.seed)||!Object.is(a.dice,b.dice))return'the dice';
  if(!same(a.u,b.u)){for(const [k,v] of a.u)if(!b.u.has(k)||!Object.is(v,b.u.get(k)))return'u.'+k;for(const k of b.u.keys())if(!a.u.has(k))return'u.'+k+' (new)';}

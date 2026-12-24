@@ -318,7 +318,7 @@ if(baseLux)P.luxAt=function(p: any,skipFlares: any){
  const I=this.interiorAt(p.x,p.y,p.z);
  if(!I)return baseLux.call(this,p,skipFlares);
  /* the sky (and a flare's light, which comes in the same windows) times the factor, the lamps, and the rest as they were */
- const sky=this.ambientLux(),all=baseLux.call(this,p,skipFlares),flare=!skipFlares&&this.flareLux?this.flareLux(p):0;
+ this._skyOpen=true;const sky=this.ambientLux(),all=baseLux.call(this,p,skipFlares);this._skyOpen=false;const flare=!skipFlares&&this.flareLux?this.flareLux(p):0;
  /* (Glass and windows) upstairs, the street's map of the light (power.ts staticLux: lamps and floods at a man's chest
     over the ground) is the ground floor's, not this storey's; its own rooms' bulbs are in I.lamp */
  const st=I.s>0&&this.staticLux?this.staticLux(p):0;
@@ -352,6 +352,7 @@ if(S.soldierShape)S.soldierShape.fields.push('_adaptLv','_adaptLvAt');
    where the light is his infrared. Off again outside, or when the room is lit enough to see by. */
 IL.torch={level:.74};
 function weaponLights(sim: any){
+ if(S.lampKitModel&&S.lampKitModel.on===true&&S.beamModel&&S.beamModel.on===true)return;   /* (By their own light 7.422) lamp-kit.ts has this rule */
  let changed=false;
  for(const u of sim.units){
   if(!u.alive||u.vehicle||u.zombie||u.pw)continue;

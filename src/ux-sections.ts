@@ -50,6 +50,17 @@ function why(sec: any,node: any){
 
 /* One section as the card reads it, from the page's battle or one given. Quiet glass (glass.js) draws its ring from the
    same reading, so the card and the ring cannot disagree about a section, and test-glass can read a battle in node. */
+/* (Already fought 7.407) the men by squad, gathered once for all the cards of a refresh: each card walked every man in the battle
+   for its own (held 30 ms at most, since a man may be given another squad while the battle is held) */
+const BY: any={sim:null,tick:-1,n:-1,at:-1,map:new Map<any,any[]>()};
+function menOf(s: any,key: any): any[]{
+ const t=performance.now();
+ if(BY.sim!==s||BY.tick!==s.tick||BY.n!==s.units.length||!(t-BY.at<30)){
+  BY.sim=s;BY.at=t;BY.tick=s.tick;BY.n=s.units.length;BY.map=new Map();
+  for(const u of s.units)if(!u.zombie){const L=BY.map.get(u.squad);if(L)L.push(u);else BY.map.set(u.squad,[u]);}
+ }
+ return (BY.map.get(key)||[]).slice();
+}
 function read(key: any,s?: any){
  s=s||(typeof sim!=='undefined'?sim:null);
  if(!s||!s.squads)return null;
@@ -57,7 +68,7 @@ function read(key: any,s?: any){
  /* (Word of command 7.380) red's too, when red is the player's or he is watching */
  if(!squad||squad.team&&!(s.playerHolds?s.playerHolds(squad.team)||!!s.autoplay:false))return null;
  const sec=s.sectionAI&&s.sectionAI[key];
- const all=s.units.filter((u: any)=>u.squad===key&&!u.zombie);
+ const all=menOf(s,key);
  const men=all.filter((u: any)=>u.alive&&!u.editorRemoved||s.embarked&&s.embarked(u));
  const initial=Math.max(1,squad.initial||all.length);
  const pinned=men.filter((u: any)=>u.pinned||u.suppression>.7).length;

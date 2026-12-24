@@ -821,6 +821,7 @@ uniform vec2 uWind[6];  // each layer's drift since the last picture (m east, no
 uniform vec4 uTq;       // -; the box's widening (share of its range) and its floor; the depth that parts two clouds (share)
 uniform vec4 uRx;       // (round four's fixer) a walked pixel's share of its new walk now; the eye's move since the last picture over the angle a pixel spans (m); the box's widening where the history holds (the picture's units); -
 uniform float uKeep;    // (7.41.1's fixer) a still eye's history kept where no corner sees cloud (1) or not
+uniform float uExK;     // (As dark as it is 7.421) the picture's exposure now over the last picture's, as the picture has light (to the 1/2.2)
 layout(location=0)out vec4 oA;
 layout(location=1)out vec4 oB;
 /* (round four's fixer) The history read where its point fell by Catmull-Rom's cubic, from five bilinear reads (the corner
@@ -878,6 +879,7 @@ void main(){
   vec2 hp=vec2(p)+.5+(c.xy/c.w-c0.xy/c0.w)*.5*uFull;
   if(c.w>0.&&c0.w>0.&&all(greaterThanEqual(hp,vec2(.5)))&&all(lessThanEqual(hp,uFull-.5))){
    vec4 hA=uRx.w>.5?histAt(uHA,hp):textureLod(uHA,hp/uHTex,0.),hB=uRx.w>.5?histAt(uHB,hp):textureLod(uHB,hp/uHTex,0.);
+   hA.rgb*=uExK;hB.rgb*=uExK;
    /* (round four's fixer) The box is there for what the history cannot know: a cloud seen from another place, whose
       point the depth of a corner may have put wrong (the eye's move over the depth, against a cloud at any other, is how
       far wrong at most, in pixels). Where that is under a tenth of a pixel (a turn of the camera alone, which brings the
@@ -1807,6 +1809,9 @@ function draw(gl: any,V: any,L: any,hooks: any){
   gl.uniformMatrix4fv(q.uInv,false,U.inv);gl.uniformMatrix4fv(q.uPrev,false,K.vpc);gl.uniformMatrix4fv(q.uCur,false,U.vpc);gl.uniform3fv(q.uEye,V.eye);gl.uniform2fv(q.uWind,UB.wind);
   gl.uniform4f(q.uTq,HT.take,HT.widen,HT.floor,HT.part);
   {const v=Math.floor(Math.max(0,(K.still||0)-1)/(S*S)),take=HT.freeze?0:Math.max(HT.min??HT.take,Math.min(K.fromCut?1:HT.take,1/(2+v)));gl.uniform4f(q.uRx,take,have?moved/(R*pix):0,HT.open??0,HT.cubic===false?0:1);gl.uniform1f(q.uKeep,HT.keep===false?0:1);}
+  /* (As dark as it is 7.421) a lamp switched on takes the eye down ten thousand times over in a moment: the history was lit through the
+     eye of the picture before, and stood out block by block till each pixel had been walked again */
+  {const ex=hooks.expo>0?hooks.expo:1;gl.uniform1f(q.uExK,K.expo>0?Math.pow(ex/K.expo,1/2.2):1);K.expo=ex;}
   for(let i=0;i<2;i++){gl.activeTexture(gl.TEXTURE10+i);gl.bindTexture(gl.TEXTURE_2D,Fr.tex[i]);gl.uniform1i(q[['uFP','uFT'][i]],10+i);}
   for(let i=0;i<2;i++){gl.activeTexture(gl.TEXTURE13+i);gl.bindTexture(gl.TEXTURE_2D,H.tex[i]);gl.uniform1i(q[['uHA','uHB'][i]],13+i);}
   stg(gl,X,'resolve',1);gl.drawArrays(gl.TRIANGLES,0,3);stg(gl,X,'resolve',0);
@@ -1858,13 +1863,24 @@ LOOK.forget=()=>{for(const K of KEEPS){K.qb=0;K.ql=0;K.res=0;K.cost=0;K.since=0;
    minute's column. */
 const BL: any={sim:null,t:-1,L:null,tc:-1,cells:null,F:null,light:null,lightL:null,lightTh:null,lightSky:null};
 const BAND_KM=22;
+/* the one light's figures where the moon is what lights the cloud (gl-world.ts oneResolve), else null */
+function moonLit(){
+ const G=root.CinderGL&&root.CinderGL.look,s=G&&G.on&&G.one&&G.spec;
+ return s&&s.body==='moon'&&s.el<-8&&s.moonEl>-1?s:null;
+}
 function battleLook(sim: any){
  const C=CL();if(!C)return null;
  const st=C.place(sim);if(!st)return null;
  const tw=st.t0+(sim.time||0),F=C.field(sim);
- if(BL.sim!==sim||Math.abs(tw-BL.t)>=.1||!BL.L||BL.L.field!==F){
-  const fresh=BL.sim!==sim||BL.F!==F||!BL.cells||Math.abs(tw-BL.tc)>=.5;
-  BL.L=C.look(F,tw,{radiusKm:BAND_KM,cells:fresh?null:BL.cells});
+ /* (As dark as it is 7.421) By night the cloud's light is the moon's, once the sun is far enough down to have left the high cloud
+    too: the look is made with the moon where the sun would be, so the walk, the clouds' shadows on each other and theirs
+    on the ground are all along its beam. Before, a moonlit cloud was lit by a sun under the horizon, and stood black
+    against the sky. */
+ const Ms=moonLit(),mk=Ms?1:0;
+ if(BL.sim!==sim||Math.abs(tw-BL.t)>=.1||!BL.L||BL.L.field!==F||BL.moon!==mk){
+  const fresh=BL.sim!==sim||BL.F!==F||!BL.cells||Math.abs(tw-BL.tc)>=.5||BL.moon!==mk;
+  BL.L=C.look(F,tw,{radiusKm:BAND_KM,cells:fresh?null:BL.cells});BL.moon=mk;
+  if(Ms){const el=Math.max(1,Ms.moonEl)*Math.PI/180,az=Ms.moonAz*Math.PI/180,ce=Math.cos(el);BL.L!.sun=[Math.sin(az)*ce,Math.cos(az)*ce,Math.sin(el)];BL.L!.sunEl=Ms.moonEl;BL.L!.sunAz=Ms.moonAz;}
   if(fresh){BL.cells=BL.L!.cells;BL.tc=tw;BL.F=F;}
   BL.L!.far=BL.far=farOf(BL.sim!==sim?null:BL.far,F,BL.L,tw,BAND_KM,FAR_KM);
   if(BL.sim!==sim)LOOK.forget();
@@ -1915,13 +1931,19 @@ function battleLight(L: any,POV: any,thermal: any){
     base as the ground has them, the air between the same air. All through the eye's one exposure, so none of the fits
     below is asked for, and the cloud's colour is given to the picture as its value (GW_HOOK finishCloud). */
  const GLk=root.CinderGL&&root.CinderGL.look,SLm=root.CinderSkylight;
- const one=!thermal&&GLk&&GLk.on&&GLk.one&&GLk.lg&&GLk.spec&&GLk.spec.body==='sun'&&SLm?GLk.lg:null;
+ /* (As dark as it is 7.421) and by the moon as by the sun: the same beam through the same air, by the moon's colour, its phase and
+    how near it is; and with neither, by the sky alone */
+ const one=!thermal&&GLk&&GLk.on&&GLk.one&&GLk.lg&&GLk.spec&&SLm?GLk.lg:null;
  GW_HOOK.one=!!one;
+ /* (As dark as it is 7.421) by night the picture is lifted for the eye after it is drawn (eye-fx.ts), by far more than eight bits
+    hold: a dark cloud kept in them came up as the walk's own dither. Then its history is kept in half floats. */
+ GW_HOOK.hdr=!!one&&GLk.spec.el<-4;GW_HOOK.expo=one?GLk.expo:1;
  /* (worked once a look, a tenth of a second of the cloud's clock, not once a frame) */
- if(BL.light&&BL.lightL===L&&BL.lightTh===thermal&&BL.lightOne===one&&(one||BL.lightSky&&BL.lightSky[0]===sky[0]&&BL.lightSky[1]===sky[1]&&BL.lightSky[2]===sky[2]))return BL.light;
+ if(BL.light&&BL.lightL===L&&BL.lightTh===thermal&&BL.lightOne===one&&BL.lightEx===GW_HOOK.expo&&(one||BL.lightSky&&BL.lightSky[0]===sky[0]&&BL.lightSky[1]===sky[1]&&BL.lightSky[2]===sky[2]))return BL.light;
  let out;
  if(one){
-  const lux=GLk.lux,el=GLk.spec.el,A=one.air,s3=[0,0,0];
+  const Ms=moonLit(),km=Ms&&SLm.moonF?SLm.moonF(Ms.moon)*(Ms.moonGain!=null?Ms.moonGain:1):1;
+  const lux=Ms&&SLm.MOON?GLk.lux.map((v: any,c: any)=>v*SLm.MOON[c]*km):GLk.lux,el=Ms?Ms.moonEl:GLk.spec.el,A=one.air,s3=[0,0,0];
   out={sunAt:(h: any)=>{SLm.sunE(A,el,h,s3);return[s3[0]*lux[0],s3[1]*lux[1],s3[2]*lux[2]];},
    amb:GLk.up.map((v: any)=>v/LIGHT.sky),gnd:(GLk.gndSky||GLk.down).map((v: any)=>v/LIGHT.gnd),hor:GLk.hor.slice(),vis:1/(A.kR[1]+.3*A.kA[1])};
   LOOK.stats.exposure=+GLk.expo.toFixed(2);
@@ -1956,7 +1978,8 @@ function battleLight(L: any,POV: any,thermal: any){
   LOOK.stats.groundShare=+share.toFixed(3);
   out={sunAt,amb,hor:sky,gnd,vis:3.5e4};
  }
- BL.light=out;BL.lightL=L;BL.lightTh=thermal;BL.lightOne=one;BL.lightSky=[sky[0],sky[1],sky[2]];
+ BL.light=out;BL.lightL=L;BL.lightTh=thermal;BL.lightOne=one;BL.lightEx=GW_HOOK.expo;   // (what it holds is light by that exposure: a lamp switched on in a held battle left the sky as bright as before it)
+ BL.lightSky=[sky[0],sky[1],sky[2]];
  return out;
 }
 /* whether the battle is at dusk (its picture then darkened by the dusk fill) */

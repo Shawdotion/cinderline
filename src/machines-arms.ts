@@ -288,9 +288,9 @@ function rotaryShoot(sim: any,u: any,target: any){
  }
  u._sawAt=sim.time;
  A.rotaryRounds+=n;if(n>A.rotaryMaxStep)A.rotaryMaxStep=n;
- /* Six barrels share the heat malfunctions.js put into one barrel for each round. */
+ /* Six barrels share the heat malfunctions.js put into one barrel for each round. (barrels.ts shares it itself.) */
  const M=S.mishapModel;
- if(M&&M.barrel&&u.barrelHeat>0)u.barrelHeat=Math.max(0,u.barrelHeat-n*M.barrel.perRound*(1-1/(w.barrels||1)));
+ if(M&&M.barrel&&u.barrelHeat>0&&!(S.barrelModel&&S.barrelModel.on))u.barrelHeat=Math.max(0,u.barrelHeat-n*M.barrel.perRound*(1-1/(w.barrels||1)));
 }
 const baseShoot=P.shoot;
 P.shoot=function(u: any,target: any){

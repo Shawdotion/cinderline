@@ -351,9 +351,19 @@
     const L = Math.max(1e-6, Lbar);
     return { sat: clamp(Math.pow(L / SCREEN, 1 / 24), 0.68, 1.2), con: 1 + 0.08 * clamp(Math.log10(L / SCREEN) / 1.7, 0, 1) };
   }
+  /* (As dark as it is 7.421) That key stops falling at 0.03: held there, every night was given the same dark grey whatever its sky,
+     a full moon's and a wood's under cloud alike, two million times the light of one for the other. In the rods' range the
+     picture goes by what can be SEEN there instead (eyesight.ts gain: the least step an eye could see in that light is the
+     least the player can see on the screen), so a full moon is a dim picture with its shadows in it and a night under cloud
+     is black; in good light it goes by how bright it looks, as above; and the one is handed to the other, in the logarithm,
+     between SIGHT.lo and SIGHT.hi (log10 cd/m2). S.nightModel.on false: the old key alone. */
+  const SIGHT = { on: true, lo: -2, hi: 2 };
   function adapt(Lbar: number): number {
-    const R = REF(), L = Math.max(1e-6, Lbar);
-    return (keyOf(L) / keyOf(R.Lbar)) * (R.Lbar / L);
+    const R = REF(), L = Math.max(1e-6, Lbar), day = (keyOf(L) / keyOf(R.Lbar)) * (R.Lbar / L), EY = root.CinderEyesight, DM = root.CinderDMath;
+    const NL = root.CinderNightLight;
+    if (!SIGHT.on || !EY || !EY.gain || (NL && NL.model.on === false)) return day;
+    const x = clamp((DM.log10(L) - SIGHT.lo) / (SIGHT.hi - SIGHT.lo), 0, 1), w = x * x * (3 - 2 * x);
+    return w >= 1 ? day : DM.exp((1 - w) * DM.ln(EY.gain(L) * R.lux / PI) + w * DM.ln(day));
   }
 
   /* ---- all a picture needs ------------------------------------------------------------------------------------------
@@ -393,6 +403,7 @@
        lux     what a light meter on level ground would read: {sun, sky, all}; skyL the zenith's luminance (cd/m2) */
   const SUN_OMEGA = 6.794e-5;
   const AURORA = [0.3, 1.25, 0.2];   /* an aurora's light on the ground, by colour, its luminance one (EST: the green line, a little of the red and the violet) */
+  const GRASS = [0.095, 0.1, 0.06];
   let LAST: any = null, LASTKEY = '';
   function light(spec: any): any {
     const A: Air = spec.air && spec.air.kR ? spec.air : air(spec.air), h = Math.max(0, spec.h || 0), R = REF();
@@ -449,7 +460,9 @@
     const sb = Math.max(0, Math.sin(bodyEl * RAD));
     if (cover > 0) {
       const Td = 1 / (1 + 0.75 * tau * (1 - 0.85)), k = 1 - cover;
-      const Eo = [0, 1, 2].map((c) => (sunP[c] * sb + upP[c]) * Td), Lz = Eo.map((v) => 9 * v / (7 * PI));
+      /* What the country sends back up, the deck sends most of down again, 1 / (1 - ground x cloud) times over: reckoned against
+         grass, so nothing changes there; over snow a covered sky is twice as bright (night-light.ts has the men's share of it) */
+      const Eo = [0, 1, 2].map((c) => (sunP[c] * sb + upP[c]) * Td * (1 - GRASS[c] * (1 - Td)) / (1 - Math.min(0.9, A.alb[c]) * (1 - Td))), Lz = Eo.map((v) => 9 * v / (7 * PI));
       for (let j = 0; j < H; j++) { const g = (1 + 2 * Math.sin(rowEl(j))) / 3; for (let i = 0; i < W; i++) { const o = (j * W + i) * 4; for (let c = 0; c < 3; c++) lutP[o + c] = lutP[o + c] * k + Lz[c] * g * cover; } }
       for (let c = 0; c < 3; c++) {
         /* an upright face under the overcast sky has 0.396 of what level ground has (the CIE's sky, gathered) */
@@ -517,7 +530,7 @@
     }
     return Math.max(EYE_FLOOR, Math.pow(10, Math.max(eye.lc, eye.lr)));
   }
-  const api = { air, sunE, sky, light, adapt, appear, keyOf, visOfRh, beamShare, shadowShare, REF, depths, betaOf, rowEl, W, H, LAM, TAU_R, E0, HR, HA, W_A, G_A, ELS,
+  const api = { air, sunE, sky, light, adapt, SIGHT, appear, keyOf, visOfRh, beamShare, shadowShare, REF, depths, betaOf, rowEl, W, H, LAM, TAU_R, E0, HR, HA, W_A, G_A, ELS,
     moonFor, moonF, eyeStep, EYE_FLOOR, FLOOR, MOON, LUM };
   root.CinderSkylight = api;
   if (typeof module !== 'undefined') module.exports = api;

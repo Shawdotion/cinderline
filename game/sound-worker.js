@@ -83,7 +83,9 @@ function shout(o     ){
  const V=root.CinderRadioVoice;if(!V||!V.renderSpeech)return new Float32Array(0);
  return A().dsp.norm(V.renderSpeech('HELP!',{sampleRate:o.sampleRate,id:'shout-'+o.variation,stress:1,formantOnly:true}),.8);
 }
-const STANDIN     ={siren:{takes:2,make:siren},click:{takes:3,make:click},ramp:{takes:2,make:ramp},taser:{takes:2,make:taser},
+/* (Sparks) a plasma bolt's strike and the carbine blowing its heat out (gunaudio.js renderBoil, renderVent) */
+const boil=(o     )=>A().renderBoil(o),vent=(o     )=>A().renderVent(o);
+const STANDIN     ={boil:{takes:5,make:boil},vent:{takes:3,make:vent},siren:{takes:2,make:siren},click:{takes:3,make:click},ramp:{takes:2,make:ramp},taser:{takes:2,make:taser},
  breach:{takes:3,make:breach},shout:{takes:2,make:shout}};
 
 /* ---- the renders: the Player's own, take for take ----------------------------------------------------------------- */

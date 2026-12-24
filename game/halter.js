@@ -983,6 +983,8 @@
     }
     for (let i = recs.length - 1; i >= 0; i--) {
       const rec = recs[i];
+      /* (Hands full 7.410) never said, or half said as he went down: that net has not been told, and another man tells it */
+      if (S.saidAt(rec) == null) { delete nets[rec.net]; recs.splice(i, 1); continue; }
       /* (cut off: the handset put down for something more pressing; it is said again when his hands are free, hands.ts) */
       if (!Number.isFinite(rec.time)) { if (sim.time - (rec._made || 0) > 30) { delete nets[rec.net]; recs.splice(i, 1); } continue; }
       if (sim.time < rec.time + rec.seconds) continue;

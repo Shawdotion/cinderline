@@ -179,22 +179,22 @@
     sum(sim, l.x, l.y, l.z, (ux, uy, uz) => cand(l, ux, uy, uz), o);
     return o;
   }
-  /* (Town lights 7.332) A MACHINE'S DIPPED BEAMS. The beam is a fan 20 degrees either side of the heading and a few
+  /* (Town lights 7.332) A MACHINE'S DIPPED BEAMS. The beam is a fan some 60 degrees either side of the heading and a few
      degrees deep, far finer than the bearings and heights the lamps' sum is taken at (16 bearings, the first height
-     3.6 degrees down), so it has a sum of its own: the law (traffic.ts beamCd) over a degree by a quarter of a degree,
+     3.6 degrees down), so it has a sum of its own: the law (traffic.ts beamCd) over two degrees by a quarter of a degree,
      once, for a beam of one candela (it is the same about any heading). What goes below the level lands on the road.
      What goes above it goes to its band of height, or to the walls where the skyline along the heading stands over
      it (and so lands). */
   let BEAM      = null;
   function beamUnit(TRF     )      {
-    const L = TRF.model.lamps, k = L.dip + '|' + L.fall + '|' + L.stray + '|' + L.strayFall;
+    const L = TRF.model.lamps, k = [L.dip, L.edge, L.kink, L.step, L.share, L.wide, L.fall, L.flood, L.sink, L.stray, L.strayFall, L.strayWide].join('|');
     if (BEAM && BEAM.k === k) return BEAM;
-    const dh = 1 * RAD, de = 0.25 * RAD, up             = [];
+    const dh = 2 * RAD, de = 0.25 * RAD, up             = [];
     let down = 0;
     for (let e = -89.875; e < 90; e += 0.25) {
       const ce = DM.cos(e * RAD), se = DM.sin(e * RAD);
       let s = 0;
-      for (let h = -20.5; h <= 20.5; h += 1) s += TRF.beamCd(1, 1, 0, ce * DM.cos(h * RAD), ce * DM.sin(h * RAD), se) * ce * dh * de;
+      for (let h = -65; h <= 65; h += 2) s += TRF.beamCd(1, 1, 0, ce * DM.cos(h * RAD), ce * DM.sin(h * RAD), se) * ce * dh * de;
       if (!(s > 0)) continue;
       if (e < 0) down += s; else up.push([se, se / Math.max(1e-9, ce), s]);
     }

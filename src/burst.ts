@@ -54,6 +54,7 @@
     rho: 1600,                     // kg/m^3 of earth thrown
     plume: 7,                      // m per kg^(1/3): how high a loam's thrown earth goes (EST, footage)
     upFines: .2,                   // share of the earth's fines carried up with the cloud
+    burn: { tau: .05, perW3: .045 }, // s: its fire's time to go out; its soot is what the fire leaves, and is seen as it goes (EST)
     kappa: { soot: 4, fines: .6 }, // m^2 of extinction a gramme: soot in a fireball's coarse flakes, an earth's fines (EST)
     surge: { tau: .16, perW3: .025 }, // s: the skirt's time to slow, r = Rg (1 - e^(-t/tau)) (EST, footage: a 155 mm's at 15 m in 0.4 s)
     dust: { soil: 1.8, plough: 1.6, sand: 2.4, rubble: 1.4, gravel: .8, ballast: .8, pebbles: .6, grass: .6, meadow: .5, forest: .4,
@@ -92,7 +93,7 @@
     const Rg = air ? (z - g < Rs ? Math.sqrt(Rs * Rs - (z - g) * (z - g)) : 0) : Rs;
     const E = BU.heat * 4.18e6 * W, B = 9.81 * E / (1.2 * 1005 * 288);
     const fall = S.burstFall ? S.burstFall(p) : null;
-    return { x: p.x, y: p.y, z, g, hob, W, k, w3, ground: f.ground, snow: f.snow || 0, wet: f.wet || 0, water: (f.water || 0) > .3, indoor: !!f.indoor,
+    return { id: 0, x: p.x, y: p.y, z, g, hob, W, k, w3, ground: f.ground, snow: f.snow || 0, wet: f.wet || 0, water: (f.water || 0) > .3, indoor: !!f.indoor,
       air, crater, fall, at: sim.time, Rfb: BU.fireball * w3, Rs, Rg, B, dob, lam, Wt,
       /* the earth thrown: a loam's 7 m a kg^(1/3) of the whole charge, higher from under the ground (EST: the column a
          buried charge throws, 1 + 1.2 lambda / (lambda + 0.3), 57 m for a 500 lb bomb two metres down) */
@@ -120,7 +121,7 @@
     const SF = S.smokeFieldModel, field = !!(sim.smokeAdd && SF && SF.on === true);
     if (field) {
       /* its soot that stays low, where it burst on the ground (a burst in the air keeps all its soot up in its ball) */
-      if (!b.air) later(sim, 0, 'burstSoot', b.x, b.y, b.soot * (1 - BU.sootUp), clamp(b.Rfb * 1.5, 1, 8));
+      if (!b.air) later(sim, BU.burn.tau + BU.burn.perW3 * b.w3, 'burstSoot', b.x, b.y, b.soot * (1 - BU.sootUp), clamp(b.Rfb * 1.5, 1, 8));
       /* the skirt: dust lifted off the ground out to Rg, laid as the gun's blast dust is, a middle and a ring */
       if (!b.water && !b.indoor && b.Rg > 1) {
         const snow = b.snow > .02, per = snow ? 1.8 : (BU.dust[b.ground] != null ? BU.dust[b.ground] : 1) * (1 - .6 * clamp(b.wet, 0, 1));
@@ -170,7 +171,7 @@
         for (const [f, wfac, share] of parts) {
           const owner: any = {};
           A.lay(sim, owner, 'burst', b.x, b.y, b.z, b.x, b.y, b.z, up * share, 0, { s0: Math.max(.6, b.Rfb * .8 * wfac), kappa,
-            thermal: { B: b.B, t0: sim.time, z0: b.z, alpha: BU.alpha, f, w: wfac }, colour: col });
+            thermal: { B: b.B, t0: sim.time, z0: b.z, alpha: BU.alpha, f, w: wfac, burn: BU.burn.tau + BU.burn.perW3 * b.w3 }, colour: col });
         }
         b.kappa = kappa;
         BU.stats.aloft++;
@@ -184,7 +185,7 @@
   }
 
   const baseSetup = P.setup;
-  P.setup = function (this: any): any { const r = baseSetup.apply(this, arguments); this.bursts = []; this.burstFeeds = []; return r; };
+  P.setup = function (this: any): any { const r = baseSetup.apply(this, arguments); this.bursts = []; this.burstNo = 0; this.burstFeeds = []; return r; };
   /* what a burst has yet to lay, laid when it is due */
   if (root.CinderEngine) root.CinderEngine.system({
     name: 'burst.feed', reads: ['burstFeeds'], writes: ['smoke'], phase: 'end',
@@ -205,6 +206,7 @@
       const b = burstOf(this, p);
       feed(this, b);
       const L = this.bursts || (this.bursts = []);
+      b.id = this.burstNo = (this.burstNo | 0) + 1;   // (its own number, by which a page that shows the battle from elsewhere is sent it)
       L.push(b); if (L.length > BU.keep) L.shift();
       BU.stats.bursts++; if (b.air) BU.stats.air++; if (b.water) BU.stats.water++; if (b.indoor) BU.stats.indoor++;
     }

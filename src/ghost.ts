@@ -43,6 +43,10 @@
      (canopy-fx.ts); nothing for every man who is not on a parachute.
      (Marching order 7.386) And his bag and his lean under it (loads.ts): which pack his dress draws, how far he leans, and
      whether his warm layer is on (his clothes drawn the thicker for it).
+     (Gunsmoke 7.405) And his barrel's heat (barrels.ts), which changes only as he fires: the page draws the smoke and the
+     shimmer off it.
+     (By their own light 7.422) And his lamp: whether it is lit, which it is, whether it is red or held in his hand, and where he turns it
+     (lamp-kit.ts lampPlace): the page works out its beam from them, and it moves with him.
      (Over the top 7.394) And what his solid body was moved by while he goes over something (flesh-men.ts u._tvb), which
      the page adds to the pose it draws him in every frame; null for every man not going over something. */
   GH.man = GH.man || `id alive x y weaponId squad weapon drillTarget editorRemoved shotAt vehicle activeSlot zombie carried
@@ -57,7 +61,7 @@
     _pr _body _mf vitals mbal _vx _vy _bp _ph _strideHz _stride _mmStep flinchLean commandRole _heart
     body memory fit startle _foot slot
     raise coverDownAt _pw _pq coverDown helm braceBack braceSide strainNow hallKit perchZ hallStaff snowKit climbKit board dumped packOff _angle
-    jump kitPack packLean layerOn _tvb`
+    jump kitPack packLean layerOn _tvb barrelC barrelAt barrelOf barrelOff torch lamp lampRed lampHeld lampFree _lampUp _lampAt plasmaVent`
     .trim().split(/\s+/).filter((f: string, i: number, a: string[]) => a.indexOf(f) === i);
   /* The battle's members the page reads as plain values. */
   GH.sim = GH.sim || ['time', 'result', 'paused', 'autoplay', 'mode', 'scenario', 'operationLimit', 'tick', 'gridVersion', 'timeScale'];
@@ -83,7 +87,7 @@
      in a minute. The flat map was not measured (watched field by field it drew too slowly to finish); it reads nothing
      but what its scripts name, and those go every tenth. */
   GH.unread = GH.unread || `
-    _V _Vkey _adapt _adaptAt _adaptLv _adaptLvAt _aimAskAt _aimAt _aimPoint _aimPointAt _aimX _aimY _aimZ _airE _airN
+    _V _Vkey _adapt _adaptAt _adaptLv _adaptLvAt _eyN _eyAt _lxE _lxT _lxF _lxX _lxY _lxP _tread _gl _glT _shade _lampT _lampDo _lampNext _aimAskAt _aimAt _aimPoint _aimPointAt _aimX _aimY _aimZ _airE _airN
     _amAt _armLockUntil _beat _beatAt _blinkFrom _blinkUntil _bodyLook _bodyNext _bodyNow _bracedUntil _bump
     _burst _burstDone _burstExpectedUntil _carryUpAt _chat _coRoute _coverSeen _cpH _cqbK _crackSeen _cracks _crewAim
     _cry _curK _dangerHurt _dice _earShot _eff _engHeard _eyesDown _fatWas _footStep _gait _grAct _grActN _grArm _grF
@@ -106,7 +110,7 @@
     errandRouteAt escapeFrom everInContact exposedRun facilityWork fellAt fireAt fireBurst fireteam fixationUntil
     flareAt flareFreeze frozenAt goThrough grenadeAt groundBlood gunLive halterHeard haltered heldPath heliborne
     hideSince holdAt holdFace holdSpent infuser injuryCareAt kitRoll know knowDown knows knowsTurned lampTarget
-    lampUntil lastBite lastBurstNear lastDamageSource lastPerception lastPosition lastRouteAt lastShotAt lastShotPos
+    lampUntil lightsOrder lightsTill lastBite lastBurstNear lastDamageSource lastPerception lastPosition lastRouteAt lastShotAt lastShotPos
     leanTo lifeState liftCell liftN magsWanted makeWay maskedPosture maskedUntil meleeArm meleeIntent mineTrail
     nextBuild noRouteUntil noShot onTube paceOrder pairJob pairRepathAt partyFill peekSpot personCoverAt personPauseAt
     pinnedAt postCareOn postCareUntil primaryBroken progressAt proneAfterThrow radioDeadUntil raiseAsk raiseV
@@ -151,6 +155,8 @@
   GH.local = GH.local || ['units', 'sight', 'onSound', 'sightPool', 'workers',
     '_sfCache', '_sfLast', '_sfRasters', '_sightField', '_losHints', '_sightNext', '_earsDue',
     '_navGrids', '_navVersion', '_stepGrids', '_stepVersion', '_kept',
+    /* (By their own light 7.422) the lamps that are lit, listed each step from the men, the machines and the posts (beams.ts): the ghost lists its own (beamsNow) */
+    '_beams', '_beamWho', '_beamLand', '_beamAir', '_beamIr', '_lampLine', '_torches', '_lamps',
     /* (Over the top 7.394) the parked cars on their springs as the chassis steps them (parked.ts: each a body with its
        pools and solver); the page draws them from what they have moved by (parkedSprung) */
     '_parked'];
@@ -370,6 +376,15 @@
     c.k = k2; c.v = v2;
     return P ? { $p: P } : NOCH;
   }
+  /* (Already fought) Two arrays of numbers of one kind and length, looked at four bytes at a time whatever they hold. Asked number by number, of floats
+     here and of bytes there, the one loop met every kind of array and was several times slower: a smoky field's ten megabytes took most of a step.
+     (Nought and minus nought are told apart, which sends one that need not have gone, and no harm.) */
+  function sameBytes(a: any, b: any): boolean {
+    const n = a.byteLength, plain = ((a.byteOffset | b.byteOffset) & 3) === 0, w = plain ? n >> 2 : 0;
+    if (w) { const x = new Uint32Array(a.buffer, a.byteOffset, w), y = new Uint32Array(b.buffer, b.byteOffset, w); for (let i = 0; i < w; i++) if (x[i] !== y[i]) return false; }
+    if (w * 4 < n) { const x = new Uint8Array(a.buffer, a.byteOffset, n), y = new Uint8Array(b.buffer, b.byteOffset, n); for (let i = w * 4; i < n; i++) if (x[i] !== y[i]) return false; }
+    return true;
+  }
   function diffv(v: any, h: any, k: any, d: number, skip?: string[] | null): any {
     const c = h[k];
     if (v === null || typeof v !== 'object') {
@@ -384,9 +399,8 @@
       const a: any = v;
       spend(1 + (a.length >> 6));
       if (c !== null && typeof c === 'object' && ArrayBuffer.isView(c) && (c as any).length === a.length && c.constructor === a.constructor) {
-        const b: any = c; let i = 0;
-        for (; i < a.length; i++) if (a[i] !== b[i] && !(a[i] !== a[i] && b[i] !== b[i])) break;
-        if (i === a.length) return NOCH;
+        const b: any = c;
+        if (sameBytes(a, b)) return NOCH;
         b.set(a); return a.slice();
       }
       h[k] = a.slice(); return a.slice();
@@ -773,7 +787,7 @@
   }
 
   /* the copier and the comparer, for the checks and the probes */
-  GH.copy = copy; GH.same = same; GH.live = live; GH.lay = lay; GH.copyK = copyK;
+  GH.copy = copy; GH.same = same; GH.live = live; GH.lay = lay; GH.copyK = copyK; GH.copyRec = copyRec; GH.rollable = rollable;
   GH.diffv = diffv; GH.diffIn = diffIn; GH.copyIn = copyIn; GH.NOCH = NOCH; GH.specOf = specOf;
   /* a man's field as the diff copies it: whole, or without its links */
   const copyField = (f: string, v: any): any => GH.skip[f] ? copyK(v, GH.skip[f]) : copy(v, 0);
@@ -785,6 +799,8 @@
   /* What the page reads of the battle besides its men, as each changes:
        whole     sent whole when any part differs from what was last sent (the deep compare)
        elements  a list sent element by element: only those that differ, and its length
+       grown     (Already fought 7.407) a list only ever added to: what is new at its end, and no look at the rest; whole when it
+                 is another list, or shorter, or when the battle's own count of changes made inside it (`by`) has moved
        fields    a record whose own fields each go their own way (whole unless named, or as `rest` says), less those it
                  skips (the power grid: all but its 20 MB raster, its lamps and nodes one by one); a field that is a
                  record and has an `every` of its own goes at that pace, each field on its own phase
@@ -796,6 +812,8 @@
        roll      a list of records each kept by its own key (`key`), inside the record: a new one whole, the list's order
                  when it changes, and of each record every field every step but those named `slow`, which go once a
                  second, each record on its own phase
+       calls     the radio's log, each call by its id: a new one whole in the step it is made, and what becomes of an open one
+                 (GH.fate) in the step it does; the rest of it once a second, and of one that is over in its turn
        paced     a record read in part (GH.readIn), each of its names at the pace given it: every step but those named
                  `tenth` (each tenth of a second) and `second` (once a second); and all of it once a second while the
                  field it names `still` is true and was true when last looked at (a body that says of itself that
@@ -815,8 +833,21 @@
        which it swaps with its cells at every step it solves, and its marks of the tiles to clear (smoke-field.ts). Sent,
        its next was as large as its cells, and different from the last sent at every look. */
     smokeField: { how: 'fields', every: 0.1, fields: { smoke: { how: 'fields', skip: ['next', 'dirty'], fields: {} }, dust: { how: 'fields', skip: ['next', 'dirty'], fields: {} } } },
-    /* every part of the power grid but its light raster (20 MB, never read by the page): its lamps and nodes one by one */
-    power: { how: 'fields', skip: ['raster'], fields: { lights: { how: 'elements' }, nodes: { how: 'elements' } } },
+    /* (Already fought 7.407) every part of the power grid but the light it throws: its lamps and nodes one by one. The light on the ground (the
+       walls' raster, the ground's heights, the lux and the level, and each lamp's own patch of it) is worked out from the
+       lamps and the walls: the ghost works out its own, once what changed has been laid (laid: power.ts lampsLaid). */
+    power: { how: 'fields', laid: 'lampsLaid', skip: ['raster', 'heights', 'lux', 'pen', 'mat', 'ops', 'shadow', 'lazy', 'tw', 'th'],
+      fields: { lights: { how: 'elements', leave: 'patch applied' }, nodes: { how: 'elements' } } },
+    /* (Already fought 7.407) What a burst leaves: its own record, by which the page draws it (blast-fx.ts), its crater, and the
+       ground the crater is (some thirty features each). They went with the rest, up to two seconds late: a burst's record was
+       looked for as the burst was told and never there, so on a second core none had its fireball or its thrown earth; and
+       after some five hundred craters the ground's list was past GH.budget, and none dug since was ever sent. */
+    bursts: { how: 'fleet' },
+    /* (Every word 7.419) The radio's log, call by call (callsDiff). It went with the rest, once a second, and the page's voice asks
+       the log for what is newer than the last call it heard (comms-ui.ts): a call said at once, and told after a later one, was never
+       found (2 to 4 in 70). */
+    radioLog: { how: 'calls' },
+    craters: { how: 'grown' }, relief: { how: 'grown', by: '_reliefVer' },
     Z: { how: 'z' },
     /* worked out from the buildings and their doors when the battle bakes it (interior-light.js): the ghost bakes its own when
        the battle's serial moves, rather than carrying the light grids across */
@@ -907,13 +938,13 @@
      looked at in all its fields. (7.355) A vehicle's last line, read since or in battles those two did not have: the
      engine's revs and gear (vehicle-voice.ts, the driver's readout: chd), the tracks' clatter and the turret's whine
      (speedNow, turretSlew), the gun laid on its target (gl-world.ts: gunTarget), its doors swinging and its lamps lit
-     (gl-vehicles.ts), the engine stalled, cranking, pushed, bogged or drowned (vehicle-voice.ts), one gone or taken off,
+     (gl-vehicles.ts; its spotlight, and how its hull is tilted, which turns its headlamps: beams.ts), the engine stalled, cranking, pushed, bogged or drowned (vehicle-voice.ts), one gone or taken off,
      and men still coming to their seats (gl-world.ts _seatRes). */
   GH.fleetRead = GH.fleetRead || {
     vehicles: `x y crew fire vehicle id vehicleClass chq systems destroyed angle turretAngle _armorOwner _seating occupants
       mounts z knockedOut _ch w d floatZ team h hp swim gunEl watch shotAt repair seatsEmptied _occupantOwner buttonedUntil
       chw gunKick _gun ddScreen droneCage droneEW towing structure weapon maxHp chk cht
-      chd speedNow turretSlew gunTarget doors lamps pushing restartUntil derelict bogged sunk departed editorRemoved alive _seatRes`,
+      chd speedNow turretSlew gunTarget doors lamps spotLamp pitch roll pushing restartUntil derelict bogged sunk departed editorRemoved alive _seatRes`,
     objects: 'hp h w z x y fixture material d building _wb id furniture drawnBy thing',
     buildings: 'w x d y id windows doors kind material courtyards ruined roofless rooms',
     trees: 'crownR seed felled kind x y crownZ h inLeaf id d felledAt leaf crown fellAngle',
@@ -948,6 +979,9 @@
     }
   }
   function namesOf(s: any): string[] { return typeof s === 'string' ? s.trim().split(/\s+/).filter(Boolean) : s || []; }
+  /* what each element of a list leaves to the ghost (its policy's leave, a list of names made once), or null */
+  function leftOf(pol: any): string[] | null { return pol.leave ? pol.left || (pol.left = namesOf(pol.leave)) : null; }
+  GH.leftOf = leftOf;
   /* (7.355) A fleet's field policy made ready: a roll's slow names as a set; a paced record's spec (what the page reads
      of it, GH.readIn) split by pace, each part a spec of its own over the one store, and what it leaves to the ghost. */
   function fieldPolicy(fp: any, spec: any): void {
@@ -979,8 +1013,8 @@
     leaves lifeLit lifeLitSerial blackout life duelCut waterBodies waysOn _runOn _hasMechs campaign atSea sectorScore
     withdrawn stats horizon doctrines dressing casualtyStats capture events battleLedger evacuated supplies
     operationLimit _caArmed dispatch adminUsed modeState siege trench plans vehicleStatus proving hold river
-    starCasualty reinsDefault held wordLast pristanPlace setFireMap parkedSprung
-    _gr _mc`.trim().split(/\s+/);
+    starCasualty reinsDefault held wordLast pristanPlace setFireMap parkedSprung lampsDown searchlights
+    _gr _mc descending strikes _seaBlasts`.trim().split(/\s+/);
   GH.fixed = GH.fixed || ['map'];
   /* a row's handle: what the page reads of a man (gl-world.js draws a near row with a man's parts), and its body, its
      balance, its posture before and its mind (z-draw.js) */
@@ -991,15 +1025,71 @@
   const NONE = undefined, WHOLE = { how: 'whole' };
   let curStep = 0, curK: number[] = [], curRK = 30, curRP = 3, curDt = 1 / 30;   // the diff's step, its length and slow periods (the infected's handles, the rolls)
   let curName = '';   // (the member a fleet's field policies are working for, for GH.timing)
+  /* (Every word 7.419) The radio's log (comms.ts), told call by call. A call is open from the step it is made until its last word
+     is out, or until it is cut off, dropped or forgotten; some ten of the 240 kept are. Its fate (GH.fate: its time, once it has its
+     turn on the net; what stops it) is told in the step it is decided, for the page's voice and its transcript go by the log, and the rest
+     of it (the hands' own working) once a second. One that is over changes no more (216 calls watched for three minutes, no field of
+     one after its end), so the whole log is only looked through one call every fourth step, in turn. By its id, never by its place: past 240 the
+     oldest goes as each new one comes, every other moves up one, and by its place the whole log was sent again, 110 kB. */
+  GH.fate = ['time', 'cut', 'dropped', 'forgot', 'stop', '_place'];
+  class KeptCall {
+    declare x: any; declare id: any; declare time: any; declare cut: any; declare dropped: any; declare forgot: any; declare stop: any; declare _place: any; declare c: any;
+    constructor(x: any) { this.x = x; this.id = x.id; this.time = x.time; this.cut = x.cut; this.dropped = x.dropped; this.forgot = x.forgot; this.stop = x.stop; this._place = x._place; this.c = store(x, 1); }
+  }
+  function callsDiff(v: any, pol: any, box: any): any {
+    if (!Array.isArray(v)) { box.src = box.last = box.open = null; return memberDiff(v, WHOLE, box); }
+    const ch: any[] = [], out: any = {}, m = v.length;
+    /* (a call comes at the end, or is taken back from it, and the oldest goes from the front: the list's ends say whether it is as it was) */
+    if (box.src !== v || box.m !== m || m && (v[0] !== box.a || v[m - 1] !== box.z)) {
+      const last: Map<any, KeptCall> = box.last || (box.last = new Map()), ids: any[] = [], here = new Set<any>();
+      box.src = v; box.m = m; box.a = v[0]; box.z = v[m - 1]; box.c = undefined; box.sent = 0;      // (sent: the whole's own mark, should it cease to be a list)
+      const open: KeptCall[] = box.open || (box.open = []);
+      for (const x of v) {
+        if (!x || typeof x !== 'object') continue;
+        ids.push(x.id); here.add(x.id);
+        const k = last.get(x.id); if (k && k.x === x) continue;
+        const n = new KeptCall(x); last.set(x.id, n); open.push(n); ch.push([x.id, 1, copyOwn(x)]);
+      }
+      for (const id of [...last.keys()]) if (!here.has(id)) last.delete(id);
+      box.open = open.filter((k) => last.get(k.id) === k); out.ids = ids;
+    }
+    const open: KeptCall[] = box.open, now: number = cur.time, every = curRK <= 1;
+    let n = 0;
+    for (let i = 0; i < open.length; i++) {
+      const k = open[i], x = k.x, time = x.time, cut = x.cut, dropped = x.dropped, forgot = x.forgot;
+      /* (each field of its fate by its own name: most calls have not most of them, and one not there, asked for by a name in a
+         variable, is a third of a microsecond. How a call was stopped is a record made once and put on it whole) */
+      let f: any = null;
+      if (time !== k.time) (f || (f = {})).time = k.time = time;
+      if (cut !== k.cut) (f || (f = {})).cut = k.cut = cut;
+      if (dropped !== k.dropped) (f || (f = {})).dropped = k.dropped = dropped;
+      if (forgot !== k.forgot) (f || (f = {})).forgot = k.forgot = forgot;
+      if (x.stop !== k.stop) { k.stop = x.stop; (f || (f = {})).stop = copy(x.stop, 1); }
+      if (x._place !== k._place) (f || (f = {}))._place = k._place = x._place;
+      if (f !== null) ch.push([k.id, 0, f]);
+      /* over, as it was just told: no more to be asked each step */
+      const over = cut || dropped || forgot || time + x.seconds < now;
+      if (over || every || (curStep + k.id) % curRK === 0) callRest(k, ch);
+      if (!over) open[n++] = k;
+    }
+    open.length = n;
+    if (every) for (const k of box.last.values()) callRest(k, ch);
+    else if (m && curStep % 4 === 0) { const x = v[(curStep >> 2) % m], k = x && box.last.get(x.id); if (k) callRest(k, ch); }
+    if (ch.length) out.ch = ch;
+    return out.ids || out.ch ? { fleet: out } : NONE;
+  }
+  /* every field of a call that has changed since it was last looked at whole */
+  function callRest(k: KeptCall, ch: any[]): void { const w = diffv(k.x, k, 'c', 1, null); if (w !== NOCH) ch.push(w.$p ? [k.id, 0, w.$p] : [k.id, 1, w]); }
   function memberDiff(v: any, pol: any, box: any, name?: string): any {
     switch (pol.how) {
       case 'elements':
         if (Array.isArray(v)) {
-          /* each element by its patch against what was kept of it (a lamp whose light flickers sends its light, not itself) */
-          const L = box.c || (box.c = []), set: any[] = [];
+          /* each element by its patch against what was kept of it (a lamp whose light flickers sends its light, not
+             itself), but for what it leaves to the ghost (pol.leave: a lamp's patch of lit ground) */
+          const L = box.c || (box.c = []), set: any[] = [], left = leftOf(pol);
           for (let i = 0; i < v.length; i++) {
-            if (i >= L.length) { L[i] = store(v[i], 0); set.push([i, copy(v[i], 0)]); continue; }
-            const w = diffv(v[i], L, i, 0, null); if (w !== NOCH) set.push([i, w]);
+            if (i >= L.length) { L[i] = left ? storeK(v[i], left) : store(v[i], 0); set.push([i, left ? copyK(v[i], left) : copy(v[i], 0)]); continue; }
+            const w = diffv(v[i], L, i, 0, left); if (w !== NOCH) set.push([i, w]);
           }
           const grew = L.length !== v.length || !box.sent;
           L.length = v.length; box.sent = 1;
@@ -1012,6 +1102,14 @@
         if (!box.sent) { box.c = store(v, 0); box.sent = 1; return { w: copy(v, 0) }; }
         const w = diffv(v, box, 'c', 0, null);
         return w === NOCH ? NONE : { w };
+      }
+      case 'grown': {
+        if (!Array.isArray(v)) { box.src = null; return memberDiff(v, WHOLE, box); }
+        const ver = pol.by ? cur[pol.by] : 0, n = v.length, n0 = box.n;
+        if (box.src !== v || box.ver !== ver || n < n0) { box.src = v; box.ver = ver; box.n = n; box.sent = 0; return { w: copy(v, 0) }; }
+        if (n === n0) return NONE;
+        const set: any[] = []; for (let i = n0; i < n; i++) set.push([i, copy(v[i], 0)]);
+        box.n = n; return { e: set, n };
       }
       case 'ruts': {
         /* the squares whose count moved, and in them the cells pressed deeper than was last sent (chassis-ground.ts: a
@@ -1161,6 +1259,7 @@
         box.sent = 1;
         return any ? { fleet: out } : NONE;
       }
+      case 'calls': return callsDiff(v, pol, box);
       case 'rebake': {
         const serial = v ? (v.serial == null ? 1 : v.serial) : null;
         if (box.sent && box.c === serial) return NONE;
@@ -1186,7 +1285,9 @@
           const d = memberDiff(x, sub, b); if (d !== NONE) { out[f] = d; any = true; }
           if (TM) { const k = name + '>' + f; TM[k] = (TM[k] || 0) + clock() - t0; }
         }
-        box.c = undefined;
+        /* (Already fought) and it has been sent: without that its own pace (`every`) never held, and the smoke, meant to be looked at each tenth, was
+           looked at every step */
+        box.c = NOCH; box.sent = 1;      // (NOCH: the like of nothing the battle holds, so that a member gone altogether is told)
         return any ? { f: out } : NONE;
       }
       case 'z': {
@@ -1226,6 +1327,7 @@
     }
     return NONE;
   }
+  const OWNCALL = new WeakSet<any>();      // the calls of the ghosts' logs that nothing else holds
   function memberApply(g: any, holder: any, key: string, d: any, pol: any): void {
     /* the ruts first: they come whole, but go into chassis-ground's table, not onto the battle */
     if (pol && pol.how === 'ruts') { if (g.rutLay && d.ruts) g.rutLay(d.c, d.q); return; }
@@ -1233,6 +1335,14 @@
       /* the craft were made and put in order before anything was laid (fleetMake); here their fields */
       const a = holder[key]; if (!Array.isArray(a) || !d.fleet.ch) return;
       const K: string = d.fleet.key || 'id';
+      if (pol && pol.how === 'calls') for (let i = 0; i < a.length; i++) {
+        /* (Every word 7.419) the log's calls are the log's own: a call made on the ghost, at its setup or by an order run on the page, is
+           held by whoever has it on the air too, and as his next call was laid into what he held it was written over the log's (call 0
+           of the base became call 38) */
+        const x = a[i]; if (!x || typeof x !== 'object' || OWNCALL.has(x)) continue;
+        if (!fresh.has(x)) a[i] = { ...x };
+        OWNCALL.add(a[i]);
+      }
       const byId = new Map<any, any>(); for (const x of a) if (x && typeof x === 'object') byId.set(x[K], x);
       for (const [id, whole, c] of d.fleet.ch) {
         const o = byId.get(id); if (!o) continue;
@@ -1246,7 +1356,11 @@
              leaves kept as the ghost has it; the rest is sent from here on only as it changes) */
           else if (pol && pol.restSkip) { for (const k in c) o[k] = lay(g, o[k], c[k]); }
           else if (pol && pol.read) { for (const k of pol.read) if (k in c) o[k] = lay(g, o[k], c[k]); }
-          else for (const k in c) o[k] = lay(g, o[k], c[k]);
+          else {
+            for (const k in c) o[k] = lay(g, o[k], c[k]);
+            /* (a call, and nothing else: an order run on the page says its call there too, and the battle's of that id may be another) */
+            if (pol && pol.how === 'calls') for (const k of Object.keys(o)) if (!(k in c) && typeof o[k] !== 'function') delete o[k];
+          }
           continue;
         }
         for (const k in c) { const y = c[k]; if (y && y.$del) delete o[k]; else o[k] = lay(g, o[k], y); }
@@ -1448,7 +1562,9 @@
     bind(this);
     let st = SENT.get(this);
     if (!st) { st = { men: new Map(), sim: {}, n: 0, K: null, dt: 0, mem: {} }; SENT.set(this, st); }
-    const step = ++st.n, dt = this.stepSeconds || 1 / 30;
+    /* (Already fought) GH.due: everything looked at in this step, whatever its pace, so that what was last sent is what is (a
+       file's key is taken then: fought.ts). */
+    const step = ++st.n, dt = GH.due ? 1e9 : this.stepSeconds || 1 / 30;
     const RP = Math.max(1, Math.round(GH.restPlainEvery / dt));
     const RK = RP * Math.max(1, Math.round(GH.restEvery / dt / RP));
     const C = compile(sentHot(), restOf(st, this, RK)), F = C.F, out: any = { t: this.time, men: [], sim: {}, n: this.units.length };
@@ -1476,6 +1592,9 @@
             else if (!restSet.has(f) && c !== KEEP) { const w = diffv(v, last, f, 0, GH.skip[f] || null); if (w !== NOCH) row.f[f] = w; }
             continue;
           }
+          /* (Already fought 7.407) and what he had not and has not now is no news. One man's one new field had every man's every empty
+             one sent again, as nothing for nothing: 420,000 values in a step at 1,733 men, a fifth of a second to lay. */
+          if (was && v === undefined) continue;
           if (!restSet.has(f) || v === null || typeof v !== 'object') { last[f] = storeField(f, v); row.f[f] = copyField(f, v); continue; }
           if (GH.big[f]) { last[f] = KEEP; continue; }
           B.n = GH.budget;
@@ -1615,6 +1734,16 @@
     if (w !== t && w !== null && typeof w === 'object' && !OWNER.has(w)) OWNER.set(w, u);
     return w;
   }
+  /* What the ghost works out for itself from what was laid (a member's policy names the battle's own method for it, laid:
+     the lamps' light on the ground), told whether any of that member was. Not while steps are laid in passing, on the way
+     to another moment of a file (GH.passing: fought.ts): once, when it is there, told that all of that moment is laid. */
+  let WORKS: string[] | null = null;
+  function workOut(g: any, mem: any, now: boolean): void {
+    if (WORKS === null) WORKS = Object.keys(GH.members).filter((k: string) => GH.members[k].laid);
+    for (let i = 0; i < WORKS.length; i++) { const k = WORKS[i], f = GH.members[k].laid; if (typeof g[f] === 'function') g[f](mem === true || !!mem && k in mem, now); }
+  }
+  GH.passing = false;
+  P.ghostSettled = function (this: any, now?: boolean): void { workOut(this, true, !!now); };
   P.ghostApply = function (this: any, D: any): void { applies++;
     for (const row of D.men) {
       if (this.units[row.id]) continue;
@@ -1628,6 +1757,8 @@
     }
     for (const k in D.sim) this[k] = live(this, D.sim[k]);
     if (D.mem) for (const k in D.mem) memberApply(this, this, k, D.mem[k], GH.members[k] || WHOLE);
+    if (!GH.passing) workOut(this, D.mem, false);
+    if (!GH.passing && this.beamsNow) this.beamsNow();
     /* then what the page does when the battle does something, on the state it led to */
     if (D.calls && this.ghostReplay) this.ghostReplay(D.calls);
     GH.stats.applied++;
@@ -1638,6 +1769,7 @@
   const FORGOT = {};
   P.ghostForget = function (this: any, t: any): void {
     const st = SENT.get(this); if (!st || !t) return;
+    if (t.all) { SENT.delete(this); return; }      // (Already fought) and at what paces it was told: it is told from now on as if never before
     if (t.men === true) st.men.clear();
     else if (Array.isArray(t.men)) for (const id of t.men) st.men.delete(id);
     if (t.sim === true) { for (const k of Object.keys(st.sim)) st.sim[k] = FORGOT; }
@@ -1668,6 +1800,9 @@
     /* a member as its policy keeps it up (NONE: not dumped) */
     const dumpOf = (v: any, pol: any): any => {
       if (pol.how === 'z') return v && v.c ? { n: v.n | 0, cols: Object.fromEntries(Object.keys(v.c).filter((c: string) => ArrayBuffer.isView(v.c[c])).map((c: string) => [c, Array.from(v.c[c].slice(0, c === 'ctrl' ? v.c[c].length : Math.min(v.n | 0, v.c[c].length)))])), dead: copy(v.dead, 0), gone: copy(v.gone, 0), deathT: copy(v.deathT, 0) } : null;
+      if (pol.how === 'elements' && pol.leave && Array.isArray(v)) return v.map((x: any) => copyK(x, leftOf(pol)!));
+      /* (a call's fate, that is told as it is decided; the whole of it at level 2) */
+      if (pol.how === 'calls' && lv < 2 && Array.isArray(v)) return v.map((x: any) => ({ id: x.id, text: x.text, ...Object.fromEntries(GH.fate.map((f: string) => [f, copy(x[f], 1)])) }));
       if (pol.how === 'fields') {
         if (!v || typeof v !== 'object') return copy(v, 0);
         const sub = (f: string) => pol.fields[f] || pol.rest || WHOLE;

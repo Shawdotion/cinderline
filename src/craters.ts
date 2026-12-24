@@ -188,19 +188,28 @@
     const cell = G.c, r = c.reach || c.Ra * 3, cx = c.cx ?? c.x, cy = c.cy ?? c.y, lim = c.torn || CM.torn.turn;
     const i0 = Math.max(0, Math.floor((cx - r) / cell)), i1 = Math.min(G.w - 1, Math.floor((cx + r) / cell));
     const j0 = Math.max(0, Math.floor((cy - r) / cell)), j1 = Math.min(G.h - 1, Math.floor((cy + r) / cell));
-    let n = 0;
+    let n = 0; const was: number[] = [];
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const q = j * G.w + i;
       if (Math.abs(dzOf(sim, c, (i + .5) * cell, (j + .5) * cell)) < lim) continue;
+      if (SOFT.has(G.kind[q]) || G.hgt[q]) was.push(q, G.kind[q], G.hgt[q]);
       if (SOFT.has(G.kind[q])) G.kind[q] = 9;
       if (G.hgt[q]) { G.hgt[q] = 0; n++; }
     }
     G.stamp = (G.stamp || 0) + 1;
+    (G.turned || (G.turned = [])).push(was);
     return n;
+  }
+  /* (Already fought 7.407) Gone back in time, to before the last of them were dug: their cells as each found them, the last first. */
+  function unturn(G: any, n: number): void {
+    const L = G.turned || [];
+    for (let i = L.length - 1; i >= n; i--) { const w = L[i]; for (let k = w.length - 3; k >= 0; k -= 3) { G.kind[w[k]] = w[k + 1]; G.hgt[w[k]] = w[k + 2]; } }
+    L.length = Math.min(L.length, n); G.cratersOn = n; G.stamp = (G.stamp || 0) + 1;
   }
   const baseSward = P.swardGrid;
   if (baseSward) P.swardGrid = function (this: any): any {
     const G = baseSward.call(this), C = this.craters;
+    if (G && G.cratersOn > (C ? C.length : 0)) unturn(G, C ? C.length : 0);
     if (G && C && (G.cratersOn || 0) < C.length) { for (let i = G.cratersOn || 0; i < C.length; i++) C[i].bared = turn(this, G, C[i]); G.cratersOn = C.length; }
     return G;
   };

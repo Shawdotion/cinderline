@@ -1,10 +1,22 @@
 {
   "battles": [
     {
-      "id": "thousand-metres", "title": "A Thousand Metres", "seed": 2, "seconds": 300,
-      "line": "Two battalions, one wood, a kilometre between them.",
-      "about": "Sixty-four sections meet in woodland on a square kilometre, with armour, lorries and guns behind both sides.",
-      "settings": { "aiProfile": "tactical", "timeOfDay": "day", "weather": "CLEAR", "lighting": "natural", "fires": "off", "drones": 1, "factions": ["coalition", "federation"], "environment": "woodland", "mode": "skirmish", "mapSize": 1000, "squads": 64, "armour": "auto", "transport": "seeded", "fireSupport": "combined" }
+      "id": "seventeen-hundred", "title": "Seventeen Hundred", "seed": 12, "seconds": 240,
+      "line": "Two regiments in one wood: twice the men a battle can have here while it is fought.",
+      "about": "Too many men for the ground. They stand packed along both edges of the wood while the first companies go in. At 1:22 one ranging shell from the Compact's guns comes down in the middle of Zarechye's line and hits 83 men. Half a minute later eight more walk along it in six seconds: 339 men. At 2:07 Zarechye's guns answer. Of the 693 men hit in these four minutes, 152 were hit by another man, and nearly all the rest by shells.",
+      "settings": { "aiProfile": "tactical", "timeOfDay": "day", "weather": "CLEAR", "lighting": "natural", "fires": "off", "drones": 1, "factions": ["coalition", "federation"], "environment": "woodland", "mode": "skirmish", "mapSize": 600, "squads": 128, "most": 128, "armour": "auto", "transport": "seeded", "fireSupport": "combined" }
+    },
+    {
+      "id": "hamlet-at-night", "title": "The Hamlet at Night", "seed": 7, "seconds": 240,
+      "line": "Two battalions want the same hamlet, in the snow, in the dark.",
+      "about": "They meet on its east side, and the first minute goes badly for the Compact: 109 of its men are hit, and 32 of Zarechye's. At 1:50 the guns of both sides have found the range, and in forty seconds 214 men are hit, all but 12 of them by shells. After that the field goes quiet. Of the 400 men hit, 121 were hit by another man. Come down among the houses once: every street lamp lights the snow round it.",
+      "settings": { "aiProfile": "tactical", "timeOfDay": "night", "weather": "CLEAR", "lighting": "natural", "fires": "off", "drones": 1, "factions": ["coalition", "federation"], "environment": "winter", "mode": "skirmish", "mapSize": 1000, "squads": 48, "armour": "auto", "transport": "seeded", "fireSupport": "combined", "encounter": { "kind": "hamlet" } }
+    },
+    {
+      "id": "three-draws", "title": "Three Draws", "seed": 44, "seconds": 300,
+      "line": "A battalion comes in from the sea under a line of bluffs, as it was done in 1944.",
+      "about": "For fifty seconds the ships' guns and rockets fall on the bluffs, and hit 23 of the 57 men who hold them. The first men are on the sand at 0:50, and by 1:45 the shingle is the Compact's. Then shells find it there: of its 123 men hit, 15 are hit by another man. The middle draw falls at 3:39 and the northern at 4:17. The southern is held to the end, with 16 of the 57 still up. Of the Compact's 537 men, 269 go ashore; the rest crew its ships, boats and tanks. Turn on FOLLOW at the start: it goes in with the boats.",
+      "settings": { "aiProfile": "tactical", "firePlan": "quick", "timeOfDay": "dusk", "weather": "CLEAR", "lighting": "natural", "environment": "barren", "mode": "skirmish", "squads": 4, "mapSize": 800, "traffic": "none", "evacuation": false, "fireSupport": "none", "scenario": "landing", "compactLayout": "beach", "landingPrep": { "recon": true, "lane": true}, "landingScale": "battalion", "coast": "bluffs", "landingDoctrine": "neptune", "landingDefence": "period", "landingWeight": "battalion", "biome": "auto", "season": "auto", "country": "auto", "vehicleLoadout": "varied", "transport": "utility", "armour": "auto", "obstacles": "none", "power": "seeded", "grid": "seeded", "fires": "rare", "factions": ["coalition", "federation"], "drones": 1 }
     }
   ]
 }

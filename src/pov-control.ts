@@ -17,7 +17,10 @@
      L           through a telescope, how he looks: the picture on the glass with the world round the eyepiece;
                  the eye pressed to the glass, nothing round it
      X           semi / automatic         B   the bipod (lying down, or resting the weapon)
-     R reload    C kneel / stand    Z lie down / kneel    Q E lean    G grenade    1 pistol / rifle
+     R reload    C kneel / stand    Z lie down / kneel    Q E lean    G grenade
+     1 to 9      what comes to his hands (To hand 7.414, key-slots.ts): as they come 1 his hands, 2 his primary, 3 his
+                 secondary, 4 a grenade, 5 his ear protection. 0 (or INVENTORY) his things, and which key each is on
+     CTRL        with his hands his own: the other hand, held or tapped (a tap keeps it up)
      H crosshair (off unless you want it)   M marks on men you have seen   O compass   - = sensitivity
      ENTER or `  an order in words (Word of command 7.380, the order line): who, what, where, how, when, as he would
                  say it ("A team, rapid fire on that hedge, on my shot"). What the battle reads in it shows as he types;
@@ -44,7 +47,7 @@
    two buttons are pressed and released; his eyes are at his own height and a pistol at the end of his own
    arms (physique.js); holding a weapon up tires his arms by its weight against his strength; a pistol kicks
    and flips by its own figures (pistols.js) and is reloaded by its own system, a slide locking back empty, a
-   cylinder turning a chamber a shot (pistolView); "1" keeps the pistol in his hand until the player puts it
+   cylinder turning a chamber a shot (pistolView); its key keeps the pistol in his hand until the player puts it
    away (possess.js).
 
    Living 2 Scope: a magnified optic is an optic (pov-optics.js, gl-world.js). Its picture fills the view at the eye
@@ -125,7 +128,12 @@ const mouse={l:false,r:false,lEdge:false,dx:0,dy:0};
 /* (Each hand) what is in his hands, by the number keys: 1 his hands (his weapon slung), 2 his primary, 3 his secondary, 4 a
    grenade. With his hands his own each button is a hand: held down, it takes what is in its palm and keeps it; let go, the
    hand opens. reach: how far ahead of his eye his hands go (the wheel). */
-const OWN: any={slot:'primary',reach:.5};
+const OWN: any={slot:'primary',reach:.5,kind:null};
+/* (To hand 7.414) which key brings what, and which hand a button or a CTRL holds up: one table and one rule (key-slots.ts) */
+const KS: any=(window as any).CinderKeySlots,RAISE: any=KS?new KS.Raise():null;
+const CTRL: any={ControlLeft:'cl',ControlRight:'cr'};
+/* what keys his gun goes back by, as they are set: "2 or 3" */
+const gunKeys=()=>KS?KS.say('primary')+' or '+KS.say('secondary'):'2 or 3';
 /* (Each hand) V held is a chord: V and a mouse button, the gun in his hands goes into his own hands as itself (grips.ts
    handsTakeWeapon), the left button his left hand on its handguard and the right his right on its grip; V let go with no
    button pressed with it is what V always was. gun: the gun his hands took so (a thing of the battle's); keep: where each
@@ -301,6 +309,8 @@ function recoilOf(u: any){const s=spec(u);return s.fam==='pistolX'&&pistolRecoil
 /* Kick and port 7.125: kick.js's answer for a shot, written into one object; and the share of a round's climb that stays for
    the player to pull down, s (0.008 rad / the M4's 0.64 rad/s standing: what the table left an M4 on its sights) */
 const POV_KICK={},KICK_STAY=.0125;
+/* the battle's clock as it is drawn, which the working parts keep (gl-world.ts dT) */
+const drawnT=()=>{const TW=window.CinderTween;return TW&&TW.valid?TW.time:sim.time;};
 
 /* ---- his own body (Living 2 FPS) ----------------------------------------------------------------------------------- */
 const bodyOf=(u: any)=>typeof sim!=='undefined'&&sim.bodyOf?sim.bodyOf(u):null;
@@ -309,6 +319,26 @@ const bodyOf=(u: any)=>typeof sim!=='undefined'&&sim.bodyOf?sim.bodyOf(u):null;
    lying down, where it is his head and neck over the ground and not his legs. */
 function eyeScale(u: any){const b=bodyOf(u),s=b&&b.seg;return s&&s.eye>0?clamp(s.eye/(.936*1.75),.8,1.2):1;}
 function eyeH(u: any,posture: any){const k=eyeScale(u),h=(EYE[posture]||EYE.stand).h;return posture==='prone'?h*(1+(k-1)*.5):h*k;}
+/* (Eyes down with him) How far down he is, 0 standing, 1 on a knee, 2 flat, from his body's own height (locomotion.ts
+   _ph), which goes down and comes up at the pace of what is pressing him; null for a man who has no such height. His eye
+   went by the name of his posture, which changes once, part of the way there: nothing for up to a second, then half a
+   second's drop however long he was taking over it. */
+function stanceNow(u: any): number|null{
+ const L=typeof CinderSim!=='undefined'&&CinderSim.Simulation.locomotionModel;
+ if(!L||!L.on||u._ph==null||L.post.h[u._pw]==null)return null;
+ const P=L.post.h,h=u._ph;
+ return h>=P.crouch?Math.max(0,(P.stand-h)/(P.stand-P.crouch)):Math.min(2,1+(P.crouch-h)/(P.crouch-P.prone));
+}
+/* A figure of his posture (how far his neck turns, how he sways) for a man between two postures: between the two. */
+const DOWN=['stand','crouch','prone'],EYE_AT=[0,0];
+function atStance(tab: any,posture: any): any{
+ const s=C&&C.st;
+ if(s==null)return tab[posture]||tab.stand;
+ const i=s>=1?1:0,f=clamp(s-i,0,1),a=tab[DOWN[i]],b=tab[DOWN[i+1]];
+ return Array.isArray(a)?a.map((v: any,k: any)=>v+(b[k]-v)*f):a+(b-a)*f;
+}
+/* The posture he is on his way to, which is what a stance key pressed again half way must turn round. */
+const wants=(u: any)=>sim.postureWant?sim.postureWant(u):u.posture;
 /* A pistol at arm's length: how far in front of his eye its rear sight is, from his own arms. Each arm reaches from its
    shoulder — a head's drop under the eye, a little behind it, half the shoulders' breadth out — to the hands at the
    height of the sights, the elbows a little bent (the isosceles, .95 of the straight reach, EST), the grip at .4 of the
@@ -398,7 +428,7 @@ function take(u: any){
  if(u&&u.mech&&u.form==='hound'){note('A hound is watched, not driven: its eyes are its turret\'s (I).',3000);return false;}
  if(!mine(u)||!sim.possess||!sim.possess(u))return false;
  man=u;document.body.classList.add('pov-control');
- C=fresh(u);mouse.l=mouse.r=mouse.lEdge=false;magIn=false;build=null;OWN.slot='primary';
+ C=fresh(u);mouse.l=mouse.r=mouse.lEdge=false;magIn=false;build=null;OWN.slot='primary';if(RAISE)RAISE.clear();
  const w=sim.ensureWeapon?sim.ensureWeapon(u):null;C.fireMode=w&&w.cyclic?(u.weapon==='MG'?'auto':'semi'):'semi';
  POV.control=true;POV.ctrl=C;POV.mode='eyes';POV.yawOff=0;POV.pitchOff=0;POV.zoom=1;
  T.tick=-1;
@@ -408,6 +438,7 @@ function take(u: any){
 }
 function letGo(quiet?: any){
  if(lent)lend(null);
+ if(KS)KS.show(false);
  document.body.classList.remove('pov-control');
  /* (Each hand) his hands back to the battle: what they hold let go */
  if(man)ownHandsAway(man);OWN.slot='primary';
@@ -420,7 +451,7 @@ function letGo(quiet?: any){
 
 /* ---- the keys ---------------------------------------------------------------------------------------- */
 
-const USED=new Set(['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','KeyC','KeyZ','KeyQ','KeyE','KeyR','KeyG','KeyH','KeyM','KeyF','KeyT','KeyY','KeyU','KeyJ','KeyK','KeyN','Digit1','Digit2','Digit3','Digit4','KeyL','Slash','KeyX','KeyB','KeyO','PageUp','PageDown','Minus','Equal','Space']);
+const USED=new Set(['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','KeyC','KeyZ','KeyQ','KeyE','KeyR','KeyG','KeyH','KeyM','KeyF','KeyT','KeyY','KeyU','KeyJ','KeyK','KeyN','KeyL','Slash','KeyX','KeyB','KeyO','PageUp','PageDown','Minus','Equal','Space']);
 addEventListener('keyup',(e: any)=>capsFrom(e),true);
 addEventListener('keydown',(e: any)=>{
  capsFrom(e);
@@ -434,6 +465,8 @@ addEventListener('keydown',(e: any)=>{
   if(quick&&e.code==='Escape'){eat();quick=null;return;}
   if(quick&&/^Digit[1-3]$/.test(e.code)){eat();if(!e.repeat)quickWho(+e.code.slice(5));return;}
   if(e.code==='KeyE'){eat();if(!e.repeat)getOut();return;}
+  /* (By their own light 7.422) his light's key: its headlamps; with SHIFT its spotlight, which goes where he looks (lamp-mounts.ts) */
+  {const n=KS?KS.digitOf(e.code):null;if(n!=null&&KS.at(n)==='light'){eat();if(!e.repeat){const r=sim.playerVehicleLamp?sim.playerVehicleLamp(RIDE.v,e.shiftKey?'spot':'head'):null;note(r?r.words+'.':'No lamps here.',2200);}return;}}
   if((e.code==='Enter'||e.code==='NumpadEnter')&&!e.ctrlKey&&!e.metaKey&&!e.altKey){eat();if(!e.repeat)lineOpen();return;}
   const q: any=({KeyT:'follow',KeyY:'hold',KeyN:'withdraw'} as any)[e.code];
   if(q){eat();if(!e.repeat)speak({kind:q});return;}
@@ -460,23 +493,36 @@ addEventListener('keydown',(e: any)=>{
  if(quick&&/^Digit[1-3]$/.test(e.code)){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)quickWho(+e.code.slice(5));return;}
  /* (Each hand) ` is the sandbox's, as everywhere else: the order line is ENTER's */
  if((e.code==='Enter'||e.code==='NumpadEnter')&&man&&C&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)lineOpen();return;}
+ /* (To hand) the inventory open: ESC puts it away (pov.js leaves the ESC to it) */
+ if(e.code==='Escape'&&KS&&KS.open()){e.preventDefault();e.stopImmediatePropagation();KS.show(false);return;}
  if(e.code==='Escape'){letGo(true);return;}         // pov.js takes the eye back to the map
  if(e.code==='BracketLeft'||e.code==='BracketRight'){letGo(true);return;}
  /* (Edge to edge 7.299) the build menu: TAB opens it and puts it away (in his eyes TAB did nothing but move the page's
-    focus); while it is open its number keys choose, before any other piece hears them (1 the pistol, 2 the optic and
-    3 the ears wait until it is put away) */
- if(man&&C&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+    focus); while it is open its number keys choose, before any other piece hears them (his own
+    things on those numbers wait until it is put away) */
+ /* (To hand) with his hands his own CTRL is a hand, not a key held with others: the rest of the keys do as they do */
+ const chord=e.metaKey||e.altKey||e.ctrlKey&&OWN.slot!=='hands';
+ if(CTRL[e.code]&&RAISE&&man&&C&&OWN.slot==='hands'){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)RAISE.press(CTRL[e.code],performance.now()/1000);return;}
+ if(man&&C&&!chord){
   if(e.code==='Tab'){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)openBuild(man);return;}
   if(build&&/^Digit[1-9]$/.test(e.code)){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)chooseBuild(+e.code.slice(5)-1);return;}
  }
  /* (Each hand) V is held for the chord (VC): what V alone does is done as it is let go (vAlone) */
- if(e.code==='KeyV'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&man&&C){
+ if(e.code==='KeyV'&&!chord&&man&&C){
   e.preventDefault();e.stopImmediatePropagation();
   if(!e.repeat){VC.down=true;VC.used=false;}
   return;
  }
  /* (The range) keys another piece answers first: a gun on a bench, a magazine, a sight's turrets */
- if(man&&C&&KEYH.length&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+ /* (To hand) a number, on the row or the pad: what the player has on it. Before the keys lent to other pieces: the ear kit
+    asked for 3 first, which was his secondary's, and his pistol could not be drawn. */
+ {const n=KS&&man&&C&&!chord?KS.digitOf(e.code):null;
+  if(n!=null){e.preventDefault();e.stopImmediatePropagation();if(e.repeat)return;
+   if(n==='0')KS.show();
+   else if(KS.open()&&KS.picked()){KS.put(KS.picked(),n);KS.choose(null);}
+   else{const it=KS.at(n);if(it==='light')LAMPKEY={code:e.code,t:performance.now(),on:false};if(it)toHand(man,it,e.shiftKey);else note('Nothing on '+n+'. 0: his things, and the keys for them.',2600);}
+   return;}}
+ if(man&&C&&KEYH.length&&!chord){
   for(const f of KEYH){let r: any=null;try{r=f(man,e,C);}catch(err){console.warn('key',err);}
    if(r){e.preventDefault();e.stopImmediatePropagation();if(e.code==='KeyE')eUsed=true;if(typeof r==='string')note(r,2600);return;}}
  }
@@ -508,40 +554,15 @@ addEventListener('keydown',(e: any)=>{
    if(G&&G.words){eUsed=true;if(!G.ok){note(G.words.charAt(0).toUpperCase()+G.words.slice(1)+'.');break;}const r=G.act==='fill'?sim.playerFill(u):sim.playerMarkWall(u,lookAt(),build.type);if(r.words)note(r.words+'.');if(r.ok&&G.act!=='fill')build.type='fill';break;}
    if(bare(u)&&sim.place)note(useHere(u)||'Nothing here to use.');
    break;}
-  case'KeyC':sim.playerStance(u,u.posture==='crouch'?'stand':'crouch');C.bipod=false;break;
+  case'KeyC':sim.playerStance(u,wants(u)==='crouch'?'stand':'crouch');C.bipod=false;break;
   case'KeyZ':{
    /* down on his belly with a crate in his arms: he lets it fall first */
-   if(u.carry&&u.posture!=='prone'&&sim.playerLetFall){if(u.hands){note('His hands are busy.');break;}const r=sim.playerLetFall(u);if(r.ok)note(r.words+' and goes down.');}
-   sim.playerStance(u,u.posture==='prone'?'crouch':'prone');C.bipod=false;break;}
+   if(u.carry&&wants(u)!=='prone'&&sim.playerLetFall){if(u.hands){note('His hands are busy.');break;}const r=sim.playerLetFall(u);if(r.ok)note(r.words+' and goes down.');}
+   sim.playerStance(u,wants(u)==='prone'?'crouch':'prone');C.bipod=false;break;}
   case'KeyR':if(u.carry){note('His hands are full.');break;}note(sim.playerReload(u)?'Reloading.':u.stoppage?'Clearing a stoppage — wait.':'Nothing to reload with, or full.');break;
   case'KeyG':if(e.shiftKey&&!u.carry&&sim.playerThrowWeapon){const at=aimPoint(14),r=at?sim.playerThrowWeapon(u,at):null;note(r&&r.words?r.words+'.':'Nowhere to throw it.');break;}   /* (In both hands 7.206) Shift+G: the gun in his hands */
   if(u.carry&&sim.playerThrowThing){const at=aimPoint(14),r=at?sim.playerThrowThing(u,at):null;note(r&&r.words?r.words+'.':'Nowhere to throw it.');break;}
   {const at=aimPoint(25);if(!at||Math.hypot(at.x-u.x,at.y-u.y)>32){note('Too far to throw.');break;}note(sim.playerThrow(u,at)?'Grenade!':'No grenade, or no throw from here.');break;}
-  /* (Each hand) 1 his hands, his weapon slung; 2 his primary (again: his magnifier, below); 3 his secondary; 4 a grenade */
-  case'Digit1':{if(u.carry){note('His hands are full.');break;}if(OWN.slot==='hands')break;
-   if(!sim.handsOwn){note('His hands are not his own here.');break;}
-   OWN.slot='hands';sim.handsOwn(u);note('His hands: the left button his left, the right his right. Held down, a hand takes hold; let go, it opens. The wheel: nearer or further.',4200);break;}
-  case'Digit3':case'Digit4':{if(u.carry){note('His hands are full.');break;}
-   if(e.code==='Digit3'&&gunBack(u))break;
-   if(OWN.slot==='hands')ownHandsAway(u);
-   if(e.code==='Digit4'){OWN.slot='kit';note('A grenade in his hand: the left button throws it where he looks.');break;}
-   OWN.slot='secondary';if(u.activeSlot==='secondary'){note('His secondary is in his hands.');break;}
-   if(sim.switchWeapon&&sim.switchWeapon(u,'secondary')){if(!handsOn())C.swap=1;C.swapFrom=C.key;note('His secondary.');}else note('No secondary.');break;}
-  case'Digit2':{
-   if(gunBack(u))break;
-   if(OWN.slot!=='primary'){if(u.carry){note('His hands are full.');break;}if(OWN.slot==='hands')ownHandsAway(u);OWN.slot='primary';
-    if(u.activeSlot!=='primary'){if(sim.switchWeapon&&sim.switchWeapon(u,'primary')){if(!handsOn())C.swap=1;C.swapFrom=C.key;}}
-    note('His primary.');break;}
-   /* The optic on his carbine: the issued red dot, an M150 RCO, an ACOG TA31F, a SpecterDR. Drawing only: the sight
-      line stays where the red dot's is, so his zero and his rounds are as they were. */
-   /* (On the rail 7.37.19) his sight is his kit's (attach.ts): 2 swings his magnifier in behind his red dot or out again, if
-      he has one, and changes nothing he does not carry; the player's own choice below only where the battle keeps no kit. */
-   const fk=typeof sim!=='undefined'&&sim.fitOf?sim.fitOf(u):null;
-   if(fk){if(fk.magnifier){magIn=!magIn;note(magIn?'Magnifier in: three power behind the dot.':'Magnifier swung out: the dot alone.');}
-    else{const od=fk.optic&&window.CinderOptics?CinderOptics.get(fk.optic):null;note('His sight is his own: '+(od?od.name:'iron sights')+'. Nothing else to put up.');}break;}
-   if(!VMW||!VMW.fittable(String(C.key).split('@')[0])){note('No other optic for this weapon.');break;}
-   fitPref=FIT_ORDER[(FIT_ORDER.indexOf(fitPref)+1)%FIT_ORDER.length]||'';try{localStorage.setItem(PREF.fit,fitPref);}catch(_){}
-   const o=VMW.optic(gunKey(u));note('Optic: '+(o.def?o.def.name:'the issued sight')+'.');break;}
   case'KeyL':{
    /* L is one of two things by what he is doing (6.3.4). With the sights up on a telescope: the other eye open or shut
       (Scope). Otherwise: over, through or under what is in front of him (Traverse, traverse.js), and what happens is
@@ -574,9 +595,61 @@ addEventListener('keydown',(e: any)=>{
 },true);
 /* Traverse's L (over, through or under a window, a wall, a fence, a car, a hedge, a gap) is in the switch above, shared
    with the telescope's both eyes by whether the sights are up (6.3.4). */
+/* (By their own light 7.422) the light's key while it is down: a press that lit it and is held over 0.35 s is a thumb held on it, and out
+   it goes as the thumb comes off */
+let LAMPKEY: any=null;
+function lampUp(){const q=LAMPKEY;LAMPKEY=null;if(q&&q.on&&man&&man.lampSet&&man.lampSet.on&&performance.now()-q.t>350&&sim.playerLamp)sim.playerLamp(man,'off');}
 addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='KeyE')eUsed=false;
+ if(LAMPKEY&&e.code===LAMPKEY.code)lampUp();
+ if(CTRL[e.code]&&RAISE)RAISE.release(CTRL[e.code],performance.now()/1000);
  if(e.code==='KeyV'&&VC.down){VC.down=false;if(!VC.used&&POV.control&&man){e.preventDefault();e.stopImmediatePropagation();vAlone(man);}}},true);
-addEventListener('blur',()=>{keys.clear();dropButtons();VC.down=false;});
+addEventListener('blur',()=>{keys.clear();lampUp();dropButtons();VC.down=false;if(RAISE)RAISE.lift();});
+/* (To hand) CTRL held as a hand, and W to walk: that is the browser's own key to close the tab, and a page cannot refuse it.
+   It can only have the browser ask first. */
+addEventListener('beforeunload',(e: any)=>{if(RAISE&&POV.control&&OWN.slot==='hands'&&RAISE.held()){e.preventDefault();e.returnValue='';}});
+/* (To hand) A thing brought to his hands by its key (key-slots.ts: which key is the player's own choice). His hands: his
+   weapon slung, each hand its own. His primary, his secondary: that gun, by his hands' own act (hands.ts), or one V took out
+   back in his kit; what was asked for and could not be done says why, and what he holds stays as it is. A grenade: any, or of
+   one kind. His ear protection: ears-ui.ts. */
+function toHand(u: any,item: string,shift: any){
+ if(item==='ears'){const E=(window as any).CinderEarsUI,r=E&&E.act?E.act(u,shift):null;note(typeof r==='string'?r:'Nothing for his ears.',2600);return;}
+ /* (By their own light 7.422) his light (lamp-kit.ts): on or out at once; the key held and let go again, only while it was held */
+ if(item==='light'){const r=sim.playerLamp?sim.playerLamp(u,shift?'next':'toggle'):null;note(r?r.words+'.':'No lamps here.',2200);if(LAMPKEY)LAMPKEY.on=!shift&&!!(r&&r.ok&&u.lampSet&&u.lampSet.on);return;}
+ if(u.carry){note('His hands are full.');return;}
+ if(item==='hands'){
+  if(OWN.slot==='hands')return;
+  if(!sim.handsOwn){note('His hands are not his own here.');return;}
+  OWN.slot='hands';sim.handsOwn(u);note('His hands: the left button his left, the right his right, CTRL the other one (tapped, it stays up). Let go, a hand opens. The wheel: nearer or further.',5200);return;}
+ if(item==='primary'||item==='secondary'){
+  if(gunBack(u))return;
+  if(item==='primary'&&OWN.slot==='primary'&&u.activeSlot!=='secondary'){sightKey(u);return;}
+  const his=item==='primary'?'primary':'secondary';
+  if(u.activeSlot===item||item==='primary'&&!u.activeSlot){if(OWN.slot==='hands')ownHandsAway(u);const was=OWN.slot;OWN.slot=item;note(was===item?'His '+his+' is in his hands.':'His '+his+'.');return;}
+  if(!(item==='primary'?u.primaryWeapon:u.sidearm)&&!(item==='secondary'&&u.sidearm==null)){note('He has no '+his+'.');return;}
+  if(OWN.slot==='hands')ownHandsAway(u);
+  if(!sim.switchWeapon||!sim.switchWeapon(u,item)){OWN.slot=u.activeSlot==='secondary'?'secondary':'primary';note(u.hands?'His hands are busy.':'He has no '+his+' to hand.');return;}
+  OWN.slot=item;if(!handsOn())C.swap=1;C.swapFrom=C.key;note('His '+his+'.');return;}
+ const kind=item==='grenade'?null:item;
+ if(sim.initGrenades)sim.initGrenades(u);
+ const L=u.grenadeLoad||{},n=kind?L[kind]|0:Object.keys(L).reduce((a: number,k: string)=>a+(L[k]|0),0);
+ const G=CinderSim.Simulation.grenadeKinds,name=kind&&G&&G[kind]?G[kind].label:'grenade';
+ if(!(n>0)){note('He has no '+name+'.');return;}
+ if(OWN.slot==='hands')ownHandsAway(u);
+ OWN.slot='kit';OWN.kind=kind;note('A '+name+' in his hand: the left button throws it where he looks.');
+}
+/* His primary's key again, with it in his hands */
+function sightKey(u: any){
+   /* The optic on his carbine: the issued red dot, an M150 RCO, an ACOG TA31F, a SpecterDR. Drawing only: the sight
+      line stays where the red dot's is, so his zero and his rounds are as they were. */
+   /* (On the rail 7.37.19) his sight is his kit's (attach.ts): the key swings his magnifier in behind his red dot or out again,
+      if he has one, and changes nothing he does not carry; the player's own choice below only where the battle keeps no kit. */
+   const fk=typeof sim!=='undefined'&&sim.fitOf?sim.fitOf(u):null;
+   if(fk){if(fk.magnifier){magIn=!magIn;note(magIn?'Magnifier in: three power behind the dot.':'Magnifier swung out: the dot alone.');}
+    else{const od=fk.optic&&window.CinderOptics?CinderOptics.get(fk.optic):null;note('His sight is his own: '+(od?od.name:'iron sights')+'. Nothing else to put up.');}return;}
+   if(!VMW||!VMW.fittable(String(C.key).split('@')[0])){note('No other optic for this weapon.');return;}
+   fitPref=FIT_ORDER[(FIT_ORDER.indexOf(fitPref)+1)%FIT_ORDER.length]||'';try{localStorage.setItem(PREF.fit,fitPref);}catch(_){}
+   const o=VMW.optic(gunKey(u));note('Optic: '+(o.def?o.def.name:'the issued sight')+'.');
+}
 /* V let go with no mouse button pressed with it: as V always was. Close Quarters 2 (cqb-calls.js; design/CQB2.md §5.4): the
    call the moment needs when he is in a clearing team ("GO!", "CLEAR!", "MOVE!", "MAN DOWN!"), a sound like anybody's:
    his mates answer it if they hear it, and so may the room; in the dark with a night sight V stays the tube's. The command
@@ -869,7 +942,7 @@ function rideOn(u: any){
  return true;
 }
 function rideOff(release: any){
- const u=RIDE&&RIDE.u;RIDE=null;POV.seatOf=null;lineClose();
+ const u=RIDE&&RIDE.u;if(RIDE&&RIDE.v)RIDE.v.lampSet=null;RIDE=null;POV.seatOf=null;lineClose();
  if(release&&u&&sim.release)sim.release(u);
 }
 function getOut(){
@@ -885,6 +958,7 @@ function rideTick(){
  /* looked away from his seat (the map, another of the vehicle's views): he is his section's again. Not POV.on: the
     camera sets that only when it draws a frame, and a tick can come before one (a hidden pane, a stepped battle) */
  if(POV.target!==R.v||POV.mode!=='seat'){rideOff(true);return;}
+ if(R.v.lampSet&&R.v.lampSet.spot&&POV.look&&sim.playerLampAim)sim.playerLampAim(R.v,POV.look.yaw,POV.look.pitch);
  if(quick){quickTick();quickSteer(mouse.dx,mouse.dy);}
  else{const k=.0021*sens;POV.yawOff=clamp(POV.yawOff+mouse.dx*k,-SEAT_NECK.yaw,SEAT_NECK.yaw);POV.pitchOff=clamp(POV.pitchOff-mouse.dy*k,-SEAT_NECK.down,SEAT_NECK.up);}
  mouse.dx=0;mouse.dy=0;
@@ -1064,8 +1138,10 @@ function ownHands(u: any){
  if(gun&&G.L.t!==gun&&G.R.t!==gun&&Math.hypot(gun.px-C.cam.x,gun.py-C.cam.y,gun.pz-C.cam.z)>G.arm+.4)gun=null;
  if(!gun){VC.gun=null;VC.keep.L=VC.keep.R=null;}
  const near=gun?null:reachPoint(u);
+ /* (To hand) which hands are up: by the buttons and by CTRL (key-slots.ts Raise) */
+ const up: any=RAISE?RAISE.up(mouse.l,mouse.r):{L:mouse.l,R:mouse.r};
  for(const side of ['L','R']){
-  const X=side==='L'?G.L:G.R,sg=side==='L'?-1:1,down=side==='L'?mouse.l:mouse.r;
+  const X=side==='L'?G.L:G.R,sg=side==='L'?-1:1,down=up[side];
   if(!down){sim.handTo(u,side,{want:false,loc:[.3,sg*.2,-.55]});if(gun&&X.t!==gun)VC.keep[side]=null;continue;}
   if(gun){gunHand(u,G,X,side,gun);continue;}
   /* both hands down on nothing yet go a hand's breadth apart; on what his eye meets, the empty one goes to it */
@@ -1114,7 +1190,7 @@ function vTake(u: any){
     wrists, still holding it as it was at his hip, pull against each other and it sits between) */
  if(P0&&sim.handHoldTurn)for(const sd of ['L','R'])if((sd==='L'?G.L:G.R).t===t)sim.handHoldTurn(u,sd,P0.q);
  OWN.slot='hands';
- note('His '+String(t.label||'gun').toLowerCase()+' in his own hands: a button let go, that hand opens; both, and it goes as his hands left it. 2 or 3: back in his kit.',5200);
+ note('His '+String(t.label||'gun').toLowerCase()+' in his own hands: a button let go, that hand opens; both, and it goes as his hands left it. '+gunKeys()+': back in his kit.',5200);
 }
 /* (Each hand) 2 or 3 with a gun in his own hands: it goes into his kit as his (kit.ts kitTakeNow), his hands let go of
    it, and he is on it. -> true if it went */
@@ -1147,7 +1223,7 @@ function heldGun(u: any){
  return null;
 }
 /* his hands given back to the battle: what they hold let go, they hang at his sides */
-function ownHandsAway(u: any){if(u&&sim.handsOwn)sim.handsOwn(u,false);VC.gun=null;VC.keep.L=VC.keep.R=null;}
+function ownHandsAway(u: any){if(u&&sim.handsOwn)sim.handsOwn(u,false);VC.gun=null;VC.keep.L=VC.keep.R=null;if(RAISE)RAISE.clear();}
 /* the point of a loose thing his eye's line meets within his arm's reach and a hand's breadth (m), or null */
 function reachPoint(u: any){
  const GM=window.CinderSim&&CinderSim.Simulation.gripsModel;if(!GM||!sim.things||!sim.things.length)return null;
@@ -1202,6 +1278,9 @@ function follow1(u: any){
 /* Called by the renderer before it sets up the camera (gl-world.js), so the camera and the weapon are
    always this frame's; and by its own loop when the renderer is not drawing. */
 let lastTick=0;
+/* (Openings) whether the player has the trigger of this man's gun held: a machine gun's bolt stays back between the rounds of a
+   burst and goes home when he lets go (actions.ts HELD) */
+if(window.CinderActions&&CinderActions.HELD)CinderActions.HELD.by=(u: any)=>u===man&&mouse.l&&!!C&&!VC.down&&OWN.slot!=='hands'&&OWN.slot!=='kit';
 function tick(now: any){
  now=now||performance.now();
  const dt=Math.min(.05,Math.max(0,(now-lastNow)/1000));lastNow=now;lastTick=now;
@@ -1327,7 +1406,7 @@ function step(dt: any,now: any,auto?: any){
   /* Engine 6.0: as a head turns (draw-tween.js headTurn) — from rest, at most about 600 degrees a second, into
      rest. The first-order lag it replaces turned at its fastest in the first frame, 783-939 degrees a second on
      recorded heads (UPDATE-ENGINE-60.md). The pitch the same way, slower off the sights as before. */
-  const TW=window.CinderTween,P=clamp(auto.pitch,...(PITCH[posture]||PITCH.stand));
+  const TW=window.CinderTween,P=clamp(auto.pitch,...atStance(PITCH,posture));
   if(TW){
    /* Started again from rest only where something else has moved the look (the half-turn limit below). */
    if(!C.look.ys||Math.abs(wrap(C.look.ys.x-C.look.want))>1e-3)C.look.ys=TW.headInit(C.look.want);
@@ -1349,12 +1428,12 @@ function step(dt: any,now: any,auto?: any){
   /* (Quick word) the order button down: the mouse steers the flick, and his head stays */
   if(quick){quickSteer(mouse.dx,mouse.dy);mouse.dx=0;mouse.dy=0;}
   C.look.want=C.look.want+mouse.dx*k;
-  C.look.pitch=clamp(C.look.pitch-mouse.dy*k,...(PITCH[posture]||PITCH.stand));
+  C.look.pitch=clamp(C.look.pitch-mouse.dy*k,...atStance(PITCH,posture));
   mouse.dx=0;mouse.dy=0;
  }
  /* Never more than half a turn wound up ahead of the body. */
  C.look.want=body.f+clamp(wrap(C.look.want-body.f),-Math.PI*.98,Math.PI*.98);
- const neck: any=(NECK[posture]||1.3)*(C.bipod?.5:1);
+ const neck: any=atStance(NECK,posture)*(C.bipod?.5:1);
  const prevYaw: any=C.look.yaw;
  C.look.yaw=body.f+clamp(wrap(C.look.want-body.f),-neck,neck);
  const lookVel: any=wrap(C.look.yaw-prevYaw)/Math.max(dt,1e-3);
@@ -1380,7 +1459,7 @@ function step(dt: any,now: any,auto?: any){
     no pulse in it and no breathing. */
  const bpm=(sim.arousalBpm?sim.arousalBpm(u):0)||u.bpm||70;
  const fear=Math.min(1.5,(u.suppression||0)*1.6);
- let A: any=(SWAY[posture]||SWAY.stand)*(1+Math.max(0,bpm-75)/65)*(1+(u.fatigue||0))*(1.25-.55*skill)*(1+fear)
+ let A: any=atStance(SWAY,posture)*(1+Math.max(0,bpm-75)/65)*(1+(u.fatigue||0))*(1.25-.55*skill)*(1+fear)
   *(1.6-.6*C.adsT)*(moving?(sprint?3:run?2.4:2):1)*(C.holding?.28:1)*(1+C.breathDebt*1.6);
  /* Living 2 FPS — what holding it up costs him. The weapon's moment about his shoulder, and his arms' own (out straight
     for a pistol), against his strength (physique.js: his grip against the standard man's) is the share of his effort the
@@ -1390,6 +1469,7 @@ function step(dt: any,now: any,auto?: any){
     when he lowers it, rests it or lies down. A pistol has no stock and no cheek on it — two points of contact, not
     three — and wobbles about twice a rifle's at the same load (EST). */
  const unsupported: any=!C.bipod&&!u.braced&&posture!=='prone';
+ {const LK=(CinderSim.Simulation as any).lampKitModel;if(u.lampHeld&&LK&&LK.on)A*=LK.held;}   // (By their own light 7.422) a torch in the hand under it
  const load=holdLoad(u,S);
  if(unsupported&&C.ads>.6)C.armFat=Math.min(1.5,(C.armFat||0)+dt*load*.035);else C.armFat=Math.max(0,(C.armFat||0)-dt*.08);
  if(unsupported)A*=(.7+.3*load)*(1+C.armFat*.8)*(S.cls==='pistol'?1.8:1);
@@ -1408,9 +1488,10 @@ function step(dt: any,now: any,auto?: any){
  C.lowered+=((sprint?1:0)-C.lowered)*Math.min(1,dt*7);
  /* ---- recoil springs ---- */
  /* Kick and port 7.125: the springs of the man's own hold once a round has been worked out by kick.js (C.sp), else as before */
- const KS: any=C.sp;
- [C.kick,C.kickV]=spring(C.kick,C.kickV,0,KS?KS[0]:30,KS?KS[1]:.8,dt);
- [C.rp,C.vrp]=spring(C.rp,C.vrp,0,KS?KS[2]:14+8*skill,KS?KS[3]:.7,dt);
+ /* (Openings) and each knock of it when it comes (kick.ts take, carry): on the battle's own clock as drawn, which is the working
+    parts' too, so the climb of an AK begins as its carrier strikes the back of its cover */
+ if(C.kb){if(!C.kb.still){const X=CinderKick.carry(C.kb,drawnT()).x;C.kick=X[0];C.rp=X[1];}else C.kick=C.rp=0;C.kickV=C.vrp=0;}
+ else{[C.kick,C.kickV]=spring(C.kick,C.kickV,0,30,.8,dt);[C.rp,C.vrp]=spring(C.rp,C.vrp,0,14+8*skill,.7,dt);}
  [C.ry,C.vry]=spring(C.ry,C.vry,0,13,.8,dt);
  C.flash=Math.max(0,C.flash-dt);
  C.swap=Math.max(0,C.swap-dt*1.6);
@@ -1418,12 +1499,28 @@ function step(dt: any,now: any,auto?: any){
  if(!auto){const leanIn=bare(u)||u.carry?0:(keys.has('KeyE')&&!eUsed?1:0)-(keys.has('KeyQ')?1:0);sim.playerLean(u,leanIn);}
  C.lean+=((u.lean||0)/.45-C.lean)*Math.min(1,dt*9);
  /* ---- where his eyes are: between the last two steps, at his posture's height, eased ---- */
- const E=EYE[posture]||EYE.stand;
+ const E=EYE[posture]||EYE.stand,st=stanceNow(u);
  /* (Take hold 7.43.2) bent or knelt to something low by an act of his hands (a lift, a put), his eyes go down with him:
     a full kneel takes a standing man's eyes to his kneeling height */
  const stoopDip=HP&&HP.stoop>0&&posture!=='prone'?HP.stoop*Math.max(0,eyeH(u,'stand')-eyeH(u,'crouch'))*(posture==='stand'?1:.4):0;
- [C.eyeH,C.eyeV]=spring(C.eyeH,C.eyeV,eyeH(u,posture)-stoopDip,posture==='prone'||C.eyeH<.6?7:10,1,dt);
- C.eyeF+=(E.f-C.eyeF)*Math.min(1,dt*6);
+ if(st==null){
+  C.st=null;
+  [C.eyeH,C.eyeV]=spring(C.eyeH,C.eyeV,eyeH(u,posture)-stoopDip,posture==='prone'||C.eyeH<.6?7:10,1,dt);
+  C.eyeF+=(E.f-C.eyeF)*Math.min(1,dt*6);
+ }else{
+  /* (Eyes down with him) where his body is, his eye is: his height smoothed over the battle's steps (a fifteenth of a
+     second; more slowly for a man put somewhere at once), then the recorded head's way between the two postures. */
+  const first=C.st==null;
+  if(first){C.st=st;C.stV=0;C.rested=Math.round(st);C.dip=stoopDip;C.dipV=0;}
+  else{[C.st,C.stV]=spring(C.st,C.stV,st,Math.abs(st-C.st)>.4?10:30,1,dt);C.st=clamp(C.st,0,2);[C.dip,C.dipV]=spring(C.dip,C.dipV,stoopDip,10,1,dt);}
+  const seg=C.st>=1?1:0,fs=C.st-seg,near=Math.round(C.st),FL=(window as any).CinderFromLife;
+  if(Math.abs(C.st-near)<.02)C.rested=near;
+  const a=DOWN[seg],b=DOWN[seg+1],A=[EYE[a].f,eyeH(u,a)],B=[EYE[b].f,eyeH(u,b)];
+  const e=FL&&FL.headAt?FL.headAt(EYE_AT,seg,C.rested>seg,fs,A,B,eyeScale(u),u._pq):[A[0]+(B[0]-A[0])*fs,A[1]+(B[1]-A[1])*fs];
+  /* what he starts from (another man's eye, a camera coming in) goes to it, and does not jump */
+  if(first){C.offH=C.eyeH-e[1]+C.dip;C.offF=C.eyeF-e[0];}else{const k=Math.exp(-dt*7);C.offH*=k;C.offF*=k;}
+  C.eyeH=e[1]-C.dip+C.offH;C.eyeF=e[0]+C.offF;
+ }
  /* (the cab 7.25) on a floor that is not the ground (the tower's cab: u.routine.z, which the figures are drawn by),
     his eyes are that much higher: until now the eye stood on the ground whatever floor its man was on */
  const g=(sim.heightAt?sim.heightAt(body.x,body.y):0)+(u.routine&&u.routine.z>0?u.routine.z:0);
@@ -1450,7 +1547,7 @@ function step(dt: any,now: any,auto?: any){
  const tilt=reloading?Math.sin(Math.min(1,rl*1.12)*Math.PI):0;
  const swapDown: any=HSW?HP.down:C.swap>0?Math.sin(C.swap*Math.PI):0;
  /* ---- the weapon's direction: the head's, held off by the body's reach, the lag, the sway, the kick ---- */
- const reach=ARMS[posture]||.5;
+ const reach=atStance(ARMS,posture);
  const baseYaw: any=body.f+clamp(wrap(C.look.yaw-body.f),-reach,reach);
  const sprintDrop: any=C.lowered*.55;
  /* A pistol's reload has its own pose (pistolView): turned to the support hand for a magazine, a revolver's muzzle up
@@ -1529,7 +1626,9 @@ function step(dt: any,now: any,auto?: any){
  C.wf={O,F,R,U};
  /* Where the round leaves from and which way: the bore, a sight-height below the sight line. */
  const bz=-(S.sightH||.068);
- C.muzzle=[O[0]+F[0]*muzzleLen+U[0]*bz,O[1]+F[1]*muzzleLen+U[1]*bz,O[2]+F[2]*muzzleLen+U[2]*bz];
+ /* (Openings) and beside it, on a gun whose sights stand to the left of its barrel (S.boreY: an SVD's scope, a Carl Gustaf's) */
+ const by=S.boreY||0;
+ C.muzzle=[O[0]+F[0]*muzzleLen+U[0]*bz+R[0]*by,O[1]+F[1]*muzzleLen+U[1]*bz+R[1]*by,O[2]+F[2]*muzzleLen+U[2]*bz+R[2]*by];
  /* While his eye is blended in from where it was (seedBlend: the sill of a cabin's door, Aboard 7.4.3), the weapon is drawn
     as far off his own eye as the camera is: drawn at his eye, it hung metres out in the view. Only as drawn: a round he
     fires leaves his own muzzle. */
@@ -1560,7 +1659,7 @@ function step(dt: any,now: any,auto?: any){
  if(VC.down&&!VC.used&&(mouse.l||mouse.r)&&(OWN.slot==='primary'||OWN.slot==='secondary'))vTake(u);
  if(OWN.slot==='hands'){ownHands(u);mouse.lEdge=false;}   // where they want to be: the battle moves them when it steps
  else if(OWN.slot==='kit'){
-  if(!pausedNow&&mouse.l&&mouse.lEdge){const at=aimPoint(25);if(!at||Math.hypot(at.x-u.x,at.y-u.y)>32)note('Too far to throw.');else note(sim.playerThrow(u,at)?'Grenade!':'No grenade, or no throw from here.');}
+  if(!pausedNow&&mouse.l&&mouse.lEdge){const at=aimPoint(25);if(!at||Math.hypot(at.x-u.x,at.y-u.y)>32)note('Too far to throw.');else note(sim.playerThrow(u,at,OWN.kind||undefined)?'Grenade!':'No grenade, or no throw from here.');}
   mouse.lEdge=false;
  }
  else if(!pausedNow){
@@ -1568,8 +1667,10 @@ function step(dt: any,now: any,auto?: any){
   const blocked: any=C.lowered>.4||C.obstruct>.55||tilt>.1||swapDown>.2;
   if(mouse.l&&(auto||C.semiReady)&&!blocked&&!VC.down){
    const z: any=(S.zeros||[S.zero])[C.zeroIdx]||S.zero;
-   const r: any=sim.playerFire(u,null,{ads:C.ads>.6,launch:{origin:{x:C.muzzle[0],y:C.muzzle[1],z:C.muzzle[2]},dir:{x:F[0],y:F[1],z:F[2]},up:{x:U[0],y:U[1],z:U[2]},right:{x:R[0],y:R[1],z:R[2]}},zero:z,sightH:S.sightH,braced:C.bipod,auto});
-   if(r.fired){C.semiReady=false;kickFor(u,posture,skill,mk,F,R,U,O);}else if(r.click&&mouse.lEdge){note('Click — empty. R to reload.');}
+   /* (Openings) a barrel beside its sights is laid to meet their line at the range they are set for, as it is under them */
+   const sd=(S.boreY||0)/Math.max(10,z);
+   const r: any=sim.playerFire(u,null,{ads:C.ads>.6,launch:{origin:{x:C.muzzle[0],y:C.muzzle[1],z:C.muzzle[2]},dir:{x:F[0]-R[0]*sd,y:F[1]-R[1]*sd,z:F[2]-R[2]*sd},up:{x:U[0],y:U[1],z:U[2]},right:{x:R[0],y:R[1],z:R[2]}},zero:z,sightH:S.sightH,braced:C.bipod,auto});
+   if(r.fired){C.semiReady=false;kickFor(u,posture,skill,mk,F,R,U,O);}else if(r.click&&mouse.lEdge&&r.why!=='blowing its heat out'){note('Click — empty. R to reload.');}
    else if(mouse.lEdge&&r.why&&r.why!=='cycling')note(r.why.charAt(0).toUpperCase()+r.why.slice(1)+'.');
   }else if(mouse.l&&mouse.lEdge&&blocked&&C.obstruct>.55)note('The muzzle is against the wall.');
   mouse.lEdge=false;
@@ -1666,23 +1767,21 @@ function kickFor(u: any,posture: any,skill: any,mk: any,F: any,R: any,U: any,O: 
  const K: any=window.CinderKick&&typeof sim!=='undefined'?CinderKick.shot(sim,u,posture,POV_KICK,!!C.bipod):null;
  if(K){
   const hip: any=C.ads>.6?1:1.2;
-  C.kickV+=K.kick;
-  C.vrp+=K.rise*hip;
-  const sp: any=C.sp||(C.sp=[0,0,0,0]);sp[0]=K.fw;sp[1]=K.fz;sp[2]=K.rw;sp[3]=K.rz;
+  CinderKick.take(C.kb||(C.kb=CinderKick.body()),K,u.shotAt!=null?u.shotAt:sim.time,hip);
   const stay=K.rise*KICK_STAY*(1.25-.5*skill)*hip;
-  C.look.pitch=clamp(C.look.pitch+stay,...(PITCH[posture]||PITCH.stand));
+  C.look.pitch=clamp(C.look.pitch+stay,...atStance(PITCH,posture));
   C.vry+=(Math.random()-.5)*K.rise*.12*hip;
   if(mk<.4)C.vry+=(Math.random()-.5)*.05;
   /* (a pistol out at arm's length shakes his head less than a butt in his shoulder: nothing joins it to his face) */
   C.shake=Math.max(C.shake,.012*K.kick*(K.gun&&K.gun.pistol?.35:1));
  }else{
- C.sp=null;
+ C.kb=null;
  const [kick,climb,side]=recoilOf(u);
  const steady: any=(posture==='prone'?.55:posture==='crouch'?.8:1)*(1.25-.5*skill)*(C.ads>.6?1:1.2)*(C.bipod?.4:u.braced?.7:1);
  C.kickV+=kick*.055*(C.bipod?.5:1);
  C.vrp+=climb*.09*steady;
  const stay=climb*.0042*steady;
- C.look.pitch=clamp(C.look.pitch+stay,...(PITCH[posture]||PITCH.stand));
+ C.look.pitch=clamp(C.look.pitch+stay,...atStance(PITCH,posture));
  C.vry+=(Math.random()-.5)*side*.16*steady;
  if(mk<.4)C.vry+=(Math.random()-.5)*.05;
  C.shake=Math.max(C.shake,.004*kick);
@@ -1706,7 +1805,7 @@ function workBrass(u: any,F: any,R: any,U: any,O: any){
 }
 /* ---- a pistol in his hands (Living 2 FPS) -----------------------------------------------------------------------------
 
-   What the parts of his pistol are doing, frame by frame, for the drawing (gl-world.js pistolXf, drawPistolHands): the
+   What the parts of his pistol are doing, frame by frame, for the drawing (actions.ts placePistol, gl-world.ts drawPistolHands): the
    slide's (or the bolt's, or the Luger's toggle's) travel on a shot and its hold-open on the last round; the hammer, a
    single-action gun's cocked between shots, a double-action-then-single gun's cocked after a shot and let down after a
    lull (pistols.js decockAfter), a revolver's down; a revolver's cylinder turning a chamber a shot. And the reload by
@@ -1761,7 +1860,7 @@ function magReload(pv: any,S: any,p: any,u: any){
  if(u&&HP&&HP.act==='reload'&&HP.mo&&C.wf){
   const T=S.toggle,W=(q: any)=>frameAt(pv,S,q);
   const P={'rl:fore':W(sup),'rl:seated':W(base),'rl:well':W(at(.09)),'rl:down':W(at(.12)),
-   'rl:rack':W(T?[T.k,-.022,T.z+.014]:[S.s0+.012,-.024,-S.f.blade-.008])};
+   'rl:rack':W(T?[T.k,-.022,T.z+.014]:[S.s0+.012,-.016,-S.f.blade-.008])};
   const w=supportAt(u,HP,P);
   if(w){
    pv.hand={world:w};
@@ -1789,7 +1888,7 @@ function magReload(pv: any,S: any,p: any,u: any){
  /* Then the slide racked, or a Luger's toggle pulled up and let go, if it was empty. */
  else if(p<.94&&C.rlEmpty){
   const T=S.toggle;
-  pv.hand={frame:T?[T.k,-.022,T.z+.014]:[S.s0+.012,-.024,-S.f.blade-.008]};
+  pv.hand={frame:T?[T.k,-.022,T.z+.014]:[S.s0+.012,-.016,-S.f.blade-.008]};
   if(T&&p<.9)pv.toggle=1+.1*Math.sin((p-.82)/.08*Math.PI);
  }
 }
@@ -1891,7 +1990,8 @@ function magWith(HP: any,heel: any,w: any,fr: any,home: any,d: any){
 POV.handAt=handAt;POV.supportAt=supportAt;POV.own=OWN;POV.magWith=magWith;POV.toLocal=toLocal;POV.bodyAt=bodyAt;POV.shoulderAt=shoulderAt;
 
 /* A point of a revolver's cylinder (weapon frame) where the drawing has it: out on its crane, or down with a Webley's
-   barrel (the same turns as gl-world.js pistolXf). */
+   barrel (the same turns as actions.ts placePistol), about the cylinder's own axis, which lies a chamber under the bore. */
+const cylZ=(S: any)=>S.cyl&&S.cyl.z!=null?S.cyl.z:-S.sightH;
 function cylLocal(pv: any,S: any,p: any){
  const Cy=S.cyl;if(!Cy||!pv)return p;
  let x=p[0],y=p[1],z=p[2];
@@ -1909,7 +2009,7 @@ function looseLoad(u: any,S: any,dur: any){
  return Math.abs(dur-(p.openTime+n*p.perRound)*hf)<Math.abs(dur-(p.speedloader||4)*hf);
 }
 function revolverReload(pv: any,u: any,S: any,p: any){
- const Cy=S.cyl,brk=S.release==='break',n: any=Math.max(0,C.rlN|0),bz=-S.sightH;
+ const Cy=S.cyl,brk=S.release==='break',n: any=Math.max(0,C.rlN|0),bz=cylZ(S);
  const op=.1,ej=brk?.1:.16,l0=brk?.14:.22,l1=.86,cl=.96;
  const open=p<op?p/op:p<l1?1:p<cl?1-(p-l1)/(cl-l1):0;
  if(brk)pv.brk=ease(open);else pv.swing=ease(open);
@@ -1980,7 +2080,7 @@ function caseOf(id: any){const W=window.CinderSim&&CinderSim.Simulation.weaponPr
 function ejectCylinder(n: any){
  if(!C||!C.wf||!C.spec.cyl||n<=0)return;
  const S=C.spec,{O,F,R,U}=C.wf,cl=caseOf(S.cat||S.id);
- const p=frameAt(C.pv,S,[S.cyl.x0-.01,0,-S.sightH]);
+ const p=frameAt(C.pv,S,[S.cyl.x0-.01,0,cylZ(S)]);
  for(let k=0;k<Math.min(6,n);k++){const a=k*Math.PI/3,j=Math.cos(a)*.01,i=Math.sin(a)*.01;
   C.brass.push({x:p[0]+R[0]*j+U[0]*i,y:p[1]+R[1]*j+U[1]*i,z:p[2]+R[2]*j+U[2]*i,vx:-F[0]*.6+R[0]*(Math.random()-.5)*.6,vy:-F[1]*.6+R[1]*(Math.random()-.5)*.6,vz:-.5-Math.random()*.4,life:1.1,spin:Math.random()*6,len:cl/2,w:.0098});}
  while(C.brass.length>14)C.brass.shift();
@@ -2043,7 +2143,7 @@ POV.hud=function(ctx: any,W: any,H: any){
  const outK=u.kit&&(u.activeSlot==='secondary'?u.kit.pistolDown:u.kit.longDown),outG=outK!=null&&sim.groundItems?sim.groundItems.find((q: any)=>q.id===outK):null;
  const outT=outG&&outG.thing,inH=!!(outT&&u.ownHands&&(u.ownHands.L.t===outT||u.ownHands.R.t===outT));
  const lines=u.routine&&u.routine.unarmed?[u.you?'Nothing in your hands':'Nothing in his hands: his rifle is in the rack',u.posture==='crouch'?'Kneeling':'Standing']:outG?[
-  (w&&w.name||u.weapon)+(inH?' in his own hands · 2 or 3: back in his kit':' out of his hands · '+Math.round(Math.hypot(outG.x-u.x,outG.y-u.y)*10)/10+' m off'),
+  (w&&w.name||u.weapon)+(inH?' in his own hands · '+gunKeys()+': back in his kit':' out of his hands · '+Math.round(Math.hypot(outG.x-u.x,outG.y-u.y)*10)/10+' m off'),
   (u.posture==='prone'?'Lying':u.posture==='crouch'?'Kneeling':'Standing')]:[
   (w&&w.name||u.weapon)+' · '+(C.fireMode==='auto'?'AUTO':'SEMI')+' · zero '+zero+' m'+(C.optic.kind==='scope'?' · '+(C.optic.def?C.optic.def.short+' ':'')+(+C.mag.toFixed(1))+'×'+(C.way==='full'?' · eye to the glass':''):'')+kitWords(u)+(C.bipod?' · RESTED':''),
   (u.stoppage?(u.stoppage.broken?'OUT OF ACTION':'STOPPAGE — clearing'):sim.time<(u.reloadUntil||0)?'RELOADING':(u.rounds>0?u.rounds+' in the '+(w&&w.revolver?'cylinder':(w&&w.magazine||30)>=100?'belt':'magazine'):'EMPTY'))+' · '+fullMags+' full'+(partMags?' + '+partMags+' part':''),
@@ -2083,16 +2183,20 @@ POV.hud=function(ctx: any,W: any,H: any){
  if(build&&!lent&&CK&&CK.menu){const K=buildKinds();if(K)CK.menu(ctx,W,H,K.map(buildRow),K.findIndex((k: any)=>k.type===build.type),{title:'BUILD · {TAB} put it away · {1 2 3 4 5} or {WHEEL} choose'});}
  /* The help: keys as caps, each row between his name and his rounds where it fits, else wrapped above them. (Edge to
     edge 7.299) Up to stay while / has pinned it, as well as for 9 s after he is taken and while the mouse is not his. */
+ const kq=(it: string)=>'{'+(KS?KS.say(it):'0')+'}';
  let rows: any=null;
  const helpUp=helpPin||now<helpUntil||!locked,slash='{/} '+(helpPin?'put the keys away':'keep the keys up');
  if(lent&&lent.help)rows=lent.help().map((r: any,i: any)=>(i||locked?'':'{CLICK} take the mouse · ')+r);
+ else if(OWN.slot==='hands'&&helpUp&&!line)rows=[
+  (locked?'':'{CLICK} take the mouse · ')+'{LEFT} his left hand · {RIGHT} his right · {CTRL} the other hand: hold it, or tap to keep it up · {WHEEL} nearer or further',
+  '{W A S D} move · '+kq('primary')+' primary · '+kq('secondary')+' secondary · {0} inventory · {F} let go · {ESC} the map · '+slash];
  else if(bare(u)&&helpUp&&!line)rows=[
   (locked?'':'{CLICK} take the mouse · ')+'{W A S D} walk · {SHIFT} run · {C} crouch · {Z} lie down · {L} climb over'+(sim.place?' · {V} over the shoulder':'')+' · {E} take, put down, use what you look at · {G} throw',
-  '{TAB} build · {3} ear protection on/off · {SHIFT 3} down or in the pack · {F} let go · {ESC} the map · {- =} sensitivity · '+slash];
+  '{TAB} build · '+kq('light')+' light on/off or while held, with {SHIFT} the next · '+kq('ears')+' ear protection on/off, with {SHIFT} down or in the pack · {0} inventory · {F} let go · {ESC} the map · {- =} sensitivity · '+slash];
  else if(helpUp&&!line)rows=[
   (locked?'':'{CLICK} take the mouse · ')+'{W A S D} move · {SHIFT} run, sprint, hold breath · {LEFT} fire · {RIGHT} sights · {WHEEL} scope power · {PGUP PGDN} zero · {X} semi/auto · {B} rest/bipod',
-  '{R} reload · {C} kneel · {Z} lie down · {Q E} lean · {E} take, put down, use what you look at · {TAB} build · {G} grenade, or throw what you hold · {1} pistol · {2} optic · {L} climb over (in a scope: the glass) · {H} crosshair · {M} marks · {O} compass · {- =} sensitivity',
-  '{MIDDLE} orders: tap, flick or hold · {ENTER} in words · {T} on me · {Y} hold · {U} rapid fire there · {J} take it · {K} take cover · {N} back · {3} ears on/off · {SHIFT 3} down or in the pack · {F} let go · {ESC} the map · '+slash];
+  '{R} reload · {C} kneel · {Z} lie down · {Q E} lean · {E} take, put down, use what you look at · {TAB} build · {G} grenade, or throw what you hold · '+kq('hands')+' his hands · '+kq('primary')+' primary, again: its sight · '+kq('secondary')+' secondary · {0} inventory · {L} climb over (in a scope: the glass) · {H} crosshair · {M} marks · {O} compass · {- =} sensitivity',
+  '{MIDDLE} orders: tap, flick or hold · {ENTER} in words · {T} on me · {Y} hold · {U} rapid fire there · {J} take it · {K} take cover · {N} back · '+kq('light')+' light on/off or while held, with {SHIFT} the next · '+kq('ears')+' ears on/off, with {SHIFT} down or in the pack · {F} let go · {ESC} the map · '+slash];
  if(rows){
   if(CK)CK.strip(ctx,W,H,rows,{bottom:H-14,left:16+nameW+10,right:W-16-ammoW-10,above:H-80});
   else{ctx.font='10px '+UIF;ctx.textAlign='center';ctx.fillStyle='rgba(230,236,238,.92)';rows.forEach((r: any,i: any)=>ctx.fillText(String(r).replace(/[{}~]/g,''),W/2,H-42+i*14));}
@@ -2134,7 +2238,9 @@ window.CinderPOVControl={take,letGo,seedWatch,armed:()=>ARMED,active:()=>!!(POV.
  /* (Each hand) the slots and the buttons by hand, for the gallery and a check in the page: what is in his hands (1 to 4 as
     the keys), the two buttons held or not, and how far ahead his hands go */
  own:{slot(k: string){const u=man;if(!u)return null;if(OWN.slot==='hands'&&k!=='hands')ownHandsAway(u);OWN.slot=k;if(k==='hands'&&sim.handsOwn)sim.handsOwn(u);return OWN.slot;},
-  press(l: any,r: any){setButtons(!!l,!!r);},reach(m: number){OWN.reach=clamp(m,.22,.72);},state:()=>({slot:OWN.slot,reach:OWN.reach,l:mouse.l,r:mouse.r,v:VC.down,gun:VC.gun}),
+  press(l: any,r: any){setButtons(!!l,!!r);},reach(m: number){OWN.reach=clamp(m,.22,.72);},state:()=>({slot:OWN.slot,reach:OWN.reach,l:mouse.l,r:mouse.r,v:VC.down,gun:VC.gun,by:RAISE?{...RAISE.by}:null}),
+  /* (To hand) a thing by its name, as its key brings it */
+  bring(item: string,shift?: any){if(man&&C)toHand(man,item,shift);},
   v(down: any){if(down){VC.down=true;VC.used=false;}else{VC.down=false;}},back(){return man?gunBack(man):false;}},
  quickDown,quickMove:quickSteer,quickWho,quickUp,quickTick,quickState:()=>quick?{sel:quick.sel,shown:quick.shown,who:quick.who,kind:quick.Q&&quick.Q.kind,tap:quick.Q&&quick.Q.tap,ring:quick.Q&&quick.Q.ring.map((r: any)=>r&&r.text)}:null,
  orderType(t: any){if(!line)lineOpen();if(!line)return null;const i: any=lineEl().querySelector("input");i.value=String(t||"");lineRead();return line.read;},riding:()=>RIDE?RIDE.u:null,note,

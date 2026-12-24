@@ -212,6 +212,14 @@ const PRESETS     ={
   mech:{t:.034,tau:.011,amp:.22,f:[640,1300,2250],q:7},
   links:{count:3,t:.05,spread:.05,amp:.14,f:[2200,3500],tau:.006},
   tail:{amp:.46,tau:.1,f:950},sat:2.1,bright:.72,lpFloor:900},
+ /* (Sparks) The plasma carbine (plasma-gun.ts). An arc of 1.6 kJ, a pistol's charge, and no powder: a short hard snap. Then
+    its coils: six of them on four steel rods (the two modes, a half-kilo mass on 40 MN/m of rod: 1.4 kHz), and the note the
+    blow makes running along their winding (coilRun). */
+ torus1:{label:'TR-1 plasma carbine',caliber:'argon or neon, .14 g',charge:.35,barrel:11,dur:.62,
+  shock:{T:.00013,amp:.6},hi:{f:5600,tau:.0012,amp:.36},
+  body:{f:900,q:.8,tau:.0042,amp:.66},sub:{f:126,glide:2.1,tauF:.01,tau:.022,amp:.46},
+  modes:[[1430,.0074,.2],[3650,.0045,.1]],mech:null,links:null,tail:{amp:.24,tau:.045,f:1700},sat:2,bright:1,
+  coil:{run:13,stiff:1.81,paths:4,back:.62,blow:3200,thin:700,loss:.0028,amp:.92},rise:{from:2300,to:6400,T:.165,amp:.03}},
  /* A 40 mm grenade launcher is not a gun going off so much as a heavy thing being thrown: a low
     muzzle velocity, a small charge in a high-low pressure chamber, so a hollow pop and a thump with
     no crack in it. The round is subsonic, so there is no ballistic crack either (game.js). */
@@ -539,6 +547,12 @@ function renderShot(key     ,opt     ){
  //     with a gap draws anything here, so every other report comes out as it was.
  if(p.gap){const g=noise(Math.round(.012*sr),rnd);env(g,sr,.00005,p.gap.tau*j(.15),1);filt(g,bq('hp',p.gap.f*j(.08),.8,sr));mix(blast,norm(g),Math.round(.0001*sr),p.gap.amp*p.bright);}
 
+ // 5c. (Sparks) A coil gun's windings, and its bank filling again (coilRun). Only a preset with a coil draws anything here.
+ if(p.coil){
+  mix(out,coilRun(n,sr,rnd,p.coil),0,p.coil.amp);
+  const R=p.rise;if(R){const w=sweepTone(Math.round(R.T*sr),sr,R.from*j(.03),R.to,R.T*.6,R.T*1.2);env(w,sr,.02,R.T,1);fade(w,sr,.02);mix(out,w,Math.round(.012*sr),R.amp);}
+ }
+
  // Brightness collapse, then shock steepening. Applied to the blast only, so the action
  // noise that follows stays crisp.
  /* Brightness collapse. The floor defaults to a multiple of the blast band, which is right
@@ -586,8 +600,70 @@ function renderShot(key     ,opt     ){
  mix(out,norm(tail),Math.round(.004*sr),p.tail.amp);
 
  filt(out,bq('hp',38,.7,sr));                                  // drop the DC the blast leaves behind
- fade(out,sr,.008);
+ fade(out,sr,p.coil?.2:.008);                                   // (the wire is still falling through 500 Hz at the end: it is let down, not cut)
  return norm(out,.92);
+}
+
+/* ---- (Sparks) the plasma carbine ---------------------------------------------------------------------------------------
+
+   THE COIL. The films' blaster was a hammer on the guy wire of a wireless mast, and this gun makes the same sound by itself: every
+   shot is a blow on thirteen metres of copper wire. A bend runs along a stiff wire the faster the shorter it is, so of a
+   blow at one end the top arrives first and the bottom last: a note, falling. For a wire of bending stiffness EI and mass m
+   a metre, w = K k^2 with K = sqrt(EI/m), which is a quarter of its thickness times the speed of sound in it (2 mm of
+   copper: .0005 m x 3,614 m/s = 1.81 m2/s), a bend goes at 2 sqrt(K w), and after l metres what is heard at t is
+        f(t) = l^2 / (8 pi K t^2)          13 m: 5 kHz at 27 ms, 1.6 kHz at 48, 500 Hz at 86
+   and again off the ends, having gone 3 l, 5 l, 7 l: nine, twenty-five and forty-nine times as slow. How loud each part of
+   it is: the root of how fast the note is falling, times what a push of a third of a millisecond has in it at that
+   pitch, times how well so thin a thing shakes the air, less the wire's own loss on the way.
+
+   {run: metres of wire, stiff: K, paths, back: what an end sends back, blow and thin: Hz, loss} */
+function coilRun(n        ,sr        ,rnd            ,C     ){
+ const out=new Float32Array(n),a0=C.run*C.run/(8*Math.PI*C.stiff)*(1+(rnd()-.5)*.09);
+ for(let k=0;k<C.paths;k++){
+  const a=a0*(2*k+1)*(2*k+1),g=Math.pow(C.back,k),ph=rnd()*TAU;
+  for(let i=Math.ceil(Math.sqrt(a/Math.min(17000,sr*.42))*sr);i<n;i++){
+   const t=i/sr,f=a/(t*t);if(f<80)break;
+   const blow=1/(1+f*f/(C.blow*C.blow)),gives=f*f/(f*f+C.thin*C.thin);
+   out[i]+=g*Math.sqrt(2*a/(t*t*t))*blow*gives*Math.exp(-Math.PI*C.loss*f*t)*Math.sin(ph-TAU*a/t);
+  }
+ }
+ return norm(out);
+}
+/* THE STRIKE. A tenth of a gram of whatever it met boils off at once: a crack like a firecracker's, a thump under it, and then
+   the melt it threw, spitting as each drop goes out, with a hiss below that. */
+function renderBoil(opt     ){
+ opt=opt||{};
+ const sr=opt.sampleRate||48000,rnd=mulberry32((opt.seed==null?17:opt.seed)+(opt.variation||0)*7919+409),n=Math.round(.85*sr),out=new Float32Array(n);
+ const front=new Float32Array(Math.round(.16*sr));
+ mix(front,filt(friedlander(Math.round(.03*sr),sr,.00021*(1+rnd()*.3),1.5),bq('hp',120,.6,sr)),0,1);
+ const crack=noise(Math.round(.014*sr),rnd);env(crack,sr,.00005,.0013,1);filt(crack,bq('hp',2300,.7,sr));mix(front,norm(crack),0,.7);
+ const body=noise(front.length,rnd);env(body,sr,.0001,.0085,1);filt(body,bq('bp',640*(1+(rnd()-.5)*.2),.7,sr),2);mix(front,norm(body),0,.8);
+ mix(front,sweepTone(front.length,sr,210,92,.012,.021,Math.PI/2),0,.5);
+ saturate(front,2);mix(out,front,0,1);
+ /* the drops: many at first and small, fewer and later; as in any spitting pan a few are far louder than the rest */
+ for(let t=.006;t<.7;){
+  t+=-Math.log(1-rnd()*.999)/(1100*Math.exp(-t/.075)+75*Math.exp(-t/.26));if(t>=.7)break;
+  const f=2400+7000*rnd(),tau=.00018+.0009*rnd()*rnd(),len=Math.round(tau*8*sr),i0=Math.round(t*sr),g=.32*Math.pow(rnd(),3.2)*Math.exp(-t/.3),ph=rnd()*TAU;
+  for(let i=0;i<len&&i0+i<n;i++){const x=i/sr;out[i0+i]+=g*Math.exp(-x/tau)*Math.sin(TAU*f*x+ph);}
+ }
+ const hiss=noise(Math.round(.6*sr),rnd);env(hiss,sr,.012,.13,1);filt(hiss,bq('hp',4200,.6,sr));mix(out,norm(hiss),Math.round(.004*sr),.055);
+ filt(out,bq('hp',60,.7,sr));fade(out,sr,.03);return norm(out,.85);
+}
+/* THE VENT. The shutters clack open, a blower no bigger than a hair dryer's runs up, twenty-eight litres of air a second go out
+   between the fins, and the metal ticks as it draws in. */
+function renderVent(opt     ){
+ opt=opt||{};
+ const sr=opt.sampleRate||48000,rnd=mulberry32((opt.seed==null?19:opt.seed)+(opt.variation||0)*6151+77),n=Math.round(2.4*sr),out=new Float32Array(n);
+ /* the air: loud where the slots are thin (a fifth of the speed over the width: .2 x 34 m/s / .8 mm = 8.5 kHz), full at once and
+    let down as the throat cools; a little unsteady, as air is */
+ const air=noise(n,rnd),low=noise(n,rnd);filt(air,bq('bp',7600,.55,sr));filt(low,bq('bp',1500,.6,sr));norm(air);norm(low);
+ let slow=0;for(let i=0;i<n;i++){const t=i/sr;slow+=(rnd()*2-1-slow)*.0009;const flow=(1-Math.exp(-t/.035))*Math.exp(-t/1.15)*(t>1.95?Math.exp(-(t-1.95)/.07):1)*(1+7*slow);out[i]=(air[i]*.6+low[i]*.42)*flow;}
+ /* the blower: nine blades, up to twenty thousand turns a minute in a fifth of a second, and down again when it is cut */
+ let ph=0;for(let i=0;i<n;i++){const t=i/sr,w=(1-Math.exp(-t/.11))*(t>1.9?Math.exp(-(t-1.9)/.22):1);ph+=TAU*3000*w/sr;out[i]+=.05*w*w*(Math.sin(ph)+.45*Math.sin(2*ph+.7)+.2*Math.sin(3*ph));}
+ const clack=noise(Math.round(.03*sr),rnd);env(clack,sr,.0002,.0032,1);filt(clack,bq('bp',2100,2.2,sr));mix(out,norm(clack),0,.75);
+ const shut=noise(Math.round(.03*sr),rnd);env(shut,sr,.0002,.0028,1);filt(shut,bq('bp',2500,2.4,sr));mix(out,norm(shut),Math.round(2.02*sr),.5);
+ for(let k=0,m=5+Math.floor(rnd()*4);k<m;k++){const t=.5+1.75*Math.pow(rnd(),.7);mix(out,modeTone(Math.round(.05*sr),sr,3800+3600*rnd(),.006+.006*rnd(),rnd()*TAU),Math.round(t*sr),.1+.16*rnd());}
+ filt(out,bq('hp',90,.7,sr));fade(out,sr,.04);return norm(out,.7);
 }
 
 /* Supersonic ballistic crack. Heard only near the trajectory, and downrange it arrives
@@ -1150,6 +1226,8 @@ const ACTS     ={
  ar:[[.05,'button',-15,2e-5,6100],[.08,'out',-12,5e-4,4400],[.30,'drop',-10,1e-3,0],[.60,'in',-8,4e-4,4400],[.64,'seat',-6,6e-5,6100],[.86,'home',0,3e-5,0]],
  hk:[[.05,'button',-15,2e-5,6100],[.09,'out',-11,5e-4,4400],[.32,'drop',-10,1e-3,0],[.58,'in',-8,4e-4,4400],[.62,'seat',-6,6e-5,6100],[.80,'slap',-4,1e-4,0],[.82,'home',0,3e-5,0]],
  pistol:[[.06,'button',-15,2e-5,6800],[.10,'out',-13,5e-4,5200],[.34,'drop',-12,1e-3,0],[.62,'in',-9,4e-4,5200],[.66,'seat',-6,6e-5,6800],[.86,'home',0,4e-5,0]],
+ /* (Sparks) a plasma carbine's cell: nothing to draw back, and its contacts home with a snap */
+ cell:[[.05,'button',-12,2e-5,6100],[.09,'out',-9,5e-4,3600],[.32,'drop',-7,1e-3,0],[.60,'in',-6,4e-4,3600],[.66,'seat',0,4e-5,5200]],
  bolt:[[.06,'up',-12,1e-4,0],[.12,'back',-16,0,0],[.30,'out',-12,5e-4,4400],[.60,'in',-8,4e-4,4400],[.66,'seat',-7,6e-5,6100],[.84,'forward',-15,0,0],[.90,'down',-3,8e-5,0]],
  belt:[[.06,'cover',-4,1e-4,0],[.22,'links',-16,0,0],[.50,'links',-14,0,0],[.70,'cover',-2,1e-4,0],[.86,'back',-17,0,0],[.92,'catch',-6,5e-5,0]]
 };
@@ -1241,6 +1319,7 @@ const PA_KEEP     ={strip:[[0,'button'],[.25,'out']],dump:[[.8,'pouch']]};
 const PA_BUTTON     =Object.assign({drop:[[0,'button'],[.15,'out'],['fall','drop']],pouch:[[.6,'pouch']],index:[[1,'in']],seat:[[1,'seat']],base:[[1,'tap']],ready:[[.4,'home','open']]},PA_KEEP);
 const PHASE_ACTS     ={
  ar:PA_BUTTON,
+ cell:Object.assign({},PA_BUTTON,{ready:[]}),
  pistol:PA_BUTTON,
  ak:{drop:[[0,'paddle'],[.15,'out'],['fall','drop']],strip:[[0,'paddle'],[.25,'out']],dump:[[.8,'pouch']],pouch:[[.6,'pouch']],index:[[1,'hook']],seat:[[1,'seat']],base:[],ready:[[.3,'back','open'],[.75,'home','open']]},
  svd:{drop:[[0,'paddle'],[.15,'out'],['fall','drop']],strip:[[0,'paddle'],[.25,'out']],dump:[[.8,'pouch']],pouch:[[.6,'pouch']],index:[[1,'hook']],seat:[[1,'seat']],base:[],ready:[[.3,'back','open'],[.75,'home','open']]},
@@ -4040,7 +4119,7 @@ class Player{
 }
 
 const API={PRESETS,MATERIALS,METAL,STRUCK,ENVIRONMENTS,VOICES,SHIELD,OCT,bandsOf,profileOf,slopeProfile,densProfile,VOICE_COUNT,BLAST_TAKES,LIMIT,DUE,Limiter,bendOS,glide,OS,SPEED_OF_SOUND,pistolReport,renderMetal,metalStrike,metalLength,bandsInto,ringInto,radiation,overload,landStrike,
- renderShot,renderCrack,renderImpact,renderRicochet,renderExplosion,renderReload,renderAct,actOf,PHASE_ACTS,ACT_DEF,renderScream,renderIR,
+ renderShot,coilRun,renderBoil,renderVent,renderCrack,renderImpact,renderRicochet,renderExplosion,renderReload,renderAct,actOf,PHASE_ACTS,ACT_DEF,renderScream,renderIR,
  renderEngine,renderTracks,renderTraverse,renderRotor,renderDrone,CUPS,cupsDb,loopify,
  linedEnv,renderSlap,renderThunder,renderRain,renderWind,renderWhistle,renderRustle,renderChorus,renderBeep,renderSounder,renderHeld,renderDiscHorn,renderDiscHorns,renderAirHorn,renderSteamWhistle,renderSiren,sirenPitch,sirenLoop,renderChime,renderGong,GONG_SHAPES,renderRelay,renderMotorBeep,firLP,renderPulses,renderIcs,renderRwr,headsetChain,SOUNDER_KINDS,renderFootstep,renderGlass,renderArc,renderHum,renderFire,renderCasing,SURFACES,
  propagation,PLACES,reverberant,dryShare,irBandGain,toWav,Player,EAR,earCurve,earCut,envelopeOf,

@@ -387,20 +387,26 @@ function grainTile(kind: any){
 }
 function rideHud(ctx: any,w: any,h: any){
  const N=GL&&GL.nvgModel,on=RIDE.id!=null&&RIDE.goggles&&N&&GL.pov.free&&GL.pov.free.on;
- if(!on){if(RIDE.filtered&&GL.canvas){GL.canvas.style.filter='';RIDE.filtered=false;}return;}
+ /* (As dark as it is 7.421) in the one light the tube is worked in the picture (eye-fx.ts), as it is through a man's own eyes */
+ const X=GL&&GL.eyeFx,L=GL&&GL.look,inPic=!!(X&&X.MODEL.on&&!X.failed&&L&&L.on&&L.one);
+ if(!on||inPic){if(RIDE.filtered&&GL.canvas){GL.canvas.style.filter='';RIDE.filtered=false;}}
+ if(X&&(on&&inPic)!==!!X.MODEL.ride){X.MODEL.ride=!!(on&&inPic);X.MODEL.tube=X.MODEL.ride?RIDE.tube:null;}
+ if(!on)return;
  const a=sim.ambientLight?sim.ambientLight():.28,kind=RIDE.tube,tube=N.tube[kind]||N.tube.green;
- const f=tube.filter(N.gain(a));if(GL.canvas.style.filter!==f)GL.canvas.style.filter=f;RIDE.filtered=true;
+ if(!inPic){const f=tube.filter(N.gain(a));if(GL.canvas.style.filter!==f)GL.canvas.style.filter=f;RIDE.filtered=true;}
  /* the tube's circle (one, green) or the four-tube band (white), forty degrees each, its edge soft */
  const fovY=GL.pov.fovY||GL.pov.free.fovY||1,r=(h/2)*Math.tan(20*Math.PI/180)/Math.tan(fovY/2)*1.04;
  const circles=kind==='white'?[-1.5,-.5,.5,1.5].map(dx=>[w/2+dx*r*.82,h/2,r]):[[w/2,h/2,r]];
  ctx.save();ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);ctx.globalCompositeOperation='destination-out';
  for(const [x,y,rr] of circles){const g=ctx.createRadialGradient(x,y,rr*.8,x,y,rr);g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,rr,0,Math.PI*2);ctx.fill();}
  ctx.restore();
+ if(!inPic){
  ctx.save();ctx.beginPath();for(const [x,y,rr] of circles){ctx.moveTo(x+rr,y);ctx.arc(x,y,rr,0,Math.PI*2);}ctx.clip();
  ctx.globalCompositeOperation='lighter';ctx.globalAlpha=N.grain(a);
  const tile=grainTile(kind),ox=Math.floor(Math.random()*160),oy=Math.floor(Math.random()*160);
  for(let x=-ox;x<w;x+=160)for(let y=-oy;y<h;y+=160)ctx.drawImage(tile,x,y);
  ctx.restore();
+ }
  ctx.save();ctx.font='bold 10px Arial';ctx.textAlign='right';const s=(kind==='white'?'GOGGLES · white phosphor, four tubes':'GOGGLES · green phosphor')+' · from the boat';
  ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillText(s,w-15,23);ctx.fillStyle='#cfe8c6';ctx.fillText(s,w-16,22);ctx.restore();
 }

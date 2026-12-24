@@ -78,8 +78,16 @@ const HERD=Object.assign(S.siegeHerdModel||(S.siegeHerdModel={on:true}),{
 });
 const herdsOn=(sim: any)=>HERD.on===true&&!!(sim.county&&sim.county.mode==='siege');
 /* How far it sees a man in the light he is standing in: the time of day's figure where nothing lights him, more where
-   something does (senses.js levelAtCached; the outbreak reads the same, infected-mind.js). */
+   something does (senses.js levelAtCached; the outbreak reads the same, infected-mind.js).
+   (By their own light 7.422) Its eyes were a man's, and by night they see by the one law of sight, as his do (eyesight.ts seen): of the
+   22 m from which a walker notices a man by day, 21 by a full moon, 16 by starlight, 11 on an overcast night, and in a cellar
+   nothing until he shows a light. The old floor gave it half of its day on every night, the darkest and the brightest. */
+const EYES=(globalThis as any).CinderEyesight,WALKER=22;
+const byLaw=()=>!!(EYES&&S.nightLit&&S.nightLit());
+/* and as its own kind sees: m as above is a walker's; one that notices a man from `by` metres by day loses more of it to the dark the further that is */
+S.infectedEye=(m: any,by: any)=>m>0&&m<1&&byLaw()?m/(m+(1-m)*by/WALKER):m;
 P.infectedLight=function(v: any){
+ if(byLaw()&&this.luxOn)return EYES.seen(this.showLux?this.showLux(v,this.luxOn(v)):this.luxOn(v),WALKER);
  const floor=S.outbreakModel&&S.outbreakModel.sight?S.outbreakModel.sight.night:SIEGE.night;
  if(this.levelAtCached)return clamp(this.levelAtCached(v)*1.1,floor,1);
  return this.ambientLight?clamp(this.ambientLight()*1.1,floor,1):1;
@@ -488,7 +496,7 @@ P.hordeSees=function(u: any,t: any){
   const dx=v.x-u.x,dy=v.y-u.y;if(Math.abs(dx)>t.sense||Math.abs(dy)>t.sense)return;
   const d=Math.hypot(dx,dy);
   /* Stage 2: and by its eyes, as long dead as it is (infected-stage.js; 1 with the switch off or its turning unknown) */
-  if(d>t.sense*this.infectedLight(v)*(stageOn?S.infectedSight(u,!((v._speed||0)>.3||v.path&&v.path.length),this.time):1)||d>=preyDist)return;
+  if(d>t.sense*S.infectedEye(this.infectedLight(v),t.sense)*(stageOn?S.infectedSight(u,!((v._speed||0)>.3||v.path&&v.path.length),this.time):1)||d>=preyDist)return;
   if(!this.sight(u,v))return;
   prey=v;preyDist=d;
  };

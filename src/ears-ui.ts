@@ -3,13 +3,14 @@
    battle's men do it themselves.
 
    IN HIS EYES (pov-control.ts, first person):
-     3          on or off: what he has comes off (cups to his neck, plugs to his pouch) or goes on (from his neck or
+     5          (or the key the player has put it on: key-slots.ts) on or off: what he has comes off (cups to his neck, plugs to his pouch) or goes on (from his neck or
                 pouch, else out of his pack); looking at a pair lying within his reach with nothing on, he takes it up
                 and puts it on
-     SHIFT 3    down where he looks (a bench, a table, the ground within his reach), else into his pack, or out of it
+     SHIFT 5    down where he looks (a bench, a table, the ground within his reach), else into his pack, or out of it
      E          on a pair lying within his reach: takes it up (round his neck, or plugs into his pouch)
-   The line over the view says what E and 3 would do while he looks at a pair. These keys are asked before the range's
-   (range-ui.ts), and answer only for a pair he looks at, or for 3.
+   The line over the view says what E and that key would do while he looks at a pair. E is asked before the range's
+   (range-ui.ts), and answers only for a pair he looks at. (To hand 7.414) The number was 3 and asked for here, before
+   the player's own keys: it was his secondary's number too, and the pistol was never drawn. Now the table of keys calls act.
 
    IN THE OUTFIT PANEL (outfit-ui.ts): a row of what he has for his ears and where each is, and buttons for the same
    moves (put down goes on the bench before him, else at his feet). On a man not his own, the button is an order: the
@@ -43,17 +44,17 @@
   function onKey(u: any, e: any): any {
     if (!kitOn()) return null;
     const code = e.code;
-    if (code !== 'Digit3' && code !== 'KeyE') return null;
-    const s = sim(), S = SIM();
-    if (code === 'KeyE') {
-      const lk = lookAt(u);
-      if (!lk || !lk.it) return null;                       // not a pair: the range's E, or his own
-      if (e.repeat) return true;
-      return say(s.playerEars(u, 'take', { item: lk.it }));
-    }
-    if (e.repeat) return true;
+    if (code !== 'KeyE') return null;
     const lk = lookAt(u);
-    if (e.shiftKey) {
+    if (!lk || !lk.it) return null;                         // not a pair: the range's E, or his own
+    if (e.repeat) return true;
+    return say(sim().playerEars(u, 'take', { item: lk.it }));
+  }
+  /* his ear protection's own key, on or off; with SHIFT, down or into the pack -> the words for it */
+  function act(u: any, shift?: any): any {
+    if (!kitOn()) return null;
+    const s = sim(), S = SIM(), lk = lookAt(u);
+    if (shift) {
       if (lk && lk.at && downable(u)) return say(s.playerEars(u, 'down', { at: lk.at }));
       return say(s.playerEars(u, 'pack'));
     }
@@ -69,7 +70,7 @@
     const lk = lookAt(u);
     if (!lk || !lk.it) return null;
     const E = SIM().earsOf(u, sim());
-    return 'The ' + labelOf(lk.it) + ' · E take them up' + (E && !E.worn ? ' · 3 put them on' : '');
+    return 'The ' + labelOf(lk.it) + ' · E take them up' + (E && !E.worn ? ' · ' + (Wn.CinderKeySlots ? Wn.CinderKeySlots.say('ears') : '5') + ' put them on' : '');
   }
 
   /* ---- the outfit panel's row ------------------------------------------------------------------------------------------ */
@@ -149,10 +150,10 @@
   function hook() {
     const pc = PC();
     if (!pc || !pc.onKey) { setTimeout(hook, 500); return; }
-    /* asked first: they answer only for a pair he looks at, or for 3 */
+    /* asked first: they answer only for a pair he looks at */
     pc.onKey(onKey, true); pc.onHint(onHint, true);
     setInterval(renderRow, 300);
   }
   hook();
-  Wn.CinderEarsUI = { onKey, onHint, lookAt, spotBefore, press };
+  Wn.CinderEarsUI = { onKey, act, onHint, lookAt, spotBefore, press };
 })();

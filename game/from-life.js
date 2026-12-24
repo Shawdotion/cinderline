@@ -798,7 +798,23 @@ function place(P     ,a        ,w        ,hs        ,ws        ){
 /* The recorded man himself u of the way through a movement, 15 joints in his own frame (for the tools and the tests). */
 function at(name        ,u        ,out     ){const c=clipOf(name);if(!c)return null;sample(c,u,out,null);return out;}
 
-const API     ={K,clipOf,sample,sample1,clock,fit,between,place,at,toLocal,toWorld,frame,bend,stick,span,reach,gun,hands,handsState};
+/* (Eyes down with him) Where a man's eye goes while he makes the change: from A at stance seg to B at the next one down
+   (both [forward, height] in metres), fs of the way down, along the recorded head's path, fitted to its ends as every
+   joint is (fit). up: he is on his way up, which is another movement and not the same one backwards. q: how hurried
+   (his trunk's clock, as his body is drawn). Without a recording, the straight line. */
+const EYE_R=new Float32Array(B3),EYE_S=new Float32Array(BJ);
+function headAt(out     ,seg        ,up         ,fs        ,A     ,B     ,sc        ,q         ){
+ const names=K.moves[seg],c=K.on&&names?clipOf(names[up?1:0]):null;
+ if(!c){out[0]=A[0]+(B[0]-A[0])*fs;out[1]=A[1]+(B[1]-A[1])*fs;return out;}
+ const from=up?B:A,to=up?A:B,h=H_*3,R=c.R,e=(c.n-1)*B3+h;
+ let u=up?1-fs:fs;
+ if(q!=null&&q>0)u+=(clock(c,P_,u)-u)*Math.min(1,q);
+ sample1(c,u,H_,EYE_R,EYE_S);
+ for(let k=0;k<2;k++){const j=k*2,a=from[k]-R[h+j]*sc,b=to[k]-R[e+j]*sc;out[k]=EYE_R[h+j]*sc+a+(b-a)*EYE_S[H_];}
+ return out;
+}
+
+const API     ={K,headAt,clipOf,sample,sample1,clock,fit,between,place,at,toLocal,toWorld,frame,bend,stick,span,reach,gun,hands,handsState};
 root.CinderFromLife=API;
 if(typeof module!=='undefined'&&module.exports)module.exports=API;
 })(typeof window!=='undefined'?window:globalThis);

@@ -90,6 +90,7 @@ const PROPS: any={
  pallet:{label:'Pallet load',w:1.2,d:1.2,h:.9,material:'wood',hp:60,furniture:'pallet',of:'works'},
  barrel:{label:'Barrel',w:.6,d:.6,h:.9,material:'steel',hp:60,furniture:'barrel',of:'works'},
  emplacement:{label:'Gun position',w:4,d:.8,h:1.1,material:'sand',hp:320,fixture:'emplacement',of:'war'},
+ searchlight:{label:'Searchlight',w:1.1,d:.9,h:1.75,material:'steel',hp:9,fixture:'searchlight',of:'war'},
  aidpost:{label:'Aid post',w:2.5,d:2.5,h:2,material:'wood',hp:140,fixture:'aidpost',of:'war'},
  table:{label:'Table',w:1.6,d:.9,h:.78,material:'wood',hp:60,furniture:'table',of:'room'},
  desk:{label:'Desk',w:1.6,d:.8,h:.76,material:'wood',hp:60,furniture:'desk',of:'room'},

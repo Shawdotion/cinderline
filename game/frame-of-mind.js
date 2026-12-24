@@ -109,6 +109,9 @@
     if (d < MIND.coverWithin && sim.protectedAt && sim.protectedAt(u, e, u.posture)) p *= MIND.covered;
     return (firing ? 1 : MIND.quiet) * p / Math.max(0.1, t);
   }
+  /* (Handset down 7.408) ...asked of one man by whoever needs it: a man on the radio weighs the men he can see by it
+     (hands.ts look), and what one of them is to the mate beside him. */
+  P.hurtRate = function (           u     , e     , d        ) { return hurtRate(this, u, e, d); };
 
   /* Read his situation: the rate at which waiting can cost him (lam, /s), its biggest part, and how he takes it. */
   P.mindRead = function (           u     ) {

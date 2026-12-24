@@ -150,6 +150,11 @@ declare var CinderPOV: any;
 declare var CinderViewmodels: any;
 declare var CinderTween: any;
 declare var CinderThread: any;
+declare var CinderTape: any;
+declare var nextRoundAt: number;   /* operation-controls.ts: when the loop starts the next battle, and which this is */
+declare var roundNumber: number;
+declare var CinderFought: any;
+declare var CinderFoughtUI: any;
 declare var CinderPoseCarry: any;
 declare var CinderFromLife: any;
 declare var CinderFromLifeData: any;

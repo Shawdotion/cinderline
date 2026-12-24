@@ -56,7 +56,8 @@ const MISHAP     ={
   tube:[['a misfire',1,12,18]],
   gl:[['failure to fire',1,2,3.5]]
  },
- /* The machine gun's barrel: heat per round, cooling per second, and when it has to come off. */
+ /* The machine gun's barrel: when it has to come off, on barrelHeat's scale, and how long the change takes. (Gunsmoke
+    7.405) Its heat is barrels.ts's, in degrees; perRound and cool are the old count, kept for S.barrelModel.on false. */
  barrel:{perRound:.0065,cool:.02,change:.92,seconds:[7,11]},
  /* A fumbled magazine: from this heart rate, this likely at most. */
  fumble:{from:150,per:260,max:.22,extra:1.6},
@@ -155,10 +156,13 @@ P.shoot=function(u     ,target     ){
  if(this.stats.shots<=before||u.drillTarget)return;
  /* The round went. Fouling, heat, and whether the next one will. */
  u.fouling=clamp((u.fouling||0)+MISHAP.fouling.perRound,0,3);
- if(u.weapon==='MG')u.barrelHeat=clamp((u.barrelHeat||0)+MISHAP.barrel.perRound,0,1.2);
+ const BM=S.barrelModel;
+ if(BM&&BM.on)this.barrelRound(u);
+ else if(u.weapon==='MG')u.barrelHeat=clamp((u.barrelHeat||0)+MISHAP.barrel.perRound,0,1.2);
  if(u.weapon==='MG'&&u.barrelHeat>=MISHAP.barrel.change&&u.rounds>0){
   const B=MISHAP.barrel,t=(B.seconds[0]+this.mishapDraw(u,13,0)*(B.seconds[1]-B.seconds[0]))*(this.handlingFactor?this.handlingFactor(u):1);
-  u.reloadUntil=Math.max(u.reloadUntil||0,this.time+t);u.burstRemaining=0;u.barrelHeat=.25;
+  u.reloadUntil=Math.max(u.reloadUntil||0,this.time+t);u.burstRemaining=0;
+  if(BM&&BM.on)this.barrelChange(u);else u.barrelHeat=.25;
   u.stoppage={name:'changing the barrel',broken:false,since:this.time,until:u.reloadUntil,kind:'barrel'};
   u.intent='Changing the barrel: it is too hot to go on';
   const sec=this.sectionAI&&this.sectionAI[u.squad];
@@ -260,7 +264,7 @@ P.step=function(dt     ){
  for(const u of this.units){
   if(!u.alive||u.zombie||u.vehicle||u.editorRemoved||u.drillTarget)continue;
   /* Barrels cool; a cleared stoppage is cleared. */
-  if(u.barrelHeat)u.barrelHeat=Math.max(0,u.barrelHeat-MISHAP.barrel.cool*dt);
+  if(u.barrelHeat)this.barrelCools?this.barrelCools(u,dt):u.barrelHeat=Math.max(0,u.barrelHeat-MISHAP.barrel.cool*dt);
   if(u.stoppage&&!u.stoppage.broken&&this.time>=(u.stoppage.until||0))u.stoppage=null;
   /* Lying in sand works grit into everything. */
   if(u.posture==='prone'&&(u.x<0||this.groundKind(u.x,u.y)==='sand'))u.fouling=clamp((u.fouling||0)+MISHAP.fouling.sand*dt,0,3);

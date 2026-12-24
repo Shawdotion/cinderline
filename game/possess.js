@@ -103,7 +103,7 @@ P.playerStance=function(u     ,posture     ){
 };
 P.playerLean=function(u     ,side     ){if(u&&u.possessed)u.leanTo=clamp(side,-1,1)*.45;};
 P.playerReload=function(u     ){if(!u||!u.possessed)return false;if(u.stoppage&&!u.stoppage.broken)return false;const before=u.rounds;this.reloadWeapon&&this.reloadWeapon(u);return u.rounds!==before||this.time<(u.reloadUntil||0);};
-P.playerThrow=function(u     ,at     ){if(!u||!u.possessed||!this.throwGrenade)return false;return this.throwGrenade(u,{x:clamp(at.x,2,this.map.w-2),y:clamp(at.y,2,this.map.h-2)});};
+P.playerThrow=function(u     ,at     ,kind      ){if(!u||!u.possessed||!this.throwGrenade)return false;return this.throwGrenade(u,{x:clamp(at.x,2,this.map.w-2),y:clamp(at.y,2,this.map.h-2)},kind);};
 P.playerSwitch=function(u     ){if(!u||!u.possessed||!this.switchWeapon)return false;return this.switchWeapon(u,u.activeSlot==='secondary'?'primary':'secondary');};
 
 /* How far above the sight line the bore has to point for a round to come back up onto it at `zero`
@@ -123,11 +123,14 @@ function riseAt(v0     ,k     ,theta     ,Z     ){
  }
  return -1e9;
 }
-function zeroAngle(w     ,sightH     ,zero     ){
+function zeroAngle(w     ,sightH     ,zero     ,id      ){
  const v0=w&&w.speed||880,k=w&&w.drag||0,Z=Math.max(10,zero||100),h=sightH||.065;
- const key=v0+':'+k+':'+h+':'+Z;
+ const key=v0+':'+k+':'+h+':'+Z+(id&&S.ordnanceModel&&S.ordnanceModel.motors[id]?':'+id:'');
  let th=ZERO_CACHE.get(key);
  if(th!=null)return th;
+ /* (Sparks) a rocket whose motor lights on the way flies flatter than its launch: its sight is marked for that (ordnance.ts) */
+ const climb=id&&S.rocketHold?S.rocketHold(id,v0,k,Z):0;
+ if(climb>0){th=CinderDMath.atan2(climb,v0)+h/Z;ZERO_CACHE.set(key,th);return th;}
  let lo=-.01,hi=.45;
  for(let i=0;i<48;i++){const mid=(lo+hi)/2;if(riseAt(v0,k,mid,Z)<h)lo=mid;else hi=mid;}
  th=(lo+hi)/2;ZERO_CACHE.set(key,th);
@@ -166,6 +169,7 @@ P.playerFire=function(u     ,at     ,opts     ){
  if(u.stoppage)return{fired:false,why:u.stoppage.broken?'his weapon is out of action':'stoppage: '+u.stoppage.name};
  if(this.time<(u.reloadUntil||0))return{fired:false,why:'reloading'};
  if(u.rounds<=0)return{fired:false,why:'empty',click:true};
+ if(this.time<(u.plasmaVent||0))return{fired:false,why:'blowing its heat out',click:true};   // (Sparks) plasma-gun.ts
  if(u.cooldown>0)return{fired:false,why:'cycling'};
  if(u.ctrl&&u.ctrl.pace==='sprint'&&u.ctrl.moving)return{fired:false,why:'running'};
  if(u.throwUntil&&this.time<u.throwUntil)return{fired:false,why:'throwing'};
@@ -174,7 +178,7 @@ P.playerFire=function(u     ,at     ,opts     ){
  /* The bore, and the man's spread about it. */
  let dir     =null,origin=null;
  if(L){
-  const th=zeroAngle(w,opts.sightH,opts.zero),c=CinderDMath.cos(th),sn=CinderDMath.sin(th);
+  const th=zeroAngle(w,opts.sightH,opts.zero,u.weaponId),c=CinderDMath.cos(th),sn=CinderDMath.sin(th);
   let d={x:L.dir.x*c+L.up.x*sn,y:L.dir.y*c+L.up.y*sn,z:L.dir.z*c+L.up.z*sn};
   const moving=u.ctrl&&u.ctrl.moving;
   let s=opts.ads?HANDS.ads:HANDS.hip;
@@ -211,6 +215,7 @@ P.playerFire=function(u     ,at     ,opts     ){
    const jx=(this.random()-.5)*.03,jy=(this.random()-.5)*.03;q.x=q.px=origin.x;q.y=q.py=origin.y;q.z=q.pz=origin.z;
    q.vx=(dir.x+L.right.x*jx+L.up.x*jy)*qv;q.vy=(dir.y+L.right.y*jx+L.up.y*jy)*qv;q.vz=(dir.z+L.right.z*jx+L.up.z*jy)*qv;}
  }
+ if(this.projectiles.length>n&&this.lightMotor)this.lightMotor(u,this.projectiles.at(-1));   // (Sparks) his rocket's own motor
  /* What every shot does to a man and his rifle. */
  const p=this.ensurePerson?this.ensurePerson(u):null;
  if(p){p.roundsFired=(p.roundsFired||0)+1;}
@@ -218,7 +223,8 @@ P.playerFire=function(u     ,at     ,opts     ){
  const M=S.mishapModel;
  if(M&&this.stoppageChance&&this.startStoppage&&this.mishapDraw){
   u.fouling=clamp((u.fouling||0)+M.fouling.perRound,0,3);
-  if(u.weapon==='MG')u.barrelHeat=clamp((u.barrelHeat||0)+M.barrel.perRound,0,1.2);
+  if(S.barrelModel&&S.barrelModel.on)this.barrelRound(u);
+  else if(u.weapon==='MG')u.barrelHeat=clamp((u.barrelHeat||0)+M.barrel.perRound,0,1.2);
   if(this.mishapDraw(u,7,this.stats.shots)<this.stoppageChance(u)){
    const k=u.weapon==='MG'?'mg':u.weapon==='AT'?'tube':u.activeSlot==='secondary'?'pistol':'rifle';
    const list=M.kinds[k]||M.kinds.rifle;let r=this.mishapDraw(u,9,this.stats.shots),pick=list[list.length-1];

@@ -1010,7 +1010,9 @@ function stepAll(sim     ,dt     ){
       with both legs shot away crawled as 'crouch', at a crouching man's pace and in his hit box) */
    if(r.inf&&u.zcrawl&&u.posture!=='prone')u.posture='prone';
   }
-  if(b.mode===2&&b.asleep&&r.restPub>=2&&u.cqc===r.cq){r.cq.t=t;FM.stats.rest++;continue;}
+  /* (with a record of his own: one held by somebody else since he fell has none, and let go of as he lies still there was
+     nothing to write on, which stopped the battle; decided 2026-12-24) */
+  if(b.mode===2&&b.asleep&&r.restPub>=2&&r.cq&&u.cqc===r.cq){r.cq.t=t;FM.stats.rest++;continue;}
   if(r.cross){publishCross(sim,r,t);crossLoad(sim,r,dt);FM.stats.cross++;continue;}
   publish(sim,r,t);
   r.restPub=b.mode===2&&b.asleep?(r.restPub||0)+1:0;

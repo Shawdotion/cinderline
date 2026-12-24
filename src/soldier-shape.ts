@@ -192,6 +192,9 @@ shape.later.push(...['_solid'].filter(f=>!shape.fields.includes(f)&&!shape.later
 shape.later.push(...['ownHands'].filter(f=>!shape.fields.includes(f)&&!shape.later.includes(f)));
 /* (Over the top 7.394) what his solid body was moved by while he goes over something (flesh-men.ts publishCross) */
 shape.later.push(...['_tvb'].filter(f=>!shape.fields.includes(f)&&!shape.later.includes(f)));
+/* (Gunsmoke 7.405) his barrel (barrels.ts): how hot it was (C) and when, which gun it is on, the gun he had before it, and a
+   machine gun's spare */
+shape.later.push(...['barrelC','barrelAt','barrelOf','barrelOff','barrelSpare'].filter(f=>!shape.fields.includes(f)&&!shape.later.includes(f)));
 /* And the battle's own: the fields the battle gains as it is fought (its caches, its indexes, its counters, the
    systems made at their first use), from the same 18 battles. sim.js declares each the battle has nowhere yet, on
    itself or its prototype, as its making ends. */

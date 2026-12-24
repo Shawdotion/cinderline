@@ -93,7 +93,9 @@ const OB     ={
    line:'A perimeter round the square while the people of the town are brought in from their houses and lifted out fifteen at a time — with everything in the county coming at the noise. The last lift goes, and the perimeter walks out.'}
  },
  /* What a dormant one sees: of its type's distance, by the light, by how a man is lying and whether he moves. */
- sight:{day:1,dusk:.75,night:.5,posture:{prone:.38,crouch:.68,stand:1},moving:1.3,still:.8,indoors:.6,alerted:1.3},
+ sight:{day:1,dusk:.75,night:.5,posture:{prone:.38,crouch:.68,stand:1},moving:1.3,still:.8,indoors:.6,alerted:1.3,
+  /* (By their own light 7.422) a lit lamp draws it from this many times as far as a man does by day (EST), if it would draw an eye from there at all (lamp-kit.ts lampSeen) */
+  lamp:6},
  /* Seeing is not being sure: inside `sure` of what it can see, at once; at the edge of it, `edge` seconds of
     looking (times `alerted` for one already looking for something). What it half saw it forgets at `forget` a
     second, and goes to look at if it got past `look`. A man going quietly freezes when one is past `freeze`. */
@@ -433,7 +435,7 @@ P.seenAtStart=function(q     ,kind     ,age     ){
   const k=(SG.posture[c.posture]||1)*SG.still*(this.indoors&&this.indoors(c)&&!zIn?SG.indoors:1);
   /* Stage 2 (Z3): by its eyes, as long dead as it is (a person holding out keeps still) */
   const eyes=age!=null&&S.infectedSight?S.infectedSight({turnedAt:this.time-age},true,this.time):1;
-  const reach=T.sense*light*k*eyes,d=Math.hypot(c.x-q.x,c.y-q.y);
+  const reach=T.sense*S.infectedEye(light,T.sense)*k*eyes,d=Math.hypot(c.x-q.x,c.y-q.y);
   /* Walls are not counted: what is in reach of a window or a door of theirs has been at it already. */
   if(d<reach)return true;
  }

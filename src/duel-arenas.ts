@@ -359,7 +359,7 @@ S.duelLooks={
     and colour on what it lights */
  night:{sun:{bearing:150,elevation:38,colour:[.62,.7,.9],strength:.55},sky:{zenith:[.025,.035,.07],horizon:[.06,.08,.12]},
   ambient:.8,bounce:.25,haze:{density:.0025,height:100},glow:.2,rim:.4,
-  grade:{exposure:1,lift:[0,0,.01],gamma:[1,1,1],gain:[1,1,1],saturation:.85,bloom:.15,vignette:.22}}
+  grade:{exposure:1,lift:[0,0,0],gamma:[1,1,1],gain:[1,1,1],saturation:.85,bloom:.15,vignette:.1}}
 };
 /* The film's places, against the reference: high-key snow with the men black against it and the slabs' tops lit; a
    bright hazy day over the water with the wall in its own shade; the blue hour on the roof, the sun just down behind the

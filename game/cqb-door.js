@@ -227,7 +227,8 @@ P.cqbEntry=function(X     ){
  const SECTORS=part('sectors'),THRESH=part('threshold'),SIZE=part('size');
  const deep=(p     )=>(p.x-d.x)*F.nx+(p.y-d.y)*F.ny;
  const C=chainOf(this,Q,entry,r,d);
- const dark=!!(this.ambientLight&&this.ambientLight()<.35);
+ /* (As dark as it is 7.421) the light in the room they are going into, where the battle has it, not the street's */
+ const dark=!!(S.nightLit&&S.nightLit()&&this.isDark&&this.isDark()?(this.lightLevelAt?this.lightLevelAt({x:d.x+F.nx*1.5,y:d.y+F.ny*1.5})<.42:this.ambientLight()<.42):this.ambientLight&&this.ambientLight()<.35);
  const alone=entry.length===1;
  /* The read with the sides the men took (a man who went the other way is answered by the man behind him). */
  const planned=X.RM.sides||entry.map((u     ,i     )=>i%2?-1:1);

@@ -94,6 +94,8 @@ function chainGL(A     ,d     ){
 }
 /* ---- a searchlight's beam --------------------------------------------------------------------------------------------- */
 function beamGL(A     ,l     ){
+ /* (By their own light 7.422) a post's lamp is among the battle's, its beam drawn as every lamp's is (beams.ts, beam-air.ts) */
+ {const S=window.CinderSim&&window.CinderSim.Simulation       ;if(S&&S.beamModel&&S.beamModel.on)return;}
  const reach=Math.min(52,Math.sqrt(Math.max(1,(l.I||150000)/.06))*.55),c=Math.cos(l.yaw||0),n=Math.sin(l.yaw||0);
  const gEnd=hAt(l.x+c*reach,l.y+n*reach);
  A.seg(l.x,l.y,l.z,l.x+c*reach,l.y+n*reach,gEnd+.8,.5,1,A.col('#dfe7ff',.16),A.SEG_GLOW);

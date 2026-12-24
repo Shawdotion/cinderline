@@ -44,8 +44,9 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; console.log('PASS ' + m)
   const core = read('gl-core.js'), world = read('gl-world.js'), power = read('power.js'), il = read('interior-light.js');
   ok(core.includes('float e=c/max(d2,.25);') && core.includes('float c=surface?(dot(n,l)+wrap)/(1.+wrap):.8;'), 'a point is lit by candela over the distance squared, by the cosine of how it is turned');
   ok(world.includes('const E=l.flux*rho/(A*(1-rho))') && world.includes('S.interiorLightModel.rho') && /rho:\.45/.test(il), 'a room hands a flash round as interior-light.js hands round its windows: Phi rho / (A (1 - rho)), rho 0.45');
-  const m = /E\+=12000\*\(c-\.94\)\/\.06/.test(power);
-  ok(m && world.includes('pushBeam(x,y,z,12000,') && core.includes('clamp((dot(-l,D)-.94)/.06,0.,1.)'), 'the weapon light drawn is the battle\'s own beam: 12,000 cd on its line, nothing 20 degrees off it (power.js torchLux)');
+  /* (By their own light) every lamp's beam is one bell, I0 / (1 + (th / al)^n)^4, and the picture is handed the battle's own two figures for it */
+  const law = read('beams.js');
+  ok(/DM\.pow\(th \/ L\.al, L\.n\)/.test(law) && world.includes('[1/L.al,L.n,') && core.includes('float y=1.+pow(th*K.x,K.y);'), 'the weapon light drawn is the battle\'s own beam: the same bell from the same two figures (beams.js candela)');
   /* the beam's line packed in a float and unpacked as the shader does, to within a twentieth of a degree */
   let worst = 0;
   for (let k = 0; k < 2000; k++) {

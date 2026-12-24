@@ -2511,10 +2511,34 @@
     if (!v._ch) { if (!stepped(this, v)) return null; v._ch = makeBody(this, v); seat(this, v, v._ch); }
     return v._ch;
   };
+  /* (Already fought) The body of a vehicle in a battle taken up from a file. One that was here when the battle was set up has its own, and is put
+     down where it has got to; of one that came later the file has only what a picture needs (ghost.ts), so it is made its body as the battle made it
+     when it came. Put down, a body is at rest, and a lorry taken up on the road stopped dead: so it goes on along its nose as fast as it went, its
+     wheels and its tracks turning with the ground. */
+  P.chassisAgain = function (           v     )       {
+    const was = v && v._ch;
+    if (!CH.on || !was || v.editorRemoved || v.departed || !stepped(this, v)) return;
+    const vx = was.vx || 0, vy = was.vy || 0;
+    if (was.pts) seat(this, v, was); else v._ch = null;
+    const b = this.chassisOf(v), go = b ? vx * b.R[0] + vy * b.R[3] : 0;
+    if (!b || abs(go) < 0.1) return;
+    b.vx = go * b.R[0]; b.vy = go * b.R[3]; b.vz = go * b.R[6];
+    for (const W of b.wheels) W.w = go / W.r;
+    if (b.tracks) for (const Tk of b.tracks) Tk.w = go / Tk.r;
+  };
   /* A point of a vehicle (its own axes from the datum: x forward, y right, z up) in the world. */
   P.chassisPoint = function (           v     , bx        , by        , bz        )                                             {
-    const b = this.chassisOf(v);
+    const b = this.chassisOf(v), q = v && v.chq;
     if (!b) return null;
+    /* (Already fought) Where the battle is fought elsewhere (on another core, or in a file) no body is stepped here: its own place and turn are those it
+       was set up with, or none at all, and a door of a lorry stayed where the lorry had stood at the start. What is told at every step is what the body
+       wrote for whoever draws it (write, above), its datum and its quaternion; so a point is worked out from those wherever the body is not where it wrote. */
+    if (q && !(b.wx0 === v.x && b.wy0 === v.y)) {
+      const x = q[0], y = q[1], z = q[2], w = q[3];
+      return { x: v.x + (1 - 2 * (y * y + z * z)) * bx + 2 * (x * y - w * z) * by + 2 * (x * z + w * y) * bz,
+        y: v.y + 2 * (x * y + w * z) * bx + (1 - 2 * (x * x + z * z)) * by + 2 * (y * z - w * x) * bz,
+        z: v.z + 2 * (x * z - w * y) * bx + 2 * (y * z + w * x) * by + (1 - 2 * (x * x + y * y)) * bz };
+    }
     matrix(b);
     const w = pointOf(b, bx, by, bz);
     return { x: w.x, y: w.y, z: w.z };

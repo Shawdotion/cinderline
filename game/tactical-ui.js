@@ -231,7 +231,10 @@ setInterval(()=>{updateCommandView();updateInspector();},400);
 
 /* Dynamic objects join the same depth sort and light occlusion pass as the battlefield. */
 function appendTacticalEntries(entries     ){
- for(const t of sim.transports||[])if(onScreen(t)&&(seesAll()||debug||ours(t.team)||sim.units.some((u     )=>u.alive&&ours(u.team)&&dist(u,t)<45*sim.visibility&&sim.sight(u,t))))entries.push({depth:project(t.x,t.y).y,draw:()=>drawTransport(t)});
+ /* (Already fought) onScreen is the map view's: it says nothing of what a camera on the ground has in its picture. Boats out beyond the map's own picture were
+    left out of the camera's by it: a wake ran in to the beach with no boat in it. */
+ const eye=typeof CinderGL!=='undefined'&&CinderGL.pov&&CinderGL.pov.on;
+ for(const t of sim.transports||[])if((eye||onScreen(t))&&(seesAll()||debug||ours(t.team)||sim.units.some((u     )=>u.alive&&ours(u.team)&&dist(u,t)<45*sim.visibility&&sim.sight(u,t))))entries.push({depth:project(t.x,t.y).y,draw:()=>drawTransport(t)});
  for(const s of sim.facilityProjects||[])if(ours(s.team||0)||seesAll()||debug)entries.push({depth:project(s.x,s.y).y,draw:()=>{plane(s.x,s.y,4,4,'#c4a35d55',.04);box({x:s.x,y:s.y,w:4,d:4,h:.2+s.progress*2.2},'#8d9a8d');label(s.x,s.y,Simulation.modeCatalog[s.key].name+' '+Math.floor(s.progress*100)+'%','#826e45',8);}});
 }
 function drawTransport(t     ){

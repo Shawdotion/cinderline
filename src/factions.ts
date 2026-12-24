@@ -113,7 +113,7 @@ const FACTIONS: any={
   culture:'slavic',
   people:{months:0,traits:{discipline:0,composure:-.02,caution:0,empathy:0}},
   kit:{weapons:{RIFLE:'ak74',MG:'pkm',MARKSMAN:'svd',AT:'rpg7',SCOUT:'ak74',MEDIC:'ak74',ENGINEER:'ak103',BREACHER:'shotgun',GRENADIER:'gl40',SUPPLY:'ak74',SNIPER:'sniper338'},
-   plate:{wear:.9,limit:3200,front:.62,belly:.3,side:.25},soft:{wear:.95,limit:460,cover:.75},helmet:{wear:.95,limit:700,cover:.55},nvg:.3,
+   plate:{wear:.9,limit:3200,front:.62,belly:.3,side:.25},soft:{wear:.95,limit:460,cover:.75},helmet:{wear:.95,limit:700,cover:.55},nvg:.3,tube:'old',
    headgear:{helmet:.92,cap:.05,beanie:.03},
    /* (Through the glass 7.345) binoculars, by crew station (attach.ts issueBinos): state issue: the BPC 8x30 for every commander, a few for gunners */
    glass:{Commander:[['bpc8',1]],Gunner:[['bpc8',.25]]},
@@ -168,7 +168,7 @@ const FACTIONS: any={
   people:{months:-18,traits:{discipline:-.15,composure:-.05,caution:.05,empathy:0}},
   kit:{weapons:{RIFLE:'ak74',MG:'pkm',MARKSMAN:'svd',AT:'rpg7',SCOUT:'ak74',MEDIC:'ak74',ENGINEER:'ak103',BREACHER:'shotgun',GRENADIER:'gl40',SUPPLY:'ak103',SNIPER:'svd'},
    mix:{RIFLE:[['ak74',.5],['ak103',.5]],MG:[['pkm',.6],['rpd',.4]],SCOUT:[['ak103',.6],['ak74',.4]],GRENADIER:[['gl40',.5],['ak103',.5]]},
-   plate:{wear:.12,limit:2300,front:.5,belly:.2,side:0},soft:{wear:.3,limit:420,cover:.6},helmet:{wear:.25,limit:350,cover:.5},nvg:.04,
+   plate:{wear:.12,limit:2300,front:.5,belly:.2,side:0},soft:{wear:.3,limit:420,cover:.6},helmet:{wear:.25,limit:350,cover:.5},nvg:.04,tube:'old',
    headgear:{helmet:.25,cap:.25,beanie:.15,scarf:.2,bare:.15},
    /* (Through the glass 7.345) binoculars, by crew station (attach.ts issueBinos): whatever the war left: an old BPC or a hunter's pair for half the commanders, a few gunners */
    glass:{Commander:[['bpc8',.3],['hunt10',.2]],Gunner:[['bpc8',.1],['hunt10',.1]]},
@@ -233,7 +233,7 @@ const FACTIONS: any={
   culture:'all',
   people:{months:0,traits:{discipline:0,composure:0,caution:0,empathy:0}},
   kit:{weapons:{RIFLE:'m4a1',MG:'m249',MARKSMAN:'m110',AT:'launcher',SCOUT:'m4a1',MEDIC:'m4a1',ENGINEER:'m4a1',BREACHER:'shotgun',GRENADIER:'gl40',SUPPLY:'m4a1',SNIPER:'sniper338'},
-   plate:{wear:1,limit:3000,front:.6,belly:.25,side:.2},soft:{wear:1,limit:480,cover:.7},helmet:{wear:1,limit:700,cover:.55},nvg:.5,
+   plate:{wear:1,limit:3000,front:.6,belly:.25,side:.2},soft:{wear:1,limit:480,cover:.7},helmet:{wear:1,limit:700,cover:.55},nvg:.5,tube:'old',
    headgear:{helmet:1},
    /* (Through the glass 7.345) binoculars, by crew station (attach.ts issueBinos): the median of the tables: an M22 for every commander and half the gunners */
    glass:{Commander:[['m22',1]],Gunner:[['m22',.5]]},
@@ -325,6 +325,7 @@ P.issueKit=function(u: any){
    u.headgear='boonie';}}
  /* Goggles. The detachments and the patrols that were already given them keep them. */
  if(r()<K.nvg)u.nightSight=true;
+ if(K.tube)u.tubeKind=K.tube;                       // (By their own light 7.422) an older tube: coarser, and lost under cloud (eyesight.ts TUBE)
  u.kitRoll=r();
  /* Optional issue fields work for any faction, and spend the ordinary equipment systems. */
  if(K.radio){u.radio=true;u.radioBattery??=1;}

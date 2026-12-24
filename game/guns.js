@@ -114,11 +114,13 @@
     m14: { kind: 'm14', self: true, holdOpen: true, release: 'paddle', handle: 'right', rock: true, lockUp: false, catchBolt: true },
     hk: { kind: 'hk', self: true, holdOpen: false, release: 'button', handle: 'tube', rock: false, lockUp: true, catchBolt: false },
     bolt: { kind: 'bolt', self: false, holdOpen: false, release: 'button', handle: 'bolt', rock: false, lockUp: false, catchBolt: false },
+    /* (Sparks) a plasma gun's cell: pushed home and it is live, with nothing to draw back and nothing left in a chamber */
+    cell: { kind: 'cell', self: true, holdOpen: true, release: 'button', handle: 'rear', rock: false, lockUp: false, catchBolt: true },
     pistol: { kind: 'pistol', self: true, holdOpen: true, release: 'button', handle: 'slide', rock: false, lockUp: false, catchBolt: true },
   };
   const ACT_OF                         = {
     m4a1: 'ar', ar15p: 'ar', carbineSuppressed: 'ar', m4sd: 'ar', blk300: 'ar', m110: 'ar', gl40: 'ar', m107: 'ar',
-    ak74: 'ak', akm: 'ak', ak103: 'ak', svd: 'svd', dmr762: 'm14', m14: 'm14', g3: 'hk', mp5: 'hk',
+    ak74: 'ak', akm: 'ak', ak103: 'ak', svd: 'svd', dmr762: 'm14', m14: 'm14', g3: 'hk', mp5: 'hk', torus1: 'cell',
     sniper338: 'bolt', hunting308: 'bolt', amr127: 'bolt', spike127: 'bolt',
   };
   const REVOLVER                          = { sw10: true, sw686: true, webley6: true, enfield2: true };

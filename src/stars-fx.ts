@@ -46,7 +46,7 @@
   const FX: any = {
     on: true,
     blurPx: 1.6,                             // a point's blur on the screen, px (the lamps' own, towers-fx.ts)
-    spot: 0.4, black: 0.004,                 // the least step a watcher of the screen finds for such a point, as a share of the ground behind it (EST); the least ground a screen shows, of its white
+    spot: 2, black: 0.004,                   // the least step a watcher of the screen finds for such a point, as a share of the ground behind it (EST: a point a pixel or two across, on a dark ground, in a room with a lamp in it); the least ground a screen shows, of its white
     coreMax: 4,                              // the most light a point's heart is given, in the picture's whites (over one, the eye's glare finds it)
     twinkle: 0.03, planetTw: 0.12,           // a star's flicker overhead, as a share (it grows as the air's mass to the 1.75); a planet's share of that
     glareMag: 0.6, glareMax: 8,              // what is brighter than this magnitude throws the eye's glare by the renderer's own pass; at most so many
@@ -410,7 +410,8 @@ void main(){
   }
   function place(L: any): any {
     const sp = L.spec;
-    if (sp.placed && sp.t != null) return { lat: sp.lat, lon: sp.lon, t: sp.t, h: sp.h || 0, placed: true };
+    /* (As dark as it is 7.421) a battle off the atlas has a night of its own now (night-light.ts), its place and minute known too */
+    if ((sp.placed || sp.own) && sp.t != null) return { lat: sp.lat, lon: sp.lon, t: sp.t, h: sp.h || 0, placed: true };
     if (!(sp.el < 3)) return null;                 /* a day off the atlas: nothing beyond the air but the set's own sun */
     const P = ST.placeOf(root.sim), AT = root.CinderAtlasTime;
     const lat = P ? P.lat : 50.5, lon = P ? P.lon : 24, t0 = P ? P.t : AT && AT.WAR && typeof AT.WAR.now === 'number' ? AT.WAR.now : 0;

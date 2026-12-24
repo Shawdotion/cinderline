@@ -90,6 +90,9 @@
     hull: 2,           // m: a vehicle's side, at the least
     area: 1,           // m: a place he fires on
     turnFor: 1.5,      // s: a turn this recent is the start of the aim that follows it
+    talk: 0.25,        // s: (Press to talk 7.415) how much later he is onto a fresh mark while his own words are going out. (Drivers
+                       // on a telephone answer what they see 0.25 s later on average, with the telephone in the hand or
+                       // hands-free alike: Caird, Willness, Steel & Scialfa 2008. That it is the same for an aim is EST.)
     action: { kar98: 0.9, hunting308: 0.9, sniper338: 1.1, r870: 0.4, shotgun: 0.4 } as any, // s: a bolt, a pump (EST)
     radio: { near: 30, fire: 60, under: 0.25 },  // m: an enemy seen this close puts the handset down; under fire, this far (EST)
     near: 10,          // m: inside this an armed man is the threat to answer first (EST)
@@ -154,7 +157,7 @@
     let A: number, spent = 0;
     if (T && T.id === key && now - T.t0 < FP.turnFor) { A = T.A; spent = now - T.t0; }
     else A = Math.abs(wrap(DM.atan2(target.y - u.y, target.x - u.x) - (u.facing ?? u.angle ?? 0)));
-    return Math.max(FP.a, FP.a + C.bAim * log2(1 + (A + FP.eye) / W) - spent);
+    return Math.max(FP.a, FP.a + C.bAim * log2(1 + (A + FP.eye) / W) - spent) + (u._talk && this.wordsOut && this.wordsOut(u) ? FP.talk : 0);
   };
   /* The aim, as weapons.js starts it: its time, and the turn that began it is spent. */
   P.aimSpan = function (this: any, u: any, target: any, w: any, d: number): number {
@@ -205,7 +208,8 @@
     return null;
   };
   /* The handset: put down for an enemy close by, at his next thought (hands.js radioDown: what he had not said is said
-     again when his hands are free). */
+     again when his hands are free). (Handset down 7.408) Only for a side without the mark 'handset': a man who has it
+     weighs the danger himself, by more than its distance (hands.ts onHandset). */
   const closeEnemy = (sim: any, u: any, r: number) => {
     for (const id of u.seen || []) {
       const e = sim.entity ? sim.entity(id) : null;
@@ -216,7 +220,7 @@
   };
   const baseThink = P.thinkUnit;
   if (baseThink) P.thinkUnit = function (this: any, u: any) {
-    if (u && u.hands && u.hands.act === 'radio' && this.radioDown && this.firePaceOn() &&
+    if (u && u.hands && u.hands.act === 'radio' && this.radioDown && this.firePaceOn() && !(this.handsetHas && this.handsetHas(u)) &&
       closeEnemy(this, u, (u.suppression || 0) > FP.radio.under ? FP.radio.fire : FP.radio.near) && this.radioDown(u)) FP.stats.handsets++;
     return baseThink.apply(this, arguments);
   };

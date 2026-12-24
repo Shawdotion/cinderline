@@ -144,7 +144,7 @@ const POWER     ={
   cfo:200,lineH:7.5},
  /* Behaviour. */
  switchOff:[3,8],          // seconds after soldiers come into a lit room before one of them puts it out
- shootOut:{range:55,lux:3,every:6,shots:6},
+ shootOut:{range:55,great:450,lux:3,every:6,shots:6},
  lightPath:2.2,            // route cost per metre of lit ground, per unit of level above the night
  lightCover:6              // cover score per unit of level above the night
 };
@@ -159,12 +159,25 @@ S.lightFastModel=LIGHTS;
 /* ---- photometry --------------------------------------------------------------------------------- */
 
 const LN10=CinderDMath.ln(10),SPAN=CinderDMath.ln(POWER.dayLux/POWER.nightLux)/LN10;
-/* Lux to the level the simulation's perception has always used. */
-function level(E     ){return .28+.72*clamp(CinderDMath.ln(Math.max(E,1e-6)/POWER.nightLux)/LN10/SPAN,0,1);}
-function luxOf(L     ){return POWER.nightLux*Math.pow(10,(clamp(L,.28,1)-.28)/.72*SPAN);}
+/* Lux to the level the simulation's perception has always used: 0.28 at the old night's 0.05 lux, 1 by day, even in the
+   logarithm between. (As dark as it is 7.421) A night is its own sky's now (night-light.ts) and most are darker than that: under
+   0.05 lux the level goes on down, even in the logarithm again, to nought at 2.5e-5 lux, a wood under a whole sky of
+   cloud. The marks the battle's rules read (a lit street .45, a room to see by .74) are above it and stay as they were. */
+const DEEP=3.3;                  // powers of ten from the old night down to no light at all
+const deep=()=>!!(S.nightLit&&S.nightLit());
+function level(E     ){
+ const l=CinderDMath.ln(Math.max(E,1e-6)/POWER.nightLux)/LN10;
+ return l<0&&deep()?.28*clamp(1+l/DEEP,0,1):.28+.72*clamp(l/SPAN,0,1);
+}
+function luxOf(L     ){
+ if(L<.28&&deep())return POWER.nightLux*Math.pow(10,(clamp(L/.28,0,1)-1)*DEEP);
+ return POWER.nightLux*Math.pow(10,(clamp(L,.28,1)-.28)/.72*SPAN);
+}
 S.lightLevel=level;S.luxOfLevel=luxOf;
-/* The sky's own light, from the time of day the environment set. */
+/* The sky's own light: this battle's own sky, where it has one (night-light.ts skyLight), else the time of day's figure. */
 P.ambientLux=function(){
+ const sky=S.skyLight?S.skyLight(this):null;
+ if(sky)return sky.lux;
  const tod=S.environmentOptions?.timeOfDay||{day:1,dusk:.65,night:.28};
  return luxOf(tod[this.timeOfDay]??1);
 };
@@ -279,7 +292,7 @@ P.powerSettings=function(rnd     ){
    nothing on it: a side's own lights and generators hang off it (teamLights). */
 P.emptyPower=function(density     ,condition     ){
  return this.power={density:density||0,condition:condition||'none',nodes:[],lights:[],spans:[],feeds:[],raster:null,
-  lux:null,pen:null,lw:Math.ceil(this.map.w),lh:Math.ceil(this.map.h),dirty:true,feedDead:true,
+  lux:null,pen:null,walls:{v:0,was:0,in:null},lw:Math.ceil(this.map.w),lh:Math.ceil(this.map.h),dirty:true,feedDead:true,
   outageUntil:0,trips:0,lockout:false,faults:0,events:[],serial:0,changed:0,brownout:false,poles:0};
 };
 P.buildPower=function(){
@@ -297,7 +310,7 @@ P.buildPower=function(){
  if(!density)return this.emptyPower(0,condition);
  const D     =POWER.density[density],C=POWER.conditions[condition];
  const Pw     =this.power={density,condition,nodes:[],lights:[],spans:[],feeds:[],raster:null,
-  lux:null,pen:null,lw:Math.ceil(this.map.w),lh:Math.ceil(this.map.h),dirty:true,
+  lux:null,pen:null,walls:{v:0,was:0,in:null},lw:Math.ceil(this.map.w),lh:Math.ceil(this.map.h),dirty:true,
   outageUntil:0,trips:0,lockout:false,faults:0,events:[],serial:0,changed:0,brownout:!!C.brownout};
  const node=(kind     ,x     ,y     ,z     ,up     ,extra      )=>{const n={id:Pw.nodes.length,kind,x,y,z,up,hp:kind==='pole'?POWER.poleHp:kind==='xfmr'?POWER.xfmr.hp:POWER.serviceHp,
   dead:false,cut:false,live:false,fuse:false,...extra};Pw.nodes.push(n);return n;};
@@ -1191,8 +1204,17 @@ P.relightRegion=function(){
  if(R.w!==w||R.h!==h||R.n!==w*h)return false;
  const mark=this.gridMark(),edits=this.gridEditsSince(R.mark);
  if(!edits)return false;
- /* The raster's cells to lay again, as rectangles that do not overlap (so no cell gets a structure twice). */
- const rects=[];
+ const rects=rectsOf(edits,w,h);
+ relightIn(this,rects);
+ Pw.walls={v:this.gridVersion,was:Pw.walls.v,in:rects};
+ R.version=this.gridVersion;R.at=this.time;R.mark=mark;
+ Pw.serial++;LIGHTS.regional++;
+ if(LIGHTS.check)lightCheck(this);
+ return true;
+};
+/* The raster's cells to lay again, as rectangles that do not overlap (so no cell gets a structure twice). */
+function rectsOf(edits     ,w     ,h     ){
+ const rects       =[];
  for(const e of edits){
   const x0=Math.max(0,Math.floor(e.x0/RC)-1),x1=Math.min(w-1,Math.floor(e.x1/RC)+1),y0=Math.max(0,Math.floor(e.y0/RC)-1),y1=Math.min(h-1,Math.floor(e.y1/RC)+1);
   if(x0<=x1&&y0<=y1)rects.push([x0,y0,x1,y1]);
@@ -1203,9 +1225,15 @@ P.relightRegion=function(){
    if(a[0]>b[2]||b[0]>a[2]||a[1]>b[3]||b[1]>a[3])continue;
    a[0]=Math.min(a[0],b[0]);a[1]=Math.min(a[1],b[1]);a[2]=Math.max(a[2],b[2]);a[3]=Math.max(a[3],b[3]);
    rects.splice(j,1);j--;again=true;}}
+ return rects;
+}
+/* Those cells of the raster laid again, and the lights they could touch baked again. Then all of them are laid down
+   again; or (few: lampsLaid, where the last bit of a sum is nothing anybody acts on) those alone are taken up. */
+function relightIn(sim     ,rects     ,few      ){
+ const Pw=sim.power,R=Pw.raster,w=R.w,h=R.h;
  for(const [x0,y0,x1,y1] of rects)for(let y=y0;y<=y1;y++){const k=y*w;R.lo1.fill(0,k+x0,k+x1+1);R.hi1.fill(-1,k+x0,k+x1+1);R.lo2.fill(0,k+x0,k+x1+1);R.hi2.fill(-1,k+x0,k+x1+1);LIGHTS.cells+=x1-x0+1;}
- if(rects.length)for(const o of this.objects){
-  const q=rasterBox(this,o,w,h);if(!q)continue;
+ if(rects.length)for(const o of sim.objects){
+  const q=rasterBox(sim,o,w,h);if(!q)continue;
   for(const [x0,y0,x1,y1] of rects){
    const ax=Math.max(x0,q.x0),bx=Math.min(x1,q.x1),ay=Math.max(y0,q.y0),by=Math.min(y1,q.y1);
    for(let y=ay;y<=by;y++)for(let x=ax;x<=bx;x++)bandAdd(R,y*w+x,q.z0,q.z1);
@@ -1223,16 +1251,13 @@ P.relightRegion=function(){
    const lx0=Math.floor(Math.min(l.x,bx0)/RC)-1,lx1=Math.floor(Math.max(l.x,bx1+1)/RC)+1,ly0=Math.floor(Math.min(l.y,by0)/RC)-1,ly1=Math.floor(Math.max(l.y,by1+1)/RC)+1;
    for(const r of rects)if(!(r[0]>lx1||lx0>r[2]||r[1]>ly1||ly0>r[3])){stale=true;break;}
   }
-  if(stale){l.patch=null;LIGHTS.rebaked++;}else LIGHTS.kept++;
+  if(stale){if(few&&l.applied){sim.applyPatch(l,-1);l.applied=false;}l.patch=null;LIGHTS.rebaked++;}else LIGHTS.kept++;
  }
+ if(few)return;
  /* Laid down again as the whole rebuild lays them. */
  luxEmptied(Pw);
- for(const l of Pw.lights){l.applied=false;if(l.lit){if(!l.patch)this.bakeLight(l);this.applyPatch(l,1);l.applied=true;}}
- R.version=this.gridVersion;R.at=this.time;R.mark=mark;
- Pw.serial++;LIGHTS.regional++;
- if(LIGHTS.check)lightCheck(this);
- return true;
-};
+ for(const l of Pw.lights){l.applied=false;if(l.lit){if(!l.patch)sim.bakeLight(l);sim.applyPatch(l,1);l.applied=true;}}
+}
 /* The check: the raster, every lit light's patch, the lux and the level as a whole rebuild gives them, bit for bit.
    It leaves the whole rebuild's answer in place (the same, or it has thrown). With the light kept by tiles (W1) every
    tile is filled before the two are compared, and the tiles that had not been filled are emptied again after: the
@@ -1269,6 +1294,56 @@ P.lightChanged=function(l     ){
  /* (Glass and windows) a room's bulb: the light inside its building as well */
  if(l.kind==='room'&&this.interiorLampChanged)this.interiorLampChanged(l);
 };
+/* ---- (Already fought 7.407) the light of a battle that is laid, not stepped (ghost.ts: one fought on a core of its
+   own, or read from a file)
+
+   Its lamps come to it as the battle changes them. Their light on the ground does not: it is worked out from the lamps,
+   the walls and the ground, all of which this battle has, so it is worked out again here, by the same bakes and in the
+   tiles something reads. It used to be copied with the lamps, and every lit lamp's patch holds the one table of the
+   ground's heights they are all baked over (9 MB a square kilometre): a village of 496 lamps copied it 496 times,
+   4.5 GB, so a battle at night with its streets lit could be neither fought on a core of its own nor written down.
+
+   Called after each step is laid; changed: whether anything of the network was in it; now: nothing is still to come (a
+   jump through a file has laid all there is of that moment, ghost.ts ghostSettled). A lamp lit, put out, moved,
+   turned or made brighter since it was laid down is taken up and laid down again, as lightChanged does it. When the
+   battle has taken its walls again (Pw.walls: which walls they are, which it had before, and the cells it laid again) this
+   one takes its own in the same cells, a fifth of a second after: by then everything that fell has been laid here too (a
+   wall may come a tenth late, GH.members.objects). All of them, where it is not what the battle had before (a jump). A searchlight's patch is kept by where
+   it points, as life.ts keeps it: it reaches over the whole map, and sweeps back and forth over the same few bearings. */
+const LAID=new WeakMap         ();
+P.lampsLaid=function(changed     ,now     ){
+ const Pw=this.power;if(!Pw||!Pw.lights)return;
+ let L=LAID.get(Pw);if(!L)LAID.set(Pw,L={walls:0,due:null,whole:false,n:Pw.lights.length,turned:new Map(),again:0});
+ const W=Pw.walls;
+ if(W&&W.v!==L.walls){if(W.was!==L.walls||!W.in||L.due!==null)L.whole=true;L.walls=W.v;L.due=this.time+.2;}
+ const again=L.due!==null&&(now||this.time>=L.due||this.time<L.due-1);
+ if(!again&&!changed)return;
+ if(!Pw.lux&&Pw.lights.some((l     )=>l.lit)){Pw.lux=new Float32Array(Pw.lw*Pw.lh);Pw.pen=new Float32Array(Pw.lw*Pw.lh);lazyStart(this,Pw);}
+ if(again){
+  L.due=null;L.turned.clear();
+  if(Pw.raster&&!L.whole)relightIn(this,W.in,true);
+  else{if(Pw.raster)this.buildLightRaster();for(const l of Pw.lights)l.patch=null;}
+  L.again++;
+ }
+ /* all laid down afresh: the walls moved, a lamp is no longer there (a jump back to before it was hung), or the log of
+    what was laid and taken up has grown long (a searchlight adds two to it at every turn) */
+ if(Pw.lux&&(again&&L.whole||Pw.lights.length<L.n||Pw.ops&&Pw.ops.length>4*Pw.lights.length+400)){luxEmptied(Pw);for(const l of Pw.lights)l.applied=false;}
+ L.n=Pw.lights.length;if(again)L.whole=false;
+ for(const l of Pw.lights){
+  const p=l.patch;
+  if(l.applied&&p&&l.lit&&srcSame(p,l))continue;
+  if(l.applied){if(p)this.applyPatch(l,-1);l.applied=false;}
+  if(!l.lit)continue;
+  if(!p||!srcSame(p,l)){
+   const at=l.lifeSearch?l.id+':'+l.yaw:null,was=at===null?null:L.turned.get(at);
+   if(was&&srcSame(was,l))l.patch=was;else{l.patch=null;this.bakeLight(l);if(at!==null)L.turned.set(at,l.patch);}
+  }
+  this.applyPatch(l,1);l.applied=true;
+ }
+};
+/* Which light it is now, for a picture kept of it: the network's own count, and this battle's of the times it took its walls
+   again since (apart: the count is the battle's, and stays what it says). */
+P.lightSerial=function(){const Pw=this.power,L=Pw&&LAID.get(Pw);return Pw?Pw.serial+(L?L.again/1024:0):0;};
 P.applyPatch=function(l     ,sign     ){
  const Pw=this.power,p     =l.patch;if(!p)return;
  if(Pw.lazy&&p instanceof LazyPatch){
@@ -1286,6 +1361,16 @@ P.applyPatch=function(l     ,sign     ){
   const k=pi[i];let v=lux[k]+sign*pv[i];if(v<1e-4)v=0;lux[k]=v;
   pen[k]=level(amb+v)-L0;
  }
+};
+/* (As dark as it is 7.421) The lamps' share over the night, laid again for the sky's light as it is now: the moon has risen, or a
+   cloud has gone over it (night-light.ts, when it has moved by a quarter). The lux of the lamps is what it was; what they
+   stand out by is not. Tiles not worked out yet take the new night when they are. */
+P.relayPen=function(){
+ const Pw=this.power;if(!Pw||!Pw.lux||!Pw.pen)return;
+ const amb=this.ambientLux(),L0=level(amb);
+ if(Pw.ops)for(const op of Pw.ops){op.amb=amb;op.L0=L0;}
+ const lay=(lux     ,pen     )=>{for(let i=0;i<lux.length;i++)if(lux[i]>0)pen[i]=level(amb+lux[i])-L0;};
+ lay(Pw.lux,Pw.pen);if(Pw.shadow)lay(Pw.shadow.lux,Pw.shadow.pen);
 };
 /* Lux from the lamps and rooms at a point. */
 P.staticLux=function(p     ){
@@ -1361,17 +1446,22 @@ function torchLux(sim     ,p     ){
 }
 /* Everything: the sky, the network, flares, fires, torches. */
 P.luxAt=function(p     ,skipFlares     ){
- let E=this.ambientLux();
+ /* (As dark as it is 7.421) by night the sky's light where he stands, not on open ground: the moon behind a house or through
+    a tree (night-light.ts skyLuxAt); indoors the rooms' own factor asks for the open sky's (interior-light.ts) */
+ let E=this.skyLuxAt&&this._skyOpen!==true?this.skyLuxAt(p):this.ambientLux();
  if(this.power&&this.power.lux)E+=this.staticLux(p);
  if(!skipFlares&&this.flareLux)E+=this.flareLux(p);
  if(this.fires&&this.fires.length)E+=fireLux(this,p);
- if(this._torches&&this._torches.length)E+=torchLux(this,p);
+ /* (By their own light 7.422) every lamp that throws a beam, by its own optics and stopped by walls (beams.ts); without it, the old cone */
+ if(S.beamModel&&S.beamModel.on){if(this._beams)E+=this.beamLuxAt(p);}
+ else if(this._torches&&this._torches.length)E+=torchLux(this,p);
  return E;
 };
 P.lightLevelAt=function(p     ){return level(this.luxAt(p));};
-/* Is there anything on the field but the sky? Perception skips the light arithmetic when not. */
+/* Is there anything on the field but the sky? Perception skips the light arithmetic when not. (As dark as it is 7.421) By night there
+   always is: the shadow of every wall and tree under the moon, and the inside of every house. */
 P.hasLocalLight=function(){
- return !!(this.power&&this.power.lux&&this.power.serial)||!!(this.flares&&this.flares.length)||!!(this.fires&&this.fires.length)||!!(this._torches&&this._torches.length);
+ return !!(deep()&&this.isDark&&this.isDark())||!!(this.power&&this.power.lux&&this.power.serial)||!!(this.flares&&this.flares.length)||!!(this.fires&&this.fires.length)||!!(this._torches&&this._torches.length)||!!this._beams;
 };
 
 /* ---- damage ----------------------------------------------------------------------------------- */
@@ -1473,16 +1563,18 @@ P.updateProjectiles=function(dt     ){
  const pre=new Float64Array(n*3);
  for(let i=0;i<n;i++){const p=list[i];pre[i*3]=p.x;pre[i*3+1]=p.y;pre[i*3+2]=p.z;}
  const r=updateProjectiles.call(this,dt);
+ const low=!!(this.searchlights&&this.searchlights.length);   // (By their own light 7.422) a searchlight's glass is a yard over the ground (searchlight.ts)
  for(let i=0;i<n;i++){
-  const p=list[i];if(p.kind==='rocket'||p.z<3)continue;
+  const p=list[i];if(p.kind==='rocket'||p.z<3&&!low)continue;
   const ax=pre[i*3],ay=pre[i*3+1],az=pre[i*3+2],bx=p.x,by=p.y,bz=p.z;
-  if(Math.max(az,bz)<3.5)continue;
+  if(Math.max(az,bz)<3.5&&!low)continue;
   const dx=bx-ax,dy=by-ay,dz=bz-az,l2=dx*dx+dy*dy+dz*dz||1;
   for(const l of Pw.lights){
    if(l.broken||l.kind==='room')continue;
    const t=clamp(((l.x-ax)*dx+(l.y-ay)*dy+(l.z-az)*dz)/l2,0,1);
    const ex=ax+dx*t-l.x,ey=ay+dy*t-l.y,ez=az+dz*t-l.z;
-   if(ex*ex+ey*ey+ez*ez<POWER.headR*POWER.headR){this.breakLight(l,'shot out');this.stats.lampsShot=(this.stats.lampsShot||0)+1;}
+   const R=l.r||POWER.headR;
+   if(ex*ex+ey*ey+ez*ez<R*R){this.breakLight(l,'shot out');this.stats.lampsShot=(this.stats.lampsShot||0)+1;}
   }
   for(const nd of Pw.nodes){
    if(!nd.xfmr||nd.xfmrDead)continue;
@@ -1621,6 +1713,12 @@ function litAtSection(sim     ,men     ){
   }
   if(E>bestE){bestE=E;best=l;}
  }
+ /* (By their own light 7.422) the other side's searchlight, by what it puts on their eyes */
+ if(sim.lampToEye)for(const q of sim.searchlights||[]){
+  if(!(q.k>.3)||q.broken||q.light==null||q.team===men[0].team)continue;
+  let E=0;for(const u of men)E+=Math.min(60,sim.lampToEye(u,sim.objects[q.box]));
+  if(E>bestE){bestE=E;best=sim.power.lights[q.light];}
+ }
  return best;
 }
 P.shootOutLights=function(sec     ){
@@ -1635,7 +1733,7 @@ P.shootOutLights=function(sec     ){
  if(!lamp){for(const u of men)if(u.lampTarget!=null)u.lampTarget=null;return;}
  if(men.some((u     )=>u.lampTarget===lamp.id&&this.time<u.lampUntil))return;
  const shooters=men.filter((u     )=>['RIFLE','SCOUT','MARKSMAN','ENGINEER','BREACHER'].includes(u.weapon)&&!u.pinned&&u.suppression<.5&&
-  !(u.seen&&u.seen.length)&&dist(u,lamp)<POWER.shootOut.range&&(u.rounds||0)>0)
+  !(u.seen&&u.seen.length)&&dist(u,lamp)<(lamp.search?POWER.shootOut.great:POWER.shootOut.range)&&(u.rounds||0)>0)
   .sort((a     ,b     )=>dist(a,lamp)-dist(b,lamp));
  for(const u of shooters){
   const eye=this.eyeAt(u,{x:0,y:0,z:0});   // his eye (operations.js eyeAt)
@@ -1652,13 +1750,13 @@ if(firePlan)P.firePlan=function(u     ,s     ,far     ){
   const l=this.power.lights[u.lampTarget];
   if(!l||l.broken||!l.lit||this.time>u.lampUntil||far||(u.seen&&u.seen.length)){u.lampTarget=null;return r;}
   u.fireAt={x:l.x,y:l.y,aimZ:l.z,id:'lamp:'+l.id,lamp:l.id};
-  u.intent='Shooting out the street light';
+  u.intent=l.search?'Shooting out the searchlight':'Shooting out the street light';
  }
  return r;
 };
 if(drill)P.drillSection=function(sec     ){
  const r=drill.call(this,sec);
- if(this.power&&this.power.serial)this.shootOutLights(sec);
+ if(this.power&&(this.power.serial||this.searchlights&&this.searchlights.length))this.shootOutLights(sec);
  return r;
 };
 
@@ -1672,7 +1770,7 @@ P.stepPower=function(dt     ){
   this.buildLightRaster();
   luxEmptied(Pw);
   for(const l of Pw.lights){l.patch=null;l.applied=false;if(l.lit){this.bakeLight(l);this.applyPatch(l,1);l.applied=true;}}
-  Pw.serial++;LIGHTS.full++;
+  Pw.walls={v:this.gridVersion,was:Pw.walls.v,in:null};Pw.serial++;LIGHTS.full++;
  }
  /* The recloser. */
  for(const f of Pw.feeds){
@@ -1726,14 +1824,15 @@ P.stepPower=function(dt     ){
  /* Weapon lights: on for the entry and the clearing of a room at night, and off the rest of the time.
     A torch lights the room for the men coming into it and makes each of them the brightest thing the
     men inside can see. */
- const night=this.isDark&&this.isDark();
- for(const u of this.units){
+ /* (By their own light 7.422) lamps are things men carry, switch and have reasons for (lamp-kit.ts), whether or not there is a network */
+ const night=this.isDark&&this.isDark(),kit=S.lampKitModel&&S.lampKitModel.on===true&&S.beamModel&&S.beamModel.on===true;
+ if(!kit)for(const u of this.units){
   if(!u.alive||u.vehicle||u.zombie){if(u.torch)u.torch=false;continue;}
   /* CQB 2 (SEE, §4.10): one hook for whether his light is on. Off, or with nothing in his slot about it, today's rule. */
   const want=!!(night&&u.slot&&u.slot.task==='cqc'&&u.slot.cqcPosture==='stand'&&this.buildingAt&&this.buildingAt(u.x,u.y));
   u.torch=this.torchWanted?this.torchWanted(u,night,want):want;
  }
- this._torches=this.units.filter((u     )=>u.alive&&u.torch);
+ if(!kit)this._torches=this.units.filter((u     )=>u.alive&&u.torch);
  if(this.tick%150===0)this.teamLights();
  /* (Town lights 7.332) the shops' hours, looked at every twenty seconds of the battle: a shop that opens or shuts
     switches its floor's lamps, and its sign goes by its time switch */

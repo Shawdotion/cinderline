@@ -26,9 +26,10 @@ HM.draw=function(K     ,o     ){
  const S=K&&K.tri?HM.styles[o.style||HM.style]:null;if(!S||!S.draw)return -1;
  const n=S.draw(K,o)|0;HM.stats.heads++;HM.stats.tris+=n;return n;
 };
+/* of the screen, not of the picture: that may have fewer points for a while (GL.size), and a face as near as before keeps its nose */
 HM.px=function(G     ,p     ,r     ){
- const P=G.pov,I=G.internal;
- if(P&&P.on&&P.eye){const d=Math.hypot(p[0]-P.eye.x,p[1]-P.eye.y,p[2]-P.eye.z)||1;return r*(P.focalPx||600)/d;}
- const v=I&&I.view;return r*(v&&v.k||1)*(I&&I.dpr||1);
+ const P=G.pov,I=G.internal,s=r/(G.size||1);
+ if(P&&P.on&&P.eye){const d=Math.hypot(p[0]-P.eye.x,p[1]-P.eye.y,p[2]-P.eye.z)||1;return s*(P.focalPx||600)/d;}
+ const v=I&&I.view;return s*(v&&v.k||1)*(I&&I.dpr||1);
 };
 })(typeof globalThis!=='undefined'?globalThis:this);

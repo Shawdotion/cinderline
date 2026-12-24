@@ -60,7 +60,7 @@
 
   interface Thread {
     sim: any; handle: any; queue: any[]; pending: any[]; laid: number; ready: boolean; dead: boolean;
-    lead: number; lastEnd: number; perFrame: number; ms: number; diffMs: number;
+    lead: number; lastEnd: number; perFrame: number; ms: number; diffMs: number; up?: any; made?: any;
   }
   let cur: Thread | null = null;
 
@@ -68,37 +68,49 @@
     const th = cur; if (!th) return;
     cur = null; th.dead = true;
     if (th.handle) th.handle.stop();
-    if (why) { T.stats.why = why; console.info('Cinderline: the battle is fought on the page: ' + why); }
+    if (why) { T.stats.why = why; console.info('Cinderline: the battle is fought on the page: ' + why); if (th.up && th.up.wake) th.up.wake(); }
   }
+  /* (Already fought 7.407) Its core let go of, for what is left of the battle to be fought there as fast as it can and kept (fought-play.ts TP.rest): the
+     thread, and what the battle on it was made from. The battle on the page stands where it was last told. Null if it is not on a core. */
+  const holds = (g: any): boolean => !!cur && cur.sim === g && cur.ready && !cur.dead && !!cur.handle.release;
+  const release = (g: any): any => { const th = cur; if (!th || !holds(g)) return null; cur = null; th.dead = true; return { worker: th.handle.release(), ...th.made }; };
   /* a battle let go of on the page (a RESTART made another) lets its worker go too */
   setInterval(() => { if (cur && root.sim !== cur.sim) stop(null); }, 1000);
 
   /* ---- the launch ------------------------------------------------------------------------------------------------ */
-  function begin(g: any): void {
-    if (!g || !g.units || !(T.on || (T.auto && g.units.length >= T.autoMen))) return;
-    if (T.pageOnly.includes(g.mode)) { T.stats.refused++; T.stats.why = 'the ' + g.mode + "'s tools write onto the battle from the page"; return; }
+  /* `up`: a battle fought beforehand and taken over at the step on the page (fought-play.ts): its settings and seed, and
+     `from`, the parts of its file that lead there. The worker brings its own battle to that step and sends the whole of it
+     with its first diff, so there is no setup to compare. If no worker takes it, `wake` readies the page's own. */
+  function begin(g: any, up?: any): void {
+    if (!g || !g.units || !(up || T.on || (T.auto && g.units.length >= T.autoMen))) return;
+    if (!up && T.pageOnly.includes(g.mode)) { T.stats.refused++; T.stats.why = 'the ' + g.mode + "'s tools write onto the battle from the page"; return; }
     const no = L.why(); if (no) { T.stats.refused++; T.stats.why = no; return; }
-    const settings = JSON.parse(JSON.stringify(S.settings || {}));
+    const settings = JSON.parse(JSON.stringify((up && up.settings) || S.settings || {}));
     const h = g.stepSeconds || 1 / 60;
     /* the ghost as it was set up, before anything is laid on it */
-    const was = g.ghostDump(0);
-    const th: Thread = { sim: g, handle: null, queue: [], pending: [], laid: 0, ready: false, dead: false, lead: T.lead, lastEnd: 0, perFrame: 0, ms: 0, diffMs: 0 };
+    const was = up ? null : g.ghostDump(0);
+    const th: Thread = { sim: g, handle: null, queue: [], pending: [], laid: 0, ready: false, dead: false, lead: T.lead, lastEnd: 0, perFrame: 0, ms: 0, diffMs: 0, up, made: null };
     cur = th;
     T.stats.launched++; T.stats.why = null;
     /* the points the page's watchers watch, noted where the battle is fought */
     const relay = S.outlet ? Object.keys(S.outlet.watched()) : [];
     /* the seed it was launched with: g.seed is the dice's state, moved on by every roll since */
-    const seed = g.operationSeed != null ? g.operationSeed : g.diceSeed;
+    const seed = up ? up.seed : g.operationSeed != null ? g.operationSeed : g.diceSeed;
+    /* (Every word 7.419) What the launch wrote in the battle's log once it was set up: the draw's own line (random-start.ts). The
+       worker's battle is made from the seed and the settings, and had no such line: the check found the two different, and no
+       battle of the draw was ever fought on a thread of its own. So the line goes too, and is written there at the same moment. */
+    const said = !up && g.randomSkirmish && g.randomSkirmish.said ? [g.randomSkirmish.said] : undefined;
+    th.made = { settings, seed };
     L.start({ settings, seed, autoplay: !!g.autoplay, h, clocked: false, paced: 'page', lead: T.lead, onSound: true, snapshot: false,
-      ghost: true, extras: T.extras, setupDump: true, relay }, {
+      ghost: true, extras: up ? [] : T.extras, said, setupDump: !up, from: up ? up.from : undefined, relay }, {
       stepped: (m: any) => { if (!th.dead) th.queue.push(m); },
       /* (the worker stops at an error, as the page's frames stop at one in a battle fought here: said on the page too) */
       error: (m: any) => { if (th.dead) return; console.warn('Cinderline: the battle\'s thread failed', m && m.message, m && m.stack); T.stats.why = 'failed: ' + (m && m.message); say('The battle stopped on its own core: ' + (m && m.message || 'an error') + '.'); },
-    }).then((r: any) => {
+    }, up ? { timeoutMs: 180000 } : {}).then((r: any) => {
       if (th.dead) { if (r.handle) r.handle.stop(); return; }
       if (!r.handle) { stop(r.reason || 'no worker'); return; }
       th.handle = r.handle;
-      const diffs = setupCheck(was, r.handle.ready && r.handle.ready.dump);
+      const diffs = up ? [] : setupCheck(was, r.handle.ready && r.handle.ready.dump);
       if (diffs.length) { stop('its setup differs from the worker\'s at ' + JSON.stringify(diffs[0]).slice(0, 240)); return; }
       for (const p of th.pending) th.handle.call(p.op, p.args, p.touched);
       th.pending.length = 0;
@@ -118,7 +130,8 @@
     const base = root.launchOperation;
     if (typeof base !== 'function' || base.__thread) return;
     const wrapped = function (this: any) {
-      stop(null);
+      /* (Already fought 7.407: a launch that is only to be caught and fought ahead leaves the battle on the page alone) */
+      if (!(root.CinderTape && root.CinderTape.asked)) stop(null);
       const r = base.apply(this, arguments);
       try { begin(root.sim); } catch (e: any) { stop('could not be sent: ' + (e && e.message)); }
       return r;
@@ -270,6 +283,6 @@
   root.CinderThread = {
     get sim() { return cur && !cur.dead ? cur.sim : null; },
     get state() { return cur ? { ready: cur.ready, queue: cur.queue.length, laid: cur.laid, lead: cur.lead, ms: cur.ms, diffMs: cur.diffMs } : null; },
-    due, lay, stop, begin, model: T,
+    due, lay, stop, begin, holds, release, model: T,
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

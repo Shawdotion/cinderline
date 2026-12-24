@@ -289,6 +289,8 @@ const PAGE_READERS={
  'gore-fx.js':['watch:applyProjectileHit','watch:blast','watch:recordSurfaceImpact','watch:updateProjectiles','watch:vehicleImpact'],
  'machines-fx.js':['watch:mechLeak','watch:mechPartLeft','watch:mechPlateStruck'],
  'blast-fx.js':['watch:blast','watch:setup'],
+ /* (Gunsmoke 7.405) a burst's place and time, kept for the next picture: it throws the air the guns' smoke hangs in */
+ 'gunsmoke-fx.js':['watch:blast'],
  'gun-report.js':['onSound'],
  'vehicle-voice.js':['onFrame'],
  'crack-field.js':['afterStep','ringReader'],

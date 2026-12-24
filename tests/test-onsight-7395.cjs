@@ -18,7 +18,7 @@ const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 test('the marks: three, all 7.395; a side is fought without one; each man is asked his own side\'s mind',()=>{
  for(const k of ['onsight','danger','cover']){const M=S.mindMarks[k];assert(M&&M.edition==='7.395'&&M.model&&M.label,k);}
  const m=S.mindParse('new -danger');assert(m.edition===null&&m.minus.has('danger')&&!m.minus.has('cover'));
- assert.deepStrictEqual(S.mindEditions(),['before','7.395']);
+ assert.deepStrictEqual(S.mindEditions().slice(0,2),['before','7.395']);   // (a later edition may add marks of its own)
  let s=arena(1,['new','7.393']);
  const b=men(s,0)[0],r=men(s,1)[0];
  assert(s.mindHas(b,'onsight')&&!s.mindHas(r,'onsight')&&!s.mindHas(r,'cover'),'blue new, red 7.393');

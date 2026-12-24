@@ -293,7 +293,9 @@
        clear evening): written as clear, the Down fight stood lit by a clear evening sun under the sky's 78 % nimbostratus,
        the fixer's measure, round two, and now gives none) */
     const own = typeof S.cloud === 'number', K = root.CinderSky, cs = !own && K && K.clouds ? K.clouds(S.lat, S.lon, Math.floor((S.t0 + k) / 60) * 60) : null, cloud = cs ? cs.cover : (S.cloud || 0);
-    const tt = S.t0 + k, sun = T.sun(S.lat, S.lon, tt), mo = T.moon(S.lat, S.lon, tt), cl = 1 - 0.75 * clamp(cloud, 0, 1);
+    /* (As dark as it is 7.421) a sky that says itself what share of its light its weather lets down (night-light.ts: a battle
+       with no place, under its own rain or fog) is taken at its word */
+    const tt = S.t0 + k, sun = T.sun(S.lat, S.lon, tt), mo = T.moon(S.lat, S.lon, tt), cl = typeof S.pass === 'number' ? S.pass : Math.min(S.under ?? 1, 1 - 0.75 * clamp(cloud, 0, 1));
     /* (Stars 7.326) What stands beyond the air changes the light under it, by the same figures the picture's sky is drawn
        with (stars.ts, aurora.ts): the moon across the sun takes the sun's light and the twilight's by the share of the
        disc it covers (asked only at a new moon, the sun above the end of twilight); the Earth's shadow takes the full
@@ -333,8 +335,12 @@
     const A = sim && sim.atlas, w = A && A.where, wh = A && A.when;
     if (!w || typeof w.lat !== 'number' || !Number.isFinite(w.lat) || typeof w.lon !== 'number' || !wh || typeof wh.t !== 'number' || !root.CinderAtlasTime) return null;
     let f = sim._skyLight;
-    if (!f || f.sky.lat !== w.lat || f.sky.lon !== w.lon || f.sky.t0 !== wh.t) f = sim._skyLight = { sky: { lat: w.lat, lon: w.lon, t0: wh.t }, t: 0, light: null };
+    if (!f || f.sky.lat !== w.lat || f.sky.lon !== w.lon || f.sky.t0 !== wh.t) f = sim._skyLight = { sky: { lat: w.lat, lon: w.lon, t0: wh.t, under: 1 }, t: 0, light: null };
     f.t = sim.time || 0;
+    /* (As dark as it is 7.421) after the day, a battle fought in rain, snow or fog lies under that weather's own deck, whatever cloud
+       the sky has there at that minute: rain can be asked for on a clear evening, and was fought in a clear evening's light */
+    const NK = root.CinderNightLight, pw = NK && NK.model.on && (sim.timeOfDay || 'day') !== 'day' ? NK.model.pass[sim.weather] : null;
+    f.sky.under = typeof pw === 'number' ? pw : 1;
     const SG = root.CinderSkyGlow;
     try { f.glow = SG && SG.ground && SG.model.on !== false ? SG.ground(sim) : null; } catch (err) { f.glow = null; }
     return light(f);

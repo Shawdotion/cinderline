@@ -129,7 +129,7 @@ function handOver(u     ,fig     ,sim     ){
  const st=fig.st,p=fig.p17,K=GL().api,TW=root.CinderTween,t=TW&&TW.valid?TW.time:sim.time;
  st.solid=false;st.src=null;
  FIGS.delete(u);
- if(!p||u.isRow||typeof K.ensureBody!=='function'||!(st.t!=null&&Math.abs(t-st.t)<.25))return;
+ if(!p||u.isRow||typeof K.ensureBody!=='function'||!(st.t!=null&&(Math.abs(t-st.t)<.25||Math.abs(t-st.kept)<.25)))return;
  if(K.bodies&&K.bodies.get(u))return;             // the map has his body already: it is that body's to go on with
  const b=K.ensureBody(u),rd=b&&b.rd;
  if(!rd||!rd.p||!rd.q||rd.p.length<p.length)return;
@@ -162,8 +162,12 @@ function manHere(u     ){
    fresh(s0);
    if(sc){
     if(typeof visible==='function'&&!visible(u))return false;
-    const TW=root.CinderTween,tv=!!(TW&&TW.valid);
-    solidHere(u,s0,tv?TW.x(u):u.x,tv?TW.y(u):u.y,tv&&TW.angle?TW.angle(u):(u.angle||0));
+    const TW=root.CinderTween,tv=!!(TW&&TW.valid),x=tv?TW.x(u):u.x,y=tv?TW.y(u):u.y,f=tv&&TW.angle?TW.angle(u):(u.angle||0),st=(FIGS.get(u)||{}).st;
+    /* (Already fought 7.407) far off, what was written for him a moment ago does until he has moved by half a dot (gl-world.ts, men
+       far off): on his feet, getting to them or at rest, that is, with nobody in his hands, and nothing he dropped still falling.
+       A body that is falling is posed for every picture, since it is listened to for where it lands. */
+    if(g.farFigure&&st&&st.solid&&!st.drop&&(!sc.free||sc.rest||sc.phase==='getup')&&!(sc.grips&&sc.grips.length)){g.farFigure(u,()=>solidHere(u,s0,x,y,f));st.kept=tv?TW.time:s0.time;}
+    else solidHere(u,s0,x,y,f);
     if(!u.zombie)chrome(u);
     return true;
    }

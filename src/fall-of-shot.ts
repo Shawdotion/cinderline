@@ -195,8 +195,18 @@ P.shotHold=function(u: any,target: any,d: any,ux: any,uy: any){
 
 /* ---- the shot ---------------------------------------------------------------------------------------------- */
 
+/* (Sparks) the round itself, and whether it is a tracer (tracerRound, below) or a plasma carbine's bolt (plasma-gun.ts) */
+function away(sim: any,u: any,target: any){
+ const n=sim.projectiles.length,r=baseFire.call(sim,u,target);
+ if(u&&sim.projectiles.length>n){
+  const p=sim.projectiles[sim.projectiles.length-1],w=sim.ensureWeapon?sim.ensureWeapon(u):null;
+  if(w&&w.plasma){if(sim.plasmaRound)sim.plasmaRound(u,p,w);}
+  else if(p.kind==='bullet'&&sim.tracerRound(u,w))p.tracer=true;
+ }
+ return r;
+}
 CinderSim.fire=function(u: any,target: any){
- if(!aimed(this,u,target))return baseFire.call(this,u,target);
+ if(!aimed(this,u,target))return away(this,u,target);
  const gp=this.gunPoint?this.gunPoint(u):null,ox=gp?gp.x:u.x,oy=gp?gp.y:u.y;
  const ax=u._aimX!=null?u._aimX:target.x,ay=u._aimY!=null?u._aimY:target.y;
  const d=Math.hypot(ax-ox,ay-oy)||1,ux=(ax-ox)/d,uy=(ay-oy)/d;
@@ -205,7 +215,7 @@ CinderSim.fire=function(u: any,target: any){
  const off=this.shotHold(u,target,d,ux,uy);
  const sx=u._aimX,sy=u._aimY,sz=u._aimZ,n=this.projectiles.length;
  u._aimX=ax+off.x;u._aimY=ay+off.y;u._aimZ=az+off.z;
- try{baseFire.call(this,u,target);}finally{u._aimX=sx;u._aimY=sy;u._aimZ=sz;}
+ try{away(this,u,target);}finally{u._aimX=sx;u._aimY=sy;u._aimZ=sz;}
  if(this.projectiles.length>n){
   const p=this.projectiles.at(-1);
   const w=this.ensureWeapon?this.ensureWeapon(u):null;
@@ -213,7 +223,7 @@ CinderSim.fire=function(u: any,target: any){
   const calm=this.fireCalm?this.fireCalm(u,target):null;
   const steady=(calm==null?.5:.25+.75*calm)*(u.path&&u.path.length?0:1)*(1-clamp((u._swing||0)/1.2,0,1));
   p.fos={u:u.id,t:target.id,d,ox,oy,oz:p.z,ux,uy,az,k:this.stats.shots,steady,
-   tracer:!!(w&&(w.tracer||u.weapon==='MG')&&this.stats.shots%4===0)};
+   tracer:!!p.tracer};
   if(u._hold)u._hold.shots++;
  }
 };
@@ -251,6 +261,21 @@ if(baseUpdate)P.updateProjectiles=function(dt: any){
   }else this.readShot(p,'struck',p.x,p.y,p.z,Math.max(.5,s));
  }
  return r;
+};
+/* (Sparks) WHICH ROUNDS ARE TRACERS. One round in four of a belt, counted from the belt's end, so they are the very rounds
+   whose painted tips come up it into the gun (actions.ts); and the last three of a rifle's magazine, as soldiers load them, so
+   that three lights in a row tell him it is nearly out. It had been one of a machine gun's rounds aimed at a man, when the count
+   of everybody's shots could be divided by four: one in twenty of its rounds, unevenly, and none of a rifle's.
+   Asked once, as the round leaves the gun (away, above), when `u.rounds` are those left behind it, and written on the round:
+   p.tracer, the mark the boats' and the helicopters' guns already put on theirs. What he learns from it (readShot), what it
+   sets alight (a holed tank: trucks.ts, rotors.ts) and the light the page draws in the air (tracers.ts) are the one round. */
+const TRACER: any=S.tracerModel||(S.tracerModel={on:true,belt:4,last:3,rifles:{m4a1:1,ak74:1,ak103:1,akm:1,g3:1,m14:1,bar:1}});
+P.tracerRound=function(u: any,w: any){
+ if(!w||!u)return false;
+ const belt=!!(w.tracer||u.weapon==='MG');
+ if(TRACER.on!==true)return belt&&this.stats.shots%4===0;
+ const left=u.rounds||0;
+ return belt?(left+1)%TRACER.belt===0:left<TRACER.last&&!!TRACER.rifles[u.weaponId];
 };
 /* How well a strike can be seen where it lands. */
 P.strikeLight=function(x: any,y: any,z: any){

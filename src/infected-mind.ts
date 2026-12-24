@@ -140,7 +140,7 @@ P.mindPrey=function(u: any,T: any,zs: any){
  const look=(v: any)=>{
   if(!v||!v.alive||v.zombie||v.team!==0||v.editorRemoved||v.lifted)return;
   const dx=v.x-u.x,dy=v.y-u.y;if(Math.abs(dx)>far||Math.abs(dy)>far)return;
-  const reach=T.sense*(F?F.lightOf(this,v,j):this.infectedLight(v))*alerted;
+  const reach=T.sense*S.infectedEye(F?F.lightOf(this,v,j):this.infectedLight(v),T.sense)*alerted;
   const d=Math.hypot(dx,dy);
   const moving=(v._speed||0)>.3||!!(v.path&&v.path.length);
   const running=moving&&(v.pace==='run'||v.pace==='sprint');
@@ -154,6 +154,14 @@ P.mindPrey=function(u: any,T: any,zs: any){
  };
  if(this.menNear){const idx=this.menNear(u.x,u.y,far,this._mindNear||(this._mindNear=[]));for(let i=0;i<idx.length;i++){j=idx[i];look(this.unitById(j));}}
  else for(const v of this.units)look(v);
+ /* (By their own light 7.422) and a lit lamp, from further than any man is seen: a point of light in the dark draws an eye. It has seen a
+    light and not yet a man, so the further off it is the longer it looks before it goes to it */
+ if(S_.lamp>0&&this._beamWho&&this._beamWho.size&&this.lampSeen)for(const v of this._torches||[]){
+  if(!v.alive||v.zombie||v.team!==0||v.editorRemoved||v.lifted)continue;
+  const most=T.sense*alerted*S_.lamp,d=Math.hypot(v.x-u.x,v.y-u.y);if(d>=most*bq)continue;
+  const L=Math.min(most,this.lampSeen(u,v)*(stageOn?S.infectedSight(u,false,this.time):1)*(this.qmField?this.qmField(u,v):1));if(!(d<L*bq)||!this.sight(u,v))continue;
+  best=v;bq=d/L;
+ }
  zs.q=bq;
  return best;
 };

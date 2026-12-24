@@ -631,7 +631,7 @@ function dayTurn(sim: any,L: any,first: any){
  const want=s>=T.sunrise&&s<18*3600?'day':s>=T.civil&&s<T.sunrise?'dusk':s>=19.5*3600||s<T.civil?'night':'dusk';
  if(sim.timeOfDay!==want){
   const was=sim.timeOfDay;sim.timeOfDay=want;
-  const O=S.environmentOptions;if(O)sim.visibility=(O.weather[sim.weather]??1)*(O.timeOfDay[want]??1);
+  const O=S.environmentOptions;if(O)sim.visibility=S.nightLit&&S.nightLit()&&sim.skyVisibility?sim.skyVisibility():(O.weather[sim.weather]??1)*(O.timeOfDay[want]??1);
   if(sim.power)sim.power.dirty=true;
   if(!first&&was)say(sim,L,want==='dusk'?'First light: civil twilight.':want==='day'?'The sun is up.':'Night.','clock');
  }
@@ -1549,7 +1549,7 @@ function searchlights(sim: any,L: any){
  for(const post of L.posts){
   if(!post.light||!sim.addLight)continue;
   let S1=post.search;
-  if(!S1){const l=sim.addLight({x:post.light.x??post.x,y:post.light.y??post.y,z:post.light.z||4,kind:'flood',I:post.light.I||150000,half:post.light.half||.1,
+  if(!S1){const l=sim.addLight({x:post.light.x??post.x,y:post.light.y??post.y,z:post.light.z||4,kind:'flood',I:S.beamModel&&S.beamModel.on?1:post.light.I||150000,half:post.light.half||.1,
     yaw:DM.atan2(post.face.y-post.y,post.face.x-post.x),on:false,team:L.team,extra:{lifeSearch:post.key}});
    S1=post.search={l,cache:new Map(),step:null,sweep:1,arc:post.light.arc||1.05,at:0};L.lights.search.push(S1);}
   const men=post.sentries.map((id: any)=>unitOf(sim,L.people[id])).filter((u: any)=>u&&u.alive&&!u.incapacitated&&!u.pw);
@@ -1563,8 +1563,18 @@ function searchlights(sim: any,L: any){
   const last=men.map((u: any)=>u.lifeState.last).filter((x: any)=>x&&now-x.t<120)[0];
   const tgt=looking?post.lookAt:last;
   let yaw;
+  if(S.workBeam&&S.beamModel&&S.beamModel.on){
+   /* worked (lamp-mounts.ts): over where whoever is looked for may have got to, else over its arc, and stopped by a shape half
+      seen; held as long as its man has learnt to hold it */
+   const man=men[0],mid=tgt?DM.atan2(tgt.y-l.y,tgt.x-l.x):face,d=tgt?Math.hypot(tgt.y-l.y,tgt.x-l.x):120,wide=tgt?S.workWide(d,now-(tgt.t??now)):S1.arc;
+   let caught: any=null;for(const u of men){const c=S.halfSeen(sim,u.spotted,l.x,l.y,mid,wide+.1);if(c!=null){caught=c;break;}}
+   const w=S.workBeam(S1.work||(S1.work={}),now,'post',d,wide,sim.skill?sim.skill(man,'fieldcraft'):.5,caught);
+   S1.want=yaw=mid+w.off;S1.far=tgt?d:0;l.yaw=yaw;continue;
+  }
   if(tgt)yaw=DM.atan2(tgt.y-l.y,tgt.x-l.x);
   else{S1.at+=.17*S1.sweep;if(Math.abs(S1.at)>S1.arc){S1.sweep=-S1.sweep;S1.at=clamp(S1.at,-S1.arc,S1.arc);}yaw=face+S1.at;}
+  /* (By their own light 7.422) the lamp is one of the battle's beams (beams.ts, below): turned by hand, not in steps, and stopped by walls */
+  if(S.beamModel&&S.beamModel.on){S1.want=yaw;S1.far=tgt?Math.hypot(tgt.y-l.y,tgt.x-l.x):0;l.yaw=yaw;continue;}
   const step=Math.round(yaw/(Math.PI/18));
   if(step===S1.step||!Pw)continue;
   S1.step=step;
@@ -1576,6 +1586,27 @@ function searchlights(sim: any,L: any){
   Pw.changed=now;Pw.serial++;
  }
 }
+
+/* (By their own light 7.422) how far below the level a post's searchlight looks: at .8 m over the ground, or the water on it, where it
+   is held, or 120 m out on the way it points */
+function searchDip(sim: any,S1: any){
+ const l=S1.l,far=S1.far>5?S1.far:120,x=l.x+DM.cos(S1.now)*far,y=l.y+DM.sin(S1.now)*far;
+ return DM.atan2((sim.heightAt?sim.heightAt(x,y):0)+(sim.waterDepth?Math.max(0,sim.waterDepth(x,y)||0):0)+.8-l.z,far);
+}
+S.searchDip=searchDip;
+/* (By their own light 7.422) the posts' searchlights for beams.ts: each turned toward where it is wanted at no more than a man swings one
+   (1.2 rad/s, EST), laid on what it is held on, else on the water 120 m out */
+if(S.beamModel&&S.beamModel.sources)S.beamModel.sources.push((sim: any,lamp: any)=>{
+ const L=sim.life;if(!L||!L.lights||!L.lights.search)return;
+ for(const S1 of L.lights.search){
+  const l=S1.l;if(!l.on||l.broken||l.lit===false||S1.want==null)continue;
+  const dt=Math.min(.5,Math.max(0,sim.time-(S1.turnAt??sim.time)));S1.turnAt=sim.time;
+  if(S1.now==null)S1.now=S1.want;
+  let d=S1.want-S1.now;d-=2*Math.PI*Math.round(d/(2*Math.PI));S1.now+=clamp(d,-1.2*dt,1.2*dt);
+  /* (l.z is its height over the sea's, the ground's counted: power.ts addLight) laid a man's waist over whatever lies out there */
+  lamp('p'+S1.l.id,null,'post',l.x,l.y,l.z,S1.now,searchDip(sim,S1),1);
+ }
+});
 
 /* ---- the officer, the fires, the drone, the battalion (life.hq) --------------------------------------------------------- */
 const LIFE_HQ={name:'life.hq',reads:['life.picture','units'],writes:['life.tasks','support','drones','transports'],every:2,after:['life.alarm'],when:live,run(sim: any){

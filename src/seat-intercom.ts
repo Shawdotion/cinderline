@@ -14,7 +14,7 @@
    seat starts at the log's end, never its backlog; a line the battle said longer ago than SI.maxWait (a pause, a slow
    page) is let go, since the drill has moved on past it. Nothing here touches the simulation.
 
-   (Off his ears 7.291) His helmet: 3 in the seat has the man there take it off, or put it on (crew-intercom.ts
+   (Off his ears 7.291) His helmet: his ear protection's key in the seat (5, or where the player has it: key-slots.ts) has the man there take it off, or put it on (crew-intercom.ts
    playerHelmet: his hands' act, headset.ts). What the seat hears on the intercom and on his vehicle's net (comms-ui.ts)
    goes through his helmet's earphones (SI.earIn): on his head, straight to his ears; off it, from his lap, thin and faint,
    and in a closed hull back off its walls (headset.ts HS.leakOf). The view leaving his seat gives him his own call again:
@@ -128,16 +128,18 @@
     if (lastMan && lastMan !== u && s && s.playerHelmet) s.playerHelmet(lastMan, 'own');
     lastMan = u || null;
   }
-  /* the line over the view (pov.ts): his helmet, and 3 */
+  /* the key it is on: his ear protection's, on his feet or in a seat */
+  const earKey = () => (root.CinderKeySlots && root.CinderKeySlots.keyOf('ears')) || '5';
+  /* the line over the view (pov.ts): his helmet, and its key */
   SI.helmLine = function (s: any): any {
     const u = s ? SI.man(s) : null, HS = HSM(); if (!u || !HS || !HS.earphoned || !HS.earphoned[u.headgear]) return null;
     const h = u.hands, c = s.stationCrew(SI.seat(s).v, SI.seat(s).station), ask = c && c.hs && c.hs.ask;
-    if (h && (h.act === 'doff' || h.act === 'don')) return { t: (u.intent || 'His helmet') + '…   3: leave it', c: '#d8c08a' };
-    if (ask) return { t: (ask.off ? 'He will take his helmet off' : 'He will put his helmet on') + ' when his hands are free   3: leave it', c: '#d8c08a' };
-    return offOf(s, u) ? { t: 'His helmet off, in his lap: its earphones faint from there   3: put it on', c: '#d8c08a' } : { t: 'His helmet on   3: take it off', c: '#a9b8b0' };
+    if (h && (h.act === 'doff' || h.act === 'don')) return { t: (u.intent || 'His helmet') + '…   ' + earKey() + ': leave it', c: '#d8c08a' };
+    if (ask) return { t: (ask.off ? 'He will take his helmet off' : 'He will put his helmet on') + ' when his hands are free   ' + earKey() + ': leave it', c: '#d8c08a' };
+    return offOf(s, u) ? { t: 'His helmet off, in his lap: its earphones faint from there   ' + earKey() + ': put it on', c: '#d8c08a' } : { t: 'His helmet on   ' + earKey() + ': take it off', c: '#a9b8b0' };
   };
   addEventListener('keydown', (e: any) => {
-    if (e.code !== 'Digit3' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    if (e.code !== 'Digit' + earKey() && e.code !== 'Numpad' + earKey() || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
     if (e.target && e.target.matches && e.target.matches('input,select,textarea')) return;
     const s = typeof sim !== 'undefined' ? sim : null, u = s ? SI.man(s) : null;
     if (!u || !s.playerHelmet) return;

@@ -170,13 +170,13 @@
     m249: { top: 'rail', fore: 'rail', bipod: 'built' }, m240b: { top: 'rail', bipod: 'built' }, m6saw: { top: 'rail', fore: 'rail', bipod: 'built' },
     ak74: { top: 'ak', fore: 'tape' }, ak103: { top: 'ak', fore: 'tape' }, akm: { top: 'ak', fore: 'tape' },
     pkm: { top: 'ak', bipod: 'built' }, rpd: { fore: 'tape', bipod: 'built' }, svd: { top: 'ak', fore: 'tape' },
-    g3: { top: 'claw', fore: 'tape' }, mp5: { top: 'claw', fore: 'tape' },
+    g3: { top: 'claw', fore: 'tape' }, mp5: { top: 'claw', fore: 'tape' }, torus1: FLAT,
     hunting308: { top: 'scope', fore: 'tape', bipod: 'stud' },
     shotgun: { fore: 'tape' }, r870: { fore: 'tape' }, m14: { fore: 'tape', bipod: 'stud' }, garand: { fore: 'tape' }, kar98: { fore: 'tape' }
   };
   /* ---- each weapon's reference fit: what its profile and its weight were tuned with --------------------------------- */
   const REF: any = {
-    m4a1: { optic: 'compm4' }, carbineSuppressed: { optic: 'compm4' }, m4sd: { optic: 'compm4' }, blk300: { optic: 'compm4' }, ar15p: { optic: 'compm4' },
+    m4a1: { optic: 'compm4' }, carbineSuppressed: { optic: 'compm4' }, m4sd: { optic: 'compm4' }, blk300: { optic: 'compm4' }, ar15p: { optic: 'compm4' }, torus1: { optic: 'compm4' },
     m110: { optic: 'mk4lrt', bipod: true }, dmr762: { optic: 'mk4lrt', bipod: true }, sniper338: { optic: 'pmii525', bipod: true },
     amr127: { optic: 'mk4m3', bipod: true }, svd: { optic: 'pso1' }, hunting308: { optic: 'hunter' }
   };

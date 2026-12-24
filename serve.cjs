@@ -176,6 +176,21 @@ function mapsRoute(req,res,name){
  return json(res,405,{ok:false,error:'GET, PUT or DELETE.'});
 }
 
+/* ---- battles fought beforehand ------------------------------------------------------------------------------
+   A battle's file (src/fought-store.ts) is tens of megabytes and is asked for a piece at a time, so a Range is answered with that
+   piece, read from the disk as it is sent; asked for whole, it goes as it is read. */
+function sendPiece(req,res,file){
+ fs.stat(file,(err,s)=>{
+  if(err||!s.isFile()){res.writeHead(404);return res.end('Not found');}
+  const m=/^bytes=(\d*)-(\d*)$/.exec(req.headers.range||''),head={'Content-Type':'application/octet-stream','Cache-Control':'no-store','Accept-Ranges':'bytes'};
+  const some=m&&(m[1]||m[2]),a=!some?0:m[1]?+m[1]:Math.max(0,s.size-+m[2]),b=some&&m[1]&&m[2]?Math.min(+m[2],s.size-1):s.size-1;
+  if(some&&a>b){res.writeHead(416,{...head,'Content-Range':'bytes */'+s.size});return res.end();}
+  res.writeHead(some?206:200,{...head,'Content-Length':Math.max(0,b-a+1),...(some?{'Content-Range':'bytes '+a+'-'+b+'/'+s.size}:{})});
+  if(req.method==='HEAD'||!s.size)return res.end();
+  fs.createReadStream(file,{start:a,end:b}).on('error',()=>res.destroy()).pipe(res);
+ });
+}
+
 const server=http.createServer((req,res)=>{
  /* Isolated (Cores 5.4): the page may then share memory with its worker threads, which is what lets the next step wait
     for sight lines worked out on the machine's other cores (sight-workers.js). Everything the page loads is its own,
@@ -190,6 +205,7 @@ const server=http.createServer((req,res)=>{
  const file=path.resolve(dir,'.'+rel);if(!file.startsWith(dir+path.sep)){res.writeHead(403);return res.end();}
  /* The saves are the API's to hand out, not the file server's. */
  if(file===SAVES||file.startsWith(SAVES+path.sep)){res.writeHead(403);return res.end();}
+ if(path.extname(file)==='.fought')return sendPiece(req,res,file);
  fs.readFile(file,(err,data)=>{if(err){res.writeHead(404);return res.end('Not found');}res.writeHead(200,{'Content-Type':types[path.extname(file)]||'application/octet-stream','Cache-Control':'no-store'});res.end(data);});});
 let port=PORT;
 server.on('error',e=>{

@@ -999,6 +999,7 @@ function drawRotor(h     ,A     ,now     ,near     ){
   /* (Seen aboard) its cabin behind its openings: the men in their seats as they ride, its crew at their places */
   if(near&&cab){if(window.CinderCabin&&CinderCabin.near)CinderCabin.near(h,sim.time);cab.draw(h,A,P,true);}
  }
+ {const LD=(window.CinderGL       )&&(window.CinderGL       ).lampDraw;if(LD&&LD.nose&&near&&!inside)LD.nose(h,X);}   // (By their own light 7.422) the lamp under its nose
  /* (The remodel 7.237) a clamshell's two leaves (the Mi-8's: its pod's own skin, meshOf leaves), each swung out about its
     hinge, upright at the sill's side, as far as it stands open: the port leaf's tail out to port, the starboard's to
     starboard, 86 degrees at most; from inside, the faces turned away from the eye left out as the hull's are */

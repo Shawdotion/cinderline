@@ -58,7 +58,7 @@ function thermal(ctx     ,W     ,H     ){
   if(Math.abs(u.x-e.x)>420||Math.abs(u.y-e.y)>420)continue;
   const g=ground(u.x,u.y),z=g+(u.posture==='prone'||!u.alive?.25:u.posture==='crouch'?.75:1);
   const p=POV.project(u.x,u.y,z);if(!p||p.x<-30||p.y<-30||p.x>W+30||p.y>H+30)continue;
-  const r=Math.max(2,Math.min(40,1.1*POV.focalPx/(Math.min(devicePixelRatio||1,2)*p.d)));
+  const r=Math.max(2,Math.min(40,1.1*POV.focalPx/((POV.dpr||1)*p.d)));
   const hot=u.zombie?.42:u.alive?.95:.7;
   const gr=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,r);
   gr.addColorStop(0,'rgba(255,255,255,'+hot+')');gr.addColorStop(.55,'rgba(235,235,235,'+(hot*.55).toFixed(2)+')');gr.addColorStop(1,'rgba(200,200,200,0)');
@@ -69,7 +69,7 @@ function thermal(ctx     ,W     ,H     ){
   if(q.dead||Math.abs(q.x-e.x)>420||Math.abs(q.y-e.y)>420)return;
   const g=ground(q.x,q.y),z=g+(q.low?.25:1);
   const p=POV.project(q.x,q.y,z);if(!p||p.x<-30||p.y<-30||p.x>W+30||p.y>H+30)return;
-  const r=Math.max(2,Math.min(40,1.1*POV.focalPx/(Math.min(devicePixelRatio||1,2)*p.d))),hot=.42;
+  const r=Math.max(2,Math.min(40,1.1*POV.focalPx/((POV.dpr||1)*p.d))),hot=.42;
   const gr=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,r);
   gr.addColorStop(0,'rgba(255,255,255,'+hot+')');gr.addColorStop(.55,'rgba(235,235,235,'+(hot*.55).toFixed(2)+')');gr.addColorStop(1,'rgba(200,200,200,0)');
   ctx.fillStyle=gr;ctx.fillRect(p.x-r,p.y-r,r*2,r*2);
@@ -77,7 +77,7 @@ function thermal(ctx     ,W     ,H     ){
  for(const v of sim.vehicles||[]){
   if(v.editorRemoved||v.departed||!(v.hp>0))continue;
   const p=POV.project(v.x,v.y,ground(v.x,v.y)+1.2);if(!p||p.x<-60||p.y<-60||p.x>W+60||p.y>H+60)continue;
-  const r=Math.max(4,Math.min(90,2.6*POV.focalPx/(Math.min(devicePixelRatio||1,2)*p.d)));
+  const r=Math.max(4,Math.min(90,2.6*POV.focalPx/((POV.dpr||1)*p.d)));
   const gr=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,r);
   gr.addColorStop(0,'rgba(255,255,255,.9)');gr.addColorStop(1,'rgba(220,220,220,0)');
   ctx.fillStyle=gr;ctx.fillRect(p.x-r,p.y-r,r*2,r*2);
@@ -136,7 +136,7 @@ function gimbalScreen(ctx     ,W     ,H     ,t     ,d     ,c     ){
   for(const [,s] of D.seen[team]){
    if(sim.time-s.time>12)continue;
    const p=POV.project(s.x,s.y,ground(s.x,s.y)+(s.vehicle?1.3:.8));if(!p||p.x<0||p.y<0||p.x>W||p.y>H)continue;
-   const sz=Math.max(6,Math.min(26,(s.vehicle?3:1.2)*POV.focalPx/(Math.min(devicePixelRatio||1,2)*p.d)));
+   const sz=Math.max(6,Math.min(26,(s.vehicle?3:1.2)*POV.focalPx/((POV.dpr||1)*p.d)));
    box(ctx,p,sz,'#f4d35e',(s.vehicle?'VEH':s.weapon==='MG'?'MG':s.weapon==='AT'?'AT':'PERS')+' '+Math.round(sim.time-s.time)+'s');
   }
  }
@@ -146,7 +146,7 @@ function gimbalScreen(ctx     ,W     ,H     ,t     ,d     ,c     ){
   const ix=d.x+(d.vx||0)*fall+(w.x||0)*fall*.18,iy=d.y+(d.vy||0)*fall+(w.y||0)*fall*.18;
   const p=POV.project(ix,iy,ground(ix,iy));
   if(p&&p.x>0&&p.y>0&&p.x<W&&p.y<H){
-   const r=Math.max(6,Math.min(60,1.6*POV.focalPx/(Math.min(devicePixelRatio||1,2)*p.d)));
+   const r=Math.max(6,Math.min(60,1.6*POV.focalPx/((POV.dpr||1)*p.d)));
    ctx.strokeStyle=d.state==='HOVER'?'#ff6b4a':'#9fe3a0';ctx.lineWidth=1.6;
    ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);ctx.stroke();
    ctx.beginPath();ctx.moveTo(p.x-r-6,p.y);ctx.lineTo(p.x-r+3,p.y);ctx.moveTo(p.x+r-3,p.y);ctx.lineTo(p.x+r+6,p.y);ctx.stroke();

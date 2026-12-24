@@ -98,7 +98,7 @@ test('the eye opens as the light falls, but not all the way', () => {
 test('the renderer carries it: the shaders\' arithmetic, the default, the page', () => {
   const text = require('./source-text.cjs');   // the code as text, without the spaces its types leave (Typed 7.128)
   const core = text(path.join(GAME, 'gl-core.js')), world = text(path.join(GAME, 'gl-world.js')), page = fs.readFileSync(path.join(GAME, 'index.html'), 'utf8');
-  for (const s of ['vec3 lookIrrOne(', 'vec3 lookSkyOne(', 'uniform vec3 uLookLux', 'return lookEnc(lookLin(base)*(El+E*uLookLux)+gLookAdd);', 'float lump(vec2 q)']) assert.ok(core.includes(s), 'gl-core.js has ' + s);
+  for (const s of ['vec3 lookIrrOne(', 'vec3 lookSkyOne(', 'uniform vec3 uLookLux', 'return lookEnc(lookLin(base)*(El+E*uLookLux)+gLookAdd);', 'vec3 lump3(vec2 q']) assert.ok(core.includes(s), 'gl-core.js has ' + s);
   for (const s of ['function oneResolve(S)', 'function oneGlare(pass,w,h)', 'function oneOcclude()', 'S0.oneLightModel={on:true,byDefault:true,night:true,duels:false', 'GL.eyeLight=']) assert.ok(world.includes(s), 'gl-world.js has ' + s);
   assert.ok(page.indexOf('<script src="skylight.js">') > page.indexOf('<script src="clouds.js">') && page.indexOf('<script src="skylight.js">') < page.indexOf('<script src="gl-core.js">'), 'the page loads skylight.js after clouds.js and before the renderer');
 });

@@ -93,11 +93,17 @@ test('struck: a hole in a sheet, a plate swings and rings after, a pop-up goes d
 test('a fresh sight groups off its aim; dialled by its clicks, it comes in', () => {
   const { s, u } = range({ frames: 0 });
   const card = s.rangeTargets.find((T) => T.label === 'Zeroing card, 100 m');
-  const g = s.gunMake('m4a1', { mag: 30, chamber: true, zeroed: true }); s.gunToMan(u, g); g.safe = false;
-  const acog = s.groundItems.find((it) => it.sight && it.sight.id === 'ta31');
-  u.x = acog.x - 0.65; u.y = acog.y; u.angle = 0;
-  const r = s.playerGun(u, 'fit', { item: acog }); const T = u.hands ? u.hands.T1 - s.time : 0; run(s, T + 0.4);
-  assert(r.ok && g.fit.optic === 'ta31', 'fitted by hand');
+  /* how a sight lies on a rail is a hash of the two serials, and one in some twenty-five lies true by luck: take a rifle on which it
+     does not (it was the first made after the range's own, so one more gun on the tables dealt it another sight) */
+  let g, r, T, acog = s.groundItems.find((it) => it.sight && it.sight.id === 'ta31'); const at = { x: acog.x, y: acog.y, z: acog.z, yaw: 0 };
+  for (let k = 0; k < 4; k++) {
+    g = s.gunMake('m4a1', { mag: 30, chamber: true, zeroed: true }); s.gunToMan(u, g); g.safe = false;
+    if (k) acog = s.sightLay(s.sightMake('ta31'), at);
+    u.x = at.x - 0.65; u.y = at.y; u.angle = 0;
+    r = s.playerGun(u, 'fit', { item: acog }); T = u.hands ? u.hands.T1 - s.time : 0; run(s, T + 0.4);
+    assert(r.ok && g.fit.optic === 'ta31', 'fitted by hand');
+    const lie = s.gunTrim(g); if (Math.hypot(lie.e, lie.w) * 100 > 0.1) break;
+  }
   const group = () => {
     const n0 = (s.rangeStrikes || []).length;
     for (let k = 0; k < 6; k++) { if (!g.chamber) { g.mag = s.magMake('m4a1', 30); g.mag.n--; g.chamber = 1; g.open = false; } u.x = 118.3; u.y = card.y; u.angle = 0; fireAt(s, u, card.x0, card.y, card.cz); run(s, 0.6); }

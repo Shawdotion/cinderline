@@ -441,7 +441,9 @@ S.kitOf=function(u     ){
  if(soldier(u)){
   /* (By hand 7.37.9) the handset is not on its clip while it is in his hand (hands.js's radio act) */
   const hsOut=!!(h&&h.act==='radio'&&h.steps[h.i]&&/^(lift|key|talk|listen|lower)$/.test(h.steps[h.i].ph));
-  if(u.radio===true){out.push({kind:'radio',site:'radio',n:1,size:1,slot:0,id:'radio',weaponId:null,state:'stowed'});if(!hsOut)out.push({kind:'radio',site:'handset',n:1,size:1,slot:1,id:'handset',weaponId:null,state:'stowed'});}
+  /* (Press to talk 7.415) a man with a headset has its switch in the handset's place, and it never leaves it: his hand goes to it */
+  const TK=S.talkKitOf?S.talkKitOf(u,null):null,ptt=!!TK&&(TK.headset||TK.strap);
+  if(u.radio===true){out.push({kind:'radio',site:'radio',n:1,size:1,slot:0,id:'radio',weaponId:null,state:'stowed'});if(ptt||!hsOut)out.push({kind:'radio',site:'handset',n:1,size:1,slot:1,id:ptt?'ptt':'handset',weaponId:null,state:'stowed'});}
   out.push({kind:'canteen',site:'canteen',n:1,size:1,slot:0,id:'canteen',weaponId:null,state:'stowed'});
   /* (Using it 7.233) his dump pouch: rolled shut on its snap with nothing in it, open with the empties he has kept */
   if(S.dumpOf&&S.dumpOf(u,null)){const nd=u.dumped?u.dumped.length:0;
@@ -494,6 +496,8 @@ function dropLong(sim     ,u     ,why     ){
  const p=beside(u,.55,.5);
  const it=addItem(sim,{kind:isTubeW(pri.weapon,pri.weaponId)?'tube':'long',weaponId:pri.weaponId,x:p.x,y:p.y,angle:p.angle,
   n:pri.rounds||0,size:(W[pri.weaponId]&&W[pri.weaponId].magazine)||0,from:u.id,state:u.primaryBroken?'broken':'lying',why});
+ /* (Gunsmoke 7.405) its barrel is as hot on the ground as it was in his hands, and cools there */
+ const hot=sim.barrelKept?sim.barrelKept(u,pri.weaponId):null;if(hot)it.hot=hot;
  K.longDown=it.id;
  KM.stats.dropped[why]=(KM.stats.dropped[why]||0)+1;
  /* Fixes 6.7.6 review (bayonetModel): a bayonet fixed goes with the rifle it is on. Kept on the man, it went onto
@@ -754,6 +758,7 @@ function takeUp(sim     ,u     ,h     ){
  /* what he put by that fits this one comes back into his pouches */
  const M=K.mags;if(M&&w&&M.cal===w.caliber&&M.size===w.magazine&&u.magazines){for(const m of M.list)u.magazines.push(m);K.mags=null;}
  u.reloadUntil=0;u.burstRemaining=0;u.aimTarget=null;u.aimReady=0;u.barrelHeat=0;u.fouling=0;
+ if(sim.barrelTaken)sim.barrelTaken(u,it.weaponId,it.hot);
  u.switchUntil=Math.max(u.switchUntil||0,h.T1);u.cooldown=Math.max(u.cooldown||0,h.T1-sim.time);
  sim.syncReserve&&sim.syncReserve(u);u.ammoReported=null;
  KM.stats.pickups++;const why=a.why||'other';KM.stats.pickWhy[why]=(KM.stats.pickWhy[why]||0)+1;

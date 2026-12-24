@@ -307,6 +307,7 @@
     const cleared = new Uint8Array(N); for (let k = 0; k < N; k++) if (none[k] === 1 || none[k] === 2 || none[k] === 4) cleared[k] = 1;
     const field = { mean: Dm, c, nx, ny, x0: -M, y0: -M, D, cleared, wind: wd, sx0 };
     this.snow = field;
+    if (this.skyAgain) this.skyAgain();      // how far men see over it in the dark (night-light.ts)
     /* laid on the ground: everyone meets its surface */
     const B = this.groundLayer ? this.groundLayer((x        , y        ) => snowAt(field, x, y)) : null;
     this._sightField = undefined; this._sightWorld = undefined;

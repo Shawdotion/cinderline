@@ -366,7 +366,7 @@ P.witnessLesson=function(kind     ,fig     ,opts     ){
  /* K1: the dead getting up is no living person; and the further lessons' own sights (talk.js finds them). */
  if(talkOn()){if(kind==='rise')teach={...teach,people:L2.people.rise}       ;else if(!teach&&L2.witness[kind])teach=L2.witness[kind];}
  if(!teach)return 0;
- const dark=this.ambientLight?this.ambientLight()<.35:(S.settings&&S.settings.timeOfDay)==='night';
+ const dark=this.ambientLight?this.ambientLight()<.42:(S.settings&&S.settings.timeOfDay)==='night';
  const R=opts.range||(dark?45:120);
  let n=0;
  for(const u of this.units){

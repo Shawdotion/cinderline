@@ -105,7 +105,7 @@ S.pristanSettings=function(spec: any){
  if(s.hour==null)s.hour=3;
  /* every key the battle reads (operation-controls.js launchOperation sets these from the page's own selects) */
  return{mode:'skirmish',scenario:'pristan',compactLayout:'pristan',squads:2,mapSize:'small',environment:'barren',aiProfile:'tactical',
-  timeOfDay:lightAt(s.hour*3600),weather:s.weather||'CLEAR',lighting:s.moon==='moonlit'||s.moon==='full'?'moonlit':'natural',
+  timeOfDay:lightAt(s.hour*3600),weather:s.weather||'CLEAR',lighting:s.moon==='moonlit'||s.moon==='full'?'moonlit':'natural',nightSky:s.moon==='moonlit'||s.moon==='full'?'full':'none',
   /* our side's fire is the aircraft a mission brings (rotors, called by the controllers); theirs is Life's: the battery
      and the Choir, asked for by the duty officer (life.js holds the stock; a package here would be spent by
      fire-support.js's own directors on any cluster of reports) */

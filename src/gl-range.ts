@@ -102,20 +102,33 @@
   /* ---- the guns and magazines --------------------------------------------------------------------------------------- */
   const V = () => (window as any).CinderViewmodels || null;
   const BOUNDS = new Map<string, any>();
+  /* (Openings) a model's piece, end to end along an axis: the box it fills */
+  const lo = (q: any, i: number) => q.c[i] - (q.s ? q.s[i] / 2 : 0), hi = (q: any, i: number) => q.c[i] + (q.s ? q.s[i] / 2 : 0);
+  /* and whether it has been made yet: it is made on another thread (gl-guns.ts), and asked for here; till then a gun lying is a
+     stroke along it, by its row's own length */
+  function madeYet(key: string): boolean {
+    const v = V(); if (!v || !v.made) return !!v;
+    if (v.made(key)) return true;
+    const N = GL.guns; if (!N || !N.ready || !N.ready()) return false;
+    if (!N.have(key)) { N.ask(key, false, 4); return false; }
+    return true;
+  }
   /* a model's extent along its length and the centre of its magazine's parts (model metres) */
   function boundsOf(key: string): any {
     let b = BOUNDS.get(key);
     if (b) return b;
-    const parts = V() ? V().parts(key) : null, S = V() ? V().spec(key) : null;
+    const S = V() ? V().spec(key) : null;
+    if (!madeYet(key)) { const m = (S && S.muzzle) || .5, a = S && S.held ? S.held.butt : -.3; return { x0: a, x1: m, cx: (a + m) / 2, bore: -((S && S.sightH) || .068), side: 0, mag: null, magLen: .2, travel: (S && S.travel) || .06 }; }
+    const parts = V().parts(key);
     let x0 = 1e9, x1 = -1e9;
     const mag = [0, 0, 0]; let mn = 0, mz0 = 1e9, mz1 = -1e9;
     for (const q of parts || []) {
-      const pts = q.k === 'cyl' || q.k === 'tube' ? [q.a, q.b] : [q.c];
-      for (const p of pts) { if (q.tag !== 'mag') { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); } }
-      if (q.tag === 'mag') for (const p of pts) { mag[0] += p[0]; mag[1] += p[1]; mag[2] += p[2]; mn++; mz0 = Math.min(mz0, p[2]); mz1 = Math.max(mz1, p[2]); }
+      if (q.k !== 'mesh') continue;
+      if (q.tag !== 'mag') { x0 = Math.min(x0, lo(q, 0)); x1 = Math.max(x1, hi(q, 0)); }
+      else { mag[0] += q.c[0]; mag[1] += q.c[1]; mag[2] += q.c[2]; mn++; mz0 = Math.min(mz0, lo(q, 2)); mz1 = Math.max(mz1, hi(q, 2)); }
     }
     if (!(x1 > x0)) { x0 = -0.4; x1 = 0.5; }
-    b = { x0, x1, cx: (x0 + x1) / 2, bore: -((S && S.sightH) || 0.068), mag: mn ? [mag[0] / mn, mag[1] / mn, mag[2] / mn] : null, magLen: mn ? mz1 - mz0 : 0.2, travel: S && S.fam === 'ar' ? 0.075 : 0.06 };
+    b = { x0, x1, cx: (x0 + x1) / 2, bore: -((S && S.sightH) || 0.068), mag: mn ? [mag[0] / mn, mag[1] / mn, mag[2] / mn] : null, magLen: mn ? mz1 - mz0 : 0.2, travel: (S && S.travel) || 0.06 };
     BOUNDS.set(key, b);
     return b;
   }
@@ -151,7 +164,8 @@
   /* ---- sights and kit ------------------------------------------------------------------------------------------------------
      A sight lying on the bench is drawn as its own parts: the ones a gun of its mount draws for it (pov-weapons.ts tags them
      'optic' and 'scope'), lifted off that gun and stood upright on the bench, pointing down the range. The kit (a light, a
-     torch, a laser, a fore-grip, a bipod) is drawn as what it is, here, on the bench and on a gun's fore-end. */
+     torch, a laser, a fore-grip, a bipod) is models of its own (gun-kit.ts), on the bench and on a gun's fore-end; the plain
+     shapes below are for a browser that cannot draw those. */
   const OPTIC_BASE: Record<string, string> = { kobra: 'ak74', p1p63: 'ak74', p1p78: 'ak74', pso1: 'svd', zf424: 'g3', hunter: 'hunting308', mk4lrt: 'm110',
     pmii525: 'sniper338', mk4m3: 'm110' };
   const SIGHT_PARTS = new Map<string, any>();
@@ -159,10 +173,10 @@
     let r = SIGHT_PARTS.get(id);
     if (r !== undefined) return r;
     const v = V(); if (!v) return null;
-    const key = v.fit(OPTIC_BASE[id] || 'm4a1', id), parts = (v.parts(key) || []).filter((q: any) => q.tag === 'optic' || q.tag === 'scope');
+    const key = v.fit(OPTIC_BASE[id] || 'm4a1', id); if (!madeYet(key)) return null;
+    const parts = (v.parts(key) || []).filter((q: any) => q.k === 'mesh' && (q.tag === 'optic' || q.tag === 'scope'));
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9;
-    for (const q of parts) for (const p of (q.k === 'cyl' || q.k === 'tube' ? [q.a, q.b] : [q.c])) { const rr = q.k === 'cyl' ? q.r : q.k === 'tube' ? Math.max(q.r0, q.r1) : (q.s ? q.s[2] / 2 : 0.005);
-      x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); z0 = Math.min(z0, p[2] - rr); }
+    for (const q of parts) { x0 = Math.min(x0, lo(q, 0)); x1 = Math.max(x1, hi(q, 0)); y0 = Math.min(y0, lo(q, 1)); y1 = Math.max(y1, hi(q, 1)); z0 = Math.min(z0, lo(q, 2)); }
     r = parts.length ? { key, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, z0 } : null;
     SIGHT_PARTS.set(id, r);
     return r;
@@ -187,11 +201,33 @@
       K.box(p[0] - U[0] * 0.015, p[1] - U[1] * 0.015, p[2] - U[2] * 0.015, 0.04, 0.05, 0.03, quatAxes(F, fr.R, U), cc(KITC.leg));
     }
   }
-  /* what is on a gun besides its sight, where its fore-end is (S.fore: the support hand's place; sightH: the bore under the
-     sight line): the grip under it, the light on its right, the laser on its left, the bipod folded under its front; on a
-     gun whose fore-end has no rail (an AK's, an HK's) the light is taped on, and two turns of tape are drawn round it */
-  GL.gunExtras = function (fit: any, fr: any, S: any): void {
+  /* WHAT HANGS ON A GUN besides its sight. S.seats (pov-weapons.ts) says where each thing's clamp takes hold, and S.tapeKey which
+     model is the torch taped to this gun. hands: it is in the player's own hands. down: its legs are out and the gun stands on
+     them, so each leg reaches from its pin to the ground (actions.ts place, by how high that is). */
+  const HUNG: any = { hands: false, near: false, later: true }, LEGS: any = { legs: 0, ap: null };
+  /* (By their own light 7.422) the middle of each lamp's glass from its clamp (m: ahead, right, up): the rail light's, the laser box's
+     floodlight; a taped torch's is by its gun (S.tape). Written to GL.gunLampTo when somebody wants it (gl-world.ts lampSeat) */
+  const GLASS: any = { light: ['rail', 0.105, 0, 0.018], laser: ['ir', 0.0736, -0.0194, 0.015] };
+  const glassAt = (T: any, key: string, fr: any, x: number, y: number, z: number) => { const q = T[key] || (T[key] = { x: 0, y: 0, z: 0, f: 0 }), O = fr.O, F = fr.F, R = fr.R, U = fr.U; q.x = O[0] + F[0] * x + R[0] * y + U[0] * z; q.y = O[1] + F[1] * x + R[1] * y + U[1] * z; q.z = O[2] + F[2] * x + R[2] * y + U[2] * z; q.f = K.frame; };
+  const FIXED: Record<string, string> = { rail: 'kit:rail', band: 'kit:band' }, PIECE: Record<string, string> = { laser: 'kit:laser', light: 'kit:light', torch: 'kit:torch', grip: 'kit:grip', bipod: 'kit:bipod' };
+  function hung(fit: any, fr: any, S: any, hands: boolean, down: boolean): void {
+    const NG = GL.guns, T = (window as any).CinderGunKit, Q = S.seats; if (!Q) return;
+    HUNG.hands = hands; HUNG.near = hands || K.kitPx(fr.O[0], fr.O[1], fr.O[2]) >= NG.close;
+    const put = (what: string) => {
+      const q = Q[what]; if (!q) return;
+      const at = T.seated(fr, q.at, q.roll); if (q.on) NG.put(FIXED[q.on], at, null, null, HUNG);
+      const L = what === 'bipod' && down && T.ROWS['kit:bipod'].at && T.ROWS['kit:bipod'].at.legs; if (L) { const p = fp(at, L.o); LEGS.legs = p[2] - K.hAt(p[0], p[1]); }
+      NG.put(PIECE[what], at, L ? LEGS : null, L ? T.ROWS['kit:bipod'] : null, HUNG);
+      const g = GLASS[what]; if (g && GL.gunLampTo) glassAt(GL.gunLampTo, g[0], at, g[1], g[2], g[3]);
+    };
+    if (fit.laser) put('laser');
+    if (fit.light) { if (Q.light) put('light'); else if (S.tapeKey) { NG.put(S.tapeKey, fr, null, null, HUNG); const a = S.tape && S.tape.axis; if (a && GL.gunLampTo) glassAt(GL.gunLampTo, 'taped', fr, (a[0] + T.TORCH.L + (S.tape.more || 0)) / 1000, a[1] / 1000, a[2] / 1000 - (S.sightH || 0.06)); } }
+    if (fit.grip) put('grip');
+    if (fit.bipod) put('bipod');
+  }
+  GL.gunExtras = function (fit: any, fr: any, S: any, hands?: boolean, down?: boolean): void {
     if (!fit || !fr || !S) return;
+    if (GL.guns && GL.guns.ready()) { hung(fit, fr, S, !!hands, !!down); return; }
     const fx = (S.fore || [0.2, 0, -0.1])[0], bz = -(S.sightH || 0.068), M = (window as any).CinderSim && (window as any).CinderSim.Simulation.attachModel;
     const tape = M && M.mounts && M.mounts[fit.gun] && M.mounts[fit.gun].fore === 'tape';
     if (fit.grip) kitPiece('grip', fr, [fx - 0.03, 0, bz - 0.035], false);
@@ -211,8 +247,15 @@
     const SP = (window as any).CinderSim && (window as any).CinderSim.Simulation.attachModel && (window as any).CinderSim.Simulation.attachModel.optics[rec.id] ? sightParts(rec.id) : null;
     if (SP) {
       const fr = { O: [it.x - F[0] * SP.cx - R[0] * SP.cy, it.y - F[1] * SP.cx - R[1] * SP.cy, z - SP.z0 + 0.002], F, R, U };
-      if (px > 30 && GL.drawGunModel(SP.key, fr, { only: ['optic', 'scope'] })) return 1;
+      if (px > 30 && GL.drawGunModel(SP.key, fr, { only: ['optic', 'scope', 'lens'] })) return 1;
       K.box(it.x, it.y, z, 0.15, 0.04, 0.05, Q0, cc(KITC.body));
+      return 1;
+    }
+    const T = (window as any).CinderGunKit, row = T && T.ROWS[PIECE[rec.id]];
+    if (row && GL.guns && GL.guns.ready()) {
+      /* on its clamp, or on its side: whichever way it would come to rest */
+      const h = row.flat[1] / 1000; HUNG.hands = false; HUNG.near = px >= GL.guns.close;
+      GL.guns.put(PIECE[rec.id], T.seated({ O: [it.x, it.y, z], F, R, U }, [0, 0, h], row.flat[0]), null, null, HUNG);
       return 1;
     }
     const fr = { O: [it.x, it.y, z + 0.02], F, R, U };

@@ -347,8 +347,10 @@ if(basePerceive)P.perceive=function(u: any){
 function sightRange(sim: any,u: any){
  const base=(u.weapon==='MARKSMAN'?800:u.weapon==='SCOUT'?600:u.vehicle?600:500)*(sim.visibility??1);
  const dark=!!(sim.darkRate&&sim.ambientLight&&sim.ambientLight()<.9);
- return base*(dark&&(sim.gogglesOn?sim.gogglesOn(u):u.nightSight)?CP.nightSight:1);
+ return base*(dark&&!byLaw(sim)&&(sim.gogglesOn?sim.gogglesOn(u):u.nightSight)?CP.nightSight:1);
 }
+/* (As dark as it is 7.421) by the law of sight what goggles make of it depends on the light at what he looks at (flares.ts tubeFactor) */
+const byLaw=(sim: any)=>!!(S.nightLit&&S.nightLit()&&sim.tubeFactor);
 P.crowdForm=function(u: any,st: any,F: any){
  const t0=CP.time?now():0;
  const Z=st.Z,c=Z.c,mark=st.mark,seenStamp=++st.stamp;
@@ -357,7 +359,7 @@ P.crowdForm=function(u: any,st: any,F: any){
   if(!list)continue;
   for(const id of list){if(typeof id!=='number'||id<ZBASE)continue;const r=Z.rowOf?Z.rowOf(id-ZBASE):-1;if(r>=0)mark[r]=seenStamp;}
  }
- const range=sightRange(this,u),lit=!!(this.lightFactor&&(this.hasLocalLight?this.hasLocalLight():this.flares&&this.flares.length));
+ const range=sightRange(this,u),tube=byLaw(this)&&!!(this.isDark&&this.isDark()&&this.gogglesOn&&this.gogglesOn(u)),lit=!!(this.lightFactor&&(this.hasLocalLight?this.hasLocalLight():this.flares&&this.flares.length));
  const out=[];
  for(let j=0;j<F.ncl;j++){
   const rec=F.cl[j],C=rec.C,fr=F.fr[j],fs=F.fs[j];
@@ -366,7 +368,7 @@ P.crowdForm=function(u: any,st: any,F: any){
   for(const s of rec.secs){
    if(fs[s]!==rec.stamp)continue;
    const r=fr[s];if(mark[r]!==seenStamp)continue;
-   let k=range;if(lit){const h=Z.handle(r);k*=this.lightFactor(h);}
+   let k=range;if(lit||tube){const h=Z.handle(r);k*=tube?this.tubeFactor(h,u):this.lightFactor(h);}
    reach.set(s,k);
   }
   let n=0,ind=0,down=0,sx=0,sy=0,svx=0,svy=0,dmin=Infinity,dmax=0;

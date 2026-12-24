@@ -92,6 +92,7 @@
     h ^= h >>> 15; h = Math.imul(h, 2246822507) >>> 0; h ^= h >>> 13;
     return (h >>> 0) / 4294967296;
   }
+  S.ownShare = own;                       // (Press to talk 7.415: a headset's switches are issued the same way, headset.ts)
   function armyOf(u     , sim     ) {
     const cq = u.person && u.person.cqb, era = cq && cq.era && cq.era !== 'modern' ? cq.era : null;
     const D = sim && sim.landingDoctrine ? sim.landingDoctrine() : null, le = D && (D.era === '1944' || D.era === 'cold') ? D.era : null;

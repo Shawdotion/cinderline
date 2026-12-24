@@ -6,6 +6,7 @@
      W            throttle                       S   brake; at a stand, reverse
      A D          steer                          SPACE   handbrake
      B            the driver's seat / behind the vehicle
+     6            its headlamps (By their own light 7.422: the player's own key for his light); SHIFT, its spotlight, if it has one
      F            let go of the wheel: it stops where it is      ESC   back to the map
 
    Whose vehicle: one of yours, or any at the base. A vehicle the simulation was driving stops being driven by
@@ -34,7 +35,7 @@ function take(t     ){
  return true;
 }
 function letGo(){
- if(v&&sim.leaveWheel)sim.leaveWheel(v);
+ if(v){(v       ).lampSet=null;if(sim.leaveWheel)sim.leaveWheel(v);}
  v=null;keys.clear();hud.style.display='none';
  if(POV.target&&POV.target.vehicle&&lastMode&&lastMode!=='driver')POV.mode=lastMode;
 }
@@ -50,8 +51,11 @@ addEventListener('keydown',(e     )=>{
  if(!v)return;
  /* (On the boom 7.311) the wheel's zoom is the seat's picture or the boom's length: neither carries to the other */
  if(e.code==='KeyB'&&!e.repeat){eat();POV.mode=POV.mode==='driver'?'chase':'driver';POV.zoom=1;return;}
+ {const KS=(window       ).CinderKeySlots,n=KS?KS.digitOf(e.code):null;
+  if(n!=null&&KS.at(n)==='light'&&(sim       ).playerVehicleLamp){eat();if(!e.repeat){const r=(sim       ).playerVehicleLamp(v,e.shiftKey?'spot':'head');said=r.words;saidAt=performance.now();}return;}}
  if(DRIVE_KEYS.has(e.code)){eat();keys.add(e.code);}
 },true);
+let said='',saidAt=-1e9;
 addEventListener('keyup',e=>{if(DRIVE_KEYS.has(e.code))keys.delete(e.code);},true);
 addEventListener('blur',()=>keys.clear());
 
@@ -72,11 +76,12 @@ function frame(){
  if(S.drivesOnChassis&&S.drivesOnChassis(sim)&&S.drivableBody(sim,v))h.steer=want;
  else h.steer+=(want-h.steer)*.25;
  h.handbrake=keys.has('Space')?1:0;
+ if(v.lampSet&&v.lampSet.spot&&POV.look&&(sim       ).playerLampAim)(sim       ).playerLampAim(v,POV.look.yaw,POV.look.pitch);
  const s=v.speedSigned??v.speedNow??0,cls=sim.vehicleClass?sim.vehicleClass(v):{};
  const road=sim.onRoad&&sim.onRoad(v.x,v.y);
  /* (Same keys 7.295) its keys as caps (keys.ts), the line rebuilt only when its words change */
  const line=(cls.name||'Vehicle').toUpperCase()+' · '+Math.round(Math.abs(s)*3.6)+' km/h'+(s<-.1?' · REVERSE':'')+(road?' · ROAD':' · OFF THE ROAD')+
-  (sim.vehicleDriven&&!sim.vehicleDriven(v)?' · NOBODY ABLE TO DRIVE':'')+' · {W S} throttle, brake · {A D} steer · {SPACE} handbrake · {B} view · {F} let go';
+  (sim.vehicleDriven&&!sim.vehicleDriven(v)?' · NOBODY ABLE TO DRIVE':'')+(performance.now()-saidAt<2200?' · '+said.toUpperCase():'')+' · {W S} throttle, brake · {A D} steer · {SPACE} handbrake · {B} view · {'+((window       ).CinderKeySlots?(window       ).CinderKeySlots.say('light'):'6')+'} lamps · {F} let go';
  if(line!==hudSaid){hudSaid=line;const CK=(window       ).CinderKeys;if(CK)hud.innerHTML=CK.html(line);else hud.textContent=line.replace(/[{}~]/g,'');}
 }
 requestAnimationFrame(frame);

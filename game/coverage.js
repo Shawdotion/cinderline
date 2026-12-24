@@ -141,12 +141,12 @@ function eyeRateAt(e     ,kind     ,night     ){
 }
 /* Probes: the hypothetical man at a cell, as eyeWeight sees him. The caches eyeWeight's helpers keep on him (the light
    and the room, by tick) are seeded with the cell's own answers, which are the answers they would work out. */
-const PROBE_STILL={x:0,y:0,posture:'crouch',shotAt:-99,path:null,_speed:0,torch:false,vehicle:false,suppressor:false,_llT:-1,_ll:1,_rmT:-1,_rmX:0,_rmY:0,_rm:null};
-const PROBE_MOVE={x:0,y:0,posture:'crouch',shotAt:-99,path:[0],_speed:1.5,torch:false,vehicle:false,suppressor:false,_llT:-1,_ll:1,_rmT:-1,_rmX:0,_rmY:0,_rm:null};
+const PROBE_STILL={x:0,y:0,posture:'crouch',shotAt:-99,path:null,_speed:0,torch:false,vehicle:false,suppressor:false,_llT:-1,_ll:1,_lxT:-1,_lxE:0,_lxF:0,_lxX:0,_lxY:0,_lxP:'crouch',_rmT:-1,_rmX:0,_rmY:0,_rm:null};
+const PROBE_MOVE={x:0,y:0,posture:'crouch',shotAt:-99,path:[0],_speed:1.5,torch:false,vehicle:false,suppressor:false,_llT:-1,_ll:1,_lxT:-1,_lxE:0,_lxF:0,_lxX:0,_lxY:0,_lxP:'crouch',_rmT:-1,_rmX:0,_rmY:0,_rm:null};
 function probe(sim     ,p     ,G     ,c     ){
  p.x=G.gx[c];p.y=G.gy[c];
  p._rmT=sim.tick;p._rmX=p.x;p._rmY=p.y;p._rm=G.where;
- if(G.light){p._llT=sim.tick;p._ll=G.light.level[c];}else p._llT=-1;
+ if(G.light){p._llT=sim.tick;p._ll=G.light.level[c];p._lxT=sim.tick;p._lxX=p.x;p._lxY=p.y;p._lxE=S.luxOfLevel?S.luxOfLevel(p._ll):.05;}else{p._llT=-1;p._lxT=-1;}
  return p;
 }
 /* The light over a grid's cells at night (level and the acuity rate), kept half a second. */

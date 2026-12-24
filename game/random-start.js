@@ -460,7 +460,9 @@ window.launchOperation=function(seed=freshSeed(),auto=true,overrides={}){
    d.draw.line=said||cap(E.line)+'.';
   }
   sim.randomSkirmish=d;
-  sim.log?.('THE DRAW',d.draw.title.toUpperCase()+' · '+d.draw.line);
+  /* (Every word 7.419) kept with the draw: a battle fought on a thread of its own is told it as well (ghost-thread.ts) */
+  d.said=['THE DRAW',d.draw.title.toUpperCase()+' · '+d.draw.line];
+  sim.log?.(...d.said);
  }
  return out;
 };

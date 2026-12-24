@@ -22,6 +22,8 @@
    CinderRigSkin.carry(skin, level, pal, k[, out, round]) -> out   a level's points carried by row k of the rig's
                                         matrices, as the graphics card carries them (round false: the plain sum)
    CinderRigSkin.limbLines(rj)          the limbs as modelled: each one's middle joint, its bones' ways, its hinge's axis
+   CinderRigSkin.over(T, tl, F, L)      the top of his jacket at (F forward, L to his left) of his trunk's line, m up it from his
+                                        pelvis, for a trunk T (kit.ts S.trunkOf) tl long; -1 off him, or with no skin in use
    CinderRigSkin.use(skin)              make it the skin in use: the rig's rest pose becomes its own
    CinderRigSkin.load(url) -> Promise   the page's way: fetch it (opened from a file, its embedded copy), read it, use it
    CinderRigSkin.skin, .rev             the one in use (null until one is) and a count that goes up when it changes */
@@ -173,6 +175,33 @@ function carry(skin     ,L     ,pal     ,k        ,out      ,round=true){
  }
  return res;
 }
+/* (Shouldered 7.423) THE TOP OF HIS SHOULDERS, for what lies over them (carrier-mesh.ts straps, kit-draw.ts's cable and cord).
+   Read off the skin as it was modelled: the highest of its cloth faces over the place, his bare neck and his arms below
+   the shoulder left out. A broader or deeper man is that skin stretched about his chest joint (gl-rig.ts widths), so the
+   place is asked of it unstretched and the height is the same. Measured over the battle's poses, his shoulder where a
+   strap crosses it keeps its height over his chest joint to about a centimetre, so the modelled one serves for all. */
+const TOP     ={rev:-1,f:null,z:0};
+function topFaces(){
+ if(TOP.rev===api.rev)return TOP.f;
+ const s=api.skin,L=s.levels[0],Z=root.CinderRigSchema,J=root.CinderRig.J,I=L.index,P=L.pos,f          =[];
+ const on=(i        )=>{if(L.cloth[i*4+2]>127)return false;let b=-1,w=-1;for(let c=0;c<4;c++)if(L.weights[i*4+c]>w){w=L.weights[i*4+c];b=L.bones[i*4+c];}
+  return b===Z.bi.chest||b===Z.bi.neck||b===Z.bi.lArmT||b===Z.bi.rArmT;};
+ TOP.z=s.rj[J.chest*3+2];
+ for(let t=0;t<I.length;t+=3){const a=I[t]*3,b=I[t+1]*3,c=I[t+2]*3;if(on(I[t])&&on(I[t+1])&&on(I[t+2]))f.push(P[a],P[a+1],P[a+2]-TOP.z,P[b],P[b+1],P[b+2]-TOP.z,P[c],P[c+1],P[c+2]-TOP.z);}
+ TOP.x=s.rj[J.chest*3];TOP.y=s.rj[J.chest*3+1];TOP.f=Float64Array.from(f);TOP.rev=api.rev;
+ return TOP.f;
+}
+function over(T     ,tl        ,F        ,L        ){
+ const s=api.skin,M=s&&s.made&&s.made.trunk;if(!M)return -1;
+ const q=topFaces(),x=F*M.mid[1]/T.mid[1]+TOP.x,y=-L*(M.spread+M.side[1]/2)/(T.spread+T.side[1]/2)+TOP.y;let h=-1e9;
+ for(let i=0;i<q.length;i+=9){
+  const ax=q[i]-x,ay=q[i+1]-y,bx=q[i+3]-x,by=q[i+4]-y,cx=q[i+6]-x,cy=q[i+7]-y;
+  const u=bx*cy-by*cx,v=cx*ay-cy*ax,w=ax*by-ay*bx,d=u+v+w;
+  if(Math.abs(d)<1e-12||u*d<0||v*d<0||w*d<0)continue;
+  h=Math.max(h,(u*q[i+2]+v*q[i+5]+w*q[i+8])/d);
+ }
+ return h>-1e8?tl+h:-1;
+}
 function use(skin     ){
  root.CinderRig.rest(skin.rj,skin.rf);
  api.skin=skin;api.rev++;
@@ -197,7 +226,7 @@ function load(url         ){
  const bytes              =fromFile||typeof fetch!=='function'?embedded():fetched().catch(embedded);
  return bytes.then((b     )=>use(read(b)));
 }
-const api     ={read,use,load,carry,limbLines,limbBones,skin:null,rev:0,URL:URL_};
+const api     ={read,use,load,carry,over,limbLines,limbBones,skin:null,rev:0,URL:URL_};
 root.CinderRigSkin=api;
 if(typeof module==='object'&&module&&module.exports)module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

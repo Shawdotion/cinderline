@@ -789,13 +789,15 @@ function buildCoast(sim: any,a: any,p: any){
  for(let k=0;k<n;k++)G.exits.push(exitsFor(p,k));
  sim.coastGeo=G;
  /* The sea, as water: a surface at the tide's level over the bottom, the surf on the shelf, and the sea going on past
-    the edge of the map (water.js draws it; ambience.js hears it). */
+    the edge of the map (water.js draws it; ambience.js hears it). Its level and its depth out there are worked out from the
+    tide wherever this battle is: one shown from what another core or a file sends of it is sent them with the rest of the
+    sea, and lets them go. */
  const lineAt=(y: any)=>sim.shoreLine(clamp(y,0,p.H));
- (sim.waterBodies=sim.waterBodies||[]).push({id:'sea',kind:'sea',get level(){return sim.shore.level;},surf:1,flow:null,name:'the sea',colours:K.water||null,
+ (sim.waterBodies=sim.waterBodies||[]).push({id:'sea',kind:'sea',get level(){return sim.shore.level;},set level(_v: number){},surf:1,flow:null,name:'the sea',colours:K.water||null,
   bbox:{x0:0,y0:0,x1:sh.lineMax+2,y1:p.H},
   depthAt:(x: any,y: any)=>x<sh.lineMax?sim.shore.level-sim.heightAt(x,y):-1,
   /* (Open water) its waves (waves.ts), as the first beach's (landing.js) */
-  beyond:(x: any,y: any)=>x<lineAt(y),fetchKm:250,hours:12,get openDepth(){return sh.hardDeep+4+sim.shore.level;},
+  beyond:(x: any,y: any)=>x<lineAt(y),fetchKm:250,hours:12,get openDepth(){return sh.hardDeep+4+sim.shore.level;},set openDepth(_v: number){},
   /* (Ship to shore) past its box the sea is as deep as the coast's own floor says, which runs on down seaward
      (landing.js shoreProfile); and the ground past the map's edge is that floor, for the drawing as for a ship */
   depthBeyond:(x: any,y: any)=>Math.max(0,sim.shore.level-sim.heightAt(x,y)),
@@ -890,7 +892,7 @@ P.applyCompactLayout=function(layout: any){
    const o=this.biome.weather,seed=(this.operationSeed||this.seed||1)>>>0;
    this.weather=o[(Math.imul(seed^0x1b56c4e9,2654435761)>>>0)%o.length];
    const E=S.environmentOptions;
-   if(E&&E.weather[this.weather]!==undefined&&E.timeOfDay[this.timeOfDay]!==undefined)this.visibility=E.weather[this.weather]*E.timeOfDay[this.timeOfDay];
+   if(E&&E.weather[this.weather]!==undefined&&E.timeOfDay[this.timeOfDay]!==undefined)this.visibility=S.nightLit&&S.nightLit()&&this.skyVisibility?this.skyVisibility():E.weather[this.weather]*E.timeOfDay[this.timeOfDay];
   }
  }
  return res;

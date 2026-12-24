@@ -290,7 +290,7 @@ const MECH=(w: any)=>w.mech||w.kind||(/bite|bitten/i.test(w.cause||'')?'bite':/b
 /* ---- the pose: the simulation's joints, by alpha, in the world; then the ragdoll ---------------------------------- */
 function ensureState(fig: any){
  if(!fig.st)fig.st={t:null,tone:1,mode:'up',quiet:true,hitAt:undefined,D:new Float32Array(NJ*3),V:new Float32Array(NJ*3),
-  X:new Float32Array(NJ*3),P:new Float32Array(NJ*3),down0:0,up0:0,upT:0,objKey:null,objW:null,drop:null,driven:false,clutch:null,yaw:0,yawV:0,marks:null};   // yaw: his head turned by a blow (rad, about its own upright), and how fast
+  X:new Float32Array(NJ*3),P:new Float32Array(NJ*3),down0:0,up0:0,upT:0,objKey:null,objW:null,drop:null,driven:false,clutch:null,yaw:0,yawV:0,marks:null,kept:-1e9};   // yaw: his head turned by a blow (rad, about its own upright), and how fast; kept: when what was drawn of him was last drawn again (melee-pose.ts)
  return fig.st;
 }
 function freshWound(u: any,t: any){

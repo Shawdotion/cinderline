@@ -86,8 +86,8 @@ const ANCHOR     ={
  g_gl40:{gun:'gl40',fam:'highlow',preset:HIGHLOW,L:142}
 };
 /* Guns that already had a report of their own keep it (the M249's, the Mk 19's, the M9's, which pistolReport is
-   anchored on, and every handgun of pistols.js). */
-const OWN     ={m249:'m249_556',mk19:'mk19_40',m9:'m9_9mm'};
+   anchored on, and every handgun of pistols.js); and the plasma carbine, which has no powder to be scaled by. */
+const OWN     ={m249:'m249_556',mk19:'mk19_40',m9:'m9_9mm',torus1:'torus1'};
 /* What falls from the gun as it fires: the links of a disintegrating belt (the M249's M27, the M240's and M60's M13,
    the .50's, the Mk 19's, the 30 mm's), or a big gun's case or stub on the floor. The PKM, the RPD and the MG 42 fire
    from belts that stay whole; the rest from magazines. */

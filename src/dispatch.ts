@@ -382,9 +382,15 @@ P.policeRadio=function(from: any,spec: any,row: any){
      the net busy past his patience or his hands at something else, is held (its time Infinity) until he makes it. Its
      lesson had been put on the clock at Infinity and was never heard: no two reports reached the dispatcher, and no
      word went round. Heard when it is said (the step's end below), never if it is dropped or cut. */
-  if(isFinite(rec.time))this.livingAt?.(rec.time+rec.seconds,'policeHeard',id,ev);
-  else (D.lessonPend||(D.lessonPend=[])).push({rec,id,ev});}
+  this.policeWhenSaid(rec,'policeHeard',id,ev);}
  return rec;
+};
+/* (Hands full 7.410) What a call on the police net leads to, on the clock for when it has been said: now if its time is
+   known, else when he makes it (the step's end, below). */
+P.policeWhenSaid=function(rec: any,kind: any,id: any,ev: any){
+ const at=S.saidAt(rec);if(at==null)return;
+ if(at<Infinity)this.livingAt?.(at,kind,id,ev);
+ else{const D=this.dispatchState();(D.lessonPend||(D.lessonPend=[])).push({rec,kind,id,ev});}
 };
 /* Who is on the net: officers on the map with a set, and every crew still in its car. */
 P.policeNet=function(){
@@ -428,7 +434,7 @@ if(S.onStepEnd)S.onStepEnd('dispatch',function(this: any){
  if(!this.town||!this.town.police||!on())return;
  /* (Suite trust 7.133) a held lesson call, put on the clock when he makes it (policeRadio) */
  const LP=this.dispatch&&this.dispatch.lessonPend;
- if(LP&&LP.length){let w=0;for(const p of LP){if(p.rec.cut||p.rec.dropped)continue;if(isFinite(p.rec.time)){this.livingAt?.(p.rec.time+p.rec.seconds,'policeHeard',p.id,p.ev);continue;}LP[w++]=p;}LP.length=w;}
+ if(LP&&LP.length){let w=0;for(const p of LP){const at=S.saidAt(p.rec);if(at==null)continue;if(at<Infinity){this.livingAt?.(at,p.kind,p.id,p.ev);continue;}LP[w++]=p;}LP.length=w;}
  if(Math.floor(this.time)===this._dispatchSec)return;
  this._dispatchSec=Math.floor(this.time);
  this.stepDispatch();

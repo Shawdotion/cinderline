@@ -153,7 +153,10 @@ function drawPatrol(A: any,P: any,c: any,C: any){
  seg(A,P,[-.9,0,3],[-.9,0,5.2],.07,C.patDark);
  /* the lamp on the wheelhouse roof, and the DShK behind its shield on the foredeck */
  const l=c.light,T=c.T,lt=T.light;
- if(lt){const b=l?l.bearing:0;box(A,P,-.22,.22,-.22,.22,3,3.2,C.patDark);seg(A,P,[lt.at[0]-Math.cos(b)*.15,lt.at[1]-Math.sin(b)*.15,lt.at[2]],[lt.at[0]+Math.cos(b)*.2,lt.at[1]+Math.sin(b)*.2,lt.at[2]],.34,l&&l.broken?C.patDark:C.lamp);}
+ /* (By their own light 7.422) the lamp itself (lamp-shapes.ts), turned as the battle has it, its yoke on the roof */
+ const LD=(window.CinderGL as any).lampDraw,BMo=(CinderSim.Simulation as any).beamModel;
+ if(lt&&LD&&LD.on&&BMo&&BMo.on&&!(l&&l.broken)){const b=l?l.bearing:0,k=RCM().lampAhead||0,o=W(P,lt.at[0]+Math.cos(b)*k,lt.at[1]+Math.sin(b)*k,lt.at[2]);LD.mount('kit:boat',o[0],o[1],o[2],P.a+b,l&&l.on?Math.atan2(.8-lt.at[2],l.far>5?l.far:160):0);}
+ else if(lt){const b=l?l.bearing:0;box(A,P,-.22,.22,-.22,.22,3,3.2,C.patDark);seg(A,P,[lt.at[0]-Math.cos(b)*.15,lt.at[1]-Math.sin(b)*.15,lt.at[2]],[lt.at[0]+Math.cos(b)*.2,lt.at[1]+Math.sin(b)*.2,lt.at[2]],.34,l&&l.broken?C.patDark:C.lamp);}
  const g=c.guns[0],m=T.guns[0];
  if(g&&m){const a=m.at,lay=g.target!=null?g.lay:m.bearing,dx=Math.cos(lay),dy=Math.sin(lay);
   seg(A,P,[a[0],a[1],1],[a[0],a[1],a[2]-.1],.12,C.patDark);
@@ -301,6 +304,8 @@ function drawWake(A: any,c: any,P: any,now: any){
 /* The searchlight: a beam from the lamp to where it lands (the thing it is held on, or the water ahead of it at its dip
    of 2°, at most 400 m), widening as it goes; a glare at the lamp and a pool where it falls. */
 function drawBeam(A: any,c: any,P: any){
+ /* (By their own light 7.422) the lamp is among the battle's, and its beam drawn as every lamp's is: in the air, by the air (beams.ts, beam-air.ts) */
+ {const S=window.CinderSim&&window.CinderSim.Simulation as any;if(S&&S.beamModel&&S.beamModel.on)return;}
  const l=c.light,lt=c.T.light;if(!l||!l.on||l.broken||!lt||c.state==='SUNK')return;
  const o=W(P,lt.at[0],lt.at[1],lt.at[2]),a=P.a+l.bearing,dx=Math.cos(a),dy=Math.sin(a);
  let len=Math.min(400,(o[2]-c.level)/Math.tan(.035)),ez=c.level+.1;

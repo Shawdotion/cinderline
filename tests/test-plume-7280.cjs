@@ -34,8 +34,8 @@ const sd = (a) => { const m = a.reduce((x, y) => x + y) / a.length; return Math.
 /* ---- the walk's sampling ---- */
 const walk = SL.slice(SL.indexOf('vec4 walk(vec2 px,ivec2 fp){'), SL.indexOf('The rest of the way'));
 ok(walk.includes('float lead=j+.5;') && walk.includes('dt=min(dt,max(.05,cap/max(mPrev,1e-3)))*lead;') && walk.includes('vec3 p=ro+rd*(t+dl*.5);')
-  && /float sig=dense\(p,f,h,ha,hb,foot,lt\.w,mean\);/.test(walk) && SL.includes('mean=profileMean(f.xyz,ha+lift,hb+lift);'),
-  'the walk reads each step at its middle, the whole run shifted by the pixel\'s jitter, the field\'s mean had over the step');
+  && /vec3 q=cameFrom\(p\);/.test(walk) && /float sig=dense\(q,f,h,ha,hb,foot,lt\.w,mean\);/.test(walk) && SL.includes('mean=profileMean(f.xyz,ha+lift,hb+lift);'),
+  'the walk reads each step at its middle (the smoke that came to there, 7.405), the whole run shifted by the pixel\'s jitter, the field\'s mean had over the step');
 /* A ray 12 m long through a cloud 2 to 9.5 m along it (the field's mean, m) in billows 2.3 m across (F), in steps of
    0.6 m: what each pixel counts, for its jitter j from 0 to 1, against the exact sum. As it was, each step's mean times F
    at the fraction j of the step; now the run shifted by j and a half, F at each step's middle. */

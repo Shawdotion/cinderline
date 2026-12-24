@@ -49,7 +49,10 @@ test('He takes what his eye meets within his reach; its weight is his load and i
   run(s, 1.5);
   const s2 = man(), v = s2.u, near = s2.s.thingAdd('crate', { x: v.x + 0.9, y: v.y });
   run(s2.s, 1.5);
-  s2.s.playerStance(v, 'prone'); run(s2.s, 1.5);
+  /* (From life 7.336) with nothing pressing him he takes a man's own time getting down, 3.3 s, not the quickest 1.5 s */
+  s2.s.playerStance(v, 'prone');
+  for (let i = 0; i < 5 * 30 && v.posture !== 'prone'; i++) s2.s.step(dt);
+  assert.equal(v.posture, 'prone', 'down within five seconds');
   assert.match(s2.s.playerCanTake(v, near).words, /get up/);
   s2.s.playerStance(v, 'stand');
   assert.match(s.playerCanTake(u, far).words, /full/);              // his hands are full of the first crate
@@ -77,8 +80,10 @@ test('E with it in his hands puts it where he looks: on top of another crate, it
 });
 
 test('G throws it to land where he looks while his arms can carry it there, and short at his most beyond (the stray switched off)', () => {
-  const sig = S.throwSigma;
-  S.throwSigma = () => 0;
+  /* (The throw 7.205) the stray is the man's own now, not S.throwSigma's: his muscles, his timing, his aim and his belief
+     of his own throw (throwing.ts vary). With it, 41 men's sandbags fell 1.7 cm long on average, 14 cm either way. */
+  const TB = S.throwModel, vary = TB.vary;
+  TB.vary = Object.fromEntries(Object.keys(vary).map(k => [k, [0, 0]]));
   try {
     for (const [D, near] of [[2, true], [7, false]]) {
       const { s, u } = man();
@@ -99,7 +104,7 @@ test('G throws it to land where he looks while his arms can carry it there, and 
       else { assert.match(r.words, /fall short/); assert.ok(r.plan.eps > 0.99 && out < D - 2 && Math.abs(out - r.most) < 0.3 * r.most, 'short, at his most: ' + out.toFixed(2) + ' of ' + r.most.toFixed(2)); }
       assert.equal((u.wounds || []).length, hurt0, 'what leaves his hands does not strike him');
     }
-  } finally { S.throwSigma = sig; }
+  } finally { TB.vary = vary; }
 });
 
 test('Given back to his section with it in his hands, he puts it down himself; a click lets it fall', () => {

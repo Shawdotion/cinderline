@@ -471,7 +471,7 @@
            at 2.4 m/s goes 8 cm in a step, more than a palm; one rising away from his hand had looked like one coming in) */
         const hx = X.p[0] - p0[0], hy = X.p[1] - p0[1], hz = X.p[2] - p0[2], hs = sqrt(hx * hx + hy * hy + hz * hz);
         let best      = null, bt      = null, bg                  = null, bf = 2;
-        for (const t of sim.things) {
+        for (const t of sim.things || []) {   // (To hand 7.414) none made yet: nothing loose in this battle
           const bx = t.asleep ? 0 : t.vx * dt, by = t.asleep ? 0 : t.vy * dt, bz = t.asleep ? 0 : t.vz * dt, bs = sqrt(bx * bx + by * by + bz * bz);
           const box = t.rad + GM.palm + hs + bs;
           if (abs(t.px - X.p[0]) > box || abs(t.py - X.p[1]) > box || abs(t.pz - X.p[2]) > box) continue;

@@ -41,7 +41,8 @@
                     spacing in metres) and when (now, on his word, on his shot). P.readOrder below; the page only
                     shows what it reads. To a fire team or a man an order is theirs alone: each who hears it acts.
                     Hold fire and fire at will are each man's standing order (u.roeOrder, the fire gate's, sim.ts);
-                    get down, keep low, on your feet his posture order (u.stanceOrder, ai-soldier.ts). An order on his
+                    get down, keep low, on your feet his posture order (u.stanceOrder, ai-soldier.ts); lights out, lights
+                    on, and lights as they need them his order about lamps (u.lightsOrder, lamp-kit.ts). An order on his
                     word waits in the men who heard it until a "Go!" reaches them, each by his own ears; on his shot,
                     until his report does (S.hearingModel's reach for a rifle or a gun).
 
@@ -131,14 +132,18 @@ const BANK     ={
  posture_crouch:['Keep low.','Keep low, lads.','Stay low!','Low! Keep low!'],
  posture_stand:['On your feet.','Up you get, lads.','On your feet!','Up! Up!'],
  posture_auto: ['Down or up as you need.','Your own call how you lie, lads.','As you need!','As you need!'],
+ /* (By their own light 7.422) */
+ lights_out:   ['Lights out. No lights.','Lights out, lads.','Kill the lights!','Lights out! Lights out!'],
+ lights_on:    ['Lights on.','Get your lights on, lads.','Lights! Lights on!','Lights! Lights!'],
+ lights_free:  ['Lights as you need them.','Use a light if you need one, lads.','Use your lights!','Use your lights!'],
  go:           ['Go.','Go on, lads.','Go! Go!','Go! Go! Go!'],
  cancel:       ['As you were. Belay that.','As you were, lads.','As you were!','Belay that! As you were!']
 };
 const KINDS=new Set(['follow','hold','move','rush','assault','flank','suppress','cover','takecover','watch','withdraw','spread','shape',
- 'clear','stack','flankin','defend','guard','mount','dismount','fire','posture','go','cancel']);
+ 'clear','stack','flankin','defend','guard','mount','dismount','fire','posture','lights','go','cancel']);
 const BAR=new Set(['move','rush','assault','flank','suppress','cover','hold','withdraw']);   // the command bar's own orders
 const bankKey=(o     )=>o.kind==='spread'?'spread_'+(o.spread||'normal'):o.kind==='shape'?'shape_'+(o.shape||'wedge'):
- o.kind==='fire'?'fire_'+(o.cease?'cease':o.roe==='free'?'free':'hold'):o.kind==='posture'?'posture_'+(o.stance||'auto'):o.kind;
+ o.kind==='fire'?'fire_'+(o.cease?'cease':o.roe==='free'?'free':'hold'):o.kind==='posture'?'posture_'+(o.stance||'auto'):o.kind==='lights'?'lights_'+(o.lights||'out'):o.kind;
 
 /* The key his words go by while they are said: no drill of CQB2 is to answer "Clear that house" as a team's CLEAR, nor
    "Move! There!" as a stack's MOVE (mates-word.ts keeps its contacts out the same way). */
@@ -354,7 +359,7 @@ P.sayOrder=function(u     ,o     ){
   building:o.building??ctx.building??null,vehicle:o.vehicle??ctx.vehicle??null,door:o.door||ctx.door||null,
   thing:o.thing||ctx.thing,ctx:ctx.kind,by:u.id,team:u.team,sec:key,t:this.time,text:'',
   /* (the order line) its parts: fire and posture, the side, the range and indication, to whom, when */
-  roe:o.roe||null,cease:!!o.cease,stance:o.stance||null,side:o.side||null,range:o.range||null,ind:o.ind||null,
+  roe:o.roe||null,cease:!!o.cease,stance:o.stance||null,lights:o.lights||null,side:o.side||null,range:o.range||null,ind:o.ind||null,
   to:Array.isArray(o.to)&&o.to.length?o.to.slice():null,toWord:o.toWord||null,trigger:o.trigger||null,with:null,held:null,
   /* (Quick word) the way through (trees, houses), the going firm at the end, by hand alone, and what he points with
      (the line read them; the order said had dropped them, so "then go firm" was shown and never said) */
@@ -495,8 +500,8 @@ function theWord(sim     ,q     ,fresh     ){
 function actNow(sim     ,q     ,fresh     ){
  if(q.whole)return;                       // the section has it already: whoever hears it now is in it
  const o=q.o,by=sim.entity(o.by);
- /* his fire and his posture are each man's own: whoever has it does it, with no share of the section to wait for */
- if(o.kind==='fire'||o.kind==='posture'||o.to){
+ /* his fire, his posture and his lamp are each man's own: whoever has it does it, with no share of the section to wait for */
+ if(o.kind==='fire'||o.kind==='posture'||o.kind==='lights'||o.to){
   const now=fresh.filter((v     )=>!q.acted.has(v.id));
   if(!now.length)return;
   for(const v of now)q.acted.add(v.id);
@@ -553,6 +558,10 @@ function doOne(sim     ,o     ,by     ,men     ,whole     ){
    return;
   case'posture':
    for(const v of men)v.stanceOrder=o.stance||'auto';
+   return;
+  /* (By their own light 7.422) out, and none is lit till he is told he may; on, whoever has one that throws light has it lit; or as he sees fit again */
+  case'lights':
+   for(const v of men){v.lightsOrder=o.lights==='free'?null:o.lights||'out';v.lightsTill=null;v._lampNext=0;}
    return;
   case'dismount':return sim.debus(o.vehicle,'Ordered out');
   case'mount':{
@@ -753,6 +762,7 @@ function signalText(o     ){
  if(k==='hold')return'His hand up, flat: halt.';
  if(k==='takecover')return'His palm pressed down: take cover.';
  if(k==='posture')return o.stance==='prone'?'His palm pressed down, twice: get down.':o.stance==='crouch'?'His palm pressed down: keep low.':'His palm turned up and lifted: up.';
+ if(k==='lights')return o.lights==='out'?'His hand drawn across his throat, then laid over his lamp: lights out.':'His thumb clicked at his lamp: lights.';
  if(k==='follow')return'His hand on his helmet: on me.';
  if(k==='watch')return'Two fingers to his eyes, then he points: watch there.';
  if(k==='flank')return o.side?'He points, then sweeps his arm round the '+o.side+': '+o.side+' flanking.':'He points, then sweeps his arm round: flank it.';
@@ -843,7 +853,7 @@ function armLine(sim     ,v     ,w     ,up     ,at      ){
 }
 /* The eye on it: each man of the section, not yet sure of it, gathers it as he gathers a moving man (perceive), from
    every arm out now; sure, he has what it shows. */
-const PROBE     ={x:0,y:0,path:[0],_speed:1,posture:'stand',team:0,id:-1,_llT:-1,_ll:1};
+const PROBE     ={x:0,y:0,path:[0],_speed:1,posture:'stand',team:0,id:-1,_llT:-1,_ll:1,_lxT:-1,_lxE:0,_lxF:0,_lxX:0,_lxY:0,_lxP:'stand'};
 function seeShown(sim     ,q     ){
  const now=sim.time,dt=Math.max(0,now-(q._seenT??now)),SH=W.shown;q._seenT=now;
  if(!(dt>0))return;
@@ -859,7 +869,7 @@ function seeShown(sim     ,q     ){
    const w=s.by===v.id?null:sim.entity(s.by);if(!w||!w.alive)continue;
    const d=Math.hypot(w.x-v.x,w.y-v.y);if(d>SH.range)continue;
    /* an arm going out is a man moving, to the corner of an eye; a rifle held still on it is a man still */
-   PROBE.x=w.x;PROBE.y=w.y;PROBE.posture=w.posture;PROBE.team=w.team;PROBE.id=w.id;PROBE._llT=w._llT;PROBE._ll=w._ll;
+   PROBE.x=w.x;PROBE.y=w.y;PROBE.posture=w.posture;PROBE.team=w.team;PROBE.id=w.id;PROBE._llT=w._llT;PROBE._ll=w._ll;PROBE._lxT=w._lxT;PROBE._lxE=w._lxE;PROBE._lxF=w._lxF;PROBE._lxX=w._lxX;PROBE._lxY=w._lxY;PROBE._lxP=w._lxP;
    PROBE.path=s.how==='arm'?[0]:[];PROBE._speed=s.how==='arm'?1:0;PROBE.shotAt=w.shotAt;PROBE.torch=w.torch;
    const e=sim.eyeWeight?sim.eyeWeight(v,PROBE,d):{rate:1,range:1};
    if(!(e.rate>0)||d>SH.range*e.range)continue;
@@ -1173,6 +1183,10 @@ const PARTS       =[
  /* (Quick word) the way to go: through the trees, through the houses */
  [/\bthrough (the )?(trees|woods?|forest|copse|wood ?line|undergrowth|scrub)\b/,{via:'woods',kind:'move'}],
  [/\bthrough (the )?(houses|streets?|town|village|buildings|gardens|yards)\b/,{via:'town',kind:'move'}],
+ /* (By their own light 7.422) */
+ [/\b(lights?|torch(es)?) (out|off)\b|\b(kill|douse|cut) (the |that |your |those |all )*(lights?|torch(es)?)\b|\b(put|get) (that|the|your|those) (lights?|torch(es)?) (out|off)\b|\bno (white )?lights?\b|\blight discipline\b/,{lights:'out'}],
+ [/\blights? (free|at will|(as|if|when) (you|they) need( them| one| it)?)\b|\buse (your|a) (lights?|torch(es)?)( (as|if|when) (you|they) need( them| one| it)?)?\b/,{lights:'free'}],
+ [/\b(lights?|torch(es)?) on\b|\b(put|get) (your|the) (lights?|torch(es)?) on\b/,{lights:'on'}],
  [/\bcease ?fire\b/,{kind:'fire',roe:'hold',cease:true}],
  [/\bhold (your )?fire\b|\bweapons (tight|hold)\b|\b(dont|do not) (shoot|fire)\b|\bstop (firing|shooting)\b|\bcheck (your )?fire\b/,{kind:'fire',roe:'hold'}],
  [/\bfire at will\b|\bweapons free\b|\bfree to fire\b|\b(engage|shoot) at will\b|\bfire when ready\b/,{kind:'fire',roe:'free'}],
@@ -1346,7 +1360,8 @@ const WHAT     ={follow:'form on him',hold:'halt and go firm',move:'move',rush:'
  stack:'stack on the door',flankin:'round the back and in',defend:'hold the building',guard:'watch the door',mount:'mount up',
  dismount:'debus',go:'go now',cancel:'as you were'};
 const STANCE     ={prone:'get down',crouch:'keep low',stand:'on your feet',auto:'down or up as they need'};
-const kindWords=(o     )=>o.kind==='fire'?(o.cease?'cease fire':o.roe==='free'?'fire at will':'hold fire'):o.kind==='posture'?STANCE[o.stance]:
+const LIGHTS     ={out:'lights out',on:'lights on',free:'lights as they need them'};
+const kindWords=(o     )=>o.kind==='lights'?LIGHTS[o.lights]:o.kind==='fire'?(o.cease?'cease fire':o.roe==='free'?'fire at will':'hold fire'):o.kind==='posture'?STANCE[o.stance]:
  o.kind==='spread'?(o.spread==='gap'?o.gap+' m between men':o.spread+' spacing'):o.kind==='shape'?(o.shape==='file'?'single file':o.shape==='stagger'?'staggered file':o.shape==='line'?'extended line':'arrowhead'):
  (o.kind==='clear'&&o.street?'clear the houses, house by house':(WHAT[o.kind]||o.kind))+(o.kind==='flank'&&o.side?' by the '+o.side:'')+(o.via?' through the '+(o.via==='woods'?'trees':'houses'):'');
 /* view: {at: the point his look ended on when he began, yaw: the way he faced}. Returns {orders:[{o, who, what, where,
@@ -1383,6 +1398,7 @@ P.readOrder=function(u     ,text     ,view     ){
   if(s.spread)comp.push({kind:'spread',spread:s.spread,gap:s.gap||null});
   if(s.shape)comp.push({kind:'shape',shape:s.shape});
   if(s.stance)comp.push({kind:'posture',stance:s.stance});
+  if(s.lights)comp.push({kind:'lights',lights:s.lights});
   let kind=s.kind;
   if(s.open){if(!kind&&(s.there||s.noun||s.clock!=null||s.rel!=null||s.side||s.range))kind='suppress';if(kind)comp.push({kind:'fire',roe:'free',unsaid:true});else kind='fire';}
   /* to a place at a pace or crawling, with no other verb: a move ("rush that wall", "crawl to the ditch") */
@@ -1462,7 +1478,7 @@ P.orderHints=function(u     ,at     ){
   ground:['move there','rush there','watch there','take cover','rapid fire there'],
   ride:['driver, take us there','driver, foot down, there','driver, stop here','everybody out']};
  const k=u&&u.mounted!=null?'ride':c.kind==='vehicle'?(c.own?'ours':'theirs'):c.kind;
- return(H[k]||H.ground).concat(['on me','halt','hold fire','get down','spread out','single file']);
+ return(H[k]||H.ground).concat(['on me','halt','hold fire','get down','spread out','single file'],this.isDark&&this.isDark()?['lights out']:[]);
 };
 /* ---- (Quick word) the order button: a tap, a flick, or the ring ------------------------------------------------------
    Orders at the speed a fight needs, as sentences the line understands, so they are said, heard, passed on and keyed
@@ -1543,7 +1559,7 @@ P.orderWords=function(u     ){
  const L=['on me','halt','go firm','move to','rush','assault','left flanking','right flanking','rapid fire','hold fire','fire at will',
   'cease fire','open fire','take cover','get behind','watch','hold that angle','fall back','break contact','clear','stack on the door',
   'round the back','defend','guard the door','mount up','debus','close up','spread out','normal spacing','open right out','single file',
-  'staggered file','arrowhead','extended line','get down','keep low','on your feet','crawl','on my word','on my shot','go','quietly',
+  'staggered file','arrowhead','extended line','get down','keep low','on your feet','crawl','lights out','lights on','lights as you need them','on my word','on my shot','go','quietly',
   'say again','as you were','A team','B team','gunner','you two','everyone','half right','half left','o\'clock','metres apart','here'];
  const men=this.sectionMembers&&u&&u.squad!=null?this.sectionMembers(u.squad).filter((v     )=>v.id!==u.id&&v.alive):[];
  return L.concat(men.map(surname).filter(Boolean));

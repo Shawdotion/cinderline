@@ -53,6 +53,9 @@ const CLASSES: any={
     nothing else. */
  carrier:{
   key:'carrier',name:'Kestrel',role:'Tracked armoured carrier',
+  /* (As dark as it is 7.421) what its gunner's sight sees by in the dark: heat (vision.ts nightEye). Every fighting vehicle with a
+     turret gun has a thermal channel in it, as such vehicles have had since the 1980s; a ring gunner has his own eyes. */
+  night:'heat',
   w:4.6,d:2.6,h:2.05,mass:14.5,
   navRadius:1.6,speed:2.6,
   guns:['falconet30'],
@@ -72,7 +75,7 @@ const CLASSES: any={
  /* Main battle tank. Hull dimensions and mass in the Leopard 2 / M1 band; the gun overhangs
     the hull by about two metres and is drawn, but only the hull collides. */
  tank:{
-  key:'tank',name:'Basilisk',role:'Main battle tank',
+  key:'tank',name:'Basilisk',role:'Main battle tank',night:'heat',
   /* (Real sides 7.239) its driver on the hull's middle line under the gun, as an M1's (boarding.js hatchOf) */
   hatchAt:{Driver:{turret:0,x:.36,y:0}},
   /* (Head out 7.277) its bustle's stowage rack, as the drawing draws it (gl-world.ts): from x[0] to x[1] behind the turret's
@@ -179,7 +182,7 @@ const CLASSES: any={
     small arms. It sees further than anything else on the field and it is not supposed to be
     caught doing it. */
  recce:{
-  key:'recce',name:'Merlin',role:'Tracked reconnaissance vehicle',
+  key:'recce',name:'Merlin',role:'Tracked reconnaissance vehicle',night:'heat',
   w:4.3,d:2.4,h:1.95,mass:9.8,
   navRadius:1.5,speed:3.2,
   guns:['falconet30'],
@@ -218,7 +221,7 @@ VSHAPE.later.push(...`
  resumeTo resumeSet _esc casevac fireReason withdrawAt
  _bad _hold _mire _run _lip _cliffAt _clearOf _shuf _shufN _faceDone mired
  derelict knockReason egress doors _seatRes
- rigged parked
+ rigged parked spotLamp lampSet
 `.trim().split(/\s+/));
 /* (the last two lines, Lie of the land 7.61: the drive's own record of being held, vehicle-drive.js trackPush, holdAt,
    stuckFor and the cliff and shuffle rules; and a hull knocked out and left (crew.js, armor.js, boarding.js, trucks.js).

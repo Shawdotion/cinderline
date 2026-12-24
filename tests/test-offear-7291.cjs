@@ -70,7 +70,7 @@ test('the page: earphones the seat\'s lines go into, the leak an IIR filter, 3 i
   const rd = (f) => fs.readFileSync(path.join(TREE, f), 'utf8');
   const si = rd('seat-intercom.js'), cu = rd('comms-ui.js'), pv = rd('pov.js'), gw = rd('gl-world.js'), ss = rd('soundscape.js');
   assert.ok(/bus\.connect\(SI\.earIn\(A\.ac\)\)/.test(si) && /createIIRFilter/.test(si) && /createConvolver/.test(si), 'the seat\'s speaker into the earphones; the leak');
-  assert.ok(/Digit3/.test(si) && /playerHelmet\(u, 'toggle'\)/.test(si) && /playerHelmet\(lastMan, 'own'\)/.test(si), '3 in the seat; his own call when the view leaves');
+  assert.ok(/'Digit' \+ earKey\(\)/.test(si) && /playerHelmet\(u, 'toggle'\)/.test(si) && /playerHelmet\(lastMan, 'own'\)/.test(si), 'its key in the seat; his own call when the view leaves');
   assert.ok(/SIx\.earIn\(ac\)/.test(cu), 'the net\'s voice into his earphones');
   /* his head bare where it is decided: a crewman's crew dress sets his head after the dress does (a check on the first
      alone passed while every crewman was still drawn in his helmet) */

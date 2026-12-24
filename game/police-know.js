@@ -77,7 +77,7 @@ P.policeRead=function(u     ,f     ){
  let r=R[f.id];
  if(!r){
   const p=this.ensurePerson?.(u)||{},sk=p.skills||{},K=KNOW.read,d=dist(u,f);
-  const dark=this.ambientLight?this.ambientLight()<.35:(S.settings&&S.settings.timeOfDay)==='night';
+  const dark=this.ambientLight?this.ambientLight()<.42:(S.settings&&S.settings.timeOfDay)==='night';
   r=R[f.id]={seenAt:this.time,readAt:this.time+(K.base+K.eye*(1-(sk.observation??.5))+K.acquire*(1-(sk.acquisition??.5))+
    K.far*Math.min(d,30)+K.farther*Math.max(0,d-30))*(dark?K.dark:1),as:'PERSON',cue:null,cmdAt:null,cmds:0,d0:d,fx:f.x,fy:f.y,tLast:this.time,toward:0,cx:f.x,cy:f.y};
  }
@@ -108,7 +108,7 @@ P.policeReadNow=function(u     ,f     ){
   const closing=r.toward>.3||(f.zs&&f.zs.mode==='HUNT');
   if(r.cmdAt!=null&&now-r.cmdAt>=KNOW.commandFor&&closing)cue='no response to commands';
   else if(f.zs&&f.zs.mode==='HUNT'&&d<=KNOW.groan)cue='the groan';
-  else if(d<=KNOW.wounds&&(f.impactHistory&&f.impactHistory.length||f.lastHit)&&(this.lightAt?this.lightAt(f.x,f.y)>.3:!(this.ambientLight&&this.ambientLight()<.35)))cue='the wounds on it';
+  else if(d<=KNOW.wounds&&(f.impactHistory&&f.impactHistory.length||f.lastHit)&&(this.lightAt?this.lightAt(f.x,f.y)>.3:!(this.ambientLight&&this.ambientLight()<.42)))cue='the wounds on it';
  }
  /* Coming at him is the figure's own movement towards him, not his towards it. */
  if(now-r.tLast>.8){const mx=f.x-r.fx,my=f.y-r.fy,l=Math.hypot(u.x-r.fx,u.y-r.fy)||1;r.toward=(mx*(u.x-r.fx)+my*(u.y-r.fy))/l;r.fx=f.x;r.fy=f.y;r.tLast=now;}

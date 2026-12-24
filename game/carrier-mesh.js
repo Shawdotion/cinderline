@@ -33,7 +33,7 @@
 (function(root     ){
 'use strict';
 const CM=root.CinderCarrierMesh=root.CinderCarrierMesh||{};
-Object.assign(CM,{on:CM.on!==false,minPx:CM.minPx||15,max:256,stats:{carriers:0,tris:0,built:0},shapes:CM.shapes||new Map()});
+Object.assign(CM,{on:CM.on!==false,minPx:CM.minPx||15,max:512,stats:{carriers:0,tris:0,built:0},shapes:CM.shapes||new Map()});
 const unit=(a     )=>{const l=Math.hypot(a[0],a[1],a[2]);return l>1e-12?[a[0]/l,a[1]/l,a[2]/l]:[1,0,0];};
 const cross=(a     ,b     )=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 const lerp=(a     ,b     ,t     )=>a+(b-a)*t;
@@ -110,6 +110,15 @@ function band(S     ,path     ,side     ,w     ,t     ,ci     ){
   G[0].push(o(-1,1));G[1].push(o(1,1));G[2].push(o(1,-1));G[3].push(o(-1,-1));G[4].push(o(-1,1));}
  for(let r=0;r<4;r++)sheet(S,[G[r],G[r+1]],null,ci,false);
 }
+/* (Shouldered 7.423) a strap lying on what is under it: its underside's two edges, inner (A) and outer (B), and its top t off that,
+   square to it; sg 1 on his left */
+function laid(S     ,A     ,B     ,sg     ,t     ,ci     ){
+ const n=A.length,A1       =[],B1       =[];
+ for(let k=0;k<n;k++){const i=Math.max(0,k-1),j=Math.min(n-1,k+1);
+  const tg=[A[j][0]+B[j][0]-A[i][0]-B[i][0],0,A[j][2]+B[j][2]-A[i][2]-B[i][2]],sd=[0,sg*(B[k][1]-A[k][1]),sg*(B[k][2]-A[k][2])],nr=unit(cross(sd,tg));
+  A1.push([A[k][0]+nr[0]*t,A[k][1]+nr[1]*t,A[k][2]+nr[2]*t]);B1.push([B[k][0]+nr[0]*t,B[k][1]+nr[1]*t,B[k][2]+nr[2]*t]);}
+ sheet(S,[A1,B1],null,ci,false);sheet(S,[B1,B],null,ci,false);sheet(S,[B,A],null,ci,false);sheet(S,[A,A1],null,ci,false);
+}
 
 /* ---- a panel, front (side 1) or back (-1) ----------------------------------------------------------------------- */
 const NR=6,NC=8;
@@ -172,14 +181,47 @@ function cummerbund(S     ,T     ,tl     ,CD     ,K     ,W     ){
  }
 }
 
-/* ---- the straps over his shoulders, lying on him, sewn to the panels' tops ---------------------------------------- */
-function straps(S     ,T     ,tl     ,Ut     ,front     ,back     ,wide     ){
- const Lc=wide?.09:.085,w=wide?.07:.045,t=.012,N=10;
- for(const sg of [1,-1]){const L=sg*Lc,fF=front(L)-.004,fB=back(L)+.004,path       =[];
-  path.push([fF,L,Ut-.05]);path.push([fF-.002,L,Ut]);
-  for(let k=1;k<N;k++){const F=lerp(fF-.012,fB+.012,k/N),tp=topAt(T,tl,F,L);path.push([F,L,Math.max(Ut+.004,tp+t/2+.002)]);}
-  path.push([fB+.002,L,Ut]);path.push([fB,L,Ut-.05]);
-  band(S,path,[0,1,0],w,t,2);
+/* ---- the straps over his shoulders, lying on him, sewn to the panels' tops ----------------------------------------
+   (Shouldered 7.423) They were laid on the round top of his trunk's columns, which is his body only where he is drawn as round
+   segments. A man near the eye is drawn in his skin (gl-rig.ts), whose shoulders are 7 cm lower: his straps stood over
+   them like a bag's handles. They lie on whichever he is drawn as (skin: rig-skin.ts over).
+   A strap has the carrier's weight on it, so it is taut: from one panel's top to the other's each of its edges takes the
+   shortest way over him, the upper hull of his shoulder under it. It touches him over the top and runs straight from
+   there to each panel. His shoulder falls away outward and the outer edge with it, so the strap lies over to the slope.
+   strapLine -> {F, a, b}: its underside at N+1 places from front to back, its inner edge's height and its outer's. */
+const bedOf=(T     ,tl     ,skin     )=>{const RS=root.CinderRigSkin;
+ return skin&&RS&&RS.over&&RS.skin?(F     ,L     )=>RS.over(T,tl,F,L):(F     ,L     )=>topAt(T,tl,F,L);};
+/* h(i) at each of x: the least line over them all that bends only one way (the upper hull), at the same x */
+function taut(x     ,h     ){
+ const Q       =[],n=x.length,o       =[];
+ for(let i=0;i<n;i++){
+  while(Q.length>1){const a=Q[Q.length-2],b=Q[Q.length-1];if((h[b]-h[a])*(x[i]-x[a])<=(h[i]-h[a])*(x[b]-x[a]))Q.pop();else break;}
+  Q.push(i);}
+ for(let i=0,k=0;i<n;i++){while(k<Q.length-2&&i>Q[k+1])k++;const a=Q[k],b=Q[k+1];o.push(lerp(h[a],h[b],(x[i]-x[a])/(x[b]-x[a])));}
+ return o;
+}
+const STRAP={N:14,off:.002};   // stretches from panel to panel; m, its underside off his jacket
+function strapLine(T     ,tl     ,Ut     ,fF     ,fB     ,L     ,w     ,skin     ){
+ const at=bedOf(T,tl,skin),sg=L<0?-1:1,N=STRAP.N,x       =[],a       =[],b       =[],F       =[];
+ for(let k=0;k<=N;k++){const f=lerp(fF,fB,k/N),end=k===0||k===N;let hi=Ut,ho=Ut;
+  if(!end){
+   const h=[-.5,-.25,0,.25,.5].map((s     )=>at(f,L+sg*s*w));
+   hi=h[0];ho=h[4];if(hi<0)hi=ho;if(ho<0)ho=hi;
+   /* (and between its edges, where he is rounder than the straight line across) */
+   let up=0;for(let i=1;i<4;i++)if(h[i]>0)up=Math.max(up,hi<0?0:h[i]-lerp(hi,ho,i/4));
+   hi+=up+STRAP.off;ho+=up+STRAP.off;}
+  F.push(f);x.push(k);a.push(hi);b.push(ho);}
+ return{F,a:taut(x,a),b:taut(x,b)};
+}
+function straps(S     ,T     ,tl     ,Ut     ,front     ,back     ,wide     ,skin     ){
+ const Lc=wide?.09:.085,w=wide?.07:.045,t=.012;
+ for(const sg of [1,-1]){const L=sg*Lc,fF=front(L)-.01,fB=back(L)+.01,Q=strapLine(T,tl,Ut,fF,fB,L,w,skin),n=Q.F.length;
+  /* its underside, inner edge and outer: down the front panel's face, over him, down the back's */
+  const A       =[[fF,L-sg*w/2,Ut-.05]],B       =[[fF,L+sg*w/2,Ut-.05]];
+  for(let k=0;k<n;k++){A.push([Q.F[k],L-sg*w/2,Q.a[k]]);B.push([Q.F[k],L+sg*w/2,Q.b[k]]);}
+  A.push([fB,L-sg*w/2,Ut-.05]);B.push([fB,L+sg*w/2,Ut-.05]);
+  laid(S,A,B,sg,t,2);
+  S.strap=S.strap||{t,Ut};S.strap[sg>0?'l':'r']={L,w,F:Q.F,a:Q.a,b:Q.b};
  }
 }
 /* the drag handle: a loop of tape standing up off the back panel's top */
@@ -202,7 +244,7 @@ function placard(S     ,tl     ,face     ){
 }
 
 /* ---- a soft vest: round all of him from his belt, cut low under his arms -------------------------------------------- */
-function vest(S     ,T     ,tl     ,CD     ,K     ,pouch     ){
+function vest(S     ,T     ,tl     ,CD     ,K     ,pouch     ,skin     ){
  const U0=K.from*tl-.09,Ut=K.to*tl+K.r,Ua=K.sideTo*tl+.03,QN=20,RN=6,t=CD.front;
  const topAt2=(th     )=>lerp(Ua,Ut,Math.pow(Math.abs(Math.cos(th)),.6));
  const G       =[],UVG       =[],hang=new Array(QN).fill(0);
@@ -216,38 +258,57 @@ function vest(S     ,T     ,tl     ,CD     ,K     ,pouch     ){
  const edge=(j     )=>G[j].map((p     )=>{const m=Math.hypot(p[0],p[1])||1,k=(m-t)/m;return[p[0]*k,p[1]*k,p[2]];});
  sheet(S,[G[RN],edge(RN)],null,1,false,true);sheet(S,[edge(0),G[0]],null,1,false,true);
  const fr=(L     )=>Math.max(frontAt(T,tl,L,Ut)+.001+t,.02),bk=(L     )=>-fr(L);
- straps(S,T,tl,Ut-.01,fr,bk,true);
+ straps(S,T,tl,Ut-.01,fr,bk,true,skin);
  /* his magazines on a placard across its front, as on a plate carrier (the vest is round, the row of pouches straight) */
  if(pouch)placard(S,tl,(L     )=>frontAt(T,tl,0,.45*tl)+.001+t);
 }
 
 /* ---- the shape for a carrier and a trunk, kept --------------------------------------------------------------------- */
-function build(T     ,tl     ,CD     ,pouch     ){
+function build(T     ,tl     ,CD     ,pouch     ,skin     ){
  const S     ={P:[],N:[],UV:[],C:[],W:[]},K=kc();
- if(CD.kind==="softvest")vest(S,T,tl,CD,K,pouch);
+ if(CD.kind==="softvest")vest(S,T,tl,CD,K,pouch,skin);
  else{
   const F=panel(S,T,tl,CD,1,K),B=panel(S,T,tl,CD,-1,K);
   cummerbund(S,T,tl,CD,K,F.W);
-  straps(S,T,tl,F.Ut,F.face,B.face,false);
+  straps(S,T,tl,F.Ut,F.face,B.face,false,skin);
   handle(S,B.Ut,B.face(0));
   if(pouch)placard(S,tl,F.face);
  }
  CM.stats.built++;
- return{pos:Float32Array.from(S.P),nrm:Float32Array.from(S.N),uv:Float32Array.from(S.UV),ci:Uint8Array.from(S.C),web:Uint8Array.from(S.W),n:S.C.length};
+ const sh     =made(S);sh.strap=S.strap;
+ return sh;
 }
 const mm=(x     )=>Math.round(x*1000),q5=(x     )=>Math.round(x*200);
 /* a carrier's shape for a trunk, kept: its measures to 5 mm and the trunk's length to a centimetre (a shape that differs by
    less is not to be seen), so men of a build share one; a man also keeps his own on his dress (gl-world.ts carrierSolid), so
-   a frame asks this only when his carrier or his trunk has changed */
-CM.shape=function(T     ,tl     ,CD     ,pouch     ){
- const tq=Math.round(tl*100);
- const key=CD.key+'|'+q5(T.mid[0])+','+q5(T.mid[1])+','+q5(T.side[0])+','+q5(T.side[1])+','+q5(T.spread)+'|'+tq+'|'+(pouch?1:0);
+   a frame asks this only when his carrier or his trunk has changed. skin: he is drawn in his skin (gl-rig.ts), so its
+   straps lie on that and not on his trunk's columns */
+CM.shape=function(T     ,tl     ,CD     ,pouch     ,skin      ){
+ const tq=Math.round(tl*100),RS=root.CinderRigSkin,sk=skin&&RS&&RS.skin?RS.rev:0;
+ const key=CD.key+'|'+q5(T.mid[0])+','+q5(T.mid[1])+','+q5(T.side[0])+','+q5(T.side[1])+','+q5(T.spread)+'|'+tq+'|'+(pouch?1:0)+'|'+sk;
  const M=CM.shapes;let s=M.get(key);
  if(s){M.delete(key);M.set(key,s);return s;}
  const Tq={mid:[q5(T.mid[0])/200,q5(T.mid[1])/200],side:[q5(T.side[0])/200,q5(T.side[1])/200],spread:q5(T.spread)/200,vest:T.vest};
- s=build(Tq,tq/100,CD,pouch);M.set(key,s);
+ s=build(Tq,tq/100,CD,pouch,sk);M.set(key,s);
  if(M.size>CM.max)M.delete(M.keys().next().value);
  return s;
+};
+/* (Shouldered 7.423) the top of what lies over his shoulder at (F, L): his strap's outer face across its breadth, or his
+   jacket; for a cable or a cord laid over it (kit-draw.ts). G his outfit's geometry (outfit.ts S.outfitGeom) */
+CM.shoulderAt=function(G     ,F     ,L     ,skin      ){
+ const V=G.T.vest,CD=V&&V.carrier,RS=root.CinderRigSkin,sk=skin&&RS&&RS.skin?RS.rev:0;
+ let c=G.strapOf;if(!c||c.sk!==sk)c=G.strapOf={sk,s:CD&&CD.kind?CM.shape(G.T,G.tl,CD,true,skin).strap:null,at:new Map()};
+ /* (a cable asks for the same few places every frame: each kept with his outfit's geometry, to a tenth of a millimetre) */
+ const key=Math.round(F*1e4)*65536+Math.round(L*1e4),had=c.at.get(key);if(had!==undefined)return had;
+ let h=bedOf(G.T,G.tl,skin)(F,L);
+ if(c.s){
+  const q=c.s&&c.s[L<0?'r':'l'],n=q?q.F.length-1:0;
+  if(q&&Math.abs(L-q.L)<=q.w/2+.003&&F<=q.F[0]&&F>=q.F[n]){
+   const x=(F-q.F[0])/(q.F[n]-q.F[0])*n,k=Math.min(n-1,Math.floor(x)),s=Math.max(0,Math.min(1,.5+(Math.abs(L)-Math.abs(q.L))/q.w));
+   h=Math.max(h,lerp(lerp(q.a[k],q.a[k+1],x-k),lerp(q.b[k],q.b[k+1],x-k),s)+c.s.t*1.08);}   // (1.08: up through a strap lying over at 20 degrees or so)
+ }
+ c.at.set(key,h);
+ return h;
 };
 /* how many pixels a thing of radius r at p is on the screen now: through a scope (POV.glass) by its magnification, for the
    scope's picture is drawn from the same frame's triangles */
@@ -308,6 +369,12 @@ const GEAR     ={
  tourniquet:{cols:[['black',1],['red',1]],build(S     ){sq(S,[0,0,0],[.017,.02,.045],RE,RE,0,0);sq(S,[.012,0,.05],[.004,.012,.01],RE,RE,1,0,null,8,4);}},
  radio:{cols:[['olive',1],['black',1]],build(S     ){sq(S,[0,0,-.01],[.04,.045,.12],RE,RE,0,0);sq(S,[0,-.015,.115],[.026,.022,.014],RE,RE,1,0);}},
  handset:{cols:[['black',1]],build(S     ){sq(S,[0,0,0],[.016,.026,.052],RE,RE,0,0);}},
+ /* (Press to talk 7.415) a headset's switch on his chest, a button for each of two sets standing out of its face to be found by
+    feel; and the one on his fore-end, narrower, its two buttons in line under his thumb (EST, the makers' pictures) */
+ ptt:{cols:[['black',1],['steel',.52]],build(S     ){sq(S,[0,0,0],[.011,.024,.03],RE,RE,0,0);
+  for(const z of [.0125,-.0115])sq(S,[.0115,0,z],[.0045,.0135,.0085],FE,.6,1,0,null,8,4);}},
+ pttGun:{cols:[['black',1],['steel',.52]],build(S     ){sq(S,[0,0,0],[.008,.0115,.024],RE,RE,0,0);
+  for(const z of [.0105,-.0105])sq(S,[.0085,0,z],[.0035,.0075,.0075],FE,.6,1,0,null,8,4);}},
  canteen:{cols:[['olive',1],['black',1]],build(S     ){sq(S,[0,0,-.005],[.042,.045,.075],RE,RE,0,0);sq(S,[0,0,.08],[.015,.015,.01],FE,1,1,0);}},
  charge:{cols:[["tan",1]],build(S     ){sq(S,[-.036,0,0],[.03,.045,.05],FE,FE,0,0);}},
  /* (Where it hangs 7.208) a general-purpose pouch, its lid over its top (a charge out of his pack rides in one); a pistol magazine's
@@ -371,15 +438,44 @@ function gearShape(k     ,v     ){
  const key=k+'|'+(v||''),M=GEAR_SHAPES;let s=M.get(key);if(s)return s;
  const G=GEAR[k];if(!G)return null;
  const S     ={P:[],N:[],UV:[],C:[],W:[]};G.build(S,v);
- s={pos:Float32Array.from(S.P),nrm:Float32Array.from(S.N),uv:Float32Array.from(S.UV),ci:Uint8Array.from(S.C),web:Uint8Array.from(S.W),n:S.C.length};
+ s=made(S);
  M.set(key,s);CM.stats.built++;return s;
 }
 CM.gearShape=gearShape;
+/* A SHAPE AS IT IS KEPT (Already fought 7.407). All that is worn was written into the frame a triangle at a time, each of its three corners
+   whole: of a carrier's 3,054 corners 966 differ, of a pack's 1,368, 364. A crowd round the camera was two hundred thousand triangles of it
+   a picture, 25 MB written and sent. Where the frame's triangles take a mesh (gl-world.ts API.mesh) the corners that differ are found
+   once, as a head's are (head-style-toynose.ts distinct), and each is turned and written once, the triangles naming which three are
+   theirs: the same sums, so the same numbers to the bit. Kept so, a shape is half as big, and twice as many are kept (CM.max). */
+const made=(S     )=>({pos:Float32Array.from(S.P)       ,nrm:Float32Array.from(S.N)       ,uv:Float32Array.from(S.UV)       ,ci:Uint8Array.from(S.C),web:Uint8Array.from(S.W),n:S.C.length,d:null       });
+/* its corners that differ (g eight numbers each, k its colour's index and, in the eighth bit, whether it is webbed), and which three each
+   triangle has (ix); all of them as they were made are let go */
+function corners(sh     ){
+ const HM=root.CinderHeadMesh,n=sh.n;if(!HM||!HM.distinct)return null;
+ const col=new Uint8Array(n);for(let t=0;t<n;t++)col[t]=sh.ci[t]|(sh.web[t]?128:0);
+ sh.d=HM.distinct({n,pos:sh.pos,nrm:sh.nrm,uv:sh.uv,col});sh.pos=sh.nrm=sh.uv=null;return sh.d;
+}
+/* and all of them again, for a drawing that takes no mesh */
+function whole(sh     ){
+ const {g,ix}=sh.d,m=ix.length;sh.pos=new Float32Array(m*3);sh.nrm=new Float32Array(m*3);sh.uv=new Float32Array(m*2);
+ for(let c=0;c<m;c++){const e=ix[c]*8;for(let i=0;i<3;i++){sh.pos[c*3+i]=g[e+i];sh.nrm[c*3+i]=g[e+3+i];}sh.uv[c*2]=g[e+6];sh.uv[c*2+1]=g[e+7];}
+}
+function placeCorners(U        ,g     ,k     ,f     ,u     ,o        ,O     ,X     ,Y     ,Z     ,pal     ,MAT        ,MW        ){
+ const O0=O[0],O1=O[1],O2=O[2],X0=X[0],X1=X[1],X2=X[2],Y0=Y[0],Y1=Y[1],Y2=Y[2],Z0=Z[0],Z1=Z[1],Z2=Z[2];
+ for(let j=0,e=0;j<U;j++,e+=8,o+=10){
+  const x=g[e],y=g[e+1],z=g[e+2],a=g[e+3],b=g[e+4],c=g[e+5],w=k[j];
+  f[o]=O0+X0*x+Y0*y+Z0*z;f[o+1]=O1+X1*x+Y1*y+Z1*z;f[o+2]=O2+X2*x+Y2*y+Z2*z;
+  f[o+3]=X0*a+Y0*b+Z0*c;f[o+4]=X1*a+Y1*b+Z1*c;f[o+5]=X2*a+Y2*b+Z2*c;f[o+6]=g[e+6];f[o+7]=g[e+7];u[o+8]=pal[w&127];u[o+9]=w&128?MW:MAT;
+ }
+}
 /* place a shape: origin O, axes X (its forward), Y (across), Z (up), its colours (packed, by index) */
 /* pat: the pattern in the flags byte (MESH_FS's cloth), 0 plain; (The hall floor) 9 metal, the Lab's aluminium plates, which
    shine as its suit does */
 function place(K     ,sh     ,O     ,X     ,Y     ,Z     ,pal     ,pat         ){
- const pt=(pat||0)&127,pos=sh.pos,nrm=sh.nrm,uv=sh.uv,ci=sh.ci,web=sh.web,n=sh.n,MAT=((K.MAT_CLOTH||8)|(pt<<24))>>>0,MW=((K.MAT_CLOTH||8)|((128+pt)<<24))>>>0;
+ const pt=(pat||0)&127,ci=sh.ci,web=sh.web,n=sh.n,MAT=((K.MAT_CLOTH||8)|(pt<<24))>>>0,MW=((K.MAT_CLOTH||8)|((128+pt)<<24))>>>0;
+ const D=K.mesh?sh.d||corners(sh):null;
+ if(D){const R=K.mesh(D.U,D.ix,n*3);placeCorners(D.U,D.g,D.k,R.f,R.u,R.i*10,O,X,Y,Z,pal,MAT,MW);CM.stats.tris+=n;return n;}
+ if(!sh.pos)whole(sh);const pos=sh.pos,nrm=sh.nrm,uv=sh.uv;
  const O0=O[0],O1=O[1],O2=O[2],X0=X[0],X1=X[1],X2=X[2],Y0=Y[0],Y1=Y[1],Y2=Y[2],Z0=Z[0],Z1=Z[1],Z2=Z[2];
  /* written straight into the frame's triangles where the drawing gives room for them all at once (gl-world.ts
     API.reserve: a call a vertex had cost a near man a millisecond), else a vertex at a time */
@@ -436,7 +532,7 @@ function packBuild(o     ){
  if(o.medic){const um=U0+.31;sq(S,[Fo-.004,0,um],[.003,.055,.055],.15,.15,3,0,null,8,4);
   sq(S,[Fo-.008,0,um],[.003,.04,.012],.15,.15,4,0,null,8,4);sq(S,[Fo-.008,0,um],[.003,.012,.04],.15,.15,4,0,null,8,4);}
  CM.stats.built++;
- return{pos:Float32Array.from(S.P),nrm:Float32Array.from(S.N),uv:Float32Array.from(S.UV),ci:Uint8Array.from(S.C),web:Uint8Array.from(S.W),n:S.C.length};
+ return made(S);
 }
 const PACKS=new Map();
 /* CinderCarrierMesh.pack(K, o): o {pel, f, l, u (his trunk's frame), back (how far behind his trunk's line his back is: his
@@ -454,13 +550,15 @@ CM.packShape=function(o     ){
    plain), its buckle at his front. Each angle round him is taken as the hull's point facing it, so where the hull runs
    straight from his middle column to a side column the band does too. In his trunk's frame, from his pelvis. ---------- */
 function beltBuild(G     ){
- const S     ={P:[],N:[],UV:[],C:[],W:[]},B=G.belt,R=root.CinderSim&&root.CinderSim.Simulation.outfitRing,QN=40;
+ const S     ={P:[],N:[],UV:[],C:[],W:[]},B=G.belt,SM=root.CinderSim&&root.CinderSim.Simulation,R=SM&&SM.outfitRing,QN=40;
  if(!B||!R)return null;
- const U0=G.bFoot,U1=G.bTop,Um=G.bU,lo       =[],hi       =[],ilo       =[],ihi       =[],uvl       =[],uvh       =[],q={h:0,f:0,l:0};
+ /* (Already fought 7.407: V, where its webbing's rows begin, is the belt's own, as on the standard man standing. It was how high on his trunk the
+    belt was, so the rows ran up and down it as he bent) */
+ const U0=G.bFoot,U1=G.bTop,Um=G.bU,V=(SM.outfitModel&&SM.outfitModel.beltU||.12)*.47-B.h/2,lo       =[],hi       =[],ilo       =[],ihi       =[],uvl       =[],uvh       =[],q={h:0,f:0,l:0};
  let arc=0,prev     =null;
  for(let i=0;i<QN;i++){const ph=-Math.PI+2*Math.PI*i/QN,nf=Math.cos(ph),nl=Math.sin(ph);R(G,ph,Um,q);
   const of=q.f+nf*B.t,ol=q.l+nl*B.t;if(prev)arc+=Math.hypot(of-prev[0],ol-prev[1]);prev=[of,ol];
-  lo.push([of,ol,U0]);hi.push([of,ol,U1]);ilo.push([q.f,q.l,U0]);ihi.push([q.f,q.l,U1]);uvl.push([arc,U0]);uvh.push([arc,U1]);}
+  lo.push([of,ol,U0]);hi.push([of,ol,U1]);ilo.push([q.f,q.l,U0]);ihi.push([q.f,q.l,U1]);uvl.push([arc,V]);uvh.push([arc,V+B.h]);}
  sheet(S,[lo,hi],[uvl,uvh],0,!!B.web,true);
  /* its edges, top and foot, in to him */
  sheet(S,[hi,ihi],null,1,false,true);sheet(S,[ilo,lo],null,1,false,true);
@@ -468,7 +566,7 @@ function beltBuild(G     ){
  R(G,0,Um,q);const bk=B.buckle;
  sq(S,[q.f+B.t+bk[2]/2,0,Um],[bk[2]/2,bk[0],bk[1]],FE,FE,3,0,null,8,4);
  CM.stats.built++;
- return{pos:Float32Array.from(S.P),nrm:Float32Array.from(S.N),uv:Float32Array.from(S.UV),ci:Uint8Array.from(S.C),web:Uint8Array.from(S.W),n:S.C.length};
+ return made(S);
 }
 /* CinderCarrierMesh.beltShape(G) -> the shape (kept by the caller with G); CinderCarrierMesh.belt(K, o): o {pel, f, l, u, cols
    [belt, its edges, its inside, buckle], shape} -> triangles, or -1 */

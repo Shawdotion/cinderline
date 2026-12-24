@@ -242,7 +242,7 @@ function bonesTex(n        ){
 
 /* ---- a picture's men ---- */
 /* frame: the picture they were handed in for (the renderer's own count; a helmet camera's picture is one of its own) */
-const F={frame:-1,n:0,ox:0,oy:0,oz:0,dirty:false};
+const F     ={frame:-1,n:0,ox:0,oy:0,oz:0,dirty:false,l:null};   // l: the level's list the last of them went into
 const STATS={men:0,level:[0,0,0],tris:0,kind:''};
 function ready(){return GL.rigOn!==false&&built()&&!!levels();}
 /* How much broader than the skin he is, bone by bone (two numbers a bone: across its front, across its side), from his
@@ -271,18 +271,33 @@ function widths(L     ,rolled         ,hand        ){
  L.rig={key,w};
  return w;
 }
+/* a new picture: its first man, at (x, y, z), gives the origin the matrices are made about */
+function start(lv     ,x        ,y        ,z        ){
+ if(F.frame===I.frame)return true;
+ const ox=Math.round(x),oy=Math.round(y),oz=Math.round(z);
+ if(!(ox===ox&&oy===oy&&oz===oz)||!R.begin(ox,oy,oz))return false;
+ F.frame=I.frame;F.n=0;F.ox=ox;F.oy=oy;F.oz=oz;
+ for(const l of lv)l.n=0;
+ return true;
+}
+/* row k put on the list of the level a man of px pixels a metre is drawn at: where his words begin in it (F.l) */
+function put(lv     ,px        ,k        ){
+ const LOD=api.lod,l=F.l=lv[Math.min(lv.length-1,px>=LOD[0]?0:px>=LOD[1]?1:2)];
+ if(l.n>=l.cap){
+  const cap=l.cap*2,data=new ArrayBuffer(cap*IW*4),f=new Float32Array(data);
+  f.set(l.f);l.f=f;l.u=new Uint32Array(data);l.cap=cap;
+ }
+ const o=l.n++*IW;
+ l.f[o]=k;
+ F.n=k+1;F.dirty=true;
+ return o;
+}
 /* A man: his joints (51 numbers), how large he is in the picture (pixels a metre), his colours as the renderer packs
    them and his patterns, whether his sleeves are rolled, a number of his own for where his cloth was cut from the
    pattern, and widths() of him. Returns his row, for foot(); -1: not drawn here. */
 function man(p     ,px        ,jacket        ,trousers        ,boot        ,skin        ,hand        ,camoJ        ,camoT        ,rolled         ,seed        ,W     ){
  const lv=levels();
- if(!lv)return -1;
- if(F.frame!==I.frame){
-  const ox=Math.round(p[0]),oy=Math.round(p[1]),oz=Math.round(p[2]);
-  if(!(ox===ox&&oy===oy&&oz===oz)||!R.begin(ox,oy,oz))return -1;
-  F.frame=I.frame;F.n=0;F.ox=ox;F.oy=oy;F.oz=oz;
-  for(const l of lv)l.n=0;
- }
+ if(!lv||!start(lv,p[0],p[1],p[2]))return -1;
  const k=R.add(p);
  if(W)for(let b=0;b<NB;b++){const sx=W[b*2],sy=W[b*2+1];if(sx!==1||sy!==1)R.width(k,b,sx,sy);}
  /* his boots square to his shins, toes the way his chest faces (up his trunk x across his shoulders), until laid */
@@ -294,20 +309,40 @@ function man(p     ,px        ,jacket        ,trousers        ,boot        ,skin
    const d=fx*ax+fy*ay+fz*az;
    R.boot(k,s,fx-ax*d,fy-ay*d,fz-az*d,0,ax,ay,az);
   }}
- const LOD=api.lod,l=lv[Math.min(lv.length-1,px>=LOD[0]?0:px>=LOD[1]?1:2)];
- if(l.n>=l.cap){
-  const cap=l.cap*2,data=new ArrayBuffer(cap*IW*4),f=new Float32Array(data);
-  f.set(l.f);l.f=f;l.u=new Uint32Array(data);l.cap=cap;
- }
- const o=l.n++*IW,u=l.u;
- l.f[o]=k;
+ const o=put(lv,px,k),u=F.l.u;
  u[o+1]=(jacket&0xffffff|(camoJ&15)<<24)>>>0;
  u[o+2]=(trousers&0xffffff|(camoT&15)<<24)>>>0;
  u[o+3]=(boot&0xffffff|(rolled?255:0)<<24)>>>0;
  u[o+4]=(skin&0xffffff|((seed*37)&255)<<24)>>>0;
  u[o+5]=hand>>>0;
- F.n=k+1;F.dirty=true;
  return k;
+}
+/* (Already fought 7.407) A MAN HANDED IN AGAIN. Whoever keeps what was written for a man and writes it again where he is now
+   (gl-world.ts farMan) keeps this with it. count(): how many have been handed in for this picture. keep(q): the last of them as
+   he was handed in, his joints, his boots, his widths and his colours. again(q, ...): once more, moved from (X, Y) to (x, y) and
+   dz up, and turned about himself by the angle whose cosine and sine are c and s; his joints where they are now come back. */
+const AGAIN=new Float64Array(51);
+function count(){return F.frame===I.frame?F.n:0;}
+function keep(q     ){
+ const k=F.n-1,l=F.l,v=R.engine().views(),w=NB*2;
+ if(!q)q={j:new Float64Array(51),b:new Float64Array(14),w:new Float64Array(w),c:new Uint32Array(IW)};
+ for(let i=0,o=k*51;i<51;i++)q.j[i]=v.jt[o+i];
+ for(let i=0,o=k*14;i<14;i++)q.b[i]=v.ft[o+i];
+ for(let i=0,o=k*w;i<w;i++)q.w[i]=v.sz[o+i];
+ for(let i=0,o=(l.n-1)*IW;i<IW;i++)q.c[i]=l.u[o+i];
+ return q;
+}
+function again(q     ,px        ,X        ,Y        ,x        ,y        ,dz        ,c        ,s        ){
+ const lv=levels(),P=AGAIN,j=q.j,b=q.b,w=q.w;
+ if(!lv)return null;
+ for(let i=0;i<51;i+=3){const e=j[i]-X,n=j[i+1]-Y;P[i]=x+e*c-n*s;P[i+1]=y+e*s+n*c;P[i+2]=j[i+2]+dz;}
+ if(!start(lv,P[0],P[1],P[2]))return null;
+ const k=R.add(P);
+ for(let i=0;i<NB;i++){const sx=w[i*2],sy=w[i*2+1];if(sx!==1||sy!==1)R.width(k,i,sx,sy);}
+ for(let i=0,g=0;i<2;i++,g+=7)R.boot(k,i,b[g]*c-b[g+1]*s,b[g]*s+b[g+1]*c,b[g+2],b[g+3],b[g+4]*c-b[g+5]*s,b[g+4]*s+b[g+5]*c,b[g+6]);
+ const o=put(lv,px,k),u=F.l.u;
+ for(let i=1;i<IW;i++)u[o+i]=q.c[i];
+ return P;
 }
 /* his boot (side 0 his left, 1 his right), given outright: the way it points, how far the ground lifts it, the way its top faces */
 function boot(k        ,side        ,fx        ,fy        ,fz        ,lift        ,ux        ,uy        ,uz        ){
@@ -363,7 +398,7 @@ function draw(M     ,depthOnly         ){
  for(const l of LV)if(l.n){gl.bindVertexArray(l.vao);gl.drawElementsInstanced(gl.TRIANGLES,l.count,l.type,0,l.n);}
  gl.bindVertexArray(null);
 }
-const api     ={ready,widths,man,boot,foot,
+const api     ={ready,widths,man,boot,foot,count,keep,again,
  /* the sun's and the flash's depth maps (gl-world.ts sunMapDraw, flashMapDraw): the men as that light sees them */
  depth(M     ){draw(M,true);},
  /* (In his hands 7.370) and in their colours, for a cockpit's probe (gl-world.ts probeDraw) */

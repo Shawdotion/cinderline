@@ -140,11 +140,15 @@ function craftGL(t: any,A: any){
  }else{
   const p=at(L/2-.12,0);A.boxI(p.x,p.y,base+.4,.24,B*.9,1.6,q,hull);
  }
- /* The helmets of the men still aboard, in rows. */
- const n=(t.men||[]).length,helm=A.col('#39463a');
+ /* The men still aboard, in rows, three abreast and facing the ramp.
+    (Already fought) Near enough to be made out (20 pixels a metre) they are the men themselves, as every man aboard something is drawn; further off, where
+    all that shows of one over her side is his helmet, that. (The helmets went through the boat's attitude twice, here and again in disc() since it takes the
+    tilt itself, and so lay under her deck: every boat ran in empty.) */
+ const M=t.men||[],n=M.length,helm=A.col('#39463a'),near=n&&A.manAboard&&A.pxAt(P.x,P.y,1)>=20;
  for(let i=0;i<n;i++){
-  const row=Math.floor(i/3),colm=i%3,p=at(L/2-1.8-row*1.15,(colm-1)*.85),w=A.tilted?A.tilted(p.x,p.y,base+1.62):[p.x,p.y,base+1.62];
-  A.disc(w[0],w[1],w[2],.19,1.5,helm);
+  /* (each a little off his row and his neighbour's line, as men stand who are not on parade) */
+  const row=Math.floor(i/3),colm=i%3,j=M[i]*.618%1-.5,k=M[i]*.382%1-.5,p=at(L/2-1.8-row*1.15+j*.4,(colm-1)*.85+k*.22);
+  if(near)A.manAboard(t,M[i],p.x,p.y,base+.55,yaw+k*.5);else A.disc(p.x,p.y,base+2.2,.15,1,helm);
  }
 }
 /* Shores 5.9: the craft of the other doctrines. A hovercraft is a deck on a black skirt, its two great fans at the stern

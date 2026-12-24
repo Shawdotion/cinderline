@@ -102,7 +102,7 @@
                                                                                                                                                                                                                                                                                                                                            
   /* (Bursts) a burst's hot gas rising as one bubble (burst.ts): its buoyancy B (m^4/s^2), when and where it began, alpha
      (its radius over its rise), and this puff's place in it: f of the way up to its cap, w of its width */
-                                                                                              
+                                                                                                             
   /* held: a source that goes on laying (a chimney's pot) keeps its trail between puffs, however long */
   /* kappa: what its smoke dims a gramme, when not a flare's (m^2/g) */
                                                                                                                                                                                        

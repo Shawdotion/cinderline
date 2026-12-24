@@ -182,6 +182,19 @@ P.protectedAt=function(p     ,threat     ,posture     ){
  const z=posture==='prone'?.35:posture==='stand'?1.3:.8;
  return this.losBlocked({x:threat.x,y:threat.y,z:hz(threat.x,threat.y)+1.5},{x:p.x,y:p.y,z:hz(p.x,p.y)+z},null,null);
 };
+/* (Head down 7.409) ...and his head. protectedAt asks about his chest, and a sill, a bonnet or a heap of rubble that
+   hides a kneeling man's chest can leave his face over it. That is what a man shooting at him then lays on (operations.ts
+   aimPointFor: the chest, and if it is hidden the head), so it is asked about at the same height, on the line protectedAt
+   asks on. Lying, his head is out in front of him, where his eye is (eyeAtSpot). */
+const HEADPT={x:0,y:0,z:0};
+P.headShows=function(p     ,threat     ,posture     ){
+ if(!threat)return false;
+ const hz=this.heightAt?(x     ,y     )=>this.heightAt(x,y):()=>0,o=this.eyeAtSpot(p,posture,threat,HEADPT),H=S.aimModel.head;
+ if(posture!=='prone')o.z=hz(p.x,p.y)+(H[posture]||H.stand)*(p.id!=null&&this.bodyK?this.bodyK(p):1);
+ return !this.losBlocked({x:threat.x,y:threat.y,z:hz(threat.x,threat.y)+1.5},o,null,null);
+};
+/* The whole of him behind something: neither his chest nor his head for anybody there to shoot at. */
+P.hiddenAt=function(p     ,threat     ,posture     ){return this.protectedAt(p,threat,posture)&&!this.headShows(p,threat,posture);};
 P.viewFrom=function(p     ,threat     ,posture     ){
  if(!threat)return true;
  const hz=this.heightAt?(x     ,y     )=>this.heightAt(x,y):()=>0;

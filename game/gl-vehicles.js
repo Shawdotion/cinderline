@@ -108,7 +108,7 @@ function rampOf(t     ,T     ,a     ,g     ,hc     ,dark     ){
 }
 function rod(T     ,a     ,g     ,A     ,B     ,w     ,c     ,f      ){const [ax,ay]=K.toWorld(T,A[0],A[1],a),[bx,by]=K.toWorld(T,B[0],B[1],a);K.seg(ax,ay,g+A[2],bx,by,g+B[2],w,1,c,f==null?K.SEG_SHADED:f);}
 /* lamps either side of the nose: a housing and its lens */
-function lamps(T     ,a     ,g     ,x     ,y     ,z     ,live     ){for(const s of [-1,1]){box(T,a,g,x,s*y,z,.12,.2,.12,col(live?'#2c302d':'#2f3331'));const [lx,ly]=K.toWorld(T,x+.065,s*y,a);K.glow(lx,ly,g+z+.06,.045,col(live?'#d9dcc8':'#3a3f3a'),1);}}
+function lamps(T     ,a     ,g     ,x     ,y     ,z     ,live     ){if(GL.headGlass)GL.headGlass(T,a,g,x+.075,y,z+.06);for(const s of [-1,1]){box(T,a,g,x,s*y,z,.12,.2,.12,col(live?'#2c302d':'#2f3331'));const [lx,ly]=K.toWorld(T,x+.065,s*y,a);K.glow(lx,ly,g+z+.06,.045,col(live?'#d9dcc8':'#3a3f3a'),1);}}
 /* smoke dischargers on a turret's cheek: n tubes a side, out and up */
 function dischargers(T     ,a     ,g     ,x     ,y     ,z     ,n     ,c     ){for(const s of [-1,1])for(let k=0;k<n;k++){const lx=x-(k%2)*.11,lz=z+Math.floor(k/2)*.1;rod(T,a,g,[lx,s*y,lz],[lx+.1,s*(y+.24),lz+.08],.075,c);}}
 /* a whip aerial on its base */
@@ -458,7 +458,7 @@ const RING_O={};
 function ringGun(t     ,cls     ,T     ,yaw     ,aim     ,g     ,live     ,tc     ,tz     ,tw     ,th     ,rec     ,L0     ){
  const S_=K.sim(),m=(t.mounts||[]).find((x     )=>x.kind==='pintle'&&x.station==='Gunner');
  /* the cradle's post down to the ring's top (the ring drawn 0.1 m deep at turretZ) */
- if(m&&S_&&S_.mountGrips){const o=S_.mountGrips(t,m,K.dT(),RING_O);o.ring=true;o.post=Math.max(0,o.pz-.13-(tz+.1));return drawMG(t,m,T,yaw,g,live,o,K.kitPx(T.x,T.y,g+tz));}
+ if(m&&S_&&S_.mountGrips){const o=S_.mountGrips(t,m,K.dT(),RING_O);o.ring=true;o.post=Math.max(0,o.pz-.13-(tz+.1));if(GL.lampDraw&&GL.lampDraw.truck)GL.lampDraw.truck(t,T,yaw,g,live,o);return drawMG(t,m,T,yaw,g,live,o,K.kitPx(T.x,T.y,g+tz));}
  const L=cls.barrel??L0,steel=STEEL(live);
  return gun(t,cls,T,aim,g,tz,tw,th,rec,[[-.32,.06,.17,steel,1],[.06,.3,.095,steel,1],[.3,L-.06,.06,steel,1],[L-.06,L,.07,steel,1]]);
 }
@@ -708,7 +708,8 @@ LOOK.sportbike={
   solid(T,a,g,[[-.2,[[.13,.66],[.13,.8]]],[-.65,[[.11,.74],[.11,.9]]],[-.98,[[.06,.86],[.06,.96]]]],hi);
   /* the fairing round the nose: its flanks, its beak, its lamps and its screen */
   solid(T,a,g,[[.2,[[.2,.36],[.24,.66],[.18,.9]]],[.62,[[.17,.42],[.2,.7],[.14,.98]]],[.9,[[.07,.55],[.1,.72],[.06,.86]]]],hc);
-  for(const s of [-1,1]){const [lx,ly]=K.toWorld(T,.88,s*.07,a);K.glow(lx,ly,g+.72,live&&t.lamps?.16:.04,col(live?(t.lamps?'#fff4dc':'#e6e9d8'):'#3a3f3a'),1);}
+  if(GL.headGlass)GL.headGlass(T,a,g,.9,.07,.72);
+  for(const s of [-1,1]){const [lx,ly]=K.toWorld(T,.88,s*.07,a);K.glow(lx,ly,g+.72,live&&t.lamps&&!(GL.lampsLit&&GL.lampsLit())?.16:.04,col(live?(t.lamps?'#fff4dc':'#e6e9d8'):'#3a3f3a'),1);}
   pane(T,a,g,.7,0,.92,.32,.3,.03,glass,-.9);
   /* the clocks behind the screen on the fairing's stay, their face tilted to the rider; the mirrors on the fairing */
   box(T,a,g,.57,0,.93,.1,.25,.1,dark);boxP(T,a,g,.555,0,1.02,.075,.21,.012,.75,col(live?'#9fb4bf':'#2a2f33'));
@@ -743,6 +744,7 @@ LOOK.trailbike={
   box(T,a,g,-.32,0,.88,.66,.25,.08,dark);box(T,a,g,-.8,0,.92,.32,.3,.04,steel);
   for(const s of [-1,1])box(T,a,g,-.78,s*.26,.6,.36,.14,.3,shade(hc,.8));
   /* the lamp and its small screen, the wide bars, the long forks */
+  if(GL.headGlass)GL.headGlass(T,a,g,.79,0,.98);
   {const [lx,ly]=K.toWorld(T,.72,0,a);K.glow(lx,ly,g+.98,.06,col(live?'#e6e9d8':'#3a3f3a'),1);}
   box(T,a,g,.66,0,.92,.1,.24,.2,hc);pane(T,a,g,.64,0,1.12,.18,.26,.025,glass,-1.0);
   bikeForks(T,a,g,.74,.34,.55,1.08,steel);

@@ -1022,6 +1022,8 @@ P.thinkUnit=function(u     ){
    range, full in the core and nothing at twice the core's half-angle. Life's posts' searchlights add theirs if Life says
    (lifeSearchlightLux). */
 function beamLux(sim     ,x     ,y     ,z     ){
+ /* (By their own light 7.422) the craft's lamps are among the battle's (beams.ts), and in its light at a point (luxAt) already */
+ if(S.beamModel&&S.beamModel.on)return 0;
  let E=0;
  for(const c of sim.riverCraft||[]){
   const l=c.light;if(!l||!l.on||l.broken||c.state==='SUNK'||c.state==='GONE')continue;
@@ -1034,7 +1036,17 @@ function beamLux(sim     ,x     ,y     ,z     ){
  if(sim.lifeSearchlightLux)E+=sim.lifeSearchlightLux(x,y,z)||0;
  return E;
 }
-P.rcBeamLux=function(x     ,y     ,z     ){return beamLux(this,x,y,z??0);};
+P.rcBeamLux=function(x     ,y     ,z     ){return S.beamModel&&S.beamModel.on&&this.beamLuxAt?this.beamLuxAt({x,y,z:z??0}):beamLux(this,x,y,z??0);};
+RC.lampAhead=.2;
+/* (By their own light 7.422) a craft's searchlight, for beams.ts: laid on what it is held on or, with nothing found, on the water ahead */
+if(S.beamModel&&S.beamModel.sources)S.beamModel.sources.push((sim     ,lamp     )=>{
+ for(const c of sim.riverCraft||[]){
+  const l=c.light;if(!l||!l.on||l.broken||c.state==='SUNK'||c.state==='GONE')continue;
+  /* (it turns about its yoke; its glass is AHEAD of that) */
+  const Lt=c.T.light,o=toWorld(c,Lt.at),k=S.beams.LAMPS.boat,a=c.angle+l.bearing;
+  lamp('c'+c.id,c,'boat',o.x+DM.cos(a)*RC.lampAhead,o.y+DM.sin(a)*RC.lampAhead,o.z,a,DM.atan2(.8-Lt.at[2],l.far>5?l.far:160),Lt.cd/k.I0);
+ }
+});
 /* The light on a thing and what it does for an eye (flares.js lightFactor and darkRate, the beams counted). `cache`, the
    lamps' and the sky's light on each thing already asked in this look of the crews (a Map): the same for every crew that
    looks at it; the craft's beams, which a crew turns as it looks, are added each time. */
@@ -1044,7 +1056,19 @@ function lightOn(sim     ,p     ,z     ,cache      ){
  let lux=cache?cache.get(p):undefined;
  if(lux===undefined){lux=sim.luxAt?sim.luxAt(p):0;if(cache)cache.set(p,lux);}
  const E=lux+beamLux(sim,p.x,p.y,z),lit=S.lightLevel?S.lightLevel(E):amb;
+ /* (As dark as it is 7.421) by the one law of sight (eyesight.ts): the bare eye's share, and a tube's (tf, tr) */
+ const EY=(globalThis       ).CinderEyesight;
+ if(EY&&S.nightLit&&S.nightLit()&&sim.skyShare&&sim.isDark&&sim.isDark()){
+  const k=p.rcCraft!=null||p.seats&&p.T?EY.SIZE.boat:p.vehicle?EY.SIZE.hull:1,s=Math.max(1e-4,sim.skyShare()),e=EY.share(E,0,k),t=EY.tubeShare(E+(sim.irLuxOn?sim.irLuxOn(p):0),undefined,k);
+  return{lf:e/s,dr:EY.quick(e),tf:t/s,tr:EY.quick(t),E,k,e};
+ }
  return{lf:lit>amb?lit/amb:1,dr:amb>=.9?1:clamp(Math.pow(lit/.9,1.6),.12,1)};
+}
+/* the most any light could make of a look under this sky: a day's sight (by the law of sight), else 3.6 times a dark night's,
+   goggles' 2.2 with it */
+function mostOf(sim     ,dark     ,nv     ){
+ if(dark&&S.nightLit&&S.nightLit()&&sim.skyShare)return 1/Math.max(1e-4,sim.skyShare());
+ return(nv?2.2:1)*3.6;
 }
 const ONE=[{x:0,y:0}];
 /* A man in the water (cold.js's swimmer): a man's eye takes only his head, at half the rate and three tenths of the
@@ -1067,19 +1091,22 @@ function lookAtCraft(sim     ,v     ,c     ,elapsed     ,dark     ,lit     ,stor
  const sightRange=(v.weapon==='MARKSMAN'?800:v.weapon==='SCOUT'?600:500)*(sim.visibility||1);
  const nv=dark&&(sim.gogglesOn?sim.gogglesOn(v):!!v.nightSight);
  const sp=store||v.rcSpotted,cert0=sp?sp[c.id]||0:0;
+ /* (By their own light 7.422) its searchlight, so far as it shines his way: a point of light, seen from much farther than the launch
+    itself (lamp-kit.ts lampSeen) */
+ const LP=dark&&c.light&&c.light.on&&sim.lampSeen?sim.lampSeen(v,c):0;
  /* beyond any range the light could give it (3.6 times a dark night's), nothing to work out */
  const lowMax=dark&&!nv&&T.profile<1?T.profile*T.profile:T.profile;
- if(d>sightRange*lowMax*(nv?2.2:1)*3.6+20){if(cert0>0)sp[c.id]=Math.max(0,cert0-elapsed*.8);return 0;}
+ if(d>=LP&&d>sightRange*lowMax*mostOf(sim,dark,nv)+20){if(cert0>0)sp[c.id]=Math.max(0,cert0-elapsed*.8);return 0;}
  const px=c._eye||(c._eye={x:0,y:0,shotAt:-99,torch:false,vehicle:false,path:null,_speed:0,posture:'crouch',team:c.team,rcCraft:c.id});
  px.x=c.x;px.y=c.y;px.shotAt=c.shotAt;px.torch=!!(c.light&&c.light.on&&!c.light.broken);px._speed=Math.hypot(c.vx,c.vy);px.path=px._speed>.3?ONE:null;
  const zTop=baseZ(c)+T.eye*.8,L=lit?lit.L||(lit.L=lightOn(sim,px,zTop)):lightOn(sim,px,zTop);
- const low=dark&&!nv&&T.profile<1?Math.pow(T.profile,2-L.dr):T.profile,reach=sightRange*low*L.lf*(nv?2.2:1);
+ const low=dark&&!nv&&T.profile<1?Math.pow(T.profile,2-L.dr):T.profile,reach=sightRange*low*(nv?(L.tf!=null?L.tf:L.lf*2.2):L.lf);
  let clear=false,dr=1,eyeRate=1;
- if(d<reach*reachOf(v)){
+ if(d<reach*reachOf(v)||d<LP){
   const eye=sim.eyeWeight?sim.eyeWeight(v,px,d):null;eyeRate=eye?eye.rate:1;
   if(eyeRate>0){
    dr=L.dr;
-   if(d<reach*(eye?eye.range:1)){
+   if(d<reach*(eye?eye.range:1)||d<LP){
     const g=sim.heightAt(v.x,v.y),from=sim.eyeAt(v,{x:0,y:0,z:0}),to={x:c.x,y:c.y,z:zTop};
     if(!store)LOOKS.fieldLos++;
     sim._rcLook=true;try{clear=!sim.losBlocked(from,to,null,null)&&(!sim.smokeClear||sim.smokeClear(v,px));}finally{sim._rcLook=false;}
@@ -1088,12 +1115,14 @@ function lookAtCraft(sim     ,v     ,c     ,elapsed     ,dark     ,lit     ,stor
  }
  const s=px._speed,wake=s>M.wakeAt?1+M.wake*clamp((s-M.wakeAt)/6,0,1):1,firing=sim.time-c.shotAt<3?M.firing:1;
  const smoky=clear&&sim.smokeSee?sim.smokeSee(v,px):1;
- const cert=clamp(cert0+(clear?eyeRate*elapsed*(sim.observationFactor?sim.observationFactor(v):1)/(.45+d/150)*wake*firing*(dark?(nv?Math.max(.55,dr):dr):1)*smoky:-elapsed*.8),0,1);
+ const byLamp=d<LP;   // a lamp turned his way needs no making out: as quick, however far, as a thing across a street by day
+ const cert=clamp(cert0+(clear?eyeRate*elapsed*(sim.observationFactor?sim.observationFactor(v):1)/(.45+(byLamp?Math.min(d,60):d)/150)*wake*firing*(dark&&!byLamp?(nv?(L.tr!=null?L.tr:Math.max(.55,dr)):dr):1)*smoky:-elapsed*.8),0,1);
  if(cert>0||cert0>0)(store||v.rcSpotted||(v.rcSpotted={}))[c.id]=cert;
  return clear&&cert>=.9?d:0;
 }
 /* A craft's crew looking out: the same eye from its own height, its men's goggles, its searchlight; a man in the water as
    a man's eye takes him (swimmer). `store`, a certainty store in place of the crew's own (a check's). */
+const LOOKOUT     ={x:0,y:0,posture:'stand',nightSight:false};   // a crew's eye, for a point of light
 function crewLook(sim     ,c     ,v     ,elapsed     ,dark     ,nv     ,obs     ,store     ,lux     ){
  const sp=store||c.spotted;
  const d=Math.hypot(v.x-c.x,v.y-c.y),isCraft=!!(v.T&&v.seats);
@@ -1102,17 +1131,22 @@ function crewLook(sim     ,c     ,v     ,elapsed     ,dark     ,nv     ,obs     
  if(Sw&&(Sw.under||Sw.covered)){if(cert0>0)sp.set(v.id,Math.max(0,cert0-elapsed*.8));return false;}
  const see=Sw?S.coldModel.see||SEE0:null,seeRange=see?see.range:1;
  const profile=isCraft?v.T.profile:v.posture==='prone'?.55:v.posture==='crouch'?.8:1,lowMax=dark&&!nv&&profile<1?profile*profile:profile;
- if(d>sightRange*lowMax*(nv?2.2:1)*3.6*seeRange+20){if(cert0>0)sp.set(v.id,Math.max(0,cert0-elapsed*.8));return false;}
+ /* (By their own light 7.422) a lamp of its own, a man's or another craft's, seen for itself */
+ let LP=0;if(dark&&sim.lampSeen&&(isCraft?v.light&&v.light.on:v.torch)){LOOKOUT.x=c.x;LOOKOUT.y=c.y;LOOKOUT.nightSight=!!nv;LP=sim.lampSeen(LOOKOUT,v);}
+ if(d>=LP&&d>sightRange*lowMax*mostOf(sim,dark,nv)*seeRange+20){if(cert0>0)sp.set(v.id,Math.max(0,cert0-elapsed*.8));return false;}
  const gz=isCraft?baseZ(v):sim.heightAt(v.x,v.y),tz=isCraft?gz+v.T.eye*.8:gz+(v.posture==='prone'?.4:v.posture==='crouch'?.95:1.4)*(sim.bodyK?sim.bodyK(v):1);
- const L=lightOn(sim,v,tz,lux),low=dark&&!nv&&profile<1?Math.pow(profile,2-L.dr):profile,range=sightRange*low*L.lf*(nv?2.2:1)*seeRange;
+ const L     =lightOn(sim,v,tz,lux);
+ /* (By their own light 7.422) seen through the lit air of her own searchlight (beams.ts) */
+ if(L.e>0&&!nv&&c.light&&c.light.on&&sim.hazeOver){const EY=(globalThis       ).CinderEyesight,o=sim.hazeOver(c,c.x,c.y,baseZ(c)+c.T.eye,v.x,v.y,tz);if(o>0){const w=EY.share(L.E,o,L.k);L.lf*=w/L.e;L.dr=EY.quick(w);}}
+ const low=dark&&!nv&&profile<1?Math.pow(profile,2-L.dr):profile,range=sightRange*low*(nv?(L.tf!=null?L.tf:L.lf*2.2):L.lf)*seeRange;
  let clear=false;
- if(d<range){
+ if(d<range||d<LP){
   const from={x:c.x,y:c.y,z:baseZ(c)+c.T.eye},to={x:v.x,y:v.y,z:tz};
   if(!store)LOOKS.crewLos++;
   sim._rcLook=true;try{clear=!sim.losBlocked(from,to,null,null);}finally{sim._rcLook=false;}
  }
  const consp=isCraft?(Math.hypot(v.vx,v.vy)>M.wakeAt?1+M.wake*.5:1)*(sim.time-v.shotAt<3?M.firing:1):(sim.conspicuity?sim.conspicuity(v):1);
- const cert=clamp(cert0+(clear?M.crewEye*elapsed*obs/(.45+d/150)*consp*(see?see.rate:1)*(dark?(nv?Math.max(.55,L.dr):L.dr):1):-elapsed*.8),0,1);
+ const cert=clamp(cert0+(clear?M.crewEye*elapsed*obs/(.45+(d<LP?Math.min(d,60):d)/150)*consp*(see?see.rate:1)*(dark&&!(d<LP)?(nv?(L.tr!=null?L.tr:Math.max(.55,L.dr)):L.dr):1):-elapsed*.8),0,1);
  if(cert>0||cert0>0)sp.set(v.id,cert);
  return clear&&cert>=.9;
 }
@@ -1200,7 +1234,14 @@ function eyes(sim     ,dt     ){
   const l=c.light;
   if(l&&l.on&&!l.broken){
    const tgt=l.fix||(craft.length?sim.rcById(craft[0]):sees.length?sim.unitById(sees[0]):null);
+   l.far=tgt?Math.hypot(tgt.y-c.y,tgt.x-c.x):0;
    if(tgt)l.bearing=wrap(DM.atan2(tgt.y-c.y,tgt.x-c.x)-c.angle);
+   else if(S.workBeam&&S.beamModel&&S.beamModel.on){
+    /* worked over the water ahead and the banks (lamp-mounts.ts), by the man at the lamp */
+    const s=c.seats.find((q     )=>q.role==='light'&&q.id!=null&&able(sim,q.id)),u=s?sim.unitById(s.id):null;
+    const w=S.workBeam(l.work||(l.work={off:1.05*DM.sin(c.serial),way:1,at:sim.time,seen:sim.time}),sim.time,'boat',120,1.05,u&&sim.skill?sim.skill(u,'fieldcraft'):.3,S.halfSeen(sim,c.spotted,c.x,c.y,c.angle,1.15));
+    l.bearing=wrap(w.off);
+   }
    else{l.sweep=(l.sweep||0)+dt;l.bearing=wrap(1.05*DM.sin(l.sweep*.35+c.serial));}
   }
  }
@@ -1452,6 +1493,7 @@ function craftAsked(sim     ,a     ,b     ){
  if(sim._rcLook===true||a===sim._sightFrom||b===sim._sightTo)return false;
  const F=sim._sightField;return !(F!=null&&F.inBatch===true);
 }
+const within=(p     ,x     ,y     ,z     )=>p.x>=x[0]&&p.x<=x[1]&&p.y>=y[0]&&p.y<=y[1]&&p.z>=z[0]&&p.z<=z[1];
 function craftNear(c     ,a     ,b     ){
  if(c.state==='GONE')return false;
  const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,l2=dx*dx+dy*dy+dz*dz||1;
@@ -1466,13 +1508,18 @@ P.collisionCandidates=function(a     ,b     ){
  for(let i=0;i<L.length;i++){
   const c=L[i];if(!craftNear(c,a,b))continue;
   toLocal(c,a,TA);toLocal(c,b,TB);
+  /* (By their own light 7.422) a lamp's line (beams.ts) is not stopped by the box it starts in, the lamp's own or the seat of the
+     man who holds it, nor by the one it ends in, the man it lights; whatever else of the craft is in its way does stop it */
+  const lamp=this._lampLine===true;
   for(const p of c.T.parts){
    const st=c.parts[p.name];if(st.lost&&p.kind!=='hull'&&p.kind!=='tube')continue;
+   if(lamp&&(within(TA,p.x,p.y,p.z)||within(TB,p.x,p.y,p.z)))continue;
    const s=slab(TA,TB,p.x,p.y,p.z);if(s>=0)pushMark(out,c,a,b,s,p.name,null,p.mat);
   }
   for(let k=0;k<c.seats.length;k++){
    const st=c.seats[k];if(st.id==null)continue;
-   const box=seatBox(st),s=slab(TA,TB,box[0],box[1],box[2]);if(s>=0)pushMark(out,c,a,b,s,'seat',k,'alloy');
+   const box=seatBox(st);if(lamp&&(within(TA,box[0],box[1],box[2])||within(TB,box[0],box[1],box[2])))continue;
+   const s=slab(TA,TB,box[0],box[1],box[2]);if(s>=0)pushMark(out,c,a,b,s,'seat',k,'alloy');
   }
  }
  return out;

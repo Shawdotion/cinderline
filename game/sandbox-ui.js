@@ -59,6 +59,8 @@ const TOOLS       =[
   '<label>How many <input id="sfThings" type="number" min="1" max="20" value="1"></label><label>let fall from <input id="sfFall" type="number" min="0" max="500" value="0"> m</label>'],
  /* the battle's own call for fire on the point clicked (sandbox.ts adminFire): its battery, its observer, its time of flight */
  ['FIRE SUPPORT','fire',[['fire:mortar','Mortars'],['fire:gun','Guns'],['fire:air','Air strike'],['fire:illum','Illumination']],'<label><input id="sfClose" type="checkbox"> danger close</label>'],
+ /* (By their own light 7.422) */
+ ['LAMPS','lmp',[['searchlight','Searchlight and its man']],''],
  ['AIR DEFENCE','ad',[['rook','Rook · gun team'],['bell','Bell · missile team']],''],
  ['ON THE MAP','map',[['remove','Take off'],['gunshot','Gunshot'],['scream','Scream']],''],
  /* (Off his feet 7.78) the battle's own flight and balance, by hand */

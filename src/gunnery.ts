@@ -412,6 +412,10 @@
   const RANGE = 6, PLOTN = 10, SOLVE = 2, RE = 6.371e6 * 4 / 3;
   const VIS: Record<string, number> = { CLEAR: 25000, RAIN: 5000, SNOWFALL: 3000, STORM: 2500, FOG: 200 };
   function visibility(sim: any): number {
+    /* (As dark as it is 7.421) by night a ship is made out as far as an eye makes out a thing her size, some forty times a man's
+       breadth, by the light there is (eyesight.ts): 9 km by a full moon, 2.5 by starlight, 1 under cloud */
+    const EY = root.CinderEyesight, S0 = root.CinderSim && root.CinderSim.Simulation;
+    if (EY && S0 && S0.nightLit && S0.nightLit() && sim.ambientLux && sim.isDark && sim.isDark()) return EY.both(EY.reach(sim.ambientLux()) * EY.SIZE.ship, VIS[sim.weather] || VIS.CLEAR);
     const light = sim.ambientLight ? clamp(sim.ambientLight(), 0.12, 1) : 1;
     return (VIS[sim.weather] || VIS.CLEAR) * light;
   }

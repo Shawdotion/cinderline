@@ -61,6 +61,14 @@ function push(p     ){if(parts.length<MAX_PARTICLES)parts.push(p);}
 /* (One way 7.247) watched at the battle's outlet (outlet.js), as each burst ends: it was a wrapper of the battle's blast */
 if(S.outlet)S.outlet.watch('blast',{after(sim     ,a     ,r     ,_     ,threw     ){if(!threw&&a[0])spawnBlastFX(sim,a[0]);}});
 
+/* (Already fought 7.407) What the battle made of this burst: its own record (burst.ts), the crater it dug (craters.ts), each the one
+   made here and now. Looked for back through the list, and to the millisecond and the millimetre: where the battle is fought on
+   another core the page is told of a step's bursts once all of that step is laid, and where it is read from a file its figures are
+   as the file has them. */
+function madeBy(sim     ,L     ,p     ){
+ if(L)for(let i=L.length-1;i>=0&&sim.time-L[i].at<.002;i--)if(Math.abs(L[i].x-p.x)<.002&&Math.abs(L[i].y-p.y)<.002)return L[i];
+ return null;
+}
 function spawnBlastFX(sim     ,p     ){
  simRef=sim;
  // A burst with no position is a caller bug; drawing NaN kills the whole frame, so refuse it.
@@ -72,15 +80,17 @@ function spawnBlastFX(sim     ,p     ){
  prSeed=(Math.imul(Math.round(p.x*97)^Math.round(p.y*61)^Math.round(sim.time*30),2654435761)^0xb5297a4d)>>>0||1;
 
  const wind=sim.wind||{x:0,y:0,speed:0};
- const now=T;
+ /* (Sparks) A picture drawn between the battle's steps is a step behind it (draw-tween.ts), and the round that makes this burst is still
+    seen on its way: its fire and dust wait for that picture, where they stood alight ahead of the round that lit them */
+ const TW=(window       ).CinderTween,now=T+(TW&&TW.valid?TW.step||0:0);
  /* (Bursts) The burst as the battle has it (burst.ts): its own fireball, skirt, earth and cloud, drawn from its figures.
     The cloud that lingers is the battle's (the smoke field and the smoke aloft); here is its first second or two. */
- const BL=sim.bursts,bl=BL&&BL.length?BL[BL.length-1]:null;
- if(bl&&bl.at===sim.time&&Math.abs(bl.x-p.x)<1e-6&&Math.abs(bl.y-p.y)<1e-6){spawnBurst(sim,bl,wind,now);return;}
+ const bl=madeBy(sim,sim.bursts,p);
+ if(bl){spawnBurst(sim,bl,wind,now);return;}
  /* (Incoming 7.264) The crater this burst dug, if it dug one (craters.js: laid in the same burst, before this watch is
     called): its earth is what is thrown, as much as it dug, on the way the round was going, the colour of what it burst
     in; and the dust is that ground's. With none (a burst in the air, on a floor, a grenade's scrape), as before. */
- const C=sim.craters,cr=C&&C.length?C[C.length-1]:null,dug=cr&&cr.at===sim.time&&Math.abs(cr.x-p.x)<1e-6&&Math.abs(cr.y-p.y)<1e-6?cr:null;
+ const dug=madeBy(sim,sim.craters,p);
  const earth=dug?earthOf(dug):null;
 
  /* The flash. Short enough that at 60 Hz it is two or three frames, which is correct: a
@@ -238,7 +248,9 @@ function spawnBurst(sim     ,b     ,wind     ,now        ){
    push({kind:'kick',x,y,z:(sim.heightAt?sim.heightAt(x,y)||0:g)+.05,born:now+d/1200,life:rng(1.2,2.2),r1:rng(.35,.8),col:snow?[232,235,240]:dust});
   }
  }
- /* sparks: burning fragments, gone in half a second */
+ /* sparks: burning fragments, gone in half a second. (Sparks) They, its embers, its soot with the fire in it and the ground's
+    own grains are strikes.ts's now, in their thousands; these few are for a page without it */
+ const ST=(window       ).CinderStrikes;if(ST&&ST.burst(b,E,b.at))return;
  const sparks=Math.round(6+w3*8);
  for(let i=0;i<sparks;i++){
   const a=pr()*Math.PI*2,speed=rng(9,26)*(.6+w3*.3);
@@ -534,6 +546,6 @@ window.drawScorch=drawScorch;
 window.shakeScreen=shakeScreen;
 window.blastShake=blastShake;
 window.blastParticleCount=()=>parts.length;
-window.CinderBlastFX={clock:()=>T,spawnBlastFX,updateBlastFX,drawBlastFX,drawScorch,shakeScreen,blastShake,
+window.CinderBlastFX={clock:()=>T,earthOf,spawnBlastFX,updateBlastFX,drawBlastFX,drawScorch,shakeScreen,blastShake,
  particles:()=>parts};
 })();

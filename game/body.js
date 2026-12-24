@@ -557,6 +557,9 @@ P.bodyIntent=function(u     ,kind     ,args     ){
    mm=o.m+m.armM*share*(two?BM.thrust.two:1)+(lunge?BM.thrust.lungeShare*m.mass:0)+(isShove?BM.shove.share*m.mass:0);
   }
   const run=lineRun(F,v0,mm,D),v=run.v;
+  /* arms with nothing left in them (F 0) move nothing: a plan whose hand comes back after for ever has no place for it at any
+     time, and from his pose that went into every man who had hold of him, and stopped the battle (7.407) */
+  if(!(v>0)){BM.stats.nulls++;return null;}
   geo={type:'line',G,dir,hit:oh,aMax:F/mm};
   if(isShove&&o.key!=null&&MEN_ON())geo.odir=unit([BM.clear[0],side==='L'?BM.clear[1]:-BM.clear[1],BM.clear[2]]);
   const fromX=0,aB=BM.swing.ecc*F/mm,xF=isShove?0:v*v/(2*aB),tF=isShove?BM.shove.push:(v>0?2*xF/v:0);

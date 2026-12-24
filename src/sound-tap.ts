@@ -552,7 +552,11 @@ const STAND: any={
  click:{level:()=>70,air:.012,z:1.3,vol:.7},
  taser:{level:()=>95,air:.006,z:1.1,vol:.8},
  breach:{level:()=>{const SS=root.CinderSoundscape;return SS&&SS.levels&&SS.levels.impact?SS.levels.impact.wood:102;},air:.006,z:1,vol:.6},
- shout:{level:()=>simLevel('shout',90),air:.004,z:1.6,vol:.9,cat:'speech',cls:'voice'}
+ shout:{level:()=>simLevel('shout',90),air:.004,z:1.6,vol:.9,cat:'speech',cls:'voice'},
+ /* (Sparks) a plasma bolt's strike, of 3.6 kJ (its share of that is its volume: plasma-gun.ts), a small firecracker's 134 at a
+    metre; the carbine blowing its heat out, a hair dryer's 86 (both EST) */
+ boil:{level:()=>134,air:.006,z:.6,vol:.6},
+ vent:{level:()=>86,air:.012,z:1.3,vol:.75}
 };
 T.standIns=STAND;
 function standIn(type: any,p: any,raw: any,s: any){

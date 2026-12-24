@@ -157,6 +157,8 @@
     st.spots = keep; st.at = now;
     INS.stats.spots = keep.length;
   }
+  /* (Already fought 7.407) for a battle played from a file, which has where the men walked and not what that hushed: fought.ts */
+  INS.feet = feet;
   if (root.CinderEngine) root.CinderEngine.system({
     name: 'insects.hush', reads: ['units', 'vehicles'], writes: ['insects'], every: 0.5,
     when: (sim: any) => INS.on && !!sim.map,

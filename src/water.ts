@@ -139,6 +139,7 @@ void main(){
  float alpha=mix(uKind>.5?.55:.38,.97,dk);
  alpha=max(alpha,foam*.92);
  alpha*=smoothstep(.005,.06,depth);
+ gFilm=.3;gSlick=.7;                             // (By their own light 7.422: its ripples finer than the waves drawn break a lamp's image up a little)
  col=finish(col,sceneLux(vPos,n,2.)*.6);
  col=haze(col,vPos);
  outColor=vec4(col*alpha,alpha);
@@ -260,6 +261,8 @@ uniform vec4 uWake[24];
 uniform int uWakeN;
 ${C.LIGHT_GLSL}
 out vec4 outColor;
+uniform vec4 uDry[16];                // the insides of the open boats nearest the eye: x, y, cos, sin; half length, half breadth
+uniform int uDryN;
 uniform vec4 uCaps;                   // the breakers: their spacing (m), a breaker's life (s), the share of cells that break, the foam's drift (m/s)
 float wh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 vec2 wh2(vec2 p){return vec2(wh(p),wh(p+vec2(37.,17.)));}
@@ -342,6 +345,8 @@ void main(){
  float depth=vDepth;
  if(depth<=.005)discard;
  if(uPersp<.5&&(vPos.x<uMapBox.x||vPos.y<uMapBox.y||vPos.x>uMapBox.z||vPos.y>uMapBox.w))discard;
+ /* (Already fought) no sea in the well of a boat: her deck is under its level, and it was drawn over her deck and the men's boots */
+ for(int i=0;i<uDryN;i++){vec4 a=uDry[i*2],b=uDry[i*2+1];vec2 d=vPos.xy-a.xy;if(abs(d.x*a.z+d.y*a.w)<b.x&&abs(d.y*a.z-d.x*a.w)<b.y)discard;}
  vec2 p=vPos.xy;float t=uT;
  /* the roughness the sum does not carry here: the waves the vertices could not hold, and the shortest */
  float mss=max(vTail+uTexMss,1e-4),fp=max(length(fwidth(p)),1e-3),lost;
@@ -407,6 +412,7 @@ void main(){
  float alpha=mix(.38,.97,dk);
  alpha=max(alpha,foam*.92);
  alpha*=smoothstep(.005,.06,depth);
+ gFilm=.3;gSlick=.7;                             // (By their own light 7.422: its ripples finer than the waves drawn break a lamp's image up a little)
  col=finish(col,sceneLux(vPos,n,2.)*.6);
  col=haze(col,vPos);
  outColor=vec4(col*alpha,alpha);
@@ -588,6 +594,13 @@ const COLOURS: any={
 const SUN=(()=>{const x=-.964,y=-.114,z=.971,l=Math.hypot(x,y,z);return[x/l,y/l,z/l];})();
 /* (Open water) the water's clock is the battle's, as drawn between its steps: the sea is the battle's sea */
 function clock(){return typeof drawnTime==='function'&&sim?drawnTime():sim?sim.time:0;}
+/* (Already fought) the open boats nearest the eye, for the sea to leave their insides dry: up to eight */
+const DRY={n:0,f:new Float32Array(64)};
+function dryBoats(cx: any,cy: any){
+ const L: any[]=[];for(const t of sim.transports||[])if(t.landingCraft&&!t.departed&&t.state!=='GONE'&&t.state!=='SUNK'&&!(t.spec&&t.spec.beaches)){const D=drawnAt(t);L.push([Math.hypot(D.x-cx,D.y-cy),t,D.x,D.y]);}
+ L.sort((a,b)=>a[0]-b[0]);DRY.n=Math.min(8,L.length);
+ for(let i=0;i<DRY.n;i++){const [,t,x,y]=L[i],a=drawnAngle(t)||0,o=i*8;DRY.f[o]=x;DRY.f[o+1]=y;DRY.f[o+2]=Math.cos(a);DRY.f[o+3]=Math.sin(a);DRY.f[o+4]=t.w/2-.2;DRY.f[o+5]=t.d/2-.15;}
+}
 /* A sea with waves: the same waves the battle has, on the eye's grid or the map's (see THE WAVES above). */
 function drawSea(b: any,W4: any,wn: any){
  const sea=b.waves,P: any=seaProg,u=P.u,POV=I.POV;
@@ -630,6 +643,7 @@ function drawSea(b: any,W4: any,wn: any){
  const c=b.colours||COLOURS.sea;gl.uniform3fv(u.uDeep,c.deep);gl.uniform3fv(u.uShallow,c.shallow);
  if(u.uWake)gl.uniform4fv(u.uWake,W4);
  gl.uniform1i(u.uWakeN,wn);
+ if(u.uDryN){gl.uniform1i(u.uDryN,DRY.n);if(DRY.n)gl.uniform4fv(u.uDry,DRY.f);}
  let grid;
  if(POV.on){const e=POV.eye;grid=eyeGrid();gl.uniform3f(u.uGrid,e.x,e.y,1);}
  else{const v=I.view,cx=(v.x0+v.x1)/2,cy=(v.y0+v.y1)/2,s=Math.hypot(v.x1-v.x0,v.y1-v.y0)*1.05;grid=mapGrid();gl.uniform3f(u.uGrid,cx,cy,s);}
@@ -663,7 +677,10 @@ GL.scene.add('water',()=>{
    if((t.speed||0)>1.5)for(let k=1;k<=3;k++)wake.push([Math.hypot(D.x-cx,D.y-cy)+k,D.x-c*(t.w/2+k*3),D.y-sn*(t.w/2+k*3),1+k*.9,moving*(1-k*.2)]);
    continue;
   }
-  const D=drawnAt(t);wake.push([Math.hypot(D.x-cx,D.y-cy),D.x,D.y,Math.max(t.w||4,t.d||2)*.55,moving]);
+  /* (Already fought) as a ship's below: the foam at her bow, the wash along her sides and the wake she leaves (it was one ring round all of her) */
+  const D=drawnAt(t),a=drawnAngle(t)||0,c=Math.cos(a)*(t.state==='BACKING'?-1:1),s=Math.sin(a)*(t.state==='BACKING'?-1:1),L=t.w||4,B=t.d||2,d0=Math.hypot(D.x-cx,D.y-cy);
+  wake.push([d0,D.x+c*L*.48,D.y+s*L*.48,-B*.5,.3+.6*moving],[d0+1,D.x,D.y,-B*.72,.4*moving]);
+  if(moving>.5)for(let k=0;k<2;k++)wake.push([d0+2+k,D.x-c*(L*.5+(k+.4)*B*1.5),D.y-s*(L*.5+(k+.4)*B*1.5),-B*(.6+k*.35),moving*(.85-k*.3)]);
  }
  /* (Open water) a ship under way: the foam of her bow wave at her stem, the wash along her sides, the wake she leaves */
  for(const v of sim.vehicles||[]){
@@ -675,7 +692,7 @@ GL.scene.add('water',()=>{
   for(let k=0;k<3;k++)wake.push([d0+2+k,D.x-c*(L*.5+k*B*1.7),D.y-s*(L*.5+k*B*1.7),-B*(.45+k*.3),mv*(.9-k*.25)]);
  }
  wake.sort((a,b)=>a[0]-b[0]);
- const W4=new Float32Array(96);let wn=0;
+ const W4=new Float32Array(96);let wn=0;dryBoats(cx,cy);
  for(const w of wake){if(wn>=24)break;W4[wn*4]=w[1];W4[wn*4+1]=w[2];W4[wn*4+2]=w[3];W4[wn*4+3]=w[4];wn++;}
  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
  gl.depthMask(true);

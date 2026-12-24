@@ -297,6 +297,10 @@ P.gunRange=function(v: any){
  return r;
 };
 P.eyeReach=function(v: any,size: number){
+ /* (As dark as it is 7.421) by night a hull with a thermal sight reckons by it (vision.ts nightEye) */
+ const EY=(globalThis as any).CinderEyesight;
+ if(EY&&S.nightLit&&S.nightLit()&&this.isDark&&this.isDark()&&this.vehicleClass(v).night==='heat'&&(this.vehicleClass(v).guns||[]).length)
+  return 600*this.weatherShare()*EY.heatShare()*size*(this.hullEyeReach?this.hullEyeReach(v):1);
  return 600*(this.visibility||1)*size*(this.hullEyeReach?this.hullEyeReach(v):1);
 };
 /* How far this crew can see a man crouching and hit him: what it plans its own positions by. Kept a second. */

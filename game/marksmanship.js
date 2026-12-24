@@ -245,10 +245,19 @@ P.thinkUnit=function(u     ){
  const spotted=!own&&(u.suppression>.3||this.time-(u.nearMissAt||-99)<4);
  const stale=this.time-(u.hideSince||0)>70,by=own?.9:2.5;
  if(u.hide&&!spotted&&!stale&&dist(u,u.hide)<by){
-  const lie=u.stanceOrder==='auto'?this.marksmanPosture(u):u.stanceOrder;
+  let lie=u.stanceOrder==='auto'?this.marksmanPosture(u):u.stanceOrder,down=false;
+  /* (Head down 7.409) ...and he keeps his head down there as any man behind cover does (ai-soldier.ts headDown). This
+     runs after his ordinary thinking, and put him back at the height he sees from whatever that had decided: pinned at
+     his window, he was told to lie flat and knelt up again in the same instant, for as long as he was shot at. */
+  if(u.stanceOrder==='auto'&&this.headDownHas&&this.headDownHas(u)&&!this.meleeThreat(u)&&!this.forcedMan(u)){
+   const s=u.slot,look=(u.seen||[]).length?this.entity(u.seen[0]):s&&(s.fire&&s.fire.at||s.face)||u.memory;
+   const at=u.pinned?'prone':this.headDown(u,look,lie);
+   if(at&&at!==lie){lie=at;down=true;u.coverDown=true;u.coverDownAt=this.time;if(!u.pinned)u.intent='In cover: keeping his head down';}
+   else u.coverDown=false;
+  }
   u.path=[];u.errand={until:this.time+2,at:u.hide,stay:true,posture:lie,why:'Marksman in position'};
   u.posture=lie;
-  if(!u.seen.length)u.intent='In position, observing';
+  if(!u.seen.length&&!down)u.intent='In position, observing';
   return;
  }
  /* A shot in front of him now is worth more than a better place to take one from later: a marksman who

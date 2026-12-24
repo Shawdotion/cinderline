@@ -3,16 +3,29 @@
  const form     =document.querySelector('#battleSeed') .closest('label');
  form.insertAdjacentHTML('beforebegin',`<label class="setup-label">TIME OF DAY<select id="timeOfDay"><option value="day">Day</option><option value="dusk">Dusk</option><option value="night">Night</option></select></label>
  <label class="setup-label">WEATHER<select id="battleWeather"><option value="seeded">Seeded weather</option><option value="CLEAR">Clear</option><option value="RAIN">Rain</option><option value="STORM">Thunderstorm</option><option value="SNOWFALL">Snow</option><option value="FOG">Fog</option></select></label>
- <label class="setup-label">LIGHTING<select id="battleLighting"><option value="natural">Natural · subdued light</option><option value="moonlit">Moonlit · brighter cool light</option><option value="cinematic">Cinematic · warm combat glow</option></select></label>
+ <label class="setup-label">NIGHT SKY<select id="battleNight"><option value="seeded">As the date has it</option><option value="full">Full moon · bright enough to walk by</option><option value="half">Half moon</option><option value="crescent">Thin moon, low</option><option value="none">No moon · stars only</option><option value="over">Cloud, no moon · the darkest</option></select></label>
+ <label class="setup-label">LIGHTING<select id="battleLighting"><option value="natural">Natural</option><option value="moonlit">Moonlit · a full moon</option><option value="cinematic">Cinematic · warm combat glow</option></select></label>
  <label class="setup-label">STREET LIGHTING &amp; POWER · <b id="powerDensityLabel">SEEDED</b><input id="powerDensity" type="range" min="-1" max="3" step="1" value="-1"></label>
  <label class="setup-label">GRID<select id="gridCondition"><option value="seeded">Seeded from the ground</option><option value="intact">Intact · working, a few lamps out</option><option value="patchy">Patchy · a quarter of the lamps out, some lines down</option><option value="failing">Failing · half the lamps out, lines down</option><option value="down">Down · no mains, a generator or two</option></select></label>
- <p>Darkness and weather reduce spotting range for both sides. At dusk and night the street lamps, lit rooms and floodlights are light the men see by: they keep out of it, shoot out a lamp that has their street lit, and put out the lights in rooms they move into. The network fails like one — a burst under a line can black out the district. Lighting style changes presentation only.</p>`);
+ <p>Darkness and weather reduce spotting range for both sides. At dusk and night the street lamps, lit rooms and floodlights are light the men see by: they keep out of it, shoot out a lamp that has their street lit, and put out the lights in rooms they move into. The network fails like one — a burst under a line can black out the district. A night is as bright as its moon, its stars and its cloud make it, for the men's eyes and for yours: a full moon throws shadows and shows a man at two hundred metres; under cloud with no moon he is lost at twenty-five.</p>`);
  /* The slider says what it is set to. */
  const pd     =document.querySelector('#powerDensity'),pl=document.querySelector('#powerDensityLabel');
  const names=['SEEDED','NONE','SPARSE','STANDARD','DENSE'];
  if(pd&&pl&&pd.addEventListener){const show=()=>{pl.textContent=names[+pd.value+1]||'SEEDED';pd.title='Street lighting: '+pl.textContent.toLowerCase();};pd.addEventListener('input',show);show();}
  const previousSync=sync;
- sync=function(){previousSync();const info=document.querySelector('#operationInfo');if(info)info.textContent=`${sim.mapStyle} · ${(sim.timeOfDay||'day').toUpperCase()} · ${sim.weather} · SEED ${sim.operationSeed}`;};
+ /* (As dark as it is 7.421) By night the word for the sky is the night's own, "no moon, overcast": it said CLEAR, which is only the
+    weather's word for no rain, over a sky full of cloud. The pointer held on it says how far a man is made out by it
+    (night-light.ts nightSays, asked again every five seconds of the battle, for the moon moves). */
+ let nightOf     =null,nightAt=0,nightWord='',nightTitle='';
+ function skyWord(){
+  if(nightOf!==sim||!(sim.time>=nightAt&&sim.time<nightAt+5)){
+   const say=(CinderSim.Simulation       ).nightSays,n=say&&sim.timeOfDay==='night'?say(sim):null;nightOf=sim;nightAt=sim.time;
+   nightWord=n?(sim.weather==='CLEAR'?'':sim.weather+' · ')+n.text.toUpperCase():sim.weather;
+   nightTitle=n?`${+n.lux.toPrecision(2)} lux${n.snow?', and snow that hands it back':''}. A man standing in the open is made out at about ${n.sees} m by it, and through goggles at ${n.tube} m.`:'';
+  }
+  return nightWord;
+ }
+ sync=function(){previousSync();const info=document.querySelector('#operationInfo')       ;if(info){info.textContent=`${sim.mapStyle} · ${(sim.timeOfDay||'day').toUpperCase()} · ${skyWord()} · SEED ${sim.operationSeed}`;if(info.title!==nightTitle)info.title=nightTitle;}};
  const previousEffects=effects;
  effects=function(){
   ctx.save();

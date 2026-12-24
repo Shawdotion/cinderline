@@ -232,13 +232,19 @@
     const d = U0[0] * F[0] + U0[1] * F[1] + U0[2] * F[2], U = nrm([U0[0] - F[0] * d, U0[1] - F[1] * d, U0[2] - F[2] * d]);
     return { O, F, R: crs(U, F), U };
   }
+  /* (Openings) a model from end to end, its magazine left out (model metres) */
+  function lengthOf(parts       )           {
+    let x0 = 1e9, x1 = -1e9;
+    for (const q of parts || []) if (q.k === 'mesh' && q.tag !== 'mag') { x0 = Math.min(x0, q.c[0] - q.s[0] / 2); x1 = Math.max(x1, q.c[0] + q.s[0] / 2); }
+    return [x0, x1];
+  }
   /* where a gun laid at a spot {x, y, z, yaw, roll} will lie: its body's axes from the yaw and the roll (things.ts's order),
      its model centred there as gl-range.ts draws it */
   function spotFrame(at     , key        )      {
     const cy = Math.cos(at.yaw || 0), sy = Math.sin(at.yaw || 0), cr = Math.cos(at.roll || 0), sr = Math.sin(at.roll || 0);
     const F = [cy, sy, 0], R = [-sy * cr, cy * cr, sr], U = [sy * sr, -cy * sr, cr];
     const v = V(), S = v ? v.spec(key) : null, parts = v ? v.parts(key) : [];
-    let x0 = 1e9, x1 = -1e9; for (const q of parts || []) { if (q.tag === 'mag') continue; for (const p of (q.k === 'cyl' || q.k === 'tube' ? [q.a, q.b] : [q.c])) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); } }
+    const [x0, x1] = lengthOf(parts);
     const cx = x1 > x0 ? (x0 + x1) / 2 : 0, bz = -((S && S.sightH) || 0.068);
     return { O: [at.x - F[0] * cx - U[0] * bz, at.y - F[1] * cx - U[1] * bz, at.z - F[2] * cx - U[2] * bz], F, R, U };
   }
@@ -249,11 +255,13 @@
     const [a0, b0] = st.L;
     if (a0 === 'guard' && b0 === 'guard') return null;
     const v = V(), S = v && C.key ? v.spec(C.key) : null, sh = (S && S.sightH) || 0.068, fore = (S && S.fore) || [0.2, 0, -0.1];
+    /* (Openings) this gun's own magazine and handle (pov-weapons.ts site), the hand under the one and at the end of the other */
+    const Q = (S && S.site) || {}, mg = Q.mag, ch = Q.charge, back = C.chargeBack || 0;
     const cam = C.cam, cp = Math.cos(cam.pitch);
     const cF = [Math.cos(cam.yaw) * cp, Math.sin(cam.yaw) * cp, Math.sin(cam.pitch)], cR = [-Math.sin(cam.yaw), Math.cos(cam.yaw), 0];
     const site = (n        )                  => {
       if (n === 'guard') return frameP(fr, fore);
-      if (n === 'well' || n === 'pistolWell') return frameP(fr, [0.065, 0, -sh - 0.1]);
+      if (n === 'well' || n === 'pistolWell') return frameP(fr, mg ? [mg[0], mg[1], mg[2] - 0.027] : [0.065, 0, -sh - 0.1]);
       if (n === 'ground' || n === 'benchL') {
         const it = h.arg && h.arg.item, at = h.arg && h.arg.at;
         if (it && it.x != null) return [it.x, it.y, (it.z || 0) + 0.02];
@@ -262,9 +270,9 @@
       }
       if (/^magPouch/.test(n)) return [cam.x + cF[0] * 0.16 - cR[0] * 0.12, cam.y + cF[1] * 0.16 - cR[1] * 0.12, cam.z - 0.46];
       if (n === 'catchL') return frameP(fr, [0.0, -0.03, -sh - 0.015]);
-      if (n === 'charge') return frameP(fr, [-0.085, -0.02, -sh + 0.03]);
-      if (n === 'hkTube') return frameP(fr, [0.3, -0.03, -0.015]);
-      if (n === 'slide') return frameP(fr, [-0.01, 0, 0.0]);
+      if (n === 'charge') return frameP(fr, ch ? [ch[0] - back, ch[1], ch[2] - 0.027] : [-0.085, -0.02, -sh + 0.03]);
+      if (n === 'hkTube') return frameP(fr, ch ? [ch[0] - back, ch[1], ch[2] - 0.027] : [0.3, -0.03, -0.015]);
+      if (n === 'slide') return frameP(fr, [(S && S.s0 || -0.02) + 0.012 - back, 0, -0.03]);
       return null;
     };
     const A = site(a0), B = site(b0);
@@ -297,7 +305,7 @@
   /* the gun held up before him, turned by the mouse: its middle half a metre out and a hand's span below his eye */
   function inspectFrame(C     , eye     , fr     )      {
     const v = V(), S = v && C.key ? v.spec(C.key) : null, parts = v && C.key ? v.parts(C.key) : [];
-    let x0 = 1e9, x1 = -1e9; for (const q of parts || []) { if (q.tag === 'mag') continue; for (const p of (q.k === 'cyl' || q.k === 'tube' ? [q.a, q.b] : [q.c])) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); } }
+    const [x0, x1] = lengthOf(parts);
     const cx = x1 > x0 ? (x0 + x1) / 2 : 0.1, bz = -((S && S.sightH) || 0.068), len = x1 > x0 ? x1 - x0 : 0.8;
     /* turned from his eye's own frame: about his up by `yaw` (the muzzle to his left), then about its own length by `roll`
        (its side to him), then its muzzle down a little */

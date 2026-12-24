@@ -60,9 +60,61 @@ S.flareModel=FLARE;
 /* How dark it is where there is no light: the time of day's own figure, which the environment also
    folds into `visibility`. */
 P.ambientLight=function(){
+ /* (As dark as it is 7.421) this battle's own sky, where it has one (night-light.ts) */
+ const sky=S.skyLight?S.skyLight(this):null;
+ if(sky)return level(sky.lux);
  const tod=S.environmentOptions?.timeOfDay||{day:1,dusk:.65,night:.28};
  return tod[this.timeOfDay]??1;
 };
+/* ---- (As dark as it is 7.421) what the light on a man leaves of an eye's sight ---------------------------------------------
+
+   One law for every eye that looks at him (eyesight.ts): the bare eye's share of a day's sight by the light on him, an
+   image tube's by the same light and any that only a tube can see, a thermal sight's by none. `byLaw` is night-light.ts's
+   switch; with it off these are the rules of before (the level over the level, 2.2 for goggles). */
+const EY=(globalThis       ).CinderEyesight;
+const byLaw=()=>!!(EY&&S.nightLit&&S.nightLit());
+/* the light on him this tick, asked once for every eye that looks at him: all of it (and how much of it is a flare's, in
+   flick). Kept on what has a place of its own in the battle (a man, a hull, a row of the horde); a point somebody only asks
+   about, one object moved from cell to cell, is worked out each time. */
+let flick=0;
+P.luxOn=function(v     ){
+ const keep=v.alive!==undefined||v._lxT!==undefined;
+ if(keep&&v._lxT!==undefined&&v._lxT===this.tick&&v._lxX===v.x&&v._lxY===v.y&&v._lxP===v.posture){flick=v._lxF;return v._lxE;}
+ const E=this.luxAt?this.luxAt(v):(S.skyLux?S.skyLux(this):.05);
+ const F=this.flares&&this.flares.length?this.flareLux(v):0;
+ /* (kept with where he stood, so that it is the same whoever asks first. Not _lx: that is where his legs last left him, locomotion.ts) */
+ if(keep){v._lxT=this.tick;v._lxE=E;v._lxF=F;v._lxX=v.x;v._lxY=v.y;v._lxP=v.posture;}
+ flick=F;
+ return E;
+};
+/* the light that shows what stands at v, E lux on it: on snow the ground behind it is five times as bright as grass is by the same (eyesight.ts
+   SNOW). On a battle's open ground, under its own sky, and where v stands */
+P.openLux=function(){return this.ambientLux()*(this.snow&&EY?EY.SNOW:1);};
+P.showLux=function(v     ,E     ){
+ if(!this.snow||!EY||!(this.snowAt(v.x,v.y)>.02)||(v.alive!==undefined?this.roomAtCached(v):this.roomAt(v)))return E;
+ return E*EY.SNOW;
+};
+/* what a tube has beside it: the infrared of a lamp or a flood no eye sees (beams.ts) */
+P.tubeLux=function(v     ){return this.luxOn(v)+(this.irLuxOn?this.irLuxOn(v):0);};
+const sizeOf=(v     )=>v.vehicle||v.vehicleClass?EY.SIZE.hull:v.rcCraft?EY.SIZE.boat:1;
+/* the share a bare eye has of what stands at v; `rate`, of what it makes out rather than how far off (a flare's light swings
+   and flickers, and gives a shape its outline more than its detail) */
+P.eyeShare=function(v     ,rate      ){
+ const E=this.luxOn(v),F=flick;
+ return EY.share(this.showLux(v,rate&&F>0?Math.max(1e-6,E-F*(1-FLARE.acuity)):E),0,sizeOf(v));
+};
+P.tubeShareOn=function(v     ,u      ){return EY.tubeShare(this.showLux(v,this.tubeLux(v)),u&&u.tubeKind,sizeOf(v));};
+const skyPart=(sim     )=>Math.max(1e-4,sim.skyShare?sim.skyShare():1);
+/* what goggles make of the range at which a man at v can be seen, against the bare eye under the open sky, and how fast a
+   shape is made out through them */
+P.tubeFactor=function(v     ,u      ){
+ if(byLaw())return this.tubeShareOn(v,u)/skyPart(this);
+ return 2.2*(this.hasLocalLight&&!this.hasLocalLight()?1:this.lightFactor(v));
+};
+P.tubeRate=function(v     ,u      ){return byLaw()?EY.quick(this.tubeShareOn(v,u)):Math.max(.55,this.darkRate(v));};
+/* the same through a gunner's thermal sight */
+P.heatFactor=function(v     ){return byLaw()?EY.heatShare(sizeOf(v))/skyPart(this):1;};
+P.heatRate=function(v     ){return byLaw()?EY.quick(EY.heatShare(sizeOf(v))):1;};
 P.isDark=function(){return this.ambientLight()<.9;};
 /* The Horde 7.0.5 (from play): GOGGLES ARE FOR THE DARK. A man with night vision had it down from the first of dusk: he
    saw further and sooner than a man without, and was drawn through the tube. At dusk the light is still the eye's (civil
@@ -184,6 +236,8 @@ P.illuminationAt=function(p     ){
 P.lightFactor=function(v     ){
  const amb=this.ambientLight();
  if(amb>=.99)return 1;
+ /* (As dark as it is 7.421) the law's share at him against the open sky's: more under a lamp, and less in a dark house */
+ if(byLaw())return this.eyeShare(v)/skyPart(this);
  const lit=this.illuminationAt(v);
  return lit>amb?lit/amb:1;
 };
@@ -196,6 +250,7 @@ P.lightFactor=function(v     ){
 P.darkRate=function(v     ){
  const amb=this.ambientLight();
  if(amb>=.9)return 1;
+ if(byLaw())return EY.quick(this.eyeShare(v,true));
  let E=this.luxAt?this.luxAt(v,true):(S.luxOfLevel?S.luxOfLevel(amb):.05);
  if(this.flares&&this.flares.length)E+=this.flareLux(v)*FLARE.acuity;
  return clamp(Math.pow(level(E)/.9,1.6),.12,1);

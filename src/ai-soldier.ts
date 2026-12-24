@@ -767,6 +767,56 @@ P.executeSlot=function(u: any){
  this.firePlan(u,s,far);
  if(pushOn)u.intent='Pushing in, firing as he goes at the man '+Math.round(dist(u,pushOn))+' m off';
 };
+/* HEAD DOWN (7.409). A man who has found the height he can see from with his chest behind something is in good cover, and
+   his head is over the edge of it: the line he looks along is the line he is looked back along. Until this edition that
+   was the end of it. The sill hid his chest, so the battle called him covered; he could see, so he had no reason to move;
+   and he knelt there with his face in the window however many rounds came through it. A marksman in a place he was given
+   was worse off: his own drill (marksmanship.ts) put him back up when being pinned had put him flat.
+   What shows of him decides it (ai-section.ts hiddenAt), not what he is behind. If something of him shows where he looks
+   from, and nothing would show lower down:
+     - while it is quiet he stays up. Only his head is out, he is there to look and to shoot, and nobody is shooting back.
+     - when rounds are coming in (`under`, the suppression at which the rest of this file has him keep his head down) he
+       goes down, as late as his training and his nerve make him: 0.25 + 2.5 (1 - k)^2 (1 + f) s, the same lateness with
+       which he lets go of a handset (hands.ts slowToAct): a trained man at once, a raw one two seconds after he should.
+     - down there he has the turns any man behind cover has (peekDown, and longer the heavier the fire), and comes up for a
+       look and a shot (peekUp) unless he is pinned, or has a handset at his ear, and cannot shoot, with rounds still
+       coming in.
+   A man whom nothing lower would hide is where he was: he fights from there. Mark 'headdown'. */
+const HEADDOWN: any=S.headDownModel={on:true,
+ under:.3,         // suppression from which rounds are coming in
+ late:.6,          // s, for a battle without the hands (hands.ts slowToAct)
+ stats:{downs:0,ups:0}};
+{const L=S.livingSwitches||(S.livingSwitches=[]);if(!L.includes('headDownModel'))L.push('headDownModel');}
+if(S.mindMark)S.mindMark({key:'headdown',label:'Keeps his head down',edition:'7.409',date:'2026-12-22',model:HEADDOWN,
+ what:'A man whose head shows over what hides the rest of him, from the height he sees from, stays up while it is quiet and gets down behind it when rounds are coming in, sooner the better trained he is, and comes up again to look and shoot by turns; a marksman in a place he was given does the same, and stays flat while he is pinned.'});
+P.headDownHas=function(u: any){return HEADDOWN.on===true&&(!this.mindHas||this.mindHas(u,'headdown'));};
+/* The posture to be in now, for a man who sees `look` from the height `at`: `at`, or lower behind his cover. Null when
+   getting lower would hide him no better, and the question is not his. */
+P.headDown=function(u: any,look: any,at: any){
+ if(!look||at==='prone'||!this.headDownHas(u))return null;
+ const sup=u.suppression||0,hot=sup>HEADDOWN.under;
+ let K=u.peek;
+ /* (quiet: he is up, and there is nothing to ask the ground. Only rounds put a man down here: one who was biding his time
+    behind other cover when he came to this place looks from it, and one whom rounds put down has his turn out first. His
+    turns elsewhere are not touched: till rounds come in, he is the man he was) */
+ if(!hot&&!(K&&!K.up&&K.byFire)){if(K)K.hotAt=null;return at;}
+ if(this.hiddenAt(u,look,at))return null;
+ const low=at==='stand'&&this.hiddenAt(u,look,'crouch')?'crouch':this.hiddenAt(u,look,'prone')?'prone':null;
+ if(!low)return null;
+ const now=this.time,h=u.hands,talking=!!h&&h.act==='radio'&&!h.yielded;
+ /* (the first rounds, with him up and looking: his lateness runs from now) */
+ if(!K)K=u.peek={up:false,since:now,until:now};
+ if(hot&&K.hotAt==null){K.hotAt=now;if(K.up||!K.byFire){K.up=true;K.since=now;K.until=now+(this.slowToAct?this.slowToAct(u):HEADDOWN.late);}}
+ if(K.up){
+  if(now>K.until){
+   K.up=false;K.byFire=true;K.until=now+SOLDIER.peekDown[0]+this.random()*(SOLDIER.peekDown[1]-SOLDIER.peekDown[0])+sup*6;HEADDOWN.stats.downs++;
+  }
+ }else if(talking&&hot)K.until=Math.max(K.until,now+1);
+ else if(now>K.until&&sup<SOLDIER.pinned){
+  K.up=true;K.byFire=false;K.since=now;K.until=now+SOLDIER.peekUp[0]+this.random()*(SOLDIER.peekUp[1]-SOLDIER.peekUp[0])*(u.weapon==='MG'?1.6:1);HEADDOWN.stats.ups++;
+ }
+ return K.up?at:low;
+};
 /* Up to look and shoot, down to live. In a position with cover, a man stays at the height that
    protects him and comes up to the height that lets him see for a few seconds at a time — longer
    if he is getting rounds off and nobody is getting them back at him, shorter the heavier the
@@ -788,7 +838,12 @@ P.peekPosture=function(u: any,threat: any,look: any,s: any){
  if(!cover)return u.suppression>.15||s.posture==='low'?'prone':view==='stand'?'crouch':view;
  const plan=look&&!(sees&&ORDER[sees]<=ORDER[cover])&&this.cornerPlan&&!(cover==='prone'&&(this.hasBipod&&this.hasBipod(u)!=null?this.hasBipod(u):BIPOD.has(u.weapon)))?
   this.cornerPlan(u,look,cover):null;
- if(!plan&&ORDER[view]<=ORDER[cover]){u.coverDown=!sees;return view;}
+ if(!plan&&ORDER[view]<=ORDER[cover]){
+  /* (Head down 7.409) his chest is hidden where he sees from; his head may not be */
+  const at=sees?this.headDown(u,look,view):null;
+  if(at&&at!==view){u.coverDown=true;u.intent='In cover: keeping his head down';return at;}
+  u.coverDown=!sees;return view;
+ }
  const P_=u.peek||(u.peek={up:false,until:this.time+this.random()*2});
  const firing=this.time-(u.shotAt??-99)<1.2;
  if(P_.up){
@@ -803,6 +858,9 @@ P.peekPosture=function(u: any,threat: any,look: any,s: any){
  if(!P_.up){
   u.intent=u.suppression>.3?'In cover: keeping his head down':'In cover, watching for the next chance';
   u.coverDown=!(this.toPeekSpot&&this.toPeekSpot(u,s));
+  /* (Head down 7.409) ...and all of it: kneeling behind something that hides his chest and half his face, with rounds
+     coming in, he lies down behind it if that hides the rest */
+  if(cover==='crouch'&&u.coverDown&&u.suppression>HEADDOWN.under&&this.headDownHas(u)&&this.headShows(u,look||threat,'crouch')&&this.hiddenAt(u,look||threat,'prone'))return'prone';
   return cover;
  }
  if(plan){this.setLean(u,plan,look);u.intent='Leaning out round the edge of his cover';return cover;}

@@ -124,7 +124,7 @@ function line(s: any,u: any,o: any){
  return{id:++SERIAL,sim:s,kind:o.kind,by:u.id,team:u.team,x,y,face:u.facing??u.angle??0,posture:u.posture||'stand',
   stature:u.physique&&u.physique.stature>0?u.physique.stature:F.mouth.std,voice:voiceOf(u),said:o.said,text:sayable(o.said,o.rec),
   effort:o.effort||null,e,lombard:e-e0,t0:o.t0??s.time,t1:o.t1??s.time+.5,call:o.call||null,rec:o.rec||null,drill:!!o.drill,
-  flash:!!o.flash,possessed:!!u.possessed,waited:0};
+  flash:!!o.flash,possessed:!!u.possessed,waited:0,at:o.at||null};      // at: the record whose time he says it at, if it has one
 }
 /* The Foundry's frames (machines.js, 7.0.20) have no voice: what a frame knows goes to every frame over the datalink, and
    nothing in it says anything aloud, so no line of a frame's is spoken in the world or in the headset (counted). */
@@ -231,7 +231,7 @@ function tookTransmit(s: any,spec: any,r: any){
   if(again){VERDICT.set(r,'transcript');count('transcript','CONTACT again');return;}
  }
  const flash=r.priority==='flash';
- const L=line(s,u,{kind:type,said:r.text,rec:r,effort:flash?'shouted':type==='CONTACT'?'raised':effortName(s,u,r.priority,null),
+ const L=line(s,u,{kind:type,said:r.text,rec:r,at:r,effort:flash?'shouted':type==='CONTACT'?'raised':effortName(s,u,r.priority,null),
   t0:r.time,t1:r.time+(r.seconds||1),flash:flash&&/MAN DOWN/.test(r.text)});
  VERDICT.set(r,'world');count('world',type);push(s,L);
 }
@@ -263,7 +263,7 @@ function heyOf(s: any,u: any,text: any){
  return h;
 }
 function tookShout(s: any,sec: any,u: any,text: any,priority: any,rec: any){
- const L: any=line(s,u,{kind:'SHOUT',said:text,effort:effortName(s,u,priority,sec&&sec.drill),t0:rec?rec.time:s.time,
+ const L: any=line(s,u,{kind:'SHOUT',said:text,at:rec,effort:effortName(s,u,priority,sec&&sec.drill),t0:rec?rec.time:s.time,
   t1:(rec?rec.time:s.time)+(rec&&rec.seconds||1),flash:/MAN DOWN|GRENADE/.test(text)});
  if(!(sec&&sec.drill)&&!L.flash)L.hey=heyOf(s,u,text);
  if(rec)VERDICT.set(rec,'world');
@@ -320,6 +320,9 @@ function attachTap(){
  const prev=T.loss;
  T.loss=function(pl: any,cls: any,d: any){if(cls==='voice'&&CUR)return speechLoss(CUR,pl);return prev?prev.call(this,pl,cls,d):d;};
 }
+/* A record as the battle's log has it now. Of a battle fought on a thread of its own, what a call gave back came here as a copy
+   (ghost-relay.ts), and only the log's own hears of a new time. */
+function asLogged(s: any,r: any){const G=s.radioLog;if(G)for(let i=G.length-1;i>=0;i--)if(G[i]&&G[i].id===r.id)return G[i];return r;}
 function stepLines(s: any,st: any){
  /* a drill call that also went on the net is decided at once, where the ear is now, so the headset's question has its
     answer before it is asked: heard here, the world's; not heard, the net's only if it went by radio. A copy that went
@@ -330,6 +333,8 @@ function stepLines(s: any,st: any){
     silent prelude) is let go, not said all at once with the others */
  for(let i=0;i<st.lines.length;){
   const L=st.lines[i];
+  /* (Press to talk 7.415) brought forward in the battle, his words on the set broken off (comms.ts voiceForward): said then */
+  if(L.at&&L.t0>s.time){const at=asLogged(s,L.at).time;if(at<L.t0-L.waited-.02){const d=L.t0-L.waited-at;L.t0-=d;L.t1-=d;}}
   if(L.t0>s.time+.02){i++;continue;}
   /* one man says one thing at a time: a line from a man still saying his last waits until he has done (a flash word,
      GRENADE or MAN DOWN, does not wait), and one that would wait longer than F.talk.wait is the transcript's. The review

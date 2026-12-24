@@ -214,6 +214,7 @@ function cabFC(D     ,p     ){
  const gz0=Math.max(lo1+.12,w0-.85),gz1=w0-.12;
  box(D,x1+.004,0,gz0,.012,Math.min(1.3,c.w-.5),gz1-gz0,C0.grille);
  for(let k=1;k<5;k++)box(D,x1+.012,0,gz0+(gz1-gz0)*k/5-.012,.012,Math.min(1.3,c.w-.5)-.04,.024,shade(col0,.8));
+ if(GL.headGlass)GL.headGlass(D.T,D.a,D.g,x1+.04,hw-.3,lo1+.15);
  for(const s of [-1,1]){lamp(D,x1-.03,s*(hw-.3),lo1+.06,C0.lens,D.live,1.1);box(D,x1-.01,s*(hw-.12),lo1+.08,.04,.1,.08,C0.amberBox);}
  /* the doors: their seams and handles; the steps ahead of the wheel and the grab handle up the pillar */
  for(const s of [-1,1]){const y=s*(hw+.003);
@@ -247,6 +248,7 @@ function cabBonnet(D     ,p     ){
   const S=[];for(let i=0;i<=8;i++){const x=front+.05-(front+.05-(x1+.02))*i/8,z=xs[i],y0=s*bw,y1=s*(D.sh.Bw/2-.03);
    S.push([[x,y0,z],[x,y1,z],[x,y1,z+.035],[x,y0,z+.035]]);}
   K.loft(D.T,D.a,D.g,S,col0);
+  if(s>0&&GL.headGlass)GL.headGlass(D.T,D.a,D.g,front+.02,bw+.28,xs[0]+.12);
   if(lod>=1)lamp(D,front-.05,s*(bw+.28),xs[0]+.03,C0.lens,D.live,1.1);
  }
  /* the grille and its bars, the brush guard */

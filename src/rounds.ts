@@ -115,7 +115,12 @@ const R: any={
     powder, makes the right kind of sound. The body is the bolt's, about a finger thick and three long (EST); its mass
     the battle's. */
  p9lance:{cal:'plasma bolt, 9 kJ',bore:8,mass:3.125,len:30,twist:0,caseLen:0,caseR:0,charge:.16,mpa:760,barrel:300,action:'discharge',device:'none',
-  bodyD:8,bodyL:30,plasma:true,est:['bore','len','charge','mpa','barrel','bodyD','bodyL']}
+  bodyD:8,bodyL:30,plasma:true,est:['bore','len','charge','mpa','barrel','bodyD','bodyL']},
+ /* (Sparks) The TR-1 Torus (plasma-gun.ts): a spindle of gas half a metre long and four centimetres thick, which is the body its
+    shock comes off. Its report is made from its coils, not from a powder's figures (gunaudio.ts coilRun): the charge here only
+    says how loud, the quiet side of a 9 mm. */
+ torus1:{cal:'plasma bolt, 3.6 kJ',bore:40,mass:40.8,len:500,twist:0,caseLen:0,caseR:0,charge:.3,mpa:200,barrel:300,action:'discharge',device:'none',
+  bodyD:40,bodyL:500,plasma:true,est:['bore','len','charge','mpa','barrel','bodyD','bodyL']}
 };
 /* The handguns, from their own loads: a bullet's length and the rifling's twist by load are the only figures added. */
 const PISTOL_ADD: any={m882:[15.5,250],p08:[15.5,250],jhp9:[15.5,250],acp45:[17,406],sw40:[15,250],spl38:[17.5,476],mag357:[14.5,476],

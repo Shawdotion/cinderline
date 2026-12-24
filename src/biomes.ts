@@ -148,7 +148,7 @@ P.setup=function(){
  }
  const opts=S.environmentOptions;
  if(opts&&opts.weather[this.weather]!==undefined&&opts.timeOfDay[this.timeOfDay]!==undefined)
-  this.visibility=opts.weather[this.weather]*opts.timeOfDay[this.timeOfDay];
+  this.visibility=S.nightLit&&S.nightLit()&&this.skyVisibility?this.skyVisibility():opts.weather[this.weather]*opts.timeOfDay[this.timeOfDay];
 };
 
 /* The renderers ask for this rather than reaching into the table, so a biome can gain a field

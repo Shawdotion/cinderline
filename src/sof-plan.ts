@@ -184,10 +184,21 @@ const twilight=()=>(S.lifeModel&&S.lifeModel.twilight&&S.lifeModel.twilight.naut
 function lightsOf(sim: any,B: any){
  const K=SOF.look,amb=sim.ambientLight?sim.ambientLight():isDark(sim)?.28:1,dark=amb<.9;
  const rate=(lv: any)=>clamp(Math.pow(lv/.9,1.6),.12,1),lit=Math.max(amb,K.lit),GD=S.gogglesDuskModel;
+ /* (As dark as it is 7.421) by the one law of sight (eyesight.ts), as the battle's eyes are: the shares the light leaves a bare
+    eye and a tube, under the sky and inside a light we know of */
+ const EY=(globalThis as any).CinderEyesight;
+ if(dark&&EY&&S.nightLit&&S.nightLit()&&sim.skyShare){
+  const E=sim.openLux(),El=S.luxOfLevel(lit),s=Math.max(1e-4,sim.skyShare()),sl=EY.share(El);
+  return{amb,dark,vis:sim.visibility||1,nv:!GD||GD.on!==true||amb<(GD.down??K.down),
+   plain:{lf:1,dr:EY.quick(s),tf:EY.tubeShare(E)/s},litAt:{lf:sl/s,dr:EY.quick(sl),tf:EY.tubeShare(El)/s},
+   lights:(B&&B.lights||[]).map((l: any)=>({x:l.x,y:l.y,r:l.r||SOF.eye.light.r}))};
+ }
  return{amb,dark,vis:sim.visibility||1,nv:dark&&(!GD||GD.on!==true||amb<(GD.down??K.down)),
   plain:{lf:1,dr:dark?rate(amb):1},litAt:{lf:dark?lit/amb:1,dr:dark?rate(lit):1},
   lights:dark?(B&&B.lights||[]).map((l: any)=>({x:l.x,y:l.y,r:l.r||SOF.eye.light.r})):[]};
 }
+/* the range goggles give by a light, against the bare eye under the sky */
+const tubeOf=(G: any)=>G.tf!=null?G.tf:G.lf*SOF.look.goggles;
 const lightAt=(L: any,p: any)=>{if(L.dark)for(const l of L.lights)if(Math.hypot(p.x-l.x,p.y-l.y)<l.r)return L.litAt;return L.plain;};
 /* What a believed eye is reckoned to have: a thing whose believed chance is a quarter or more (SOF.look.reckon). */
 const kitOf=(p: any,k: any,dflt: any)=>((p&&p.kit&&p.kit[k]!=null?p.kit[k]:dflt)>=SOF.look.reckon);
@@ -195,7 +206,7 @@ const kitOf=(p: any,k: any,dflt: any)=>((p&&p.kit&&p.kit[k]!=null?p.kit[k]:dflt)
    furthest he makes out anything (a man upright in a lit patch). */
 function manEye(L: any,e: any,goggles: any,thermal: any,sight?: any){
  e.sr=(sight||SOF.look.rifle)*L.vis;e.nv=!!goggles;e.th=thermal?SOF.look.thermal:1;
- e.reach=e.sr*L.litAt.lf*(L.nv&&e.nv?SOF.look.goggles:1)*e.th;
+ e.reach=e.sr*(L.nv&&e.nv?tubeOf(L.litAt):L.litAt.lf)*e.th;
  return e;
 }
 /* What a man at a post looks out of: whatever stands within reach of its point that is not a building's wall or a tree
@@ -302,7 +313,7 @@ function eyeSees(sim: any,R: any,e: any,p: any,K: any,at: any){
  let r=e.reach;
  if(e.kind!=='light'){
   const L=R.L,G=lightAt(L,p),nv=L.nv&&e.nv,low=L.dark&&!nv&&K.profile<1?Math.pow(K.profile,2-G.dr):K.profile;
-  r=e.sr*low*G.lf*(nv?SOF.look.goggles:1)*e.th;
+  r=e.sr*low*(nv?tubeOf(G):G.lf)*e.th;
   if(K.grove&&groveAt(sim,R,p))r*=SOF.look.grove;
   if(d2>=r*r)return false;
  }
@@ -1029,7 +1040,7 @@ P.sofPlan=function(spec: any){
   billets:(BEL.billets||[]).map((q: any)=>q.b).filter((x: any)=>x!=null),
   believed:{posts:(BEL.posts||[]).length,dogs:D.length,billets:(BEL.billets||[]).length},
   /* each eye for the panel: how far it makes out a man upright in the hour's own light (or a light's own radius) */
-  eyes:E.map(e=>({kind:e.kind,label:e.label,x:Math.round(e.x),y:Math.round(e.y),reach:Math.round(e.kind==='light'?e.reach:e.sr*(R.L.nv&&e.nv?SOF.look.goggles:1)*e.th),nv:!!e.nv,w:e.weight,age:e.age||0})),
+  eyes:E.map(e=>({kind:e.kind,label:e.label,x:Math.round(e.x),y:Math.round(e.y),reach:Math.round(e.kind==='light'?e.reach:e.sr*(R.L.nv&&e.nv?tubeOf(R.L.plain):1)*e.th),nv:!!e.nv,w:e.weight,age:e.age||0})),
   dogs:D,says:[],el:{},lifts:[],boats:[],blocks:[],act:ACT[trade]||null,actions:[],phase:'PLANNED',run:null,R};
  const say=(k: any,text: any)=>plan.says.push({k,text});
  /* the elements */

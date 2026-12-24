@@ -217,10 +217,10 @@ function initSide(sim     ,h     ,st     ){
    is asked first. Not in strict mode, whose log is of reads of what a handle does not have. Written out as source with
    named stores, as sim.js declares the battle's: fields added by a computed name put an object in the slow table. */
 const SIDE_LATER=`
- _post _zk _grove _rmT _rmX _rmY _rm _llT _ll _thinkT _dice _md weaponId burstRemaining aimTarget aimReady reloadUntil
+ _post _zk _grove _rmT _rmX _rmY _rm _llT _ll _lxT _lxE _lxF _lxX _lxY _lxP _thinkT _dice _md weaponId burstRemaining aimTarget aimReady reloadUntil
  spotted person _zpx _zpy _zpt _lastBurstExpected lastBurstNear impactHistory lastImpulse lastHit staggerUntil zcrawl
  zlegs zb bal _khit screamAt corpseKnownTeams wasPosture body fellAt fallenAngle ammoState downAt downReason downAtPlace
- zEntered meleeAt melee _grR _grN turnedFrom stunUntil _ph _solid cqc
+ zEntered meleeAt melee _grR _grN turnedFrom stunUntil _ph _solid cqc _shade _gl _glT
 `.trim().split(/\s+/);
 MODEL.sideLater=SIDE_LATER;
 /* A row's mind's state, as initSide and outbreak.js spawnInfectedRow make it: with the layout, made with every field the
@@ -719,7 +719,7 @@ S.infectedSees=function(h     ,x     ,y     ){
  const sim=Z.sim,T=(S.zombieTypes&&S.zombieTypes[h.zombie])||{sense:22};
  const dx=x-h.x,dy=y-h.y,d=Math.sqrt(dx*dx+dy*dy);
  const light=sim.infectedLight?sim.infectedLight({x,y}):1;
- if(d>T.sense*light*(S.infectedSight?S.infectedSight(h,false,sim.time):1))return false;
+ if(d>T.sense*(S.infectedEye?S.infectedEye(light,T.sense):light)*(S.infectedSight?S.infectedSight(h,false,sim.time):1))return false;
  return!(sim.ray&&sim.ray({x:h.x,y:h.y,z:1.6},{x,y,z:1.2}));
 };
 })(typeof globalThis!=='undefined'?globalThis:this);

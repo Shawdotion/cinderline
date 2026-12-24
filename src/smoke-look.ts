@@ -302,6 +302,7 @@ ${C.LIGHT_GLSL}
 ${PROFILE_GLSL}
 ${TURB_GLSL}
 ${TURN_GLSL}
+${root.CinderAirWake ? root.CinderAirWake.FROM_GLSL : 'vec3 cameFrom(vec3 p){return p;}float stirred(vec3 p,float size){return 0.;}'}
 vec2 fuv(vec2 p){return (p-uMap.xy)*uMap.zw;}
 /* The slabs and the ground at a place, slid along the wind at that height for the time since the field last stepped. */
 vec4 field(vec3 p,float hGuess,out float h){
@@ -423,9 +424,12 @@ vec4 walk(vec2 px,ivec2 fp){
      holds (tau0), the thickest column it passes over, and the stretch where there is any. A ray with next to nothing on
      it (under a fifth of a per cent of the light, straight through or down the thickest column) is done here. */
   float seg=(t1-t0)/12.,tau0=0.,cmax=0.,ta=1e9,tb2=-1e9;
+  /* (Gunsmoke) and the stretch where somebody has carried the air about: what he drew out of a cloud after him is half a metre
+     thick, and twelve points meet it or miss it as the jitter has it */
+  float wa=1e9,wb=-1e9;
   for(int k=0;k<12;k++){
    float tk=t0+seg*(float(k)+j);
-   float h;vec4 f=field(ro+rd*tk,1.5,h);
+   float h;vec4 f=field(cameFrom(ro+rd*tk),1.5,h);
    float col=f.x*.8+f.y*1.4+f.z*5.8;
    if(col>1e-5&&h<11.){ta=min(ta,tk);tb2=max(tb2,tk);cmax=max(cmax,col);}
    /* (Plume) read at h alone. A ray along a haze's top misses here the billows lifted into its way and is given fewer
@@ -433,9 +437,11 @@ vec4 walk(vec2 px,ivec2 fp){
       can reach, the look cost the map 0.06 to 0.10 ms a frame at 2560 x 1600 and the eye came out further from a walk
       in steps ten times as fine (2.64 of 255 where it is 2.56) */
    tau0+=profile(f.xyz,h)*seg;
+   if(h-abs(rd.z)*seg<3.&&stirred(ro+rd*tk,5.)>.015){wa=min(wa,tk);wb=max(wb,tk);}
   }
-  if(tb2>=ta&&(tau0>=.002||cmax>=.004*max(abs(rd.z),.2))){
-   t0=max(t0,ta-seg);t1=min(t1,tb2+seg);
+  bool some=tb2>=ta&&(tau0>=.002||cmax>=.004*max(abs(rd.z),.2));
+  if(some||wb>=wa){
+   float s0=max(t0,(some?ta:wa)-seg),s1=min(t1,(some?tb2:wb)+seg);
    /* as many steps as the smoke needs: six through a faint veil, up to uSteps through a thick cloud. From an eye they
       lengthen with distance so that that many span the stretch; from the map they are even. (Plume) Thirty, where it
       was forty: with the way down to the smoke taken in a step (above), the steps over a low haze no longer go on the
@@ -443,8 +449,9 @@ vec4 walk(vec2 px,ivec2 fp){
       it had with forty (1.36); a young cloud a little further (1.70 from 1.45), and the walk a tenth of a millisecond a
       frame quicker at 2560 x 1600. */
    float n=6.+(float(uSteps)-6.)*sqrt(min(tau0,4.)*.25);
-   float g=persp>.5?max(.01,log((t1+1.)/(t0+1.))/n):0.;
-   float dEven=max(.3,(t1-t0)/n);
+   float g=persp>.5?max(.01,log((s1+1.)/(s0+1.))/n):0.;
+   float dEven=max(.3,(s1-s0)/n);
+   t0=min(s0,max(t0,wa-seg));t1=max(s1,min(t1,wb+seg));
    float t=t0;
    float hPrev=1.,mPrev=0.;
    float mu=dot(rd,uSun.xyz);
@@ -478,6 +485,8 @@ vec4 walk(vec2 px,ivec2 fp){
        where the step's middle fell at one depth or another in it. What a step gets wrong shows in the picture in
        proportion to the light left when it is taken, so deep in a cloud a step may be longer for the same harm; the
        steps grow more slowly than that would allow, and a thick cloud goes dark in six of them rather than twelve. */
+    /* (Gunsmoke) nor longer than a man's lane through it is wide, where one has gone; and short enough near there not to step over it */
+    if(wb>=wa&&hPrev<3.+2.*abs(rd.z)){vec3 a=ro+rd*t;if(stirred(a,5.)>.015)dt=min(dt,stirred(a,4.)>.03?max(.25,.012*t):.8);}
     float cap=.35*inversesqrt(max(T,.02));
     dt=min(dt,max(.05,cap/max(mPrev,1e-3)))*lead;
     /* (The last step) The step that reaches what the ray stops at is only as long as what is left of the way, and its
@@ -485,7 +494,9 @@ vec4 walk(vec2 px,ivec2 fp){
        over ground near the eye came out in bands, one for each whole step that fitted before the ground. */
     float dl=min(dt,t1-t);
     vec3 p=ro+rd*(t+dl*.5);
-    float h;vec4 f=field(p,hPrev,h);hPrev=h;
+    /* (Gunsmoke) the smoke here is what the men and vehicles that went by have carried here (air-wake.ts); its light is this place's */
+    vec3 q=cameFrom(p);
+    float h;vec4 f=field(q,hPrev,h);hPrev=h;
     /* (Plume) the heights the step runs between, over the ground at its sample */
     float ha=h-dl*.5*rd.z,hb=h+dl*.5*rd.z,low=1.3*sm(1.5,3.2,h);
     /* an empty column, or a step all of it over the column's top even with the top lifted: on, without the work. (Plume)
@@ -496,18 +507,18 @@ vec4 walk(vec2 px,ivec2 fp){
     if(f.x+f.y+f.z<1e-5||min(ha,hb)-low>top){t+=dt;mPrev=0.;lead=1.;continue;}
     float foot=persp>.5?uFoot*max(t,1.):uFoot;
     vec4 lt=texture(uLightTau,fuv(p.xy))*uDec;
-    float mean;float sig=dense(p,f,h,ha,hb,foot,lt.w,mean);
+    float mean;float sig=dense(q,f,h,ha,hb,foot,lt.w,mean);
     /* (Plume) A step that met more than twice that (from clear air into a cloud, or from between two billows into one)
        has the thick smoke's edge somewhere in it, and its one sample put that edge anywhere along it: walked again in
        steps that smoke allows. Each time the step is at most half what it was, so it is done in a few. */
     if(sig*dl>2.*cap&&dl>.075){mPrev=sig;continue;}
     mPrev=sig;lead=1.;
     if(sig>1e-5){
-     vec4 tint=texture(uTint,fuv(p.xy));
+     vec4 tint=texture(uTint,fuv(q.xy));
      float soot=tint.a;
      /* the sun through the field to here, and through the coarse billow a metre towards it: a lump's top is lit, its
         belly in its own shade */
-     float tau=sunTauOf(lt,h)+mean*lumpAt(p+uSun.xyz,foot,lt.w)*.8;
+     float tau=sunTauOf(lt,h)+mean*lumpAt(q+uSun.xyz,foot,lt.w)*.8;
      vec3 ph=mix(phW,phS,soot);
      float k1=.5*(1.-.7*soot);
      float ms=exp(-tau)*ph.x+k1*exp(-.5*tau)*ph.y+k1*k1*exp(-.25*tau)*ph.z;
@@ -1231,6 +1242,8 @@ void main(){outColor=vec4(texelFetch(uImg,ivec2(gl_FragCoord.xy),0).rgb,1.);}`;
     upload(sim, F, now());
     if (!V.box || !V.field) { back(); return; }
     V.lastUse = performance.now();
+    /* (Gunsmoke) where the air has been carried to by who went through it: brought up to this picture here, before anything of the walk is set */
+    const wakes = (GL as any).gunAir && (GL as any).gunAir.wakes, wake = wakes ? wakes.now() : null;
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, src); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, D.fb);
     gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
     /* the walk */
@@ -1243,6 +1256,7 @@ void main(){outColor=vec4(texelFetch(uImg,ivec2(gl_FragCoord.xy),0).rgb,1.);}`;
     gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D, V.light);
     gl.activeTexture(gl.TEXTURE14); gl.bindTexture(gl.TEXTURE_2D, V.top);
     gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, V.blue);
+    gl.activeTexture(gl.TEXTURE30); gl.bindTexture(gl.TEXTURE_2D, wake ? wake.tex : V.top);
     const air = root.CinderSmoke && root.CinderSmoke.airOf ? root.CinderSmoke.airOf(sim) : { wx: 0, wy: 0, z0: 0.1 };
     const winds = [0, 1, 2].map((L) => K.layerWind(air, L));
     /* (Through the gaps 7.290) The billows are where the battle has them (smoke-billows.ts advance, stepped with the
@@ -1262,6 +1276,7 @@ void main(){outColor=vec4(texelFetch(uImg,ivec2(gl_FragCoord.xy),0).rgb,1.);}`;
       gl.useProgram(P.p); I.setCommon(P, true);
       gl.uniformMatrix4fv(u.uInv, false, INV);
       gl.uniform1i(u.uDepth, 11); gl.uniform1i(u.uField, 8); gl.uniform1i(u.uTint, 9); gl.uniform1i(u.uNoise, 10); gl.uniform1i(u.uLightTau, 13); gl.uniform1i(u.uTop, 14); gl.uniform1i(u.uBlue, 15);
+      gl.uniform1i(u.uWake, 30); gl.uniform4f(u.uWakeW, wake ? wake.x : 0, wake ? wake.y : 0, wake ? wake.k : 0, wake ? 1 : 0);
       gl.uniform1i(u.uSteps, LOOK.steps); gl.uniform1f(u.uDec, V.float ? 1 : 8);
       gl.uniform2f(u.uFull, w, h); gl.uniform1f(u.uRatio, R);
       gl.uniform4f(u.uMap, F.origin, F.origin, 1 / V.fieldW, 1 / V.fieldH);

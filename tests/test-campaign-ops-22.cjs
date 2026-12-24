@@ -81,7 +81,10 @@ test('Nobody wins on points: the objective is taken when it is held, uncontested
  red.forEach(u=>{if(u!==keep){u.alive=false;u.editorRemoved=true;}else{u.x=s.bases[1];u.y=4;u.roe='hold';}});
  /* ...and he is the whole of their defence, so it is not a broken one — this is about the clock. */
  s.campaignOp.start[1]=1;
- const hold=()=>{for(const u of blue)if(u.alive)u.path=[];keep.path=[];keep.x=s.bases[1];keep.y=4;};
+ /* (News 7.413) He holds his fire by his order: `roe` alone is laid again from it at every step (ai-soldier.ts), so he fired
+    some 270 rounds at the men set out in the open and hit about twenty of the 66, and whether the minute or the third man in
+    three came first was chance. */
+ const hold=()=>{for(const u of blue)if(u.alive)u.path=[];keep.path=[];keep.x=s.bases[1];keep.y=4;keep.roeOrder='hold';};
  const blue=s.units.filter(u=>u.team===0&&u.alive&&!u.editorRemoved);
  /* Staged man by man, holding fire: their sections do not re-site them or open fire (Field Kit 3.1). */
  s.sectionInitiative=false;

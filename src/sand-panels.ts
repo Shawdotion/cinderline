@@ -174,7 +174,7 @@ function buildTop(){
  const go=el('button','st-go','PLAY ▶') as HTMLButtonElement;go.type='button';go.title='Fight it now (P)';go.onclick=()=>{go.blur();T.play();};
  /* (Already fought 7.407) a map too big for this machine to fight as fast as it happens: fought first on another core while the
     drawing goes on, and played in full from the library */
- const FU=WN.CinderFoughtUI,ahead=FU&&btn('Fight ahead',()=>FU.divert(()=>M.play(T.doc,{}),T.doc&&T.doc.name),'quiet','Fight it on another core while you go on drawing, then watch it at full speed from ALREADY FOUGHT');
+ const FU=WN.CinderFoughtUI,ahead=FU&&FU.aheadBy(btn('Fight ahead',null,'quiet','Fight it on another core while you go on drawing, then watch it at full speed'),{make:()=>M.play(T.doc,{}),name:()=>T.doc&&T.doc.name,leave:()=>T.close(),say:(t: string)=>T.say(t)});
  Tb.maps=btn('',()=>openShelf(),'','Your maps, and somewhere to begin');Tb.maps.innerHTML=icon('maps')+'<span class="st-hide">Maps</span>';
  top.append(Tb.maps,name,Tb.state,btn('Save',()=>save(),'','Keep this map (CTRL-S)'),el('span','st-sep'),Tb.undo,Tb.redo,el('span','st-sep'),seg,ibtn('fit',()=>frame(),'Bring it all into view (F)','quiet'),el('span','st-sep'),Tb.grid,sn,Tb.roof,Tb.work,el('span','st-gap'),Tb.find,Tb.side,btn('Close',()=>T.close(),'quiet','Leave the table, back to the battle that was on'),...(ahead?[ahead]:[]),go);
 }

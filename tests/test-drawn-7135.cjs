@@ -105,21 +105,24 @@ test('the clearance reads each drawn part: a forearm in the drawn gun is taken o
      nearly clear. No sights at a sprint (the pose's own aiming, as gl-world.js gives it). (Side on) The stick against
      the parts round the old figure's trunk and carrier, where this was found (S.trunkModel off): his deeper carrier holds the
      gun farther out and the stick then leaves less of the forearm in it; the parts round the new one as well */
+  /* (Openings) The case is an M110's now. The SVD's pistol grip was put where the rifle's is, 2 cm nearer its butt, and his
+     forearm no longer lies along its receiver: the stick leaves 0.5 cm of it in the gun where it left 1.7. An M110 carried
+     the same way still shows it (1.5 cm by the stick, none by the parts) */
   /* (Right-handed 7.234) the same swing for a man the right way round: out to his right (+0.12, as the world turns), where
      the mirrored man's -0.12 had been out to his left; measured, the two give the same numbers to the hundredth */
-  const o0 = pose({ weaponId: 'svd', hc: 'aim', aiming: true, moving: true, strideScale: 1, pace: 'sprint', gunY: .12, gunP: -.06 });
+  const o0 = pose({ weaponId: 'm110', hc: 'aim', aiming: true, moving: true, strideScale: 1, pace: 'sprint', gunY: .15, gunP: -.12 });
   const stick = Float32Array.from(o0), drawn = Float32Array.from(o0), now = Float32Array.from(o0);
   const TM = S.trunkModel, was = TM && TM.on;
   if (TM) TM.on = false;
   try {
-    RD.clearPose(stick, Object.assign(clearArgs('svd', o0), { caps: null, grip: false }));
-    RD.clearPose(drawn, clearArgs('svd', o0));
+    RD.clearPose(stick, Object.assign(clearArgs('m110', o0), { caps: null, grip: false }));
+    RD.clearPose(drawn, clearArgs('m110', o0));
   } finally { if (TM) TM.on = was; }
-  RD.clearPose(now, clearArgs('svd', o0));
-  assert.ok(foreIn(stick, 'svd', 'r') > .015, 'the stick leaves the forearm ' + (foreIn(stick, 'svd', 'r') * 100).toFixed(1) + ' cm into the gun as drawn');
-  assert.ok(foreIn(drawn, 'svd', 'r') <= .01, 'the parts leave it ' + (foreIn(drawn, 'svd', 'r') * 100).toFixed(1) + ' cm in');
-  assert.ok(dist(P(drawn, J.rHa), gripMid(drawn, 'svd')) < .01, 'and the hand still on the grip');
-  assert.ok(foreIn(now, 'svd', 'r') <= .01 && dist(P(now, J.rHa), gripMid(now, 'svd')) < .01, 'round his own carrier the parts leave it ' + (foreIn(now, 'svd', 'r') * 100).toFixed(1) + ' cm in, the hand on the grip');
+  RD.clearPose(now, clearArgs('m110', o0));
+  assert.ok(foreIn(stick, 'm110', 'r') > .013, 'the stick leaves the forearm ' + (foreIn(stick, 'm110', 'r') * 100).toFixed(1) + ' cm into the gun as drawn');
+  assert.ok(foreIn(drawn, 'm110', 'r') <= .01, 'the parts leave it ' + (foreIn(drawn, 'm110', 'r') * 100).toFixed(1) + ' cm in');
+  assert.ok(dist(P(drawn, J.rHa), gripMid(drawn, 'm110')) < .01, 'and the hand still on the grip');
+  assert.ok(foreIn(now, 'm110', 'r') <= .01 && dist(P(now, J.rHa), gripMid(now, 'm110')) < .01, 'round his own carrier the parts leave it ' + (foreIn(now, 'm110', 'r') * 100).toFixed(1) + ' cm in, the hand on the grip');
 });
 
 test('an RPG\'s warhead past the muzzle joint is taken out of his head', () => {

@@ -32,7 +32,7 @@
   this.timeOfDay=Object.hasOwn(options.timeOfDay,settings.timeOfDay)?settings.timeOfDay:'day';
   this.lighting=options.lighting.includes(settings.lighting)?settings.lighting:'natural';
   if(Object.hasOwn(options.weather,settings.weather))this.weather=settings.weather;
-  this.visibility=options.weather[this.weather]*options.timeOfDay[this.timeOfDay];
+  this.visibility=S.nightLit&&S.nightLit()&&this.skyVisibility?this.skyVisibility():options.weather[this.weather]*options.timeOfDay[this.timeOfDay];
   this.wind=this.rollWind();
  };
 })();

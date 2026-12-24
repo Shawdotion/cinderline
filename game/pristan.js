@@ -688,14 +688,18 @@ function record(sim     ,out     ,lower     ,seed     ){
   {key:'fort gate',name:'the fort gate post',x:A.bastion.x1+7,y:A.bastion.gate+10,face:ang(1,0),men:1,phone:true},
   {key:'stair',name:'the stair post',x:A.stair.b.x+6,y:A.stair.b.y+5,face:ang(-1,0),men:1,phone:true},
   {key:'port gate',name:'the port gate post',x:A.portWall.gate+6,y:A.portWall.y+6,face:ang(0,1),men:1,phone:true},
-  {key:'quay',name:'the quay post',x:290,y:614,face:ang(-1,0),men:2,phone:true,light:{x:291,y:614,z:5,I:150000,half:.1,arc:1.05}},
+  {key:'quay',name:'the quay post',x:290,y:614,face:ang(-1,0),men:2,phone:true,
+   /* (By their own light 7.422) on a mast, nine metres up: the wagons on the quay's line are 4.3 m high and stand six metres from
+      it, and from the head of a five-metre pole a light laid on the river lit their sides and half the water */
+   light:{x:291,y:614,z:9,I:150000,half:.1,arc:1.05}},
   {key:'fuel farm',name:'the fuel farm post',x:A.fuel.x1+6,y:244,face:ang(-1,0),men:1,phone:true}
  ];
  for(const p of posts){out.posts[p.key]={x:p.x,y:p.y};
   /* a ring of sandbags waist high to a man kneeling, open behind (airfield.js's posts); the quay's searchlight on a post */
   const fx=DM.cos(p.face),fy=DM.sin(p.face),across=Math.abs(fx)>.5;
   const o=sim.object(r2(p.x+fx*1.6),r2(p.y+fy*1.6),across?.7:3.6,across?3.6:.7,1.1,'sand',600);o.fixture='sandbags';
-  if(p.light)sim.dressing.push({k:'searchlight',x:p.light.x,y:p.light.y,z:4.6,a:p.face});}
+  /* (By their own light 7.422: the lamp that turns is drawn, lamp-draw.ts, and no drum that does not) */
+  if(p.light&&!(sim.constructor.beamModel&&sim.constructor.beamModel.on))sim.dressing.push({k:'searchlight',x:p.light.x,y:p.light.y,z:4.6,a:p.face});}
  const rounds=[
   {key:'river patrol',name:'the river patrol',worries:[{x:282,y:66},{x:418,y:40},{x:270,y:826},{x:272,y:926},{x:262,y:790},{x:462,y:752},{x:560,y:874},{x:640,y:960}],every:[45,90],men:2},
   {key:'town patrol',name:'the town patrol',worries:[{x:1150,y:690},{x:1300,y:740},{x:1120,y:530},{x:1040,y:520},{x:900,y:580},{x:780,y:700},{x:1220,y:360}],every:[45,90],men:2}

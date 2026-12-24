@@ -69,7 +69,9 @@ const OM: any=S.outfitModel={on:true,
  /* each kind as drawn (carrier-mesh.ts GEAR, kit-draw.ts ON): [half its depth, half its height, its middle up from its site,
     half its width] (m). A charge out of a pack rides in a pouch (gp: a general-purpose pouch, 8 by 12 by 14 cm, EST) */
  size:{mag:[.031,.06,-.015,.0285],grenade:[.034,.045,0,.035],smoke:[.025,.068,0,.025],knife:[.016,.12,0,.014],bayonet:[.016,.15,0,.015],
-  ifak:[.04,.06,0,.065],tourniquet:[.017,.05,0,.02],radio:[.04,.125,-.01,.045],handset:[.016,.052,0,.026],canteen:[.042,.085,0,.045],
+  ifak:[.04,.06,0,.065],tourniquet:[.017,.05,0,.02],radio:[.04,.125,-.01,.045],handset:[.016,.052,0,.026],
+  /* (Press to talk 7.415) a headset's switch: a flat pack two fingers wide and three long, a button for each set (EST) */
+  ptt:[.012,.03,0,.024],lamp:[.026,.105,0,.028],canteen:[.042,.085,0,.045],
   charge:[.04,.07,0,.06],flare:[.015,.08,0,.015],spade:[.022,.19,-.012,.062],gp:[.04,.07,0,.06],pmag:[.017,.055,0,.021],
   /* (Using it 7.233) a dump pouch: a cloth bag on the belt that takes the empty magazines, folded shut on its own snap when
      there are none (EST: 10 cm wide, 15 cm deep, 7 cm through half open with two or three magazines in it) */
@@ -89,7 +91,9 @@ const OM: any=S.outfitModel={on:true,
   grenadeL:{m:'side',th:1.05,u:.55,step:.42},grenadeR:{m:'side',th:-1.05,u:.55,step:-.42},
   sheath:{m:'front',l:.165,u:.62},
   tq:{m:'strap',l:-.085,du:-.035},
-  handset:{m:'strap',l:.085,du:-.008,hang:.35},
+  /* (Press to talk 7.415) by what he has there: a handset hung by its clip, or a headset's switch clipped flat to the strap,
+     its middle where the handset's is, so the hand goes to the one place for either (hands.ts's site) */
+  handset:{handset:{m:'strap',l:.085,du:-.008,hang:.35},ptt:{m:'strap',l:.085,du:-.055}},
   radio:{pack:{m:'pack',at:'lid'},bare:{m:'back',l:.065,u:.72}},
   pack:{charge:{pack:{m:'pack',at:'in'},bare:{m:'back',l:-.065,u:.76,gp:true}},
    /* (A mate's hands 7.251) a medic's bag opens down its side, not across its top: a hand behind him meets its zip at the
@@ -104,6 +108,8 @@ const OM: any=S.outfitModel={on:true,
   /* (Using it 7.233) the dump pouch on his support-side hip, where the hand that strips the empty out of the well finds it
      going down; the flares' pouch, which rode beside his pistol's magazines, at the front of his belt on his firing side */
   dump:{m:'belt',th:1.62},
+  /* (By their own light 7.422) an old torch by its clip on his left strap, where a man with no radio has nothing (lamp-kit.ts) */
+  lampStrap:{m:'strap',l:.085,du:-.012,hang:.85},
   flareBelt:{m:'belt',th:-.87}},
  stats:{geoms:0,places:0}};
 {const L=S.livingSwitches||(S.livingSwitches=[]);if(!L.includes('outfitModel'))L.push('outfitModel');}
@@ -249,7 +255,7 @@ const mk=(f: number,l: number,u: number,yaw: number,o?: any)=>Object.assign({f,l
 const sizeOf=(kind: any)=>OM.size[kind]||OM.size.gp;
 /* the kind of thing a site holds when the asker does not say (a hand reaching to it) */
 const SITE_KIND: any={radio:'radio',handset:'handset',tq:'tourniquet',ifak:'ifak',canteen:'canteen',etool:'spade',sheath:'knife',pack:'charge',pouchBelt:'pmag',grenadeL:'grenade',grenadeR:'grenade',
- dump:'dump',flareBelt:'flare',aidBag:'ifak'};
+ dump:'dump',flareBelt:'flare',aidBag:'ifak',lampStrap:'lamp'};
 function specOf(G: any,site: string,kind: any){
  let L=OM.layout[site];if(!L)return null;
  if(L.pack||L.bare)return G.pk?L.pack:L.bare;
@@ -508,7 +514,7 @@ function tally(u: any,sim: any,rec: any){
   add('dump pouch','pouch','belt',1,KG.pouch.dump);
   const D=u.dumped;if(D&&D.length){let k=0;for(const m of D)k+=magKg(m.w||pid,0,m.size|0);add('empty magazines (dump pouch)','mag','belt',D.length,k);}
  }
- if(u.radio===true)add('radio and handset','radio',pack?'pack':'back',1,KG.radio+KG.handset+(pack?0:KG.pouch.radio));
+ if(u.radio===true)add(S.talkKitOf&&S.talkKitOf(u,sim).headset?'radio and headset':'radio and handset','radio',pack?'pack':'back',1,KG.radio+KG.handset+(pack?0:KG.pouch.radio));
  if(u.charges>0)add('charges','charge',pack?'pack':'back',u.charges,u.charges*KG.charge+(pack?0:KG.pouch.gp));
  const F=u.flareKit;let nf=0;if(F)for(const k in F)nf+=+F[k]||0;
  if(nf>0)add('flares','flare','belt',nf,nf*KG.flare);

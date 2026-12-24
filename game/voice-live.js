@@ -228,7 +228,9 @@ VL.radioOf=function(s     ,u     ,opt     ){
    }
   }
   else{
-   if(ear&&/^(electronic|inear|crew|aircrew)$/.test(ear.kind))mic='boom';
+   /* (Press to talk 7.415) a man with a headset talks into its boom, whatever is in his ears */
+   const TK=S&&S.talkKitOf?S.talkKitOf(u,s):null;
+   if(TK&&TK.headset||ear&&/^(electronic|inear|crew|aircrew)$/.test(ear.kind))mic='boom';
    const VO=root.CinderVoicesOut;openDb=Math.max(F.radio.street,VO&&VO.noiseAt&&s?VO.noiseAt(s,u.x,u.y):0);
   }
  }

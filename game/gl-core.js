@@ -268,7 +268,15 @@ uniform vec3 uAmbAdd;
 uniform float uAmbLux;          // the sky's own light, lux
 uniform int uLightCount;
 uniform vec4 uLightPos[16];     // xyz, reach metres
-uniform vec4 uLightCol[16];     // rgb candela; w: 0 a light every way, else a beam's line (lightBeam)
+uniform vec4 uLightCol[16];     // rgb candela; w: 0 a light every way, 1 a beam (lightBeam), 2 + s a beam with a lens of its own (uBeamM)
+/* (By their own light 7.422) the beams: each its lamp's line and what kind it is, and its law's numbers (beams.ts, gl-world.ts lights) */
+uniform vec4 uBeamD[16];        // its line (a unit vector); w: 0 a mirror's beam (its rings' depth in the fraction), 1 a dipped pair, 2 a pool's light back, 3 the same in a room
+uniform vec4 uBeamK[16];        // a mirror's: 1/al, n, the spill over the middle, the rim's edge (rad); a headlamp's: its hull's nose up, and its right side up (deg); a pool's: the box it lights
+uniform vec4 uDip[3];           // the dipped beam's figures (traffic.ts lamps): its edge (deg), how soft, its climb at the kerb and the most of it; the hot spot's share, width and fall, the flood's width; its fall, the stray, its fall and width
+uniform mat4 uBeamM[4];         // the lenses of the beams that throw shadows of their own (gl-world.ts beamMapsDraw)
+uniform vec4 uBeamT[8];         // each: its square's corner and side in the depth texture (texels), metres a texel a metre off; the lamp's face (m), the lens's depth law (A, B), which light
+uniform float uBeamB;           // the air's extinction, 1/m (beams.ts airOf)
+uniform ivec4 uBeamQ;           // how many such lenses; how many looks for what stands between, and through how much of a soft edge (never known to the compiler, which would write each out)
 /* (In the flash) what a flash hands round the room it is in, off the walls: lux everywhere in the room's box (x0, y0,
    x1, y1), up to the top of its walls (w), two rooms at most (gl-world.js lights) */
 uniform vec4 uFill[2];
@@ -528,14 +536,35 @@ vec3 staticLux(vec3 p,vec3 n){
  if(outer>.5){float m=t.r+t.g+t.b;if(m>1e-5)t.rgb*=1.-clamp(t.a/m,0.,1.);}
  return t.rgb+lamp;
 }
-/* (In the flash) A beam (a man's weapon light): its line packed into the light's fourth number as its bearing and its
-   height in tenths of a degree, 1 + a + 3601 e (exact in a float), and the battle's own law for how it falls off the line
-   (power.js torchLux): all of it on the line, none 20 degrees off it (cos 0.94), straight between. */
-float lightBeam(float w,vec3 l){
- if(w<.5)return 1.;
- float k=w-1.,ei=floor(k/3601.),ai=k-ei*3601.,A=radians(ai*.1),E=radians(ei*.1-90.);
- vec3 D=vec3(cos(E)*cos(A),cos(E)*sin(A),sin(E));
- return clamp((dot(-l,D)-.94)/.06,0.,1.);
+/* (By their own light 7.422) A BEAM, of any lamp: the battle's own law (beams.ts candela) at the angle th the point stands off its
+   line, as a share of its middle's candela:
+     q = 1 / (1 + (th / al)^n)^4: the hot spot and the corona round it, blurred by the mirror's face
+     + the spill: the bare lamp's light, out to its rim's shadow
+   In the corona fewer of the mirror's pieces show the lamp, and those its edge, where the phosphor is seen aslant: a
+   shade warmer (EST). A filament's coils in a smooth mirror leave rings. (l: from the point to the light.) */
+vec3 beamSpill(int i,float th,float c){
+ vec4 K=uBeamK[i];if(K.z<=0.||th>=K.w)return vec3(0.);
+ float e=clamp((K.w-th)/(K.w*.131),0.,1.);return vec3(1.03,1.,.92)*(K.z*c*e*e*(3.-2.*e));
+}
+vec3 lightBeam(int i,vec3 l){
+ if(uLightCol[i].w<.5)return vec3(1.);
+ vec4 D=uBeamD[i],K=uBeamK[i];
+ if(D.w>1.5)return vec3(max(0.,-dot(l,D.xyz)));
+ if(D.w>.995){
+  /* a headlamp (traffic.ts beamCd): x degrees to its right, d under the flood's edge, c under the hot spot's, which climbs at the kerb */
+  float f=-(l.x*D.x+l.y*D.y);if(f<1e-5)return vec3(0.);
+  float a=atan(l.x*D.y-l.y*D.x,f),x=degrees(a),q=x*x;
+  float d=uDip[0].x+K.x*cos(a)+K.y*sin(a)-degrees(atan(-l.z,length(l.xy))),c=d+clamp(x*uDip[0].z,0.,uDip[0].w);
+  float s=smoothstep(-uDip[0].y,uDip[0].y,d),t=smoothstep(-uDip[0].y,uDip[0].y,c);
+  return vec3(uDip[2].y*exp(min(c,0.)/uDip[2].z-q/(uDip[2].w*uDip[2].w))*(1.-t)
+   +uDip[1].x*exp(-max(c,0.)/uDip[1].z-q/(uDip[1].y*uDip[1].y))*t+(1.-uDip[1].x)*exp(-max(d,0.)/uDip[2].x-q/(uDip[1].w*uDip[1].w))*s);
+ }
+ float c=-dot(l,D.xyz);if(c<=0.)return vec3(0.);
+ float th=atan(length(cross(l,D.xyz)),c);
+ float y=1.+pow(th*K.x,K.y);y*=y;float q=max(0.,1./(y*y)-2.4414e-4)*1.000244;   // (its last 4,096th taken off, so that it ends)
+ if(q<=0.&&th>=K.w)return vec3(0.);
+ if(D.w>0.)q*=1.+D.w*sin(th*K.x*17.)*min(1.,th*K.x*1.6);
+ return mix(vec3(1.07,.99,.78),vec3(1.),q)*q+beamSpill(i,th,c);
 }
 /* The flashes, fires, flares and beams on a point: candela over the distance squared, by the cosine of how the face is
    turned to each. wrap: cloth on a man takes the light a little round its folds (a wrapped cosine, (n.l + w)/(1 + w):
@@ -566,29 +595,102 @@ float flashShadow(vec3 p,vec3 n){
  for(int k=0;k<4;k++){ivec2 c=clamp(b+ivec2(k%2,k/2),ivec2(0),ivec2(Si-1))+oo;s[k]=zd<=texelFetch(uFlashMap,c,0).r?1.:0.;}
  return mix(mix(s[0],s[1],fr.x),mix(s[2],s[3],fr.x),fr.y);
 }
+/* (By their own light 7.422) A BEAM'S OWN SHADOWS. The world drawn in depth from the lamp through one lens as wide as its beam, in
+   a square of the flash's texture (gl-world.ts beamMapsDraw). A lamp has a face, so a shadow has a soft edge: what stands
+   at wb throws on what is at w an edge R (w - wb) / wb either side of its line, R the face's radius: a hand's breadth on
+   the far wall from a man close by the lamp, a line's width from one close by the wall. So what stands between is
+   looked for first, then that much of the lens looked through. */
+/* (-1 where the point is outside its lens: a searchlight's spill, which the march over the occluders' heights answers for) */
+float beamLit(int s,vec3 p){
+ vec4 q=uBeamM[s]*vec4(p,1.);if(q.w<=.03)return 1.;
+ vec3 c=q.xyz/q.w;if(max(abs(c.x),abs(c.y))>=1.)return -1.;if(c.z>=1.)return 1.;
+ if(c.z<-1.)return uBeamT[s*2+1].x<0.?0.:1.;          // (a wide mirror's beam goes as from a point behind its face: nothing behind the face is in it)
+ vec4 T=uBeamT[s*2];
+ return c.z*.5+.5<=texelFetch(uFlashMap,ivec2(T.xy+(c.xy*.5+.5)*T.z),0).r?1.:0.;
+}
+float beamShadow(int s,vec3 p,vec3 n){
+ vec4 T=uBeamT[s*2],U=uBeamT[s*2+1];
+ float w0=(uBeamM[s]*vec4(p,1.)).w;if(w0<=.03)return 1.;
+ float tx=w0*T.w;                                       // metres a texel covers here
+ vec4 q=uBeamM[s]*vec4(p+n*(1.7*tx+.008),1.);
+ vec3 c=q.xyz/q.w;if(max(abs(c.x),abs(c.y))>=1.)return -1.;if(c.z>=1.)return 1.;
+ if(U.x<0.){if(c.z<-1.)return 0.;U.x=-U.x;}
+ float zd=c.z*.5+.5;vec2 t=(c.xy*.5+.5)*T.z,lo=vec2(0.),hi=vec2(T.z-1.);
+ /* turned by a number of the place's own, so its grain stays on the wall as the eye moves */
+ float a=6.2832*fract(52.9829189*fract(dot(floor(p*256.),vec3(.06711056,.00583715,.0437153))));
+ vec2 r=vec2(cos(a),sin(a)),d=r;mat2 G=mat2(-.7373688,.6754903,-.6754903,-.7373688);   // (the golden angle's turn)
+ float far=clamp(U.x*4./tx,2.,14.),zb=0.,nb=0.;
+ for(int k=0;k<uBeamQ.y;k++){float z=texelFetch(uFlashMap,ivec2(clamp(t+d*far*sqrt((float(k)+.5)/float(uBeamQ.y)),lo,hi)+T.xy),0).r;if(z<zd){zb+=z;nb+=1.;}d=G*d;}
+ if(nb<.5)return 1.;
+ float wb=U.z/(zb/nb*2.-1.-U.y),e=clamp(U.x*max(q.w-wb,0.)/max(wb,.05)/tx,.9,18.),l=0.,m=0.;
+ /* a sharp edge by the sixteen texels round the point, weighed by where it falls among them; a soft one by as many looks over its width */
+ bool sharp=e<1.6;vec2 g=t-.5,b=floor(g),f=g-b;d=r;
+ for(int k=0;k<uBeamQ.z;k++){
+  float x=float(k%4),y=float(k/4),w=sharp?(x<.5?1.-f.x:x>2.5?f.x:1.)*(y<.5?1.-f.y:y>2.5?f.y:1.):1.;
+  vec2 o=sharp?b+vec2(x-.5,y-.5):t+d*e*sqrt((float(k)+.5)/float(uBeamQ.z));
+  l+=zd<=texelFetch(uFlashMap,ivec2(clamp(o,lo,hi)+T.xy),0).r?w:0.;m+=w;d=G*d;
+ }
+ return l/m;
+}
+/* (By their own light 7.422) WATER ON A SURFACE is a poor mirror looked straight down on and a good one looked along (Schlick's rise from
+   .02), and what it lies on breaks it up: its faces stand tilted by about a (.3 a wet road's film, .08 standing water or ice, EST). So a man's
+   own lamp goes on up a wet road and leaves it dark, and one that faces him lays a long streak down it. Trowbridge and
+   Reitz's faces, Smith's shading of one by another; D's 1 / pi goes against the picture's pi (it counts light as a white face gives it back).
+   gFilm how much of the surface has a film on it, gSlick how much of it standing water: the ground's shader says (roadWater). */
+float gFilm=1.,gSlick=0.;
+float wetFace(vec3 n,vec3 l,vec3 V,float a){
+ float nl=dot(n,l),nv=max(dot(n,V),.02);if(nl<=0.)return 0.;
+ vec3 h=normalize(l+V);float nh=max(dot(n,h),0.),a2=a*a,q=nh*nh*(a2-1.)+1.;
+ return nl*a2/(q*q)*.5/(nl*sqrt(nv*nv*(1.-a2)+a2)+nv*sqrt(nl*nl*(1.-a2)+a2))*(.02+.98*pow(1.-max(dot(V,h),0.),5.));
+}
+float wetShine(vec3 p,vec3 n,vec3 l){
+ vec3 V=dot(uHaze.xyz,uHaze.xyz)>0.?normalize(uHaze.xyz-p):uView;
+ return (gFilm>0.?gFilm*(1.-gSlick)*wetFace(n,l,V,.3):0.)+(gSlick>0.?gSlick*wetFace(n,l,V,.08):0.);
+}
 vec3 pointLuxW(vec3 p,vec3 n,float specSurf,bool surface,float wrap){
+ bool wet=specSurf>1.5&&uLookFx.x>.5&&uLook.w>0.;
  vec3 sum=vec3(0.);
  for(int i=0;i<16;i++){
   if(i>=uLightCount)break;
   vec4 L=uLightPos[i];
   vec3 d=L.xyz-p;float d2=dot(d,d);
-  if(d2>=L.w*L.w)continue;
+  if(d2>=L.w*L.w||uLightCol[i].w>1.5)continue;
   float dist=sqrt(d2)+.001;vec3 l=d/dist;
   float c=surface?(dot(n,l)+wrap)/(1.+wrap):.8;
   if(c<=0.)continue;
-  float b=lightBeam(uLightCol[i].w,l);
-  if(b<=0.)continue;
+  vec3 b=lightBeam(i,l);
+  if(b.r+b.g<=0.)continue;
+  /* (By their own light 7.422) a pool lights the box it is given (its room, else the open air round it) */
+  if(uLightCol[i].w>.5){if(uBeamD[i].w>1.5){vec4 X=uBeamK[i];if(p.x<X.x||p.y<X.y||p.x>X.z||p.y>X.w)continue;}else b*=exp(-uBeamB*dist);}
   /* (In the flash) the light with a depth cube is shadowed by it (and by the occluders' march too where the structures
-     were too many to draw into it); the rest by the march as before */
-  if(surface){
+     were too many to draw into it); the rest by the march as before; a beam with a lens of its own below */
+  if(surface&&uBeamD[i].w<2.5){
    if(uFlashOn.x>.5&&i==int(uFlashOn.y)){
     if(uFlashOn.z<.5&&occluded(p+n*.06,L.xyz)>.5)continue;
-    b*=flashShadow(p,n);if(b<=0.)continue;
+    b*=flashShadow(p,n);if(b.r+b.g<=0.)continue;
    }else if(occluded(p+n*.06,L.xyz)>.5)continue;
   }
   float e=c/max(d2,.25);
-  if(specSurf>0.){vec3 h=normalize(l+uView);e+=pow(max(0.,dot(n,h)),specSurf>1.5?48.:24.)*(specSurf>1.5?1.2:.5)/max(d2,.25);}
+  if(wet)gLookAdd+=uLightCol[i].rgb*b*uLookLux*(wetShine(p,n,l)/max(d2,.25));
+  else if(specSurf>0.){vec3 h=normalize(l+uView);e+=pow(max(0.,dot(n,h)),specSurf>1.5?48.:24.)*(specSurf>1.5?1.2:.5)/max(d2,.25);}
   sum+=uLightCol[i].rgb*e*b;
+ }
+ /* (By their own light 7.422) the beams with lenses of their own */
+ for(int s=0;s<uBeamQ.x;s++){
+  int i=int(uBeamT[s*2+1].w);vec4 L=uLightPos[i];
+  vec3 d=L.xyz-p;float d2=dot(d,d);
+  if(d2>=L.w*L.w)continue;
+  vec3 l=d/(sqrt(d2)+.001);float c=surface?(dot(n,l)+wrap)/(1.+wrap):.8;
+  if(c<=0.)continue;
+  vec3 b=lightBeam(i,l);if(b.r+b.g<=0.)continue;
+  b*=exp(-uBeamB*sqrt(d2));
+  float k=surface?beamShadow(s,p,n):beamLit(s,p);
+  if(k<0.)k=surface&&occluded(p+n*.06,L.xyz)>.5?0.:1.;
+  if(k<=0.)continue;
+  float e=c/max(d2,.25);
+  if(wet)gLookAdd+=uLightCol[i].rgb*b*uLookLux*(k*wetShine(p,n,l)/max(d2,.25));
+  else if(specSurf>0.){vec3 h=normalize(l+uView);e+=pow(max(0.,dot(n,h)),specSurf>1.5?48.:24.)*(specSurf>1.5?1.2:.5)/max(d2,.25);}
+  sum+=uLightCol[i].rgb*e*b*k;
  }
  return sum;
 }
@@ -623,8 +725,9 @@ vec3 metalLux(vec3 p,vec3 n,float gloss){
   if(d2>=L.w*L.w)continue;
   vec3 l=d/(sqrt(d2)+.001);
   if(dot(n,l)<=0.)continue;
-  float b=lightBeam(uLightCol[i].w,l);if(b<=0.)continue;
-  if(occluded(p+n*.06,L.xyz)>.5)continue;
+  vec3 b=lightBeam(i,l);if(b.r+b.g<=0.)continue;
+  int own=int(uLightCol[i].w)-2;
+  if(own>=0){b*=abs(beamLit(own,p+n*.03));if(b.g<=0.)continue;}else if(occluded(p+n*.06,L.xyz)>.5)continue;
   vec3 h=normalize(l+V);float nh=max(0.,dot(n,h)),vh=max(0.,dot(V,h));
   float F=.6+.4*pow(1.-vh,5.);
   sum+=uLightCol[i].rgb*F*pow(nh,gloss)*(gloss+8.)/25.13/max(d2,.25)*b;
@@ -756,6 +859,7 @@ uniform vec4 uLift[16];               // x0, y0, x1, y1 of a lifted building, wi
 uniform vec4 uLiftZ[16];              // its cut (world height), its index, unused, unused
 uniform vec4 uLiftOn;                 // how many are lifted, roofs drawn (1) or not (0), unused, unused
 out vec3 vPos;out vec3 vNormal;out vec2 vUV;out vec4 vColor;flat out vec4 vMat;out float vCut;
+invariant gl_Position;                // to the last bit the same place in both programs that use it (FIRST_FS)
 void main(){
  vec3 p=aPos;vec2 uv=aUV;vCut=0.;
  vNormal=aNormal;vColor=aColor;vMat=aMat;
@@ -1602,6 +1706,13 @@ void main(){
  if(glassy){float T2=vMat.y>.3?.017:.023;oc/=1.-T2;oa*=1.-T2;}
  outColor=vec4(oc,oa);
 }`;
+/* (Already fought 7.407) The structures' distances and no colour (gl-world.ts wallsFirst): their own vertex shader, and
+   nothing to work out at a point. Standing corn (material 13) is left out, for points of it are let through (every
+   discard in MESH_FS is the corn's), and a distance put down here would hide what shows there. */
+const FIRST_FS=`#version 300 es
+precision highp float;
+flat in vec4 vMat;
+void main(){if(abs(vMat.x*255.-13.)<.5)discard;}`;
 
 /* Terrain: the seeded district texture on a height field. The relief tint the 2D renderer
    applied cell by cell — cool on slopes facing one way, pale on the others — is a lambert term
@@ -1763,7 +1874,7 @@ bool roadAt(vec2 p,out float across,out float along,out vec4 info,out vec2 side)
 /* in a lane: how far into a wheel track (two, 1.6 m apart about the lane's middle), and the oil line between them */
 vec2 roadWear(float a,float s,vec4 info){float hw=info.x,lanes=info.w,lc=lanes>1.5?sign(a)*hw*.5:0.,la=a-lc;
  return vec2(exp(-pow((abs(la)-.8)/.24,2.)),exp(-pow(la/.2,2.))*smoothstep(.35,.6,tn(vec2(s*.7,lc*3.+1.))));}
-vec3 roadWater(vec3 c,float w){vec3 E=dot(uHaze.xyz,uHaze.xyz)>0.?normalize(uHaze.xyz-vPos):uView;float fr=.05+.8*pow(1.-clamp(E.z,0.,1.),5.);return mix(c,mix(c*.58,uSky*.85,fr),w);}
+vec3 roadWater(vec3 c,float w){gSlick=max(gSlick,min(w,1.));vec3 E=dot(uHaze.xyz,uHaze.xyz)>0.?normalize(uHaze.xyz-vPos):uView;float fr=.05+.8*pow(1.-clamp(E.z,0.,1.),5.);return mix(c,mix(c*.58,uSky*.85,fr),w);}
 /* (The motorway) A motorway's carriageways in their lanes (motorway.ts: the cross-section, MW's numbers, kept here as
    constants): the central reserve's hard strip each side of its barrier, three lanes of 3.65 m each way, the hard
    shoulder. Paved in concrete laid in slabs: a joint across each lane every 4.5 m (staggered lane to lane, as the paver's
@@ -2458,7 +2569,8 @@ void main(){
  float relief=clamp(dot(n.xy,vec2(.7071,-.7071))*1.6,-1.,1.);
  base=relief<0.?mix(base,vec3(.32,.40,.49),-relief*.075):mix(base,vec3(1.),relief*.05);
  if(uLook.w>0.)base=lookFace(base,vPos,n);   // the duel's sun on the slopes, and its shadows
- vec3 lit=finish(base,sceneLux(vPos,n,uWet>0.?2.:0.));
+ gFilm=uWet>0.?gRoad?1.:.12:0.;                 // (grass and earth hold little of a film)
+ vec3 lit=finish(base,sceneLux(vPos,n,uWet>0.||gSlick>.01?2.:0.));
  /* (the meadow) and lit as the blades are (ground-life.js: the light a body has there, whichever way it faces), so that
     the grass's top far off goes on from the blades nearer as one meadow */
  if(mw>0.){
@@ -2656,7 +2768,7 @@ void main(){
   if(d2>=L.w*L.w)continue;
   vec3 l=d*inversesqrt(max(d2,1e-6));
   if(dot(n,l)<=0.)continue;
-  float b=lightBeam(uLightCol[i].w,l);if(b<=0.)continue;
+  vec3 b=lightBeam(i,l);if(b.r+b.g<=0.)continue;
   Lr+=uLightCol[i].rgb*b/max(d2,.25)*uLookLux*GK*exp(-2.*GK*(1.-dot(r,l)));
  }
  /* the pane: both faces, each polarisation */
@@ -3118,11 +3230,22 @@ layout(location=1)in vec4 iPos;          // xyz, radius metres
 layout(location=2)in vec4 iColor;
 layout(location=3)in vec4 iParam;        // kind, squash, inner (ring/hole), rotation
 uniform mat4 uMVP;uniform vec2 uViewport;uniform float uPxPerMetre;uniform float uPersp;uniform float uNearW;
+precision mediump int;                   // as a fragment shader has it: a uniform of both must be of one precision
+${LIGHT_GLSL}
 out vec2 vLocal;out vec4 vColor;flat out vec4 vParam;out vec3 vWorld;
+/* (Already fought 7.407) What is the same all over a puff, since it is taken at its middle: the lamps' and flares' light on
+   it, how much of the sun and of the day reach it, and the air between it and the eye. Worked out here, four times a puff,
+   where every pixel of it had worked it out again: a village at night has two thousand puffs over it, sixty deep. */
+flat out vec3 vLux;flat out vec3 vDay;flat out vec4 vAir;
 void main(){
  vec4 c=uMVP*vec4(iPos.xyz,1.);vWorld=iPos.xyz;
- vLocal=aCorner;vColor=iColor;vParam=iParam;
+ vLocal=aCorner;vColor=iColor;vParam=iParam;vLux=vec3(0.);vDay=vec3(1.);vAir=vec4(0.);
  if(uPersp>.5&&c.w<uNearW){gl_Position=vec4(2.,2.,2.,1.);return;}
+ if(iParam.x<.5||iParam.x>4.5){
+  vLux=bodyLux(iPos.xyz)*1.2;vDay=vec3(cloudSunT(iPos.xyz),gDF,gSunT);
+  if(uLook.w>0.)vAir=vec4(lookSky(normalize(iPos.xyz-uHaze.xyz+vec3(0.,0.,1e-4))),1.-exp(-lookAir(iPos.xyz)));
+  else vAir=vec4(uSky,uHaze.w<=0.?0.:1.-exp(-distance(iPos.xyz,uHaze.xyz)*uHaze.w));
+ }else vAir.a=hazeFade(iPos.xyz);
  float pxm=uPersp>.5?uPxPerMetre/c.w:uPxPerMetre;
  float r=max(1.,iPos.w*pxm);
  float cs=cos(iParam.w),sn=sin(iParam.w);
@@ -3133,7 +3256,7 @@ void main(){
 }`;
 const PART_FS=`#version 300 es
 precision highp float;
-in vec2 vLocal;in vec4 vColor;flat in vec4 vParam;in vec3 vWorld;
+in vec2 vLocal;in vec4 vColor;flat in vec4 vParam;in vec3 vWorld;flat in vec3 vLux;flat in vec3 vDay;flat in vec4 vAir;
 uniform float uTime;
 uniform vec3 uCamR;uniform vec3 uCamU;   // the eye's right and up in the world (One light: a puff's roundness)
 ${LIGHT_GLSL}
@@ -3141,8 +3264,21 @@ out vec4 outColor;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
-/* a puff's lumps: three sizes of eddy, each half the last and carrying less (0 to 1, a half on the average) */
-float lump(vec2 q){return noise(q)*.55+noise(q*2.3+7.1)*.3+noise(q*4.9-3.3)*.15;}
+/* that noise at p, a step s to its right and a step s above it (s under one). The three mostly lie between the same four points
+   of the grid, so each point is hashed once, and two more only where the step passes over into the next square: the same
+   numbers for two fifths of the work, which is most of what a puff's pixel costs. */
+vec3 noise3(vec2 p,float s){
+ vec2 i=floor(p),f=fract(p),u=f*f*(3.-2.*f);
+ float a=hash(i),b=hash(i+vec2(1,0)),c=hash(i+vec2(0,1)),d=hash(i+vec2(1,1)),lo=mix(a,b,u.x),hi=mix(c,d,u.x);
+ vec2 g=f+s,o=step(1.,g);g-=o;g=g*g*(3.-2.*g);
+ vec3 r=vec3(mix(lo,hi,u.y),0.,0.);
+ if(o.x<.5)r.y=mix(mix(a,b,g.x),mix(c,d,g.x),u.y);else r.y=mix(mix(b,hash(i+vec2(2,0)),g.x),mix(d,hash(i+vec2(2,1)),g.x),u.y);
+ if(o.y<.5)r.z=mix(lo,hi,g.y);else r.z=mix(hi,mix(hash(i+vec2(0,2)),hash(i+vec2(1,2)),u.x),g.y);
+ return r;
+}
+/* a puff's lumps, there and a step e either way: three sizes of eddy, each half the last and carrying less (0 to 1, a half on
+   the average) */
+vec3 lump3(vec2 q,float e){return noise3(q,e)*.55+noise3(q*2.3+7.1,e*2.3)*.3+noise3(q*4.9-3.3,e*4.9)*.15;}
 void main(){
  float d=length(vLocal);
  if(d>1.)discard;
@@ -3157,13 +3293,14 @@ void main(){
      lumps. Because of the exponential, thick smoke is solid with hard-edged lumps (a white rope) and the same puff
      spread thin is wisps: nothing here says which, only tau. The lumps' slope tilts the face the light falls on. */
   vec2 q=vLocal*1.7+vec2(vParam.w*3.1,-vParam.w*1.7);float e=.09;
-  float n0=lump(q),nx=lump(q+vec2(e,0.)),ny=lump(q+vec2(0.,e));
-  float m=.2+1.6*n0;
+  vec3 L=lump3(q,e);
+  float m=.2+1.6*L.x;
   /* (Bursts) drawn wide (kind 5.5): the disc reaches out to where even the middle's depth has fallen to a fiftieth,
-     kw sigmas (gl-world.js smokeWide, the same sum), so a thick puff ends at its lumps and not at the disc's rim */
+     kw sigmas (gl-world.js smokeWide, the same sum), so a thick puff ends at its lumps and not at the disc's rim.
+     (Sparks) that last fiftieth goes in the outer fifth of the disc: cut there it was a thin hoop on a clear sky */
   float kw=fract(kind)>.25?max(2.,sqrt(2.*log(max(vParam.z,1.)/.02))):2.;
-  a=1.-exp(-vParam.z*exp(-.5*kw*kw*d*d)*m*m);
-  bump=vec2(n0-nx,n0-ny)*(2.2/e)*.09;
+  a=1.-exp(-vParam.z*exp(-.5*kw*kw*d*d)*(1.-smoothstep(.8,1.,d))*m*m);
+  bump=(L.x-L.yz)*(2.2/e)*.09;
   wrap=mix(1.,.3,clamp(vParam.z*.5,0.,1.));
  }
  if(kind<.5){               // 0 soft: smoke, dust, mist — lit by the ambient
@@ -3180,10 +3317,10 @@ void main(){
        to its shade; and the lamps' and flares' light (bodyLux) joins as light, so the smoke by a burning flare is lit
        by it, strongly at a few metres and hardly at thirty */
     vec3 n=normalize(uCamR*(vLocal.x+bump.x)+uCamU*(vLocal.y+bump.y)+normalize(uHaze.xyz-vWorld)*sqrt(max(0.,1.-d*d)));
-    gLookE=lookIrrOne(n,clamp((dot(n,uLookSun.xyz)+wrap)/(1.+wrap),0.,1.)*cloudSunT(vWorld));
+    gLookE=lookIrrOne(n,clamp((dot(n,uLookSun.xyz)+wrap)/(1.+wrap),0.,1.)*vDay.x);
    }else c*=mix(uLookDown,uLookUp,.6)+uLookSunCol*.45;   // and by the duel's sky and sun
   }
-  c=finish(c,bodyLux(vWorld)*1.2);
+  gDF=vDay.y;gSunT=vDay.z;c=finish(c,vLux);
  }else if(kind<1.5){         // 1 glow: emissive, additive
   a=1.-d;a=a*a*(3.-2.*a);
  }else if(kind<2.5){         // 2 ring: a band between inner and 1
@@ -3199,7 +3336,8 @@ void main(){
   a=1.-smoothstep(.75,1.,d);
  }
  a*=vColor.a;
- if(kind<.5||kind>4.5)c=haze(c,vWorld);else a*=hazeFade(vWorld);
+ /* the air before it (haze and hazeFade, by what the corners say) */
+ if(kind<.5||kind>4.5)c=uLook.w>0.&&uLookFx.x>.5?lookEnc(mix(lookLin(c),vAir.rgb,vAir.a)):mix(c,vAir.rgb,vAir.a);else a*=vAir.a;
  outColor=vec4(c*a,a);
 }`;
 
@@ -3530,6 +3668,15 @@ class Batch{
   }
   return(this.count++)*this.stride;
  }
+ /* room for n more at once, and where they begin */
+ many(n        ){
+  while(this.count+n>this.cap){
+   this.cap*=2;
+   const f=new Float32Array(this.cap*this.stride);f.set(this.f);
+   this.f=f;this.u=new Uint32Array(f.buffer);
+  }
+  const o=this.count*this.stride;this.count+=n;return o;
+ }
  upload(){
   const gl=this.gl,bytes=this.count*this.stride*4;
   gl.bindBuffer(gl.ARRAY_BUFFER,this.buf);
@@ -3592,6 +3739,7 @@ function create(canvas     ){
  if(!gl)return null;
  const programs={
   mesh:program(gl,MESH_VS,MESH_FS,'mesh'),
+  first:program(gl,MESH_VS,FIRST_FS,'first'),
   terrain:program(gl,TERRAIN_VS,TERRAIN_FS,'terrain'),
   box:program(gl,BOX_VS,BOX_FS,'box'),
   /* (Glass and windows) the same boxes, as glass */
@@ -3628,7 +3776,7 @@ function create(canvas     ){
  return{gl,programs,quad,segQuad,cube,cubeIndex,cubeIdx:new Uint16Array(cubeIdx)};
 }
 
-window.CinderGLCore={create,program,programNow,programBegin,programsLeft,programsDone,Batch,instancedVAO,cameraMatrix,packColour,rgba,unpack,shadePacked,LIGHT_GLSL,GUST_GLSL,CROWN_GLSL,SWARD_TONE_GLSL,OPEN_GLSL,TRAIL_GLSL,CAMO_GLSL,
+window.CinderGLCore={BOX_VS,create,program,programNow,programBegin,programsLeft,programsDone,Batch,instancedVAO,cameraMatrix,packColour,rgba,unpack,shadePacked,LIGHT_GLSL,GUST_GLSL,CROWN_GLSL,SWARD_TONE_GLSL,OPEN_GLSL,TRAIL_GLSL,CAMO_GLSL,
  /* the limbs' and balls' vertex shaders, for the duel's sun's depth map (gl-world.js SUNMAP: the men as the sun sees them) */
  SEG_VS,DISC_VS,
  /* (Dressed) and the tapered segment's cut, for those maps' own fragment shaders */

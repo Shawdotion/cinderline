@@ -116,6 +116,26 @@
     return day0 + (want === 'night' ? 1 : want === 'dusk' ? 6 : 11) * 3600;
   }
 
+  /* (As dark as it is 7.421) The setup can ask for the night's moon (NIGHT SKY, night-light.ts): the same place and season, on the
+     nearest night, at the hour nearest the one drawn, whose moon is as asked. The moon goes round in thirty days, so a
+     fortnight either way has it, or the nearest to it that season has; and asked for cloud, the nearest of those nights that
+     is overcast by the sky's own weather there, where a dry country in its dry season may have none. */
+  function moonNight(lat: number, lon: number, tt: number): number {
+    const N = root.CinderNightLight, want = S.settings && S.settings.nightSky;
+    if (!N || !N.model.on || !N.model.skies[want] || lightOf(T.sun(lat, lon, tt).elev) !== 'night') return tt;
+    const K = root.CinderSky, over = N.model.skies[want].deck && K && K.clouds;
+    let best = tt, off = Infinity;
+    for (let k = 0; k < 31; k++) for (let h = 0; h < 17; h++) {
+      const x = tt + (k & 1 ? 1 : -1) * ((k + 1) >> 1) * DAY + (h & 1 ? 1 : -1) * ((h + 1) >> 1) * 3600;
+      if (T.sun(lat, lon, x).elev > -12) continue;
+      const o = N.moonOff(T.moon(lat, lon, x), want);
+      if (o >= off || o > 0 && over) continue;
+      const c = over ? 1 - Math.min(1, K.clouds(lat, lon, Math.floor(x / 60) * 60).cover / 0.95) : 0;
+      if (o + c < off) { best = x; off = o + c; if (off <= 0) return x; }
+    }
+    return best;
+  }
+
   /* ---- the biome a day and a place give (Living ground's ranges, 7.13: season.js S.seasonRanges) ------------------- */
   function biomeFor(w: any, doy: number, kind: string): string {
     if (kind === 'green') return 'arid';
@@ -403,6 +423,8 @@
         if (SH.on !== false) {
           /* the launch asked: place it first, then let the place and the day set what the launch left to the game */
           const fx = fixedPlace(st, seed);
+          /* (a day history gives, a landing of 1944 or a fight of the Old Coast, keeps its own moon) */
+          if (fx && fx.where && !fx.era) { const L = fx.where.lat != null ? fx.where : A.toLatLon('vir', fx.where.x, fx.where.y); fx.t = moonNight(L.lat, L.lon, fx.t); }
           if (fx && fx.where) rec = record(fx.where, fx.t, fx.who || null, 'placed', { era: fx.era || null, eraLabel: fx.eraLabel || null, ...(fx.theatre ? { theatre: fx.theatre } : {}) });
           else {
             const fk = (team: number) => (st.factions ? st.factions[team] : null) || (team ? st.factionRed : st.factionBlue) || (team ? 'federation' : 'coalition');
@@ -410,6 +432,7 @@
             const free = freeOf(st, false);
             const f = placeFight(fk(0), fk(1), seed, { light: free.timeOfDay ? null : st.timeOfDay, stage: st.foundryYear }) || outside(fk(0), fk(1), seed, st);
             if (f) {
+              { const L = A.toLatLon('vir', f.where.x, f.where.y); f.t = moonNight(L.lat, L.lon, f.t); }
               rec = record(f.where, f.t, { 0: { army: fk(0) }, 1: { army: fk(1) } }, 'shaped', { theatre: f.theatre, exercise: !!f.where.exercise, outside: !!f.outside });
               Object.assign(st, shapeSettings(st, rec, f.where.kind, stream(seed, SALT + 7), free));
             }

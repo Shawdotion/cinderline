@@ -39,7 +39,7 @@
    - bayonetModel and launcherKeepModel are kit.js's, kitReachModel kit-draw.js's (drawing only). */
 (function(){
 'use strict';
-const {Simulation:S,clamp}=CinderSim,P=S.prototype;
+const {Simulation:S,clamp,dist}=CinderSim,P=S.prototype;
 const W=S.weaponProfiles,BM=S.bodyMotor;
 if(!BM)return;
 
@@ -255,7 +255,7 @@ const HW=S.handWeightModel={
 /* What the guns weigh as carried (kg, loaded: makers' figures as recalled; EST where a family's), one table the battle's
    hands and first person's models both read. A pistol's is its catalogue's (pistols.js). */
 const GUN_KG     ={m4a1:3.4,carbineSuppressed:3.9,m4sd:3.9,blk300:3.3,gl40:4.8,m110:6.9,dmr762:6.4,sniper338:6.8,amr127:13.5,
- m107:13.2,svd:4.5,g3:4.4,ak74:3.6,ak103:3.8,akm:3.6,rpd:7.4,m249:7.5,m240b:12.3,m60:10.5,pkm:7.5,mg42:11.6,bar:8.8,mp5:2.9,
+ m107:13.2,svd:4.5,g3:4.4,ak74:3.6,ak103:3.8,akm:3.6,rpd:7.4,m249:7.5,m240b:12.3,m60:10.5,pkm:7.5,mg42:11.6,bar:8.8,mp5:2.9,torus1:4.2,
  thompson:4.8,shotgun:3.8,r870:3.6,hunting308:3.5,garand:4.3,kar98:4.1,m14:4.5,ar15p:2.5,m6saw:6.6,m9:.95,glock17:.71,
  /* a launcher with its round in it (EST: an 84 mm recoilless 6.6-10 kg and its round about 3; an RPG-7 6.3 and 2.6) */
  launcher:8.5,rpg7:8.9,bazooka:6.8,schreck:11,
@@ -522,6 +522,16 @@ P.handsPlan=function(u     ,act     ,arg     ){
  if(act==='radio'){
   const sec=u.activeSlot==='secondary',H=held(u),gun=sec?'hand':H.long==='hand'?'hold':H.long;
   const r0=sec?'compress':H.long==='hand'?'grip':'side',l0=sec||H.long!=='hand'?'side':'grip';
+  /* (Press to talk 7.415) his headset's switch, clipped where a handset would be: found by feel, pressed, held while he
+     talks (the talk is lengthened as calls are added to it), and back to the gun */
+  if(arg&&arg.way==='chest'){
+   const a=motor(m,handN(l0,'L'),'handset',RM.press),g=[gun,gun];
+   return finish(m,[
+    step('reach',a.T,[r0,r0],[l0,'handset'],g),
+    step('press',RM.key+a.n*HM.correct,[r0,r0],['handset','handset'],g,{n:a.n,e:a.e,nh:'L',key:true,own:true}),
+    step('say',Math.max(.01,arg.talk||.01),[r0,r0],['handset','handset'],g,{own:true}),
+    step('back',a.T,[r0,r0],['handset',l0],g)],rtOf(m));
+  }
   const a=motor(m,handN(l0,'L'),'handset',RM.tol),b=motor(m,'handset','ear'),g=[gun,gun],item={kind:'handset',n:1};
   const talk=Math.max(.01,arg&&arg.talk||.01),listen=Math.max(0,arg&&arg.listen||0);
   return finish(m,[
@@ -809,6 +819,7 @@ function legsOf(h     ,s     ){
 }
 function busy(sim     ){return sim._handsBusy||(sim._handsBusy=[]);}
 function begin(sim     ,u     ,act     ,steps     ,extra     ){
+ if(u._talk)thumbOff(sim,u);      // (Press to talk 7.415) his left hand is wanted: off the fore-end, and off the switch on it
  const t=sim.time;let c=t;
  for(const s of steps){s.t0=c;c+=s.T;s.t1=c;}
  const h     ={act,steps,i:0,T0:t,T1:c,commit:steps.findIndex((s     )=>s.commit)};
@@ -829,6 +840,7 @@ P.handsStart=function(u     ,act     ,arg     ){
  /* (By hand 7.37.9) the handset comes down for anything else his hands must do; what he had still to say he says again
     once they are free */
  if(on()&&u&&u.hands&&u.hands.act==='radio'&&act!=='radio')radioYield(this,u,u.hands);
+ if(CHORES[act]&&(u&&!u.possessed&&talkOf(this,u)||turnFirst(this,u,act,arg)))return 0;      // (In turn 7.412; Press to talk 7.415: nor while he is talking)
  /* (Alive aboard) a soldier aboard a vehicle (held off the field in his seat: crewmen.ts) acts while his seat has him
     able (S.aboardAble) */
  if(!on()||!u||!(u.alive||ableAboard(this,u))||u.hands)return 0;
@@ -1040,6 +1052,7 @@ P.step=function(dt     ){
  if(on()&&!this.result){
   const B=this._handsBusy;if(B&&B.length)advance(this,B);
   const A=this._handsAway;if(A&&A.length)away(this,A);
+  talking(this);
   const RW=this._radioWait;if(RW&&RW.length)radioWaiting(this,RW);
  }
  return baseStep.call(this,dt);
@@ -1368,10 +1381,15 @@ const RM     =S.radioHandsModel={on:true,
  same:60,     // s within which he does not say the same thing again (EST)
  repeat:30,   // s within which he does not report the same contact in the same square again, whatever its range (EST)
  hold:1.5,    // s he will hold the handset to his ear waiting for a gap on a busy net before he lowers it (EST)
+ /* (Press to talk 7.415) by a headset's switch: */
+ press:.02,   // m, the switch on his chest is found within this: the size of a thumb (EST: headset.ts cordTol)
+ chest:.35,   // s his hand takes to it, the pressing (key) apart (as the act has it: .31 and now and then a second try)
+ back:.2,     // s his hand takes from it to his rifle (as the act has it)
+ thumb:.2,    // s his thumb takes to the switch on his fore-end, beside it (EST: a choice made and a centimetre or two)
  /* (7.37.15) s a call may wait for its words to start before it is not sent at all: the net's own patience (comms.js
     transmit: routine traffic that would wait more than 4 s is not sent, priority more than 9); flash always goes */
  patience:{routine:4,priority:9,flash:Infinity},
- stats:{calls:0,acts:0,pending:0,waitS:0,cut:0,quiet:0,delivered:0,handsS:0,dropped:0}};
+ stats:{calls:0,acts:0,pending:0,waitS:0,cut:0,quiet:0,delivered:0,handsS:0,dropped:0,ways:{handset:0,chest:0,button:0}}};
 S.byHandSwitches=['radioHandsModel'];
 {const L=S.livingSwitches||(S.livingSwitches=[]);if(!L.includes('radioHandsModel'))L.push('radioHandsModel');}
 const onAir=(k     )=>k==='radio'||k==='relay';
@@ -1380,103 +1398,639 @@ function radioHands(sim     ,u     ,kind     ){
  return RM.on===true&&on()&&!!u&&u.alive===true&&!u.incapacitated&&!u.station&&!u.vehicle&&!u.zombie&&u.radio===true&&!u.mounted&&
   !u.possessed&&!u.embarkedUnit&&onAir(kind);
 }
+/* ---- Press to talk 7.415: three ways to work a radio -----------------------------------------------------------------
+
+   A call took his left hand off his rifle for as long as it lasted, whoever he was and whatever he had on his ears. In
+   six battles of ninety seconds that was 1,874 s of a hand at a radio, for 191 calls said, and not a round fired in any of
+   it. What his hand has to do is worked out now from what he talks through (headset.ts talkKitOf) and how he stands as he
+   makes the call:
+
+     THE THUMB     a headset, a switch on his fore-end, and his left hand beside it. He presses and he talks. Both hands
+                   stay on the rifle, so it is no act of his hands (u._talk): he moves, he aims and he fires. He is a
+                   quarter of a second slower onto a man for having something else on his mind (fire-pace.ts aimTime).
+                   What takes the hand off the fore-end takes the thumb off the switch, a magazine, a door, a casualty,
+                   and what he had not said he says again.
+     HIS CHEST     a headset and no switch there, or nothing in his hands he could press it on (a pistol, a launcher, a
+                   rifle on its sling): his left hand to the switch on his chest, held there while he talks, and back. So
+                   does a policeman with his microphone on his strap. The answer he hears without a hand.
+     THE HANDSET   neither: up to his ear, as it was, and held there for the answer.
+
+   From his rifle to his first word is .45 s by the thumb, .6 s by his chest and 1.2 s by the handset (upFor). */
+if(S.soldierShape)S.soldierShape.fields.push('_talk');
+/* s from the handset on its clip to his first word */
+const upT=()=>RM.key+RM.clip+HM.grasp+.6;
+const upBy=(way         )=>way==='button'?RM.thumb+RM.key:way==='chest'?RM.chest+RM.key:upT();
+const upFor=(rec     )=>upBy(rec._way);
+/* His left hand is on the fore-end, where the switch is: a long gun in both hands (a launcher has no fore-end to it), that
+   arm whole, and nobody to drag with it. */
+const thumbOn=(u     )=>u.activeSlot!=='secondary'&&held(u).long==='hand'&&!u.noFirearm&&!isPistol(u.weapon,u.weaponId)&&!isTube(u.weapon,u.weaponId)&&
+ u.dragging==null&&u.carryingFor==null&&!(u.injury&&u.injury.limbs&&u.injury.limbs.lArm>=.9);
+/* How he would work his radio now. */
+function talkWay(sim     ,u     ){
+ const K=S.talkKitOf?S.talkKitOf(u,sim):null;
+ return!K||!K.headset&&!K.strap?'handset':K.rifle&&thumbOn(u)?'button':'chest';
+}
+/* The men of a battle talking by the thumb. Kept by itself, and each talk over by its own time, so that a battle taken up
+   again from a file has nobody pressing a switch for good. */
+const TALKING=new WeakMap           ();
+function talkOf(sim     ,u     ){
+ const T=u._talk;if(!T)return null;
+ if(sim.time>=Math.max(T.keyAt,T.talkEnd)){u._talk=null;return null;}
+ return T;
+}
+/* What he is talking on now: an act of his hands, or his thumb's talk (the calls it carries are h.recs in either) */
+const onIt=(sim     ,u     )=>{const h=u.hands;return h&&h.act==='radio'&&!h.yielded?h:talkOf(sim,u);};
+/* He begins, one way or the other; null if his hands would not */
+function beginTalk(sim     ,u     ,way        ){
+ let h     ;
+ if(way==='button'){
+  const t=sim.time;let L=TALKING.get(sim);if(!L)TALKING.set(sim,L=[]);if(!L.includes(u))L.push(u);
+  h=u._talk={act:'radio',way,T0:t,keyAt:t+RM.thumb+RM.key,talkEnd:0,recs:[],yielded:false};
+ }else{
+  sim.handsStart(u,'radio',{way});h=u.hands;if(!h||h.act!=='radio')return null;
+  h.way=way;
+ }
+ RM.stats.acts++;RM.stats.ways[way]++;
+ return h;
+}
+/* His thumb off the switch before he has done: what he had not said waits until his hand is back (radioWaiting). */
+function thumbOff(sim     ,u     ,fight          ){const T=talkOf(sim,u);u._talk=null;if(T)notSaid(sim,u,T,fight);}
+/* At every step: a man who falls or is grappled is cut off where his words had got to, and one whose hand has left the
+   fore-end without an act of his hands (a casualty to drag) stops there. */
+function talking(sim     ){
+ const L=TALKING.get(sim);if(!L||!L.length)return;
+ let w=0;
+ for(const u of L){
+  const T=talkOf(sim,u);if(!T)continue;
+  if(stopped(sim,u,T)){u._talk=null;radioCut(sim,u,T);continue;}
+  if(u.mounted==null&&!thumbOn(u)){thumbOff(sim,u);continue;}
+  L[w++]=u;
+ }
+ L.length=w;
+}
+/* His own words are going out now, his hands on his rifle (what it costs his aim: fire-pace.ts aimTime) */
+P.wordsOut=function(u     ){
+ const T=u?talkOf(this,u):null,t=this.time;
+ if(T)for(const r of T.recs)if(!r.cut&&!r.stop&&r.time<=t&&t<r.time+r.seconds)return true;
+ return false;
+};
+/* ---- Handset down 7.408: the handset, and the man in front of him ----------------------------------------------------
+
+   A call was said to its end whatever walked in on the man saying it. In the arena's hall, two sides 65 to 90 m apart,
+   each section leader spent 2.4 s of his first twenty with the handset at his ear and an armed man in view who was
+   looking his way or firing; and a marksman alone at a window made his contact report, eleven seconds of it, while four
+   men walked in on him. His hands put the handset down for his other gun, a magazine and a casualty (above); a man come
+   to kill him was not among the reasons. (The quick plan had a distance for it, fire-pace.ts: 30 m. It put the handset
+   down, and the waiting list below lifted it again at the next step.)
+
+   He judges it himself, from what he can see:
+
+     WHO       somebody he can see is a danger to him now: the test his other errands give way to (ai-soldier.ts
+               contactThreat: armed, within the distance he would fight at, and close, looking his way, firing or coming
+               on), or a man with his weapon on him or on a mate beside him, firing it if he is further off than that.
+               With nobody in view there is nothing to shoot at, and the call is the most use he can be, whatever is
+               coming in.
+     HE HAS    T = 1 / (a L + b) s, L and b being what each second on the handset costs him.
+               L is how soon those men could hurt him, as he reads each one (frame-of-mind.ts hurtRate: the range, how far
+               the man has to swing, whether he is firing, what hides him from him), with more for a muzzle already on
+               him, for a man on his way to him (one over the time he needs to get there), for the rounds coming in, and
+               for the mates beside him; a is what his pulse makes of it.
+               b is the shot he is not taking: how fast he could hit the best of them with both hands on his rifle, by
+               the same rule with the two men changed over, and half of it, since a man he lets come on is one he will
+               have to fight later at even odds. By itself it leaves him two seconds with a man in the open at 35 m, four
+               at 50 and eleven at 80, and past 120 it hardly counts. (Without it the marksman at his window, whom nobody
+               could hit, made four calls one after another, and the four men came from 90 m to 50.)
+     IT NEEDS  what he has left to say of the call he is on, weighed by its precedence (twice over for routine traffic,
+               once for priority, half for a flash), and then the way back to his rifle (the act's own steps, lower and
+               back: about 0.4 s). What the weights come to: over 1,400 moments in the arena's hall and house, a man who
+               felt he had 3 to 8 s was hit in the next five about one time in six, a fifth or less of the rate he felt. So he takes
+               a chance of about one in twelve to finish routine traffic, one in six for priority, three in ten for a flash.
+
+   While he has the time it needs he talks: a man in good cover goes on with the enemy in view, and a man with two words
+   left says them. When he has not, he lets go of it, and that is his hand's way down past the clip and back to the rifle.
+   With nothing left to say there is only the listening and clipping it home, which are worth no more than routine traffic.
+
+     BY THE THUMB  (Press to talk 7.415) the call leaves him both hands, and what it costs him is his attention: c = 0.25 s
+               more on every fresh aim (fire-pace.ts talk) over the time Ta his aim takes. So the share s = c / (Ta + c) of
+               each second he talks is lost to his fighting, and not the whole of it,
+
+                   T = 1 / (s (a L + b))
+
+               At 90 m a man in the open is .5 s of aiming and s is a third: he has 20 s where the handset left him 7, and
+               he makes his report and fires through it. At 45 m he has 4 s for 1.5, which is not a report's worth, and he
+               fires first. At 5 m half a second, and he stops talking.
+
+   HIS TRAINING AND HIS NERVE say the rest: k his fire discipline and his composure together (0 to 1), f his fear (as
+   manOf reads it: the rounds coming in, or his pulse from 115).
+     Letting go    comes least + most (1 - k)^2 (1 + f) s after it should: a trained man's at once, a raw man's two to
+                   four seconds late, the handset still at his ear. Nobody is told to freeze; he is slow to take the man
+                   in and leave what he is at, and slower frightened. One who has taken him in while he finished a word
+                   needs only the least of it.
+     The call      he has put off stays on his mind least + most k^2 s, and no longer than the news is worth to anybody
+                   (ai-net.ts reportLife). A trained man fights and then reports; a raw one has forgotten it. A call
+                   forgotten was never said, so what it carried never arrives, and he may make it if it comes to him again.
+   He lifts it again when he has had a clear moment (`clear` s in which such a call would have been worth it) and has time
+   for the whole of it, and never for nothing (worthLifting). The time he was fighting is not time he waited for the net,
+   so the net's patience runs from the end of it.
+
+   The player's own man is the player's. Mark 'handset' (mind-marks.ts): a side without it talks on, as before. */
+const HD     =S.handsetModel={on:true,
+ weigh:{routine:2,priority:1,flash:.5},   // the time he must have, over the time the call still needs (EST)
+ words:6,                     // s of talk in a call nobody has asked for yet, for a man only keeping his eyes open (EST: a contact report is 6 to 9)
+ clear:2,                     // s: a clear moment (EST)
+ slow:{least:.25,most:2.5},   // s: how late he lets go (EST: a choice's reaction time; a raw man's fixing on what he is at)
+ keep:{least:5,most:60},      // s: how long a call put off stays on his mind (EST)
+ mates:{r:25,care:.5},        // m: the men beside him, and what their danger weighs against his own (EST)
+ shot:.5,                     // what a man he could have hit and did not is worth to him: a fight later at even odds (EST)
+ reach:1.2,                   // m: a man this near has reached him (frame-of-mind.ts infected.reach)
+ every:.25,                   // s between looks with the handset on its clip (frame-of-mind.ts every)
+ back:.5,                     // s from his ear to his rifle, for a call not yet begun (EST: the act's lower and back come to 0.4)
+ stats:{looks:0,down:0,putOff:0,again:0,forgot:0,over:0,refused:0,spared:0}};
+if(S.soldierShape)S.soldierShape.fields.push('_handset');
+{const L=S.livingSwitches||(S.livingSwitches=[]);if(!L.includes('handsetModel'))L.push('handsetModel');}
+if(S.mindMark)S.mindMark({key:'handset',label:'Lowers the handset to fight',edition:'7.408',date:'2026-12-22',model:HD,
+ what:'A man on the radio who can see somebody who is a danger to him lowers the handset and fights when he has not the time the call still needs, sooner the better trained he is, and makes the call when he has had a clear moment, if he still has it in mind.'});
+const handsetHas=(sim     ,u     )=>HD.on===true&&RM.on===true&&on()&&(!sim.mindHas||sim.mindHas(u,'handset'));
+P.handsetHas=function(u     ){return handsetHas(this,u);};
+const contactKey=(text        )=>text.replace(/RANGE [A-Z ]+ METRES\.\s*/,'');
+const ownWay=(sim     ,u     )=>sim.skill?clamp((sim.skill(u,'discipline')+sim.skill(u,'composure'))/2,0,1):.5;
+function slowOf(sim     ,u     ){
+ const k=ownWay(sim,u),bpm=sim.arousalBpm?sim.arousalBpm(u):0,f=clamp(Math.max(u.suppression||0,(bpm-115)/60),0,1);
+ return HD.slow.least+HD.slow.most*(1-k)*(1-k)*(1+f);
+}
+/* (Head down 7.409) ...and how late he gets his head down when rounds come in (ai-soldier.ts headDown) */
+P.slowToAct=function(u     ){return slowOf(this,u);};
+function keepOf(sim     ,u     ){
+ const k=ownWay(sim,u);
+ return Math.min(S.netModel?S.netModel.reportLife:40,HD.keep.least+HD.keep.most*k*k);
+}
+const kindOfCall=(rec     )=>HD.weigh[rec.priority]!=null?rec.priority:'priority';
+const turnH=(a        )=>Math.abs(CinderDMath.atan2(CinderDMath.sin(a),CinderDMath.cos(a)));
+/* The men beside him. */
+const BESIDE       =[];
+function besideHim(sim     ,u     ){
+ const ids=sim.menNear?sim.menNear(u.x,u.y,HD.mates.r,BESIDE):sim.units.map((_     ,i        )=>i),out       =[];
+ for(const i of ids){const v=sim.units[i];
+  if(v&&v!==u&&v.team===u.team&&v.alive&&!v.vehicle&&!v.zombie&&!v.incapacitated&&dist(u,v)<HD.mates.r)out.push(v);}
+ return out;
+}
+/* How soon a man coming on is on top of him (s; Infinity: he is not coming). */
+function comesIn(e     ,dx        ,dy        ,d        ){
+ let vx=e._vx||0,vy=e._vy||0;
+ if(e.zombie){const a=e._travel!=null?e._travel:e.angle||0,sp=e._speed||0;vx=sp*CinderDMath.cos(a);vy=sp*CinderDMath.sin(a);}
+ const c=(dx*vx+dy*vy)/d;
+ return c>.3?Math.max(.25,(d-HD.reach)/c):Infinity;
+}
+/* What a call not yet begun needs: his hand to it, the words, and his hand back on the rifle. */
+const backBy=(way         )=>way==='button'?0:way==='chest'?RM.back:HD.back;
+const callNeeds=(secs        ,p        ,way         )=>(upBy(way)+secs)*HD.weigh[p]+backBy(way);
+/* What he makes of it now (kept on him, u._handset): who is the danger, the time he feels he has, and when he last had
+   not the time for a call of each precedence, with a hand at his radio (bad) and by the thumb (badT). Asked `now`, or no
+   more often than HD.every. (A battle kept by an edition before 7.415 has no badT: he takes stock afresh.) */
+function look(sim     ,u     ,now          ){
+ const t=sim.time,H=u._handset,Q=H&&H.badT?H:(u._handset={at:-99,who:null,mate:null,d:0,T:Infinity,s:1,need:0,slow:0,on:-1,no:-99,bad:{routine:-99,priority:-99,flash:-99},badT:{routine:-99,priority:-99,flash:-99}});
+ if(Q.at===t||!now&&t-Q.at<HD.every)return Q;
+ Q.at=t;HD.stats.looks++;
+ const MD=S.mindModel||{nearest:4,quiet:.5,covered:.15,fire:2},DG=S.dangerModel||{muzzle:.3,up:.6};
+ const far=sim.engagementStandoff?sim.engagementStandoff(u):140;
+ let who=sim.contactThreat?sim.contactThreat(u):null,mate     =null,L=0,shot=0,beside     =null;
+ /* how fast he could hit that man, his hands free (0: he has nothing to do it with, or has been told not to) */
+ const could=!!sim.hurtRate&&u.roe!=='hold'&&(!sim.canShoot||sim.canShoot(u)),seen=t-(u.shotAt??-99)<3.5?1:MD.quiet;
+ const his=(e     ,d        )=>could?sim.hurtRate(e,u,d)/seen:0;
+ const armed       =[];
+ for(const id of u.seen||[]){
+  const e=sim.entity(id);
+  if(!e||e.team===u.team||e.civilian||(sim.threatens?!sim.threatens(e):!e.alive)||sim.holdsAt&&sim.holdsAt(u,e))continue;
+  const dx=u.x-e.x,dy=u.y-e.y,d=Math.max(.5,Math.hypot(dx,dy));
+  if(!e.vehicle)L+=1/comesIn(e,dx,dy,d);
+  if(e.zombie&&d<S.soldierModel.closeHalt)shot=Math.max(shot,his(e,d));     // (as contactThreat: the infected this near)
+  if(!e.zombie&&(e.vehicle||!sim.canShoot||sim.canShoot(e)))armed.push([d,e]);
+ }
+ armed.sort((a     ,b     )=>a[0]-b[0]);
+ for(let i=0;i<armed.length&&i<MD.nearest;i++){
+  const d=armed[i][0],e=armed[i][1],firing=t-(e.shotAt??-99)<3.5,face=e.facing??e.angle??0;
+  let r=sim.hurtRate?sim.hurtRate(u,e,d):0;
+  /* A muzzle is a thing he can see (marksmanship.ts): one on him is on him, whether or not it has fired yet. One on a
+     mate beside him is that mate's danger. */
+  if(!e.vehicle&&(firing||d<far&&(e.raise??1)>=DG.up)){
+   if(turnH(CinderDMath.atan2(u.y-e.y,u.x-e.x)-face)<DG.muzzle){if(!firing)r/=MD.quiet;who=who||e;}
+   else{
+    let v     =null,b=DG.muzzle;
+    for(const m of beside||(beside=besideHim(sim,u))){const a=turnH(CinderDMath.atan2(m.y-e.y,m.x-e.x)-face);if(a<b){b=a;v=m;}}
+    if(v){r+=HD.mates.care*(sim.hurtRate?sim.hurtRate(v,e,dist(v,e)):0)/(firing?1:MD.quiet);who=who||e;if(who===e)mate=v;}
+   }
+  }
+  L+=r;
+  if(!e.vehicle&&d<far)shot=Math.max(shot,his(e,d));
+ }
+ /* the rounds coming in: into his cover, if every one of them is hidden from him by it */
+ const sup=u.suppression||0;
+ if(sup>0&&armed.length){
+  let open=false;
+  for(let i=0;i<armed.length&&i<MD.nearest&&!open;i++)open=!(sim.protectedAt&&sim.protectedAt(u,armed[i][1],u.posture));
+  L+=MD.fire*sup*(open?1:MD.covered);
+ }
+ /* (his mind is asked only when there is something for it to make more of: asking renews his reading of himself, and with
+    nobody in view a look changes nothing in him) */
+ const m=L>0&&sim.mindOf?sim.mindOf(u):null;
+ Q.who=who?who.id:null;Q.mate=mate?mate.id:null;Q.d=who?dist(u,who):0;
+ const all=L*(m?m.amp:1)+(who?HD.shot*shot:0);
+ Q.T=all>1e-6?1/all:Infinity;
+ if(who){
+  const K=S.talkKitOf?S.talkKitOf(u,sim):null,hand=K&&(K.headset||K.strap)?'chest':'handset';
+  for(const p in HD.weigh)if(Q.T<callNeeds(HD.words,p,hand))Q.bad[p]=t;
+  if(K&&K.rifle){Q.s=thumbShare(sim,u,who,Q.d);for(const p in HD.weigh)if(Q.T/Q.s<callNeeds(HD.words,p,'button'))Q.badT[p]=t;}
+ }
+ return Q;
+}
+/* (Press to talk 7.415) The share of his fighting that talking takes from a man with both hands on his rifle: what it adds to
+   his aim, over the aim it is added to (as it would be if he were not talking). */
+function thumbShare(sim     ,u     ,e     ,d        ){
+ const c=S.firePaceModel&&S.firePaceModel.talk||0,w=W[u.weaponId];if(!(c>0)||!w)return 1;
+ const Ta=(sim.aimTime?sim.aimTime(u,e,w,d):w.aim)-(sim.wordsOut(u)?c:0);
+ return c/(Math.max(0,Ta)+c);
+}
+/* The time he has, with a hand at his radio or only his thumb */
+const hasTime=(Q     ,way         )=>way==='button'?Q.T/Q.s:Q.T;
+/* He may lift the handset for this call: he has the time for all of it, and has had for a clear moment. */
+function mayLift(sim     ,u     ,rec     ){
+ const Q=look(sim,u),p=kindOfCall(rec),bad=rec._way==='button'?Q.badT:Q.bad;
+ if(Q.who!=null&&hasTime(Q,rec._way)<callNeeds(rec.seconds,p,rec._way))bad[p]=sim.time;
+ return sim.time-bad[p]>=HD.clear;
+}
+/* While he talks, at every step: what he has left to say against the time he has. */
+function onHandset(sim     ,u     ,h     ,dt        ){
+ if(u.possessed||!handsetHas(sim,u))return;
+ const t=sim.time,Q=look(sim,u,true),thumb=h.way==='button',T=hasTime(Q,h.way);
+ if(Q.on!==h.T0){Q.on=h.T0;Q.slow=0;}
+ let rec     =null;for(const r of h.recs||[])if(!r.cut&&!r.stop&&r.time+r.seconds>t&&isFinite(r.time)){rec=r;break;}
+ let back=0;if(!thumb)for(const s of h.steps)if(s.ph==='lower'||s.ph==='back')back+=s.T;
+ Q.need=rec?(rec.time+rec.seconds-t)*HD.weigh[kindOfCall(rec)]+back:thumb?0:(h.T1-t)*HD.weigh.routine;
+ const over=Q.who!=null&&T<Q.need,late=slowOf(sim,u);
+ if(over||Q.who!=null&&T<callNeeds(HD.words,'priority',h.way)){
+  /* (his beat before he reacts at all is experience.ts's) */
+  if(t>=(u.reactionUntil||0))Q.slow=over?Q.slow+dt:Math.max(Q.slow,Math.min(Q.slow+dt,late-HD.slow.least));
+ }else Q.slow=Math.max(0,Q.slow-dt);
+ if(over&&Q.slow>=late)letGo(sim,u,h,Q);
+}
+/* His hand off it: down past the clip, where he lets it hang, and back to the rifle, with no more clipping it home; what
+   he had not said waits (radioWaiting). A hand on its way up gets there first: a third of a second at the most. */
+function letGo(sim     ,u     ,h     ,Q     ){
+ const t=sim.time;
+ /* (Press to talk 7.415) his thumb off the switch, and that is all there is to it */
+ if(h.way==='button'){thumbOff(sim,u,true);for(const p in HD.weigh)Q.badT[p]=t;Q.slow=0;HD.stats.down++;return;}
+ const St=h.steps,s=St[h.i];
+ if(!s||s.ph==='reach'||s.ph==='lift'||s.ph==='back')return;
+ const low=St.find((x     )=>x.ph==='lower'),back=St.find((x     )=>x.ph==='back');if(!back)return;      // (no lower: his hand at his chest)
+ notSaid(sim,u,h,true);
+ if(s!==low){s.T=t-s.t0;if(s.mv>s.T)s.mv=s.T;}
+ St.splice(h.i+1,St.length,...(!low||s===low||s.ph==='unclip'||s.ph==='clip'?[back]:[low,back]));
+ retime(h,h.i);
+ u.switchUntil=h.T1;u.cooldown=h.T1-t;
+ for(const p in HD.weigh)Q.bad[p]=t;
+ Q.slow=0;HD.stats.down++;
+ const e=sim.entity(Q.who),m=Q.mate!=null&&sim.unitById?sim.unitById(Q.mate):null;
+ u.intent=(low?'Handset down: ':'Breaks off his call: ')+(e&&e.zombie?'one of the infected ':'an enemy ')+Math.round(Q.d)+' m off'+
+  (m?' with his weapon on '+(m.person&&m.person.name||'a mate'):e&&t-(e.shotAt??-99)<3.5?', firing':'');
+}
+/* Asked for a call with somebody in front of him. Traffic whose maker asks again by himself when the net will not take it
+   is refused, as the net refuses it (null: the commander's brief and his words, side-picture.ts; an air controller's,
+   jtac.ts; his answer to the post, post.ts); any other call is put off until he can make it. Either way the net is as it
+   was before he asked. */
+const ASKS_AGAIN     ={BRIEF:1,WORD:1,AIR:1};
+const asksAgain=(r     )=>ASKS_AGAIN[r.type]===1||!!S.postModel&&r.net===S.postModel.net;
+function putOff(sim     ,u     ,rec     ,was     ){
+ const h=onIt(sim,u);
+ /* he is talking already: he takes the call on, unless he has taken in a man who leaves him no time for it (onHandset) */
+ if(h){const Q=look(sim,u);
+  if(!(Q.who!=null&&Q.on===h.T0&&hasTime(Q,h.way)<rec.seconds*HD.weigh[kindOfCall(rec)]+backBy(h.way)&&Q.slow>=slowOf(sim,u)-HD.slow.least))return false;
+ }else if(mayLift(sim,u,rec))return false;
+ if(was)sim.netBusy[rec.net]=was;else delete sim.netBusy[rec.net];
+ if(!asksAgain(rec))return true;
+ const L=sim.radioLog;if(L[L.length-1]===rec)L.pop();
+ rec.time=Infinity;      // never said: nobody waits for it (linesOf)
+ HD.stats.refused++;
+ if(u._handset)u._handset.no=sim.time+HD.every;      // and he does not think of it again before he next looks up
+ return'refused';
+}
+/* Of these, the newest is the one worth saying: a state, an order, an answer that a later one of his to the same man has
+   overtaken is not said. A contact in another square, and another man down, are each their own news. */
+const NEWEST     ={SITREP:1,ORDER:1,ACK:1,AMMUNITION:1,SUCCESSION:1,'FIRE MISSION':1};
+function setAside(sim     ,u     ,rec     ){
+ const t=sim.time,P=u._radioPend||(u._radioPend=[]);
+ rec._off=rec._from=rec._wait=t;rec.time=Infinity;
+ if(NEWEST[rec.type])for(let i=P.length-1;i>=0;i--){const o=P[i];
+  if(o._off==null||o.type!==rec.type||o.to!==rec.to||o.net!==rec.net)continue;
+  cutRec(sim,o);o.over=true;P.splice(i,1);HD.stats.over++;}
+ P.push(rec);RM.stats.pending++;HD.stats.putOff++;
+ const W=sim._radioWait||(sim._radioWait=[]);if(!W.includes(u))W.push(u);
+}
+/* The call he has put off that says this already (the same words, the same contact): what comes with it goes when that is
+   said, not by itself (sendCommandMessage, below). null: there is none, and a repeat is what it was. */
+function heldFor(u     ,spec     ){
+ const P=u._radioPend;if(P)for(let i=P.length-1;i>=0;i--){const o=P[i];
+  if(o._off!=null&&(o.text===spec.text||spec.type==='CONTACT'&&o.type==='CONTACT'&&contactKey(o.text)===contactKey(spec.text)))return o;}
+ return null;
+}
+/* The calls he has put off: what he has lost from his mind goes, the most pressing comes first, and while he may not lift
+   the handset for that they all wait, and the net's patience with them. True: not now (or nothing is left to say). */
+function keptOff(sim     ,u     ,P     ){
+ const t=sim.time,life=S.netModel?S.netModel.reportLife:40;
+ for(let i=0;i<P.length;){const rec=P[i];
+  if(rec._off!=null&&(t-rec._off>keepOf(sim,u)||t-(rec._made!=null?rec._made:t)>life)){forget(sim,u,rec);P.splice(i,1);}else i++;}
+ if(!P.length)return true;
+ const R=S.commsPrecedence||{},rank=(rec     )=>R[rec.priority]||0;
+ let b=0;for(let i=1;i<P.length;i++)if(rank(P[i])>rank(P[b]))b=i;
+ if(b>0)P.unshift(P.splice(b,1)[0]);
+ if(mayLift(sim,u,P[0]))return false;
+ for(const rec of P){
+  if(rec._off==null){rec._off=t;HD.stats.putOff++;}
+  rec._from=t;leavePlace(sim,rec);}
+ return true;
+}
+/* (Hands full 7.410) Traffic whose maker asks again when it has not been said, and now never will be: the same words are
+   not a repeat of anything. (Kept as said, the second asking was put down to voice procedure for a minute.) */
+function mayAskAgain(sim     ,rec     ){
+ const u=asksAgain(rec)&&sim.unitById?sim.unitById(rec.from):null;
+ if(u&&u._radioSaid&&u._radioSaid.text===rec.text)u._radioSaid=null;
+}
+/* Never said and never to be: nobody hears it and nothing of it arrives. He has not said it, so he may if he is asked. */
+function forget(sim     ,u     ,rec     ){
+ cutRec(sim,rec);rec.forgot=true;HD.stats.forgot++;
+ const S0=u._radioSaid,C0=u._radioContact;
+ if(S0&&S0.text===rec.text)u._radioSaid=null;
+ if(C0&&rec.type==='CONTACT')C0[contactKey(rec.text)]=null;
+}
+/* He fires, he gets down, then he reports. Behind cover a man looks out over it and ducks back by turns (ai-soldier.ts
+   peekPosture). With the handset at his ear he cannot shoot, so he has nothing to look out for, and he stays down till he
+   has said what he has to say. So does a man with a call on his mind that the net would take, once he is down: his
+   clear moment is longer than most turns down (0.9 to 2.4 s), and he came up again every time with it unsaid. */
+function toSay(sim     ,u     ){
+ const rec=u._radioPend&&u._radioPend[0];if(!rec||rec._off==null||rec._way==='button')return false;      // (by the thumb he can look out and say it)
+ const busy=sim.netBusy&&sim.netBusy[rec.net],up=rec._place!=null?rec._startAt:busy?busy.until-upFor(rec)-RM.hold:0;   // when he could lift it
+ return up<=sim.time+HD.clear;
+}
+const basePeek=P.peekPosture;
+if(basePeek)P.peekPosture=function(u     ){
+ const K=u.peek,h=u.hands,t=this.time;
+ if(K&&!u.possessed&&(h&&h.act==='radio'&&!h.yielded||!K.up&&toSay(this,u))&&handsetHas(this,u)){
+  if(K.up)K.until=Math.min(K.until,t-.001);else K.until=Math.max(K.until,t+1);     // (asked at every think of his, two or three a second)
+ }
+ return basePeek.apply(this,arguments);
+};
+/* His eyes while he talks, at every step; and four times a second those of every man with a set and an enemy in view, so
+   that a man asked for a call knows whether he has had a clear moment. */
+{const E     =(globalThis       ).CinderEngine,ready=()=>HD.on===true&&RM.on===true&&on();
+ if(E){
+  E.system({name:'hands.handset',after:['mind.frame','hands.handset.eyes'],when:ready,
+   reads:['units.seen','units.mind','units.facing','units.shotAt','units.suppression'],writes:['units.hands','units._handset','radio.pending'],
+   run(sim     ,dt        ){
+    const B=sim._handsBusy;if(B)for(const u of B){const h=u.hands;if(h&&h.act==='radio'&&!h.yielded&&h.steps)onHandset(sim,u,h,dt);}
+    const L=TALKING.get(sim);if(L)for(const u of L){const T=talkOf(sim,u);if(T)onHandset(sim,u,T,dt);}      // (Press to talk 7.415)
+   }});
+  E.system({name:'hands.handset.eyes',after:['mind.frame'],every:HD.every,when:ready,
+   reads:['units.seen','units.mind','units.facing','units.shotAt','units.suppression'],writes:['units._handset'],
+   run(sim     ){for(const u of sim.units)if(u.radio===true&&u.alive&&u.seen&&u.seen.length&&!u.vehicle&&!u.zombie&&!u.mounted&&!u.possessed&&!u.incapacitated&&handsetHas(sim,u))look(sim,u);}});
+ }
+}
 /* (From life 7.336) ...nor in a fight: a blow of his own within the last second, a grip on him or by him (inMelee), or a
    fight still open that either man means (mcInFight), or one coming that will want his hands (mcHandsWanted). Two
    duellists squaring up at arm's length made call after call, a new one each time the last ended, for ten seconds,
    and neither ever went in. */
-function canRadio(sim     ,u     ){return !u.hands&&!((u.downUntil||0)>sim.time)&&!(u.melee&&u.melee.grappledBy!=null)&&!(sim.inMelee&&sim.inMelee(u))&&
+function canRadio(sim     ,u     ){return !u.hands&&!talkOf(sim,u)&&!((u.downUntil||0)>sim.time)&&!(u.melee&&u.melee.grappledBy!=null)&&!(sim.inMelee&&sim.inMelee(u))&&
  !(sim.mcInFight&&sim.mcInFight(u))&&!(sim.mcHandsWanted&&sim.mcHandsWanted(u));}
+/* ---- In turn 7.412: the line on a net --------------------------------------------------------------------------------
+
+   A man who finds the net busy keeps both hands on his rifle and lifts the handset in time for his gap (7.37.15). The net
+   had given him one: after the last man to ask, before the next. But when it came he looked only at how long the net was
+   busy, and that was to the end of the last man to have asked after him. So he went in behind that man, by then too late
+   for the net's patience, and his call was dropped in the gap that had been his. With two or more waiting, only the last
+   to ask was heard.
+
+   Now a net has one line, worked out at every step from what is so, and nobody holds a slot he may not use:
+
+     ON THE AIR   every call on it that has its time and is not over. Nothing here moves those.
+     WAITING      every call whose man waits for his gap with his hands free (rec._place, when his words may start): the
+                  most pressing first, then in the order they asked. Each has the first gap it fits in,
+
+                      place = max(now + up, end of the one before it + GAP)
+
+                  up being the time from his rifle to his first word (upFor: 1.2 s by a handset) and GAP the breath between two men.
+
+   What a man says to a mate beside him, or shouts, is not on the air, and nobody waits for it (comms.ts, said aloud or on
+   the air), but for what he says himself he does. He has one mouth, and while it is at something else a shorter call behind
+   his may go first. (On a side that reports by the clock a voice still counts where the net is asked to take a new call:
+   there the shouting is most of what holds the reports down. rec.aside: ai-net.ts News 7.413.)
+
+   So a man cut off in the middle, or one who puts his call off, leaves no silence behind him: the rest close up. One more
+   pressing goes in ahead of those less pressing who are still waiting, and they move back. A man whose hands are at
+   something else when his gap comes lets it go to the next, for nobody can hold a net for a man changing a magazine; he
+   takes another when they are free. With nobody waiting on a net none of this is asked, and it is as comms.ts has it. */
+const GAP=.3;      // s from one man's last word to the next man's first (comms.ts transmit leaves as much)
+const pressing=(rec     )=>S.commsPrecedence&&S.commsPrecedence[rec.priority]||0;
+const overAt=(rec     )=>S.airEnd?S.airEnd(rec):rec.time+rec.seconds;
+const isAloud=(rec     )=>rec.kind==='voice'||!!VOICE_TYPES[rec.type];
+/* The lines being said, or with a time to be said. They are kept by themselves, because the log holds a battle's last 240,
+   and with eight hundred men on the map that is nine seconds' talk: a man was gone from it before he had read out his
+   orders. */
+const SAYING=new WeakMap           ();
+const isOver=(rec     ,t        )=>rec.cut||!isFinite(rec.time)||overAt(rec)<=t;
+function saying(sim     ,rec     ){
+ let L=SAYING.get(sim);if(!L)SAYING.set(sim,L=[]);
+ while(L.length&&isOver(L[0],sim.time))L.shift();
+ if(!L.includes(rec))L.push(rec);
+}
+/* ...a net's, or one man's */
+function linesOf(sim     ,net     ,id      ){
+ const t=sim.time,L=SAYING.get(sim),F       =[];if(!L)return F;
+ let w=0;for(const r of L)if(!isOver(r,t)){L[w++]=r;if(net!=null?r.net===net:r.from===id)F.push(r);}
+ L.length=w;
+ return F;
+}
+/* The calls waiting for it, as they stand in the line */
+function inLine(sim     ,net     ){
+ const W=sim._radioWait,Q       =[];
+ if(W)for(const u of W)if(u._radioPend)for(const r of u._radioPend)if(r._place!=null&&r.net===net)Q.push(r);
+ return Q.length>1?Q.sort((a,b)=>pressing(b)-pressing(a)||a._place-b._place||a.id-b.id):Q;
+}
+/* The line laid: each of them the first gap it fits in, and the net busy to the end of the last. */
+/* (Press to talk 7.415: a call begins at the first step after it is due, and the shout he had put right behind it is not in
+   its way for that. For a thirtieth of a second it was, and the call went behind the shout.) */
+const LATE=1/15;
+function layLine(sim     ,net     ){
+ const t=sim.time,b=sim.netBusy[net],T       =[],late=S.talkKitModel&&S.talkKitModel.on===true?LATE:0;      // T: when somebody is on the air on it, [from, to]
+ let end=t,last     =null;
+ for(const r of linesOf(sim,net)){if(r.aside)continue;const z=overAt(r);if(!isAloud(r))T.push([r.time,z]);if(z>=end){end=z;last=r;}}
+ for(const r of inLine(sim,net)){
+  const M=T.slice();for(const o of linesOf(sim,null,r.from))M.push([o.aside&&o.time>t?o.time+late:o.time,overAt(o)]);
+  M.sort((a,b)=>a[0]-b[0]);
+  const up=upFor(r);
+  let at=t+up;for(const [a,z] of M)if(a<at+r.seconds+GAP&&z+GAP>at)at=z+GAP;
+  r._place=at;r._startAt=at-up;T.push([at,at+r.seconds]);
+  if(at+r.seconds>=end){end=at+r.seconds;last=r;}
+ }
+ if(last)sim.netBusy[net]={until:end,rank:pressing(last)};else if(b)b.until=Math.min(b.until,t);
+}
+/* Somebody asks for a net that others are waiting for: he finds it busy until those as pressing as he is are done. */
+function busyFor(sim     ,net     ,rank        ){
+ let until=0;
+ for(const r of linesOf(sim,net))if(!r.aside&&pressing(r)>=rank)until=Math.max(until,overAt(r));
+ for(const r of inLine(sim,net))if(pressing(r)>=rank)until=Math.max(until,r._place+r.seconds);
+ return{until,rank};
+}
+/* A man waiting for his gap has his hands free, and in a lull free hands find something to do. What can wait does, if he
+   would not be done with it when his turn comes: his pouches filled from his pack take eight seconds, and the call was lost
+   for them. (With nothing in his rifle they cannot wait.) */
+const CHORES     ={topUp:1,packUp:1,layerOn:1,check:1};
+function turnFirst(sim     ,u     ,act     ,arg     ){
+ const P=u&&u._radioPend;if(!P||!P.length||!((u.rounds||0)>0))return false;
+ let at=Infinity;for(const rec of P)if(rec._startAt!=null)at=Math.min(at,rec._startAt);
+ return at<sim.time+sim.handsPlanT(u,act,arg);
+}
+function takePlace(sim     ,rec     ){rec._place=Infinity;layLine(sim,rec.net);}      // behind those as pressing as it is
+function leavePlace(sim     ,rec     ){if(rec._place==null)return;rec._place=rec._startAt=null;layLine(sim,rec.net);aloudFirst(sim,rec.from);}
+/* (Press to talk 7.415) and what he had to say aloud after it he can say now (comms.ts) */
+function aloudFirst(sim     ,id     ){if(S.talkKitModel&&S.talkKitModel.on===true&&sim.voiceForward)sim.voiceForward(id);}
+/* Longer than the call is worth waiting for (patienceOf): counted as the net counts it, to the end of the man before, and
+   give or take a step. (Counted to his own first word, a call the net had just taken could be dropped for the breath.) */
+const tooLong=(rec     ,at        ,t        )=>at-GAP-waitedFrom(rec,t)>patienceOf(rec)+1/30;
 /* A call added to an act whose handset is up or on its way up: after the pressel, after what he is already saying, and
    when the net lets it go (the record's own time); then a moment's listening. Returns when its words start. */
 /* (7.37.15) A call that cannot start within the net's patience for its precedence is not sent, as the net drops it
    (comms.js); what it carries goes as any call the net drops does. The handset's queue had none: a platoon leader's
    order waited behind every report he had queued, up to 37 s, and his sections sat without a task. */
 function patienceOf(rec     ){const p=RM.patience[rec.priority];return p!=null?p:RM.patience.priority;}
+/* (Handset down 7.408) ...and it is for waiting on the net: the time a call was put off for a fight is not (rec._from) */
+const waitedFrom=(rec     ,t        )=>rec._from!=null?rec._from:rec._made!=null?rec._made:t;
 function dropRec(sim     ,rec     ){
- rec.time=Infinity;rec.dropped=true;RM.stats.dropped++;
+ leavePlace(sim,rec);rec.time=Infinity;rec.dropped=true;RM.stats.dropped++;mayAskAgain(sim,rec);
  const m=rec._msg;if(m)m.at=Math.max(sim.time,m._at0!=null?m._at0:sim.time);
 }
 function appendCall(sim     ,u     ,h     ,rec     ){
+ /* (Press to talk 7.415) by the thumb there is nothing to lengthen but the talk; and with a headset he listens without a hand */
+ if(h.way==='button'){
+  const t=sim.time,at=Math.max(h.keyAt,t,rec.time,h.talkEnd);
+  if(rec._place==null&&tooLong(rec,at,t)){dropRec(sim,rec);return Infinity;}
+  h.talkEnd=at+rec.seconds;h.recs.push(rec);
+  return at;
+ }
  const St=h.steps,ki=St.findIndex((s     )=>s.key);if(ki<0)return Infinity;
- const k=St[ki],talk=St[ki+1],lis=St[ki+2],t=sim.time,inListen=h.i>=ki+2;
+ const k=St[ki],talk=St[ki+1],lis=h.way==='chest'?null:St[ki+2],t=sim.time,inListen=!!lis&&h.i>=ki+2;
  const at=Math.max(inListen?t+RM.key:k.t1,rec.time,h.talkEnd||0);
- if(at-(rec._made!=null?rec._made:t)>patienceOf(rec)){dropRec(sim,rec);return Infinity;}
+ if(rec._place==null&&tooLong(rec,at,t)){dropRec(sim,rec);return Infinity;}      // (one with a place has been weighed: sayWaiting)
  h.talkEnd=at+rec.seconds;
  const after=rec.type==='ORDER'?RM.listen:RM.brief;
  if(inListen){lis.T=Math.max(lis.T,h.talkEnd+after-lis.t0);retime(h,ki+2);}
- else{talk.T=Math.max(talk.T,h.talkEnd-talk.t0);lis.T=Math.max(lis.T,after);retime(h,ki+1);}
+ else{talk.T=Math.max(talk.T,h.talkEnd-talk.t0);if(lis)lis.T=Math.max(lis.T,after);retime(h,ki+1);}
  u.switchUntil=Math.max(u.switchUntil||0,h.T1);u.cooldown=Math.max(u.cooldown||0,h.T1-t);
  (h.recs||(h.recs=[])).push(rec);
  return at;
 }
+/* What he is talking on takes another call: a hand at a radio until it has done talking (and, at a handset, listening) */
+function takesOn(h     ,rec     ){
+ if(h.way==='button')return rec._way==='button';
+ const ki=h.steps.findIndex((s     )=>s.key);return ki>=0&&h.i<=ki+(h.way==='chest'?1:2);
+}
 /* When the words of rec start: now that his handset is coming up, or later (Infinity: he will make the call when his
    hands are free, radioWaiting). */
 function radioKeyFor(sim     ,u     ,rec     ){
- let h=u.hands;
+ let h=onIt(sim,u);
  /* a net busy for longer than he would hold the handset up for: he keeps fighting and lifts it in time for his gap */
- const up=RM.key+RM.clip+HM.grasp+.6,t=sim.time;
- const ready=h&&h.act==='radio'?Math.max(h.talkEnd||0,t):t+up;
- if(rec.time>ready+RM.hold){rec._startAt=rec.time-up;rec.time=Infinity;if(rec._msg)rec._msg.at=Infinity;}
- else{
-  if(!h&&canRadio(sim,u)){sim.handsStart(u,'radio',{});h=u.hands;if(h&&h.act==='radio')RM.stats.acts++;}
-  if(h&&h.act==='radio'){const ki=h.steps.findIndex((s     )=>s.key);if(ki>=0&&h.i<=ki+2)return appendCall(sim,u,h,rec);}
+ const up=upFor(rec),t=sim.time;
+ const ready=h?Math.max(h.talkEnd||0,t):t+up;
+ if(rec.time<=ready+RM.hold){
+  if(!h&&canRadio(sim,u))h=beginTalk(sim,u,rec._way);
+  if(h&&takesOn(h,rec))return appendCall(sim,u,h,rec);
  }
+ /* (In turn 7.412) the slot the net has given him is his place in its line */
+ rec._place=rec.time;rec._startAt=rec.time-up;rec.time=Infinity;
  (u._radioPend||(u._radioPend=[])).push(rec);RM.stats.pending++;rec._wait=sim.time;
  const W=sim._radioWait||(sim._radioWait=[]);if(!W.includes(u))W.push(u);
  return Infinity;
 }
-/* The calls a man is waiting to make, made as soon as his hands are free; a man who can no longer make them never does. */
+/* The calls a man is waiting to make, made in their turn once his hands are free; a man who can no longer make them never
+   does. */
 function radioWaiting(sim     ,W     ){
- let w=0;
- for(let r=0;r<W.length;r++){
-  const u=W[r],P=u._radioPend;
-  if(!P||!P.length)continue;
-  if(!u.alive||u.incapacitated){for(const rec of P)cutRec(sim,rec);P.length=0;continue;}
-  /* not before the gap he is waiting for comes near */
-  let due=Infinity;for(const rec of P)due=Math.min(due,rec._startAt!=null?rec._startAt:-Infinity);
-  if(sim.time<due||!canRadio(sim,u)){W[w++]=u;continue;}
-  sim.handsStart(u,'radio',{});const h=u.hands;
-  if(!h||h.act!=='radio'){W[w++]=u;continue;}
-  RM.stats.acts++;
-  for(const rec of P){
-   RM.stats.waitS+=sim.time-(rec._wait||sim.time);
-   /* one he has waited too long to make is not made (7.37.15) */
-   if(sim.time-(rec._made!=null?rec._made:sim.time)>patienceOf(rec)){dropRec(sim,rec);continue;}
-   /* the net is busy unless what holds it is this call's own old slot (7.37.15) */
-   const busy=sim.netBusy&&sim.netBusy[rec.net],own=busy&&rec._res!=null&&Math.abs(busy.until-rec._res)<1e-6;
-   rec.time=Math.max(sim.time,busy&&!own&&busy.until>sim.time?busy.until+.3:0);
-   const at=appendCall(sim,u,h,rec);rec.time=at;
-   if(!isFinite(at))continue;
-   if(sim.netBusy){sim.netBusy[rec.net]={until:at+rec.seconds,rank:S.commsPrecedence?S.commsPrecedence[rec.priority]||0:0};rec._res=at+rec.seconds;}
-   if(rec._msg){rec._msg.at=at+rec.seconds;}
-  }
-  P.length=0;
- }
+ /* (In turn 7.412) every net with somebody waiting for it, as it stands now */
+ const N       =[];
+ for(const u of W)if(u._radioPend&&u._radioPend.length){const way=talkWay(sim,u);for(const rec of u._radioPend)rec._way=way;}      // (Press to talk 7.415: as he stands now)
+ for(const u of W)if(u._radioPend)for(const rec of u._radioPend)if(rec._place!=null&&!N.includes(rec.net)){N.push(rec.net);layLine(sim,rec.net);}
+ for(let i=0;i<W.length;i++)sayWaiting(sim,W[i]);
+ let w=0;for(const u of W)if(u._radioPend&&u._radioPend.length)W[w++]=u;
  W.length=w;
+}
+function sayWaiting(sim     ,u     ){
+ const P=u._radioPend,t=sim.time;
+ if(!P||!P.length)return;
+ const up=upFor(P[0]);
+ if(!u.alive||u.incapacitated){for(const rec of P)cutRec(sim,rec);P.length=0;return;}
+ /* the player's own man is left to the player: what he had to say waits until he is let go of, if it is worth saying then */
+ if(u.possessed){for(const rec of P)leavePlace(sim,rec);return;}
+ /* (Handset down 7.408) not while somebody he can see is a danger to him, nor before he has had a clear moment */
+ if(handsetHas(sim,u)&&keptOff(sim,u,P))return;
+ /* his hands at something else when his gap comes, and not nearly done with it: it goes to the next man */
+ if(!canRadio(sim,u)){
+  const h=u.hands,end=h?h.T1:u._talk?u._talk.talkEnd:0;
+  if(!(end>t&&end<t+RM.hold))for(const rec of P)if(rec._place!=null&&rec._startAt<=t)leavePlace(sim,rec);
+  return;
+ }
+ /* a place for each that has none, unless the net would not take it now; and one he has waited for as long as it is worth
+    is not made (7.37.15). Either is dropped as the net drops it, before he lifts the handset for it and not after. */
+ let due=false;
+ for(let i=0;i<P.length;){
+  const rec=P[i],had=rec._place!=null;if(!had)takePlace(sim,rec);
+  if(tooLong(rec,had?t+up:rec._place,t)){dropRec(sim,rec);P.splice(i,1);HD.stats.spared++;continue;}
+  if(rec._startAt<=t)due=true;
+  i++;
+ }
+ if(!due)return;
+ const h=beginTalk(sim,u,P[0]._way);
+ if(!h){for(const rec of P)leavePlace(sim,rec);return;}
+ /* with the handset up he says what else he has whose turn comes before he could put it down and lift it again */
+ P.sort((a     ,b     )=>a._place-b._place);
+ let at=t+up,n=0;while(n<P.length&&P[n]._place<=at+Math.max(RM.hold,2*up)){at=Math.max(at,P[n]._place)+P[n].seconds;n++;}
+ for(const rec of P.splice(0,n)){
+  RM.stats.waitS+=t-(rec._wait||t);
+  if(rec._off!=null){rec._off=null;HD.stats.again++;}
+  rec.time=rec._place;
+  rec.time=appendCall(sim,u,h,rec);rec._place=rec._startAt=null;
+  if(rec._msg)rec._msg.at=rec.time+rec.seconds;
+  saying(sim,rec);layLine(sim,rec.net);
+ }
 }
 /* A record whose words are never said: not heard, and its message never arrives. */
 function cutRec(sim     ,rec     ){
- rec.time=Infinity;rec.cut=true;RM.stats.cut++;
+ leavePlace(sim,rec);rec.time=Infinity;rec.cut=true;RM.stats.cut++;mayAskAgain(sim,rec);
+ unsend(sim,rec);
+}
+function unsend(sim     ,rec     ){
  const m=rec._msg;if(m){const q=sim.commandNet&&sim.commandNet.messages,i=q?q.indexOf(m):-1;if(i>=0)q.splice(i,1);}
 }
 /* The handset put down for something more pressing: what he had not finished saying is not heard, and he says it again
    when his hands are free (radioWaiting); what it carries waits with it. */
-function radioYield(sim     ,u     ,h     ){
+/* (Handset down 7.408: the part a yield shares with letting go of it for a fight) */
+function notSaid(sim     ,u     ,h     ,fight          ){
  const t=sim.time;h.yielded=true;
  for(const rec of h.recs||[]){
   if(rec.cut||!(rec.time+rec.seconds>t))continue;
-  /* (7.37.15) its slot on the net is given up: it will need a new one */
-  const nb=sim.netBusy&&sim.netBusy[rec.net];if(nb&&rec._res!=null&&Math.abs(nb.until-rec._res)<1e-6)nb.until=t;
+  /* (7.37.15) its slot on the net is given up: it will need a new one. (In turn 7.412: and the net is as busy as the
+     others on it make it. It was called clear, and the next man talked over whoever he had broken in on.) */
   rec.time=Infinity;rec._wait=t;if(rec._msg)rec._msg.at=Infinity;
+  if(sim.netBusy)layLine(sim,rec.net);
+  if(fight)rec._off=rec._from=t;
   (u._radioPend||(u._radioPend=[])).push(rec);RM.stats.yields=(RM.stats.yields||0)+1;
  }
+ h.recs=[];
  if(u._radioPend&&u._radioPend.length){const W=sim._radioWait||(sim._radioWait=[]);if(!W.includes(u))W.push(u);}
- abort(sim,u,h);u.cooldown=Math.min(u.cooldown||0,0);
+ aloudFirst(sim,u.id);
 }
+function radioYield(sim     ,u     ,h     ){notSaid(sim,u,h);abort(sim,u,h);u.cooldown=Math.min(u.cooldown||0,0);}
 /* (The quick plan, fire-pace.ts) the handset put down for an enemy close by, as for a casualty or a magazine: true if
    it was in his hand. */
 P.radioDown=function(u     ){
- if(!on()||!u||!u.hands||u.hands.act!=='radio')return false;
+ if(!on()||!u)return false;
+ if(talkOf(this,u)){thumbOff(this,u);return true;}
+ if(!u.hands||u.hands.act!=='radio')return false;
  radioYield(this,u,u.hands);return true;
 };
 function radioCut(sim     ,u     ,h     ){
@@ -1495,30 +2049,44 @@ function radioCut(sim     ,u     ,h     ){
    for a radio call, so a leader put his rifle down for the handset to shout an order in a firefight, and a cue said
    again ("TEAM, MOVING!") was silenced as a repeat. Neither the hands nor voice procedure touch them. */
 const VOICE_TYPES     ={SHOUT:1,CALL:1};
-const baseTransmit=P.transmit;
+const netTakes=P.transmit;
+/* (In turn 7.412) what the net takes is being said till it is over, or till he puts it off (linesOf) */
+const baseTransmit=netTakes&&function(          ..._a       ){const rec=netTakes.apply(this,arguments);if(rec)saying(this,rec);return rec;};
 if(baseTransmit)P.transmit=function(spec     ){
  const from=spec&&spec.from;
  if(spec&&VOICE_TYPES[spec.type])return baseTransmit.apply(this,arguments);
  /* nothing new to say: he does not say it (the same words from the same man inside a minute); and a contact he has
     reported in this square inside half a minute he does not report again for its range alone (voice procedure) */
- if(RM.on===true&&from&&from.radio===true&&!from.station&&spec.text){
+ /* (News 7.413: but one who has judged for himself that it is news says it, whatever the words: ai-net.ts) */
+ if(RM.on===true&&from&&from.radio===true&&!from.station&&spec.text&&!spec.news){
   const S0=from._radioSaid;
-  if(S0&&S0.text===spec.text&&this.time-S0.t<RM.same){RM.stats.quiet++;return null;}
-  if(spec.type==='CONTACT'){const key=spec.text.replace(/RANGE [A-Z ]+ METRES\.\s*/,'');const C0=from._radioContact||(from._radioContact={});
-   if(C0[key]!=null&&this.time-C0[key]<RM.repeat){RM.stats.quiet++;return null;}}
+  if(S0&&S0.text===spec.text&&this.time-S0.t<RM.same){RM.stats.quiet++;this._txLast=heldFor(from,spec);return null;}
+  if(spec.type==='CONTACT'){const key=contactKey(spec.text);const C0=from._radioContact||(from._radioContact={});
+   if(C0[key]!=null&&this.time-C0[key]<RM.repeat){RM.stats.quiet++;this._txLast=heldFor(from,spec);return null;}}
  }
+ /* (Handset down 7.408) the net as it was before he asked, for a call he turns out not to make now */
+ if(from&&from._handset&&this.time<from._handset.no&&asksAgain(spec))return null;
+ const nets=this.netBusy,W=this._radioWait,his=!!from&&handsetHas(this,from);
+ const net=nets&&from&&from.alive&&(his||W&&W.length)?spec.net||this.netOf(from,spec.to||null):null,was=net!=null?nets[net]:null;
+ /* (In turn 7.412) others are waiting for it: he goes in behind those as pressing as he is */
+ if(net!=null&&inLine(this,net).length)nets[net]=busyFor(this,net,pressing(spec));
  const rec=baseTransmit.apply(this,arguments);
+ if(net!=null&&(!rec||rec.aside)){if(was)nets[net]=was;else delete nets[net];}      // refused, or not on the air
  if(!rec||!from||!radioHands(this,from,rec.kind))return rec;
+ rec._way=talkWay(this,from);      // (Press to talk 7.415)
+ const off=his&&net!=null&&putOff(this,from,rec,was);
+ if(off==='refused')return null;
  from._radioSaid={text:rec.text,t:this.time};
- if(rec.type==='CONTACT'){const C0=from._radioContact||(from._radioContact={});C0[rec.text.replace(/RANGE [A-Z ]+ METRES\.\s*/,'')]=this.time;}
+ if(rec.type==='CONTACT'){const C0=from._radioContact||(from._radioContact={});C0[contactKey(rec.text)]=this.time;}
  this._txLast=rec;RM.stats.calls++;rec._made=this.time;
+ if(off){setAside(this,from,rec);return rec;}
  const busy=this.netBusy&&this.netBusy[rec.net],end0=rec.time+rec.seconds;
- if(busy&&Math.abs(busy.until-end0)<1e-6)rec._res=busy.until;   // the slot the net gave it (7.37.15)
  const at=radioKeyFor(this,from,rec);
  if(at!==rec.time){
-  if(busy&&Math.abs(busy.until-end0)<1e-6&&isFinite(at)){busy.until=at+rec.seconds;rec._res=busy.until;}
+  if(busy&&Math.abs(busy.until-end0)<1e-6&&isFinite(at))busy.until=at+rec.seconds;
   rec.time=at;
  }
+ if(rec.dropped)layLine(this,rec.net);      // (behind too much of his own: the net is not kept for it)
  return rec;
 };
 const baseSendMsg=P.sendCommandMessage;
@@ -1526,6 +2094,8 @@ if(baseSendMsg)P.sendCommandMessage=function(from     ,to     ,type     ,payload
  this._txLast=null;
  const m=baseSendMsg.apply(this,arguments),rec=this._txLast;this._txLast=null;
  if(!m||typeof m!=='object'||!rec||!from||rec.from!==from.id||!onAir(m.link))return m;
+ /* (Handset down 7.408) the same news again while the call for it is still put off goes with that call, the newer of the two */
+ if(rec._msg&&rec._msg!==m)unsend(this,rec);
  /* what was said arrives when it has been said */
  rec._msg=m;m._at0=m.at;
  /* (7.37.15) dropped already (appendCall): it goes as the net would have sent it */

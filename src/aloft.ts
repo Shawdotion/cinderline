@@ -102,7 +102,7 @@
   interface Trail { id: number; kind: string; puffs: Puff[]; last: number; s0: number; k0: number; every: number; wt: number; wx: number; wy: number; wz: number; c3: number; held: boolean; tick: number; acc: number; moved: number; steam: boolean; stove: number; z0: number; gas: number; th?: Thermal | null; col?: number[] | null }
   /* (Bursts) a burst's hot gas rising as one bubble (burst.ts): its buoyancy B (m^4/s^2), when and where it began, alpha
      (its radius over its rise), and this puff's place in it: f of the way up to its cap, w of its width */
-  interface Thermal { B: number; t0: number; z0: number; alpha: number; f: number; w: number }
+  interface Thermal { B: number; t0: number; z0: number; alpha: number; f: number; w: number; burn?: number }
   /* held: a source that goes on laying (a chimney's pot) keeps its trail between puffs, however long */
   /* kappa: what its smoke dims a gramme, when not a flare's (m^2/g) */
   interface LayOptions { s0?: number; k0?: number; every?: number; held?: boolean; tick?: number; flue?: number; stove?: number; kappa?: number; thermal?: Thermal; colour?: number[] }

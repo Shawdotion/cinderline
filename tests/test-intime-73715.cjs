@@ -9,6 +9,7 @@ const GAME = require('node:path').join(__dirname, '..', 'game');   // the game's
 const assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs');
 for(const [,f] of fs.readFileSync(path.join(GAME,'index.html'),'utf8').matchAll(/<script src="([^"]+)"/g)){if(f==='portraits.js')break;require(path.join(GAME,f));}
 const S=CinderSim.Simulation,RM=S.radioHandsModel;
+S.talkKitModel.on=false;   // (Press to talk 7.415: some armies' men have headsets now; these have handsets, which is what this is about)
 let n=0;function test(name,f){f();console.log('PASS '+name);n++;}
 function scene(){
  S.settings={aiProfile:'tactical',timeOfDay:'day',weather:'CLEAR',lighting:'natural',environment:'barren',squads:2,scenario:'none',compactLayout:'',
@@ -58,8 +59,11 @@ test('A call put down for a magazine gives up its slot on the net, and is made a
  assert.ok(s.netBusy[net].until>s.time+1,'the net held for his words');
  u.rounds=0;u.cooldown=0;s.reloadWeapon(u);
  assert.equal(u.hands&&u.hands.act,'reload','the handset down for a magazine');
- assert.ok(s.netBusy[net].until<=s.time+1e-9,'its slot on the net given up');
- let k=0;while(u.hands&&u.hands.act!=='radio'&&k++<900)s.step(1/30);s.step(1/30);
+ /* (In turn 7.412: the net is busy for as long as the others talking on it make it, and not for his words) */
+ const others=Math.max(s.time,...s.radioLog.filter(r=>r!==rec&&r.net===net&&isFinite(r.time)&&!r.cut).map(r=>S.airEnd(r)));
+ assert.ok(s.netBusy[net].until<=others+1e-9,'its slot on the net given up');
+ /* (In turn 7.412: the net may be busy when the magazine is in, and he waits for his gap with his hands free) */
+ let k=0;while(!(u.hands&&u.hands.act==='radio')&&k++<900)s.step(1/30);s.step(1/30);
  assert.ok(isFinite(rec.time)&&u.hands&&u.hands.act==='radio','then he makes it');
 });
 

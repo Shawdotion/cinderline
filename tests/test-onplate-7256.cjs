@@ -95,7 +95,9 @@ test('his shoulders, arms and gun ride up off it together; his aim, grip and hip
     if (m > 1e-5) { moved++; most = Math.max(most, m); }
   }
   assert.ok(!RD.REST || moved > 0, 'nothing rode up');
-  assert.ok(most < .01, 'his shoulders and gun went ' + cm(most) + ' to rest it: a centimetre is more than a stock lies in a plate');
+  /* (Openings 7.411) 1.2 cm, where it was 1: with a long rifle his left shoulder goes forward with his hand to its guard, which turns
+     his chest and the plate on it 7 degrees under the stock; the most is 1.1 cm, an SVD's at the high ready on one step */
+  assert.ok(most < .012, 'his shoulders and gun went ' + cm(most) + ' to rest it: more than a stock lies in a plate');
   console.log('     ' + moved + ' poses rode up, at most ' + cm(most));
 });
 

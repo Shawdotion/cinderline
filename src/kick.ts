@@ -41,6 +41,23 @@
    570 rounds a minute is 3.7 cm), and no climb to be seen (under 0.1 degree: a bipod takes the turn). The M4's free
    recoil comes out at 5.0 J, the published figure for the carbine.
 
+   WHEN IT COMES (Openings). A round's push was given all at once, as if the gun were one lump. It is not: a self-loader
+   throws its own carrier back with part of it, and gets that part later, in blows, as the carrier's spring is squeezed, as
+   it strikes the back of the receiver, as the spring drives it home, and as it slams shut, which pulls the gun FORWARD. Taking
+   the carrier's own figures (actions.ts `works`: its weight m, its speed v0 as it sets off, v1 as it reaches the back at t1, u
+   as it comes off it, vf as it shuts at t2) and writing down what each does to the rest of the gun:
+
+     at the shot            J - m v0          (what the bullet and the gas do, less what the carrier took with it)
+     on its way back        m (v0 - v1)       through the spring, over t1
+     at the back            m (v1 + u)        a blow
+     on its way home        m (vf - u)        through the spring, over t2 - t1
+     as it shuts          - m vf              a blow, the other way
+
+   which add up to J, as they must: nothing has been added, only told when. It is most of what tells one gun from another in
+   the hand. Of an M4's 5.9 N s, 3.5 come at the shot; of an AK-74's 3.9 (its brake has taken the rest) 0.7, and 2.0 as its
+   carrier hits the back 23 ms later: what is felt is the carrier. A pistol gives its hand nothing at the shot: all of it is in
+   the slide, and comes with the slide. A turn-bolt's comes in one piece. An M82's barrel takes it an inch back first.
+
    Drawing only: nothing here is read by a battle step (the battle's own climb is fire-modes.js's; quick-plan throws are
    fire-pace.ts's). S.kickModel.on false: the old tables. */
 (function (root: any) {
@@ -69,6 +86,7 @@
     /* the climb brought back by an average hand: rad/s and damping (EST; first person's own spring had 14-22 and 0.7) */
     rise: [13, .7],
     novice: .45,      // damping of the climb's spring for a man with no handling at all, rising to rise[1] + .2 at full
+    knocks: true,     // (Openings) a round's push told apart as its carrier gives it; false, all at the shot
     bipodRise: .04,   // the share of the climb a bipod leaves (the PKM film: under 0.1 degree over its burst)
     proneRise: .55,   // lying on his elbows without one (EST)
     stats: { guns: 0 },
@@ -110,7 +128,7 @@
     if (W && R && !W.pistol && !R.pistol && (cls === 'rifle' || cls === 'mg' || cls === 'smg') && R.charge > 0 && W.mass > 0 && W.speed > 0) {
       const M = S.gunKg ? S.gunKg(weaponId, weapon) : 3.6;
       const dev = KICK.device[R.device] || KICK.device.none;
-      const J = W.mass * W.speed + dev[0] * (R.charge / 1000) * KICK.gas;
+      const J = W.push || W.mass * W.speed + dev[0] * (R.charge / 1000) * KICK.gas;   // (Sparks) a plasma gun's is its own figure
       const r = KICK.reach[cls] || KICK.reach.rifle;
       const I = M * r * r + KICK.armsI;
       out = {
@@ -128,8 +146,69 @@
         KICK.stats.guns++;
       }
     }
+    if (out) out.knocks = knocksOf(out, weaponId, weapon);
     CACHE.set(weaponId, out);
     return out;
+  }
+
+  /* When a round's push reaches the hands: [s after the shot, the share of J], the shares adding to 1 (WHEN IT COMES, at the
+     head of this file). What a spring gives over a stroke is given in three parts. */
+  const WHOLE = [[0, 1]];
+  function knocksOf(G: any, id: string, weapon?: string): number[][] {
+    const A = root.CinderActions, s = KICK.knocks !== false && A && A.systemOf ? A.systemOf(id, weapon) : null;
+    if (!s || !(s.v0 > 0) || !(G.pistol || s.kg > 0) || s.kind === 'revolver') return WHOLE;
+    const L = s.travel, t1 = s.cycle * s.out, t2 = s.cycle - t1, v1 = s.left * s.v0, u = s.start * L / t2, vf = 2 * L / t2 - u;
+    /* (a pistol's slide and barrel take the whole of it, so they weigh J / v0: 0.44 kg for a Glock 17's, 0.41 for a Beretta's,
+       as they do on the scales) */
+    const m = G.pistol ? G.J / s.v0 : Math.min(s.kg, G.J / s.v0), q = m / G.J, K: number[][] = [];
+    const give = (t: number, f: number) => { if (Math.abs(f) > 1e-6) K.push([t, f]); };
+    give(s.barrel > 0 ? .005 : 0, 1 - q * s.v0);
+    for (const k of [1, 3, 5]) give(t1 * k / 6, q * (s.v0 - v1) / 3);
+    give(t1, q * (v1 + u));
+    for (const k of [1, 3, 5]) give(t1 + t2 * k / 6, q * (vf - u) / 3);
+    give(t1 + t2, -q * vf);
+    return K.sort((a, b) => a[0] - b[0]);
+  }
+
+  /* ---- a man's hold, from one picture to the next -------------------------------------------------------------------
+
+     The three springs a shot sets going (the butt in his shoulder, the muzzle's climb, his body), and the knocks still on
+     their way to them. Each is carried exactly (a damped spring has a formula: no small steps), knock by knock, so a slow
+     picture and a fast one have the gun in the same place at the same time. */
+  const ROOM = 32;   // knocks on their way at once: three rounds' worth and some
+  function body(): any { return { now: 0, n: 0, q: new Float64Array(ROOM * 4), x: [0, 0, 0], v: [0, 0, 0], w: [30, 13, 6], z: [.75, .7, 1], still: true }; }
+  /* a shot taken: h, what `shot` gave for it; `at` when it was fired; `climb` how much of the climb is drawn (none for a man
+     whose aim carries it already) */
+  function take(B: any, h: any, at: number, climb = 1): void {
+    B.w[0] = h.fw; B.z[0] = h.fz; B.w[1] = h.rw; B.z[1] = h.rz; B.w[2] = h.sw; B.z[2] = h.sz;
+    for (const [t, f] of h.gun.knocks) {
+      if (B.n >= ROOM) break;
+      const w = at + t, Q = B.q; let i = B.n++;
+      while (i > 0 && Q[(i - 1) * 4] > w) { for (let k = 0; k < 4; k++) Q[i * 4 + k] = Q[(i - 1) * 4 + k]; i--; }
+      Q[i * 4] = w; Q[i * 4 + 1] = h.kick * f; Q[i * 4 + 2] = h.rise * f * climb; Q[i * 4 + 3] = h.shove * f;
+    }
+    B.still = false;
+  }
+  function run(B: any, dt: number): void {
+    if (!(dt > 0)) return;
+    for (let i = 0; i < 3; i++) {
+      const x = B.x[i], v = B.v[i]; if (!x && !v) continue;
+      const w = B.w[i], z = B.z[i], e = Math.exp(-z * w * dt);
+      if (z < .999) { const d = w * Math.sqrt(1 - z * z), c = Math.cos(d * dt), s = Math.sin(d * dt); B.x[i] = e * (x * c + (v + z * w * x) / d * s); B.v[i] = e * (v * c - (w * w * x + z * w * v) / d * s); }
+      else if (z < 1.001) { const b = v + w * x; B.x[i] = e * (x + b * dt); B.v[i] = e * (v - w * b * dt); }
+      else { const r = w * Math.sqrt(z * z - 1), a = -z * w + r, b = -z * w - r, p = (v - b * x) / (a - b), q = x - p; B.x[i] = p * Math.exp(a * dt) + q * Math.exp(b * dt); B.v[i] = p * a * Math.exp(a * dt) + q * b * Math.exp(b * dt); }
+      if (Math.abs(B.x[i]) < 1e-5 && Math.abs(B.v[i]) < 1e-4) B.x[i] = B.v[i] = 0;
+    }
+  }
+  /* carried to `now`: B.x is then where the butt (m), the muzzle's climb (rad) and his body (m) are */
+  function carry(B: any, now: number): any {
+    if (B.still || now < B.now - 1) { B.now = now; if (!B.still && !B.n) B.still = true; if (B.still) return B; }
+    let t = B.now, k = 0; const Q = B.q;
+    while (k < B.n && Q[k * 4] <= now) { const w = Math.max(t, Q[k * 4]); run(B, w - t); t = w; for (let i = 0; i < 3; i++) B.v[i] += Q[k * 4 + 1 + i]; k++; }
+    if (k) { Q.copyWithin(0, k * 4, B.n * 4); B.n -= k; }
+    run(B, now - t); B.now = now;
+    if (!B.n && !B.x[0] && !B.v[0] && !B.x[1] && !B.v[1] && !B.x[2] && !B.v[2]) B.still = true;
+    return B;
   }
 
   /* How he holds it now: the mass behind it, and his three springs. `sim` the battle (for his body and his hands),
@@ -172,6 +251,6 @@
     return h;
   }
 
-  root.CinderKick = { gun, hold, shot, model: KICK };
+  root.CinderKick = { gun, hold, shot, model: KICK, knocksOf, body, take, carry };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.CinderKick;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

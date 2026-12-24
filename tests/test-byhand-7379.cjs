@@ -13,6 +13,7 @@ const GAME = require('node:path').join(__dirname, '..', 'game');   // the game's
 const assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs');
 for(const [,f] of fs.readFileSync(path.join(GAME,'index.html'),'utf8').matchAll(/<script src="([^"]+)"/g)){if(f==='portraits.js')break;require(path.join(GAME,f));}
 const S=CinderSim.Simulation;
+S.talkKitModel.on=false;   // (Press to talk 7.415: some armies' men have headsets now; these have handsets, which the radio's part here is about)
 let n=0;function test(name,f){f();console.log('PASS '+name);n++;}
 const BASE={aiProfile:'tactical',timeOfDay:'day',weather:'CLEAR',lighting:'natural',environment:'barren',squads:2,scenario:'none',compactLayout:'',
  mapSize:180,armour:'none',transport:'none',fireSupport:'none',fires:'off',trees:'none'};
@@ -82,7 +83,8 @@ test('A call by radio is his hands\' act; the words start keyed and arrive when 
  u.rounds=0;u.cooldown=0;s.reloadWeapon(u);
  assert.equal(u.hands&&u.hands.act,'reload','the handset comes down for a magazine');
  assert.ok(!isFinite(rec.time)&&u._radioPend&&u._radioPend.includes(rec),'and the call waits for his hands');
- k=0;while((u.hands&&u.hands.act!=='radio')&&k++<900)s.step(1/30);s.step(1/30);
+ /* (In turn 7.412: the net may be busy when the magazine is in, and he waits for his gap with his hands free) */
+ k=0;while(!(u.hands&&u.hands.act==='radio')&&k++<900)s.step(1/30);s.step(1/30);
  assert.ok(isFinite(rec.time)&&u.hands&&u.hands.act==='radio','then he makes it');
 });
 

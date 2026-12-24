@@ -36,6 +36,10 @@ const NVG     ={
  tint:{green:[.55,1,.5],white:[.92,.96,1]}
 };
 GL.nvgModel=NVG;
+/* (As dark as it is 7.421) In the one light the tube is worked where the picture is made (eye-fx.ts, gl-world.ts FINAL_FS): from the
+   night's own light by the tube's own gain, its automatic brightness, its grain and its halo. Outside it (the plain light, a
+   machine without half floats) the filter over the finished picture stands, as it was. */
+const inPicture=()=>{const X=GL.eyeFx,L=GL.look;return !!(X&&X.MODEL.on&&!X.failed&&L&&L.on&&L.one);};
 const up=new WeakSet();      // men whose goggles are up
 let applied='';const noise     ={};
 
@@ -109,12 +113,13 @@ POV.hud=function(ctx     ,W     ,H     ){
  const t=wearer();
  const on=!!t&&!up.has(t);
  POV.nvg=on?kind(t):null;
+ const pic=on&&inPicture();if(GL.eyeFx)GL.eyeFx.MODEL.tube=pic?(t.tubeKind==='old'?'old':kind(t)):null;
  if(on){
   const a=sim.ambientLight?sim.ambientLight():.28;
-  setFilter(NVG.tube[kind(t)].filter(NVG.gain(a)));
+  setFilter(pic?'':NVG.tube[kind(t)].filter(NVG.gain(a)));
   const circles=tubes(W,H,kind(t));
   mask(ctx,W,H,circles);
-  grain(ctx,W,H,NVG.grain(a),kind(t),circles);
+  if(!pic)grain(ctx,W,H,NVG.grain(a),kind(t),circles);
  }else setFilter('');
  const r=baseHud?baseHud.call(this,ctx,W,H):undefined;
  if(t){
@@ -126,7 +131,7 @@ POV.hud=function(ctx     ,W     ,H     ){
  return r;
 };
 /* Off the man's eyes, the battle is drawn as it always was. */
-setInterval(()=>{if(!POV.on&&applied)setFilter('');},300);
+setInterval(()=>{if(!POV.on){if(applied)setFilter('');if(GL.eyeFx&&!GL.eyeFx.MODEL.ride)GL.eyeFx.MODEL.tube=null;}},300);
 window.CinderNVG={model:NVG,on:()=>!!POV.nvg,goggles(t     ,down     ){if(!t)return;if(down)up.delete(t);else up.add(t);},
  /* (Each hand) the man in the player's hands: V is a chord there (pov-control.ts), so the tube goes up or down as V is let
     go without a mouse button pressed with it; a man only watched still has it on the key's press, here */

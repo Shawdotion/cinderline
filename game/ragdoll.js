@@ -124,39 +124,57 @@ const LIMITS=[[J.lHi,J.lFo,.3],[J.rHi,J.rFo,.3],[J.lSh,J.lHa,.2],[J.rSh,J.rHa,.2
    On the sights the head comes down until the eye is on the sight line: `sight` is the sight's
    height over the bore (and `side` how far to the left of it, for a launcher's), `eye` how far
    from the back end the eye is (EST, from each weapon's layout: over the pistol grip on a rifle,
-   a hand's breadth behind a launcher's sight); `sh` is where a launcher rests on the shoulder. */
+   a hand's breadth behind a launcher's sight); `sh` is where a launcher rests on the shoulder,
+   `over` how far its line is over the joint of that shoulder when he is on his feet (.1; the 84 mm is twice as
+   thick). */
 const GUNS     ={
  m4a1:{cls:'rifle',len:.84,grip:.21,fore:.5,sight:.065},
- ak74:{cls:'rifle',len:.94,grip:.25,fore:.53,sight:.05},
- ak103:{cls:'rifle',len:.9,grip:.25,fore:.52,sight:.05},
+ ak74:{cls:'rifle',len:.94,grip:.25,fore:.547,sight:.05},
+ ak103:{cls:'rifle',len:.94,grip:.25,fore:.549,sight:.05},
  /* (One gun 7.375) the AKM is an AK in his hands, at its own length: it was held as an M4 (the rifle of its role: its
     grip 4 cm nearer the butt, its sights higher) and drawn as an AK-103 shrunk to fit */
- akm:{cls:'rifle',len:.88,grip:.25,fore:.52,sight:.05},
+ akm:{cls:'rifle',len:.88,grip:.25,fore:.531,sight:.05},
  m110:{cls:'rifle',len:1.03,grip:.26,fore:.58,bipod:true,sight:.075},
- svd:{cls:'rifle',len:1.22,grip:.29,fore:.62,sight:.075},
- sniper338:{cls:'rifle',len:1.25,grip:.28,fore:.62,bipod:true,sight:.08},
- shotgun:{cls:'rifle',len:1.01,grip:.25,fore:.6,sight:.035},
- gl40:{cls:'rifle',len:.74,grip:.2,fore:.46,sight:.07},
- mp5:{cls:'smg',len:.68,grip:.19,fore:.4,sight:.05},
+ svd:{cls:'rifle',len:1.22,grip:.26,fore:.602,sight:.075},
+ sniper338:{cls:'rifle',len:1.25,grip:.28,fore:.611,bipod:true,sight:.08},
+ shotgun:{cls:'rifle',len:1.01,grip:.25,fore:.617,sight:.035},
+ /* (Openings) What the grenadier carries is a carbine with a 40 mm tube under its barrel, in the battle (his other weapon is
+    that carbine) and in the view down it; from across the street it had been drawn as a break-open launcher with a wooden
+    stock. It is the carbine now, everywhere, held as one, his other hand round the tube. */
+ gl40:{cls:'rifle',len:.84,grip:.21,fore:.5,sight:.065},
+ torus1:{cls:'rifle',len:.78,grip:.264,fore:.638,sight:.068},   // (Sparks) the plasma carbine
+ mp5:{cls:'smg',len:.68,grip:.25,fore:.538,sight:.05},   // (Openings) its stock run out, and his other hand on its guard, not on the front of its magazine well
  /* (Gunners 7.131) a belt-fed gun's support hand, its own (gunnerHand below), each [along the gun from the butt, over the
     bore (under it for the box), to its left] in metres: `box` under the ammunition box, the glove against its flat
     bottom as gl-world.js MODELS draws it (a segment hanging at one place along the gun, 4 cm of palm under it); `top` on the feed cover behind where the belt goes in (cinder-vids H5b 0:30, W2 0:04);
     `stock` on top of the butt, 15 cm from the butt plate as measured in cinder-vids T1; `handle` its carrying handle
     [along, over the bore], where it is carried at his side (handsHold's trail) */
- m249:{cls:'mg',len:1.04,grip:.26,fore:.56,bipod:true,sight:.06,hold:{box:[.4,.175,.05],top:[.32,.075,.02],stock:[.14,.055,.01]}},
+ /* (Openings) the M249 with its stock run out: its overall length was right and its grip 6 cm too near the butt */
+ m249:{cls:'mg',len:1.04,grip:.32,fore:.582,bipod:true,sight:.06,hold:{box:[.46,.175,.05],top:[.38,.075,.02],stock:[.14,.055,.01]}},
  m240b:{cls:'mg',len:1.24,grip:.28,fore:.62,bipod:true,sight:.065,hold:{box:[.46,.155,.07],top:[.38,.075,.02],stock:[.15,.055,.01],handle:[.68,.075]}},
  /* the PKM's box hangs under the right of its receiver, clear of a left forearm on the fore-end, which keeps it */
  pkm:{cls:'mg',len:1.17,grip:.28,fore:.6,bipod:true,sight:.06,hold:{box:null,top:null,stock:[.15,.02,.01]}},
- /* The launchers' sights are on the left of the tube (the AT4's folding sights; the RPG-7's PGO-7 on its bracket), so
-    the right eye is beside the tube, not over it. */
- launcher:{cls:'tube',len:1.0,grip:.5,fore:.72,sh:.3,eye:.45,sight:.06,side:.045},
- rpg7:{cls:'tube',len:.95,grip:.46,fore:.64,sh:.28,eye:.48,sight:.035,side:.065},
+ /* (Openings) The two that are not rifles of the squad's: a townsman's or a policeman's pump gun, a deer rifle. They were held as
+    the carbine of the rifle's role, 14 and 22 cm shorter than they are. */
+ r870:{cls:'rifle',len:.98,grip:.24,fore:.668,sight:.03},
+ hunting308:{cls:'rifle',len:1.06,grip:.28,fore:.6,sight:.06},
+ /* The launchers' sights are on the left of the tube (the 84 mm's on its bracket; the RPG-7's), so the right eye is beside the
+    tube, not over it.
+    (Openings) Where a man holds them, off photographs of the tubes themselves: the 84 mm (an M3, 1,065 mm) with its trigger
+    grip 73 cm from its back end and the grip in front of that at 93, borne on his shoulder just ahead of its middle; the RPG-7
+    (950 mm) with its trigger grip at 78 cm and its other grip BEHIND that at 65, against his chest. They had been held 23 and
+    32 cm further back than the grips are, with a third of the tube ahead of his hands and nothing in them. */
+ launcher:{cls:'tube',len:1.065,grip:.73,fore:.941,sh:.45,eye:.6,sight:.055,side:.08,over:.115},
+ rpg7:{cls:'tube',len:.95,grip:.785,fore:.658,sh:.45,eye:.57,sight:.035,side:.065},
  m9:{cls:'pistol',len:.22,grip:0,fore:0},
  /* Factions 4.3: the Legion's battle rifle and marksman rifle, and the militia's belt-fed RPD. */
- g3:{cls:'rifle',len:1.02,grip:.26,fore:.55,sight:.055},
- dmr762:{cls:'rifle',len:1.1,grip:.27,fore:.58,bipod:true,sight:.075},
- rpd:{cls:'mg',len:1.04,grip:.27,fore:.56,bipod:true,sight:.055,hold:{box:[.4,.175,.05],top:[.32,.075,.02],stock:[.14,.055,.01]}},   // drawn as the M249
- amr127:{cls:'rifle',len:1.45,grip:.3,fore:.7,bipod:true,sight:.08},
+ g3:{cls:'rifle',len:1.02,grip:.26,fore:.621,sight:.055},
+ dmr762:{cls:'rifle',len:1.06,grip:.27,fore:.565,bipod:true,sight:.075},
+ /* (Openings) with a shape of its own: it was drawn as the M249. Its drum hangs where a forearm on the wooden fore-end passes
+    behind it, and that is where its gunner's hand goes, as the PKM's does. */
+ rpd:{cls:'mg',len:1.04,grip:.25,fore:.56,bipod:true,sight:.055,hold:{box:null,top:null,stock:[.15,.02,.01]}},
+ amr127:{cls:'rifle',len:1.45,grip:.3,fore:.716,bipod:true,sight:.08},
+ m107:{cls:'rifle',len:1.45,grip:.3,fore:.7,bipod:true,sight:.08},   // (Openings) the same gun, as the Army bought it: it had its figures only in the page
  /* Living 2 (pistols.js): the handguns' drawn shapes, at their own lengths; each gun of the catalogue is held at its
     own length (pistolGun below), and its shape stretched to it. */
  pistolFull:{cls:'pistol',len:.21,grip:0,fore:0},pistolCompact:{cls:'pistol',len:.18,grip:0,fore:0},
@@ -203,20 +221,29 @@ const MODELS     ={
   W_(.47,.7,.05,'black'),W_(.7,.84,.019,'metal'),W_(.29,.42,.034,'black',-.046)],
  ak74:[W_(0,.25,.05,'wood',.025),W_(.24,.53,.055,'metal'),D_(.3,.09,.03,'wood',-.4),D_(.43,.17,.034,'bakelite',.5),
   W_(.53,.69,.05,'wood'),W_(.53,.72,.017,'metal',-.035),W_(.69,.94,.019,'metal')],
- ak103:[W_(0,.24,.05,'black',.025),W_(.23,.51,.056,'metal'),D_(.29,.09,.03,'black',-.4),D_(.41,.17,.036,'black',.5),
-  W_(.51,.66,.05,'black'),W_(.51,.69,.017,'metal',-.035),W_(.66,.9,.021,'metal')],
- mp5:[W_(0,.19,.022,'metal',.01),W_(.18,.54,.056,'black'),D_(.24,.09,.03,'black',-.35),D_(.42,.15,.03,'black',.35),
-  W_(.54,.68,.03,'black')],
- shotgun:[W_(0,.27,.055,'black',.02),W_(.26,.45,.058,'black'),D_(.31,.09,.03,'black',-.35),
+ ak103:[W_(0,.24,.05,'black',.025),W_(.23,.51,.056,'metal'),D_(.302,.09,.03,'black',-.4),D_(.41,.17,.036,'black',.5),
+  W_(.51,.66,.05,'black'),W_(.51,.69,.017,'metal',-.035),W_(.66,.94,.021,'metal')],
+ torus1:[W_(.02,.26,.04,'metal'),W_(.25,.44,.042,'black'),W_(.44,.52,.046,'metal'),W_(.52,.58,.05,'metal'),W_(.59,.72,.046,'wood'),W_(.72,.78,.036,'metal'),D_(.324,.1,.03,'black',-.3),D_(.43,.15,.026,'metal',0)],
+ mp5:[W_(0,.25,.022,'metal',.01),W_(.24,.6,.056,'black'),D_(.293,.09,.03,'black',-.35),D_(.43,.15,.03,'black',.35),
+  W_(.6,.68,.03,'black')],
+ shotgun:[W_(0,.27,.055,'black',.02),W_(.26,.45,.058,'black'),D_(.28,.09,.03,'black',-.35),
   W_(.45,1.01,.022,'metal'),W_(.45,.9,.022,'metal',.035),W_(.52,.67,.045,'black',.035)],
- gl40:[W_(0,.3,.055,'wood',.02),W_(.29,.4,.05,'metal'),D_(.33,.09,.03,'wood',-.3),W_(.4,.74,.052,'olive')],
- m249:[W_(0,.22,.055,'black',.02),W_(.21,.55,.074,'black'),D_(.27,.1,.032,'black',-.3),D_(.4,.12,.085,'olive',0,.05),
-  W_(.36,.55,.03,'black',-.035),W_(.55,1.04,.024,'metal'),W_(.62,.8,.05,'black'),
+ gl40:[W_(0,.2,.05,'black',.02),W_(.19,.47,.058,'black'),D_(.25,.09,.03,'black',-.35),D_(.37,.15,.036,'black',.12),
+  W_(.47,.7,.05,'black'),W_(.7,.84,.019,'metal'),W_(.29,.42,.034,'black',-.046),W_(.44,.75,.048,'black',.056)],
+ /* (Openings) the Legion's battle rifle, which had no shape of its own and was drawn as the carbine of the rifle's role: a
+    straight green stock, a long pressed receiver, a slim magazine well forward, a slotted guard under the cocking tube, and its
+    sights at both ends */
+ g3:[W_(0,.3,.045,'olive',.02),W_(.29,.62,.05,'metal'),D_(.351,.1,.032,'olive',-.35),D_(.49,.14,.03,'metal',.08),
+  W_(.62,.87,.05,'olive'),W_(.6,.9,.022,'metal',-.03),W_(.87,1.02,.018,'metal'),D_(.88,-.05,.012,'metal'),D_(.32,-.05,.018,'metal')],
+ m249:[W_(0,.28,.055,'black',.02),W_(.27,.61,.074,'black'),D_(.33,.1,.032,'black',-.3),D_(.46,.12,.085,'olive',0,.05),
+  W_(.42,.61,.03,'black',-.035),W_(.61,1.04,.024,'metal'),W_(.68,.86,.05,'black'),
   /* (One gun 7.375) Its feed cover, on the receiver (it was a bar hung 2 cm over it, joined to nothing: a sight in the
      air). And what stands on the gun, as on the gun drawn close (pov-weapons.ts): the rear sight on the back of the
      cover, the carrying handle on its two posts over the barrel, the front sight. The same for the other belt-fed
      guns, and each rifle's telescope stands on its rings. */
-  D_(.37,-.062,.016,'black'),D_(.6,-.06,.012,'black'),D_(.68,-.06,.012,'black'),W_(.59,.69,.018,'black',-.055),D_(.84,-.045,.012,'black')],
+  D_(.43,-.062,.016,'black'),D_(.66,-.06,.012,'black'),D_(.74,-.06,.012,'black'),W_(.65,.75,.018,'black',-.055),D_(.8,-.045,.012,'black')],
+ rpd:[W_(0,.22,.045,'wood',.035),W_(.21,.5,.055,'metal'),D_(.256,.09,.03,'wood',-.35),D_(.42,.15,.08,'olive'),
+  W_(.5,.65,.05,'wood',.01),W_(.64,1.04,.022,'metal'),W_(.64,.82,.02,'metal',.024),D_(1.0,-.045,.012,'metal'),D_(.46,-.05,.014,'metal')],
  m240b:[W_(0,.25,.055,'black',.02),W_(.24,.62,.08,'black'),D_(.3,.1,.032,'black',-.3),D_(.46,.1,.075,'olive',0,.07),
   W_(.62,1.24,.028,'metal'),W_(.66,.84,.05,'black'),
   /* (Gunners 7.131) its carrying handle over the barrel ahead of the receiver (cinder-vids H5b 0:30), which a gunner carries
@@ -226,10 +253,10 @@ const MODELS     ={
  pkm:[W_(0,.27,.035,'wood',.03),W_(.26,.62,.07,'metal'),D_(.32,.1,.03,'wood',-.3),D_(.48,.11,.08,'olive',0,-.06),
   W_(.62,1.17,.024,'metal'),W_(.62,.72,.04,'metal',.01),
   D_(.43,-.055,.014,'black'),D_(1.09,-.04,.012,'black'),D_(.64,-.054,.012,'black'),D_(.71,-.054,.012,'black'),W_(.63,.72,.018,'wood',-.048)],
- m110:[W_(0,.26,.05,'tan',.02),W_(.25,.5,.056,'tan'),D_(.3,.09,.03,'black',-.35),D_(.4,.1,.036,'black',.1),
+ m110:[W_(0,.26,.05,'tan',.02),W_(.25,.5,.056,'tan'),D_(.337,.09,.03,'black',-.35),D_(.44,.1,.036,'black',.1),
   W_(.5,.78,.05,'tan'),W_(.78,1.03,.02,'metal'),W_(.28,.54,.046,'black',-.07),W_(.27,.31,.03,'glass',-.07),
   D_(.34,-.06,.014,'black'),D_(.47,-.06,.014,'black')],
- svd:[W_(0,.3,.045,'wood',.03),W_(.29,.56,.052,'metal'),D_(.34,.09,.03,'wood',-.35),D_(.46,.12,.034,'metal',.2),
+ svd:[W_(0,.26,.045,'wood',.03),W_(.25,.56,.052,'metal'),D_(.268,.09,.03,'wood',-.35),D_(.45,.12,.034,'metal',.2),
   W_(.56,.82,.048,'wood'),W_(.82,1.22,.018,'metal'),W_(.33,.53,.04,'black',-.07,.03),
   D_(.38,-.06,.014,'black',0,.03),D_(.48,-.06,.014,'black',0,.03)],
  sniper338:[W_(0,.3,.06,'olive',.02),W_(.29,.56,.06,'olive'),D_(.34,.09,.03,'black',-.35),D_(.45,.08,.036,'black'),
@@ -244,10 +271,13 @@ const MODELS     ={
  hunting308:[W_(0,.3,.05,'wood',.025),D_(.3,.07,.03,'wood',-.4),W_(.3,.5,.035,'metal',-.004),W_(.48,.72,.042,'wood',.012),
   W_(.5,1.06,.017,'metal',-.006),W_(.31,.6,.034,'black',-.055),W_(.56,.62,.048,'black',-.055),D_(.4,.035,.03,'metal'),
   D_(.36,-.05,.012,'black'),D_(.47,-.05,.012,'black')],
- /* The launchers' sights on the left of the tube (ragdoll.js GUNS: where the gunner's eye is). */
- launcher:[W_(0,1,.1,'olive'),W_(.52,.62,.03,'black',-.045,.045),D_(.48,.08,.03,'black',-.2),D_(.7,.07,.03,'black')],
- rpg7:[W_(0,.1,.085,'tube'),W_(.08,.95,.055,'tube'),D_(.44,.08,.028,'wood',-.2),D_(.6,.07,.028,'wood'),
-  W_(.55,.66,.03,'black',-.02,.06),W_(.95,1.08,.1,'warhead'),W_(1.08,1.18,.05,'warhead'),W_(.585,.625,.022,'black',-.012,.036)],
+ /* The launchers' sights on the left of the tube (ragdoll.js GUNS: where the gunner's eye is).
+    (Openings) each with its grips where they are, hanging far enough to be held, and its back end open: the 84 mm's cone, the
+    RPG-7's bell and the wooden guard round its middle that his cheek lies against. */
+ launcher:[W_(.2,1.065,.096,'olive'),W_(0,.21,.126,'olive'),W_(.44,.63,.11,'olive'),D_(.746,.16,.032,'black',-.2),D_(.935,.12,.03,'black'),
+  W_(.68,.78,.03,'black',-.045,.08),D_(.75,.02,.03,'black',0,.045)],
+ rpg7:[W_(0,.07,.1,'tube'),W_(.06,.95,.046,'tube'),D_(.792,.145,.03,'wood',-.12),D_(.655,.12,.028,'wood'),W_(.36,.62,.066,'wood'),
+  W_(.62,.68,.056,'tube'),W_(.95,1.08,.1,'warhead'),W_(1.08,1.28,.05,'warhead'),D_(.645,-.07,.012,'black'),D_(.92,-.055,.01,'black')],
  m9:[W_(0,.22,.034,'black',-.01),W_(.02,.19,.03,'black',.02),D_(.03,.1,.032,'black',-.28)],
  /* Living 2 (pistols.js): the handguns by shape, each laid out at the length ragdoll.js gives the shape and stretched
     to its own gun's: a slide and frame over a grip, a pocket gun's small one, a 1911's thin slide, a Luger's barrel
@@ -289,8 +319,8 @@ const ROLE_MODEL     ={RIFLE:'m4a1',MG:'m249',AT:'launcher',MARKSMAN:'m110',SNIP
 /* Guns with no model of their own, drawn as the gun they are: a townsman's pump as the shotgun, an AKM as the AK-103, the
    patrol rifle as the M4 (drawing only: each is held at the length the pose's table gives it, and its model is scaled to
    that length). MODEL_LEN: the length a model below is laid out at, where the pose's table has none. */
-const MODEL_ALIAS     ={r870:'shotgun',akm:'ak103',ar15p:'m4a1',glock17:'pistolFull'};   // (the duty Glock as the Glock 17 of the catalogue is drawn, a striker gun: it had the M9's shape, and so a Beretta's hammer)
-const MODEL_LEN     ={kar98:1.11,hunting308:1.06};
+const MODEL_ALIAS     ={r870:'shotgun',akm:'ak103',ar15p:'m4a1',glock17:'pistolFull',amr127:'m107'};   // (the duty Glock as the Glock 17 of the catalogue is drawn, a striker gun: it had the M9's shape, and so a Beretta's hammer)
+const MODEL_LEN     ={kar98:1.11,hunting308:1.06,m107:1.45};
 
 /* (Drawn 7.135) Which model a gun is drawn as (gl-world.js modelOf, moved here): its own, the gun it is drawn as
    (MODEL_ALIAS), a pistol of the catalogue's shape (pistols.js `draw`), or its role's; `own` when the parts that move
@@ -354,9 +384,22 @@ function reach(P     ,el     ,ha     ,S     ,H     ,pole     ,a      ,b      ){
 }
 /* The furthest point along the weapon, from `t` back towards `from`, that a hand on the
    shoulder `S` can reach (an arm `most` long, shoulder to grip). */
-function within(at     ,S     ,t     ,from     ,most=UPPER+FORE){
- for(let u=t;u>=from;u-=.025){const p=at(u);if(Math.hypot(p[0]-S[0],p[1]-S[1],p[2]-S[2])<=most-.01)return p;}
- return at(from);
+/* (Openings: exactly, where the gun's line meets a ball of his arm's length about his shoulder. It was looked for in steps of 25 mm,
+   which left his hand up to that much short, and moved it by a step at a time as he breathed.) a, b: the line at 0 and at 1 m. */
+function along(a     ,b     ,S     ,t     ,from     ,most        ){
+ const R=most-.01,x=a[0]-S[0],y=a[1]-S[1],z=a[2]-S[2],u=b[0]-a[0],v=b[1]-a[1],w=b[2]-a[2],k=x*u+y*v+z*w,q=k*k-(x*x+y*y+z*z)+R*R;
+ return q<0?from:Math.max(from,Math.min(t,Math.sqrt(q)-k));
+}
+/* (Openings) HIS SHOULDER GOES WITH A HAND THAT REACHES. It is the end of his collar bone, 17 cm out from the breastbone, and turns
+   about it: 20 to 25 degrees forward brings the shoulder 7 cm on (EST). So a long gun's fore-end is held with the left
+   shoulder well forward; it had stayed square, and the hand of a man with a pump gun closed on the air behind its fore-end.
+   No more than the reach needs: a carbine's guard is within his arm's length and he stands as he did. S, his shoulder, is moved
+   towards H, where the hand is going; true if it was. */
+const GIRDLE=.07;
+function shoulderTo(S     ,H0        ,H1        ,H2        ,most        ){
+ const x=H0-S[0],y=H1-S[1],z=H2-S[2],d=Math.hypot(x,y,z),far=d-(most-.01);
+ if(!(far>0))return false;
+ const k=Math.min(GIRDLE,far)/d;S[0]+=x*k;S[1]+=y*k;S[2]+=z*k;return true;
 }
 /* ---- his own arms, and the weapon at its own length on him (Living 2: bodies) ---------------------------------
 
@@ -417,7 +460,12 @@ const FA_H=[0,0,0],FA_P=[0,0,0];
    degrees, well inside its range (about 45-50 forward, 60 back, 45 to a side, as recalled); the comb from a rifle's
    straight-line stock. Prone is as it was (the prone head is its own). */
 const NECK={flex:35*Math.PI/180,ext:40*Math.PI/180,side:25*Math.PI/180,comb:.05,
- weld:18*Math.PI/180,tilt:12*Math.PI/180,nod:12*Math.PI/180,move:{long:[.03,.03,.04],pistol:[.25,.1,.1],tube:[.04,.04,.04]}};
+ weld:18*Math.PI/180,tilt:12*Math.PI/180,nod:12*Math.PI/180,move:{long:[.03,.03,.04],pistol:[.25,.1,.1],tube:[.04,.01,.04]}};
+/* (Openings) how far his head's middle is to the left of a launcher's sight: his eye's three and a half centimetres, and one
+   more, for the cup on his ear has to go in between his head and the tube. His head does not lean onto a tube as onto a stock
+   (NECK.tilt): the sight is on the far side of it from his shoulder. Leaning, he looked over the top of it, his ear was
+   in the handle, and the tube was drawn down to him through his shoulder (NECK.move: a centimetre, now) */
+const TUBE_EYE=.045;
 /* C, H0, Pv: the top of the trunk, the head where the pose carries it and the pelvis, in his metres; head: the head the hold
    wants (given back where his neck puts it); b, rH, lH: the butt and the hands the hold has (moved with the weapon; a hand
    may be null), d the bore. Nothing allocated: both holds (holdWeapon, holdWeaponFast) call it on their own arrays. */
@@ -426,7 +474,7 @@ function neckHold(C     ,H0     ,Pv     ,head     ,g     ,aim     ,hc     ,b    
  /* the hold put the head to the sights: the eye a hand's breadth in front of the head's middle, a little right of it and
     below it, as each hold has it */
  const meets=aim&&(cls==='pistol'||cls==='tube'||hc!=='high');
- const e0=.1,e1=cls==='tube'?-((g.side||0)+.035):-.035,e2=cls==='pistol'?-.01:-.02;
+ const e0=.1,e1=cls==='tube'?-((g.side||0)+TUBE_EYE):-.035,e2=cls==='pistol'?-.01:-.02;
  if(meets&&long){b[2]+=NECK.comb;head[2]+=NECK.comb;if(rH)rH[2]+=NECK.comb;if(lH)lH[2]+=NECK.comb;}
  /* the trunk's frame: u up it, f his facing square to it (the hold's x), l his left */
  let ux=C[0]-Pv[0],uy=C[1]-Pv[1],uz=C[2]-Pv[2];const ul=Math.hypot(ux,uy,uz)||1;ux/=ul;uy/=ul;uz/=ul;
@@ -451,7 +499,7 @@ function neckHold(C     ,H0     ,Pv     ,head     ,g     ,aim     ,hc     ,b    
   head[0]=NK[0];head[1]=NK[1];head[2]=NK[2];return;
  }
  /* 1. the weapon to the eye of a head on a cheek weld (a pistol's: a nod), across its own line, as far as the hold carries it */
- const pistol=cls==='pistol',pw=p0+(pistol?NECK.nod:NECK.weld),qw=s0-(pistol?0:NECK.tilt);
+ const pistol=cls==='pistol',pw=p0+(pistol?NECK.nod:NECK.weld),qw=s0-(long?NECK.tilt:0);
  at(pw,qw);
  const ex=NK[3],ey=NK[4],ez=NK[5];
  let mx=ex-head[0]-e0,my=ey-head[1]-e1,mz=ez-head[2]-e2;
@@ -513,10 +561,10 @@ function holdWeapon(P     ,g     ,k     ){
      shoulder he is propped on. */
   d=norm([1,0,aim||prone?-.015:sprint||k.moving&&k.pace==='run'?.7:.47]);
   const sh=g.sh??.3;
-  b=add([shR[0]-kick,shR[1]+.03,shR[2]+.1],d,-sh);drop=.06;
+  b=add([shR[0]-kick,shR[1]+.03,shR[2]+(!prone&&g.over||.1)],d,-sh);drop=.06;
   poleR=[-.1,-.3,-1];poleL=[0,.3,-1];
   if(!(aim||prone))lHand=null;
-  else if(!prone){const eye=add(b,d,g.eye??.45);head=[eye[0]-.1,eye[1]+(g.side||0)+.035,eye[2]+(g.sight||.05)+.02];}
+  else if(!prone){const eye=add(b,d,g.eye??.45);head=[eye[0]-.1,eye[1]+(g.side||0)+TUBE_EYE,eye[2]+(g.sight||.05)+.02];}
  }else if(g.cls==='mg'){
   if(aim||prone){b=pocket;d=norm([1,.06,prone?.01:-.01]);}
   else if(sprint){b=loc([k.front+.12,-.22,k.pz+.12]);d=norm([.3,.7,.64]);}
@@ -555,6 +603,7 @@ function holdWeapon(P     ,g     ,k     ){
     hand on the grip, so the hand stays where it is and the muzzle and the butt swing round it (Gunners 7.131: about
     where it is borne, swingAt; In the shoulder 7.243: a stock in his shoulder pitches about its butt, and its yaw is his
     upper body's) */
+ const b0=b,d0=d;   // (Openings) the gun as it lay before its weight swung it: what his left shoulder goes by (shoulderTo)
  if(k.gunY||k.gunP){
   /* (Drawn 7.135) about his fist on the drawn grip itself, 7 cm off the bore (H): turned about the bore above it, the gun
      went out of his hand by 7 sin(theta), 3 cm at the swing's end. The line turns; then the butt goes where the grip on
@@ -583,10 +632,10 @@ function holdWeapon(P     ,g     ,k     ){
  /* Working parts 7.7.1 (gl-world.js workOf): an action being worked, with nothing else in his hands. His right hand
     goes from the grip to a turn-bolt's handle and with it, lifted on the bolt's axis and drawn back; his left goes back
     and home with a pump's fore-end. */
- const W=k.work;let fore=g.fore;
+ const W=k.work;let worked=0;
  if(W&&!k.hands&&g.cls!=='pistol'&&g.cls!=='tube'){
   if(W.hand>0&&!rHand&&!rFree){const p=workHand(W,at(W.at-W.back),d),q=at(g.grip),w=W.hand;rHand=[q[0]+(p[0]-q[0])*w,q[1]+(p[1]-q[1])*w,q[2]+(p[2]-q[2])*w];}
-  if(W.fore>0)fore-=W.fore;
+  if(W.fore>0)worked=W.fore;
  }
  /* (Even keel 7.397) a free right arm (handsHold: nothing in that hand) hangs as the left */
  if(rFree){freeHand(1,shR,most,swing,k.arms,FA_H,FA_P);arm(J.rEl,J.rHa,shR,FA_H,FA_P);}
@@ -595,8 +644,13 @@ function holdWeapon(P     ,g     ,k     ){
  if(lHand===null){freeHand(0,shL,most,swing,k.arms,FA_H,FA_P);arm(J.lEl,J.lHa,shL,FA_H,FA_P);}
  else{
   /* (Gunners 7.131) a gunner's own hold, the elbow out to his side and back (EST) */
-  const gh=lHand?null:!sprint&&k.hc!=='port'&&fore===g.fore&&gunnerHand(g,b,d,gunnerSite(prone,aim,k.hc));
-  arm(J.lEl,J.lHa,shL,lHand||gh||within(at,shL,fore,g.grip+.12,most),gh?GH_POLE:poleL);
+  const site=gunnerSite(prone,aim,k.hc),gh=lHand?null:!sprint&&k.hc!=='port'&&!worked&&gunnerHand(g,b,d,site);
+  /* (Openings) his shoulder with it, by the gun as it lay before it swung: his two shoulders keep their line, and the stock its
+     place between them, while its weight takes it round (In the shoulder 7.243) */
+  const to=lHand||gh&&gunnerHand(g,b0,d0,site)||[b0[0]+d0[0]*g.fore,b0[1]+d0[1]*g.fore,b0[2]+d0[2]*g.fore-drop];
+  if(shoulderTo(shL,to[0],to[1],to[2],most))put(J.lSh,shL);
+  /* (Openings: a second grip behind the first, the RPG-7's; a pump's fore-end worked from where his hand is on it) */
+  arm(J.lEl,J.lHa,shL,lHand||gh||at(along(at(0),at(1),shL,g.fore,Math.min(g.fore,g.grip+.12),most)-worked),gh?GH_POLE:poleL);
  }
  if(head&&k.head)put(J.head,head);
 }
@@ -1323,13 +1377,13 @@ const qHIP=.93;
 const FPJ       =[],MPJ       =[];for(let j=0;j<JOINTS;j++){FPJ.push([0,0,0]);MPJ.push([0,0,0]);}
 /* which joints holdWeapon puts, in metres (the head too, when it puts it) */
 const METRES_J=new Uint8Array(JOINTS);METRES_J[J.butt]=METRES_J[J.muzzle]=METRES_J[J.rEl]=METRES_J[J.rHa]=METRES_J[J.lEl]=METRES_J[J.lHa]=1;
-let qHeadM=false;
+let qHeadM=false,qShM=false;   // (Openings) and his left shoulder, when it goes with his hand (shoulderTo)
 function set3(o     ,a     ,b     ,c     ){o[0]=a;o[1]=b;o[2]=c;return o;}
 /* all seventeen onto the figure: put's M.from first where it was put, then P, as the old code did joint by joint */
 function qFigure(out     ){
  const x=Q[qX_],y=Q[qY_],g=Q[qG_],Fx=Q[qFx_],Fy=Q[qFy_],Lx=Q[qLx_],Ly=Q[qLy_],hs=Q[qHs_],ws=Q[qWs_],ls=Q[qLs_],ts=Q[qTs_],HIP=qHIP;
  for(let j=0;j<JOINTS;j++){
-  const metres=METRES_J[j]===1||j===J.head&&qHeadM;
+  const metres=METRES_J[j]===1||j===J.head&&qHeadM||j===J.lSh&&qShM;
   let fw,lf,z;
   if(metres){
    const m       =MPJ[j];
@@ -1389,7 +1443,7 @@ function livingPoseTrunkFast(out     ,s     ){
  /* (Right-handed) his left, (Fy, -Fx), as livingPoseTrunk */
  Q[qX_]=s.x;Q[qY_]=s.y;Q[qG_]=s.g||0;Q[qFx_]=Fx;Q[qFy_]=Fy;Q[qLx_]=Fy;Q[qLy_]=-Fx;Q[qHs_]=hs;Q[qWs_]=ws;Q[qLs_]=ls;Q[qTs_]=ts;qB=!!B;
  Q[qA_]=B?(B.arm?B.arm[0]:ARM.upper*hs):SAME.a;Q[qBn_]=B?(B.arm?B.arm[1]:ARM.fore*hs):SAME.b;
- qHeadM=false;
+ qHeadM=qShM=false;
  const posture=s.posture||'stand';
  const moving=!!s.moving;
  const pace=s.pace||'walk';
@@ -1496,7 +1550,7 @@ function livingPoseTrunkFast(out     ,s     ){
    pocket, and a point on the weapon (within) */
 const hB=[0,0,0],hD=[0,0,0],hR=[0,0,0],hLh=[0,0,0],hHead=[0,0,0],hPR=[0,0,0],hPL=[0,0,0],hShR=[0,0,0],hShL=[0,0,0],hPk=[0,0,0],hW=[0,0,0];
 /* (7.7.1) the bolt's point on the gun, and where the hand on its handle is (workHand) */
-const hWk=[0,0,0],hWo=[0,0,0];
+const hWk=[0,0,0],hWo=[0,0,0],hB0=[0,0,0],hD0=[0,0,0];
 /* (Raise 7.124) the trunk's top, the pose's head and the pelvis in metres, for neckHold */
 const hNC=[0,0,0],hNH=[0,0,0],hNP=[0,0,0];
 function holdWeaponFast(g     ){
@@ -1526,11 +1580,11 @@ function holdWeaponFast(g     ){
   if(aim){set3(hPR,0,-.4,-1);set3(hPL,0,.4,-1);}else if(sprint){set3(hPR,-1,-.25,-.2);}else{set3(hPR,-.4,-.25,-1);set3(hPL,-.4,.25,-1);}
  }else if(g.cls==='tube'){
   normIn(set3(hD,1,0,aim||prone?-.015:sprint||kMoving&&kPace==='run'?.7:.47));
-  const sh=g.sh??.3,t=-sh,a0=shR[0]-kick,a1=shR[1]+.03,a2=shR[2]+.1;
+  const sh=g.sh??.3,t=-sh,a0=shR[0]-kick,a1=shR[1]+.03,a2=shR[2]+(!prone&&g.over||.1);
   set3(hB,a0+hD[0]*t,a1+hD[1]*t,a2+hD[2]*t);drop=.06;
   set3(hPR,-.1,-.3,-1);set3(hPL,0,.3,-1);
   if(!(aim||prone))lMode=1;
-  else if(!prone){const te=g.eye??.45,e0=hB[0]+hD[0]*te,e1=hB[1]+hD[1]*te,e2=hB[2]+hD[2]*te;set3(hHead,e0-.1,e1+(g.side||0)+.035,e2+(g.sight||.05)+.02);hasHead=true;}
+  else if(!prone){const te=g.eye??.45,e0=hB[0]+hD[0]*te,e1=hB[1]+hD[1]*te,e2=hB[2]+hD[2]*te;set3(hHead,e0-.1,e1+(g.side||0)+TUBE_EYE,e2+(g.sight||.05)+.02);hasHead=true;}
  }else if(g.cls==='mg'){
   if(aim||prone){set3(hB,pocket[0],pocket[1],pocket[2]);normIn(set3(hD,1,.06,prone?.01:-.01));}
   else if(sprint){qToIn(set3(hB,Q[kFront_]+.12,-.22,Q[kPz_]+.12));normIn(set3(hD,.3,.7,.64));}
@@ -1579,6 +1633,7 @@ function holdWeaponFast(g     ){
  }
  /* (Weight and flinch 7.126) the gun's weight in his hands, as holdWeapon turns it: about his right hand on the grip (a
     stock in his shoulder pitched about its butt, its yaw his upper body's: In the shoulder 7.243) */
+ set3(hB0,hB[0],hB[1],hB[2]);set3(hD0,hD[0],hD[1],hD[2]);   // (Openings) as it lay before it swings, as holdWeapon
  if(kGunY||kGunP){
   /* (Drawn 7.135) about his fist on the drawn grip, as holdWeapon */
   const gt=swingAt(g,kHc,inShoulder),onFist=!hasR&&!rFree&&kGrip&&gt===g.grip,gY=turret?0:kGunY;
@@ -1604,14 +1659,14 @@ function holdWeaponFast(g     ){
   if(L===undefined)lMode=0;else if(L===null)lMode=1;else if(L){set3(hLh,L[0],L[1],L[2]);lMode=2;}else lMode=0;
  }
  /* Working parts 7.7.1: an action being worked, as holdWeapon has it */
- let fore=g.fore;
+ let worked=0;
  if(kWork&&!kHands&&g.cls!=='pistol'&&g.cls!=='tube'){
   if(kWork.hand>0&&!hasR&&!rFree){
    const t=kWork.at-kWork.back,p=workHand(kWork,set3(hWk,hB[0]+hD[0]*t,hB[1]+hD[1]*t,hB[2]+hD[2]*t-drop),hD,hWo),gt=g.grip,w=kWork.hand;
    const q0=hB[0]+hD[0]*gt,q1=hB[1]+hD[1]*gt,q2=hB[2]+hD[2]*gt-drop;
    set3(hR,q0+(p[0]-q0)*w,q1+(p[1]-q1)*w,q2+(p[2]-q2)*w);hasR=true;
   }
-  if(kWork.fore>0)fore-=kWork.fore;
+  if(kWork.fore>0)worked=kWork.fore;
  }
  /* the right arm, to his hand or to the grip */
  set3(qS,shR[0],shR[1],shR[2]);
@@ -1623,22 +1678,23 @@ function holdWeaponFast(g     ){
  qSolve2(true);
  set3(M[J.rEl],qE[0],qE[1],qE[2]);set3(M[J.rHa],qT[0],qT[1],qT[2]);
  /* the left: hanging, on his hand's place, or as far along the weapon as he reaches (within) */
- set3(qS,shL[0],shL[1],shL[2]);
  let gh=false;
  if(lMode===1)freeHand(0,shL,most,swing,kArms,qH,qPo);
  else{
+  /* (Openings) his shoulder with it, by the gun as it lay before it swung (holdWeapon) */
+  const site=gunnerSite(prone,aim,kHc);
   if(lMode===2)set3(qH,hLh[0],hLh[1],hLh[2]);
-  else if(!sprint&&kHc!=='port'&&fore===g.fore&&gunnerHand(g,hB,hD,gunnerSite(prone,aim,kHc),qH))gh=true;   // (Gunners 7.131) a gunner's own hold
-  else{
-   const t0=fore,from=g.grip+.12;let found=false;
-   for(let u=t0;u>=from;u-=.025){
-    const p0=hB[0]+hD[0]*u,p1=hB[1]+hD[1]*u,p2=hB[2]+hD[2]*u-drop;
-    if(Math.hypot(p0-shL[0],p1-shL[1],p2-shL[2])<=most-.01){set3(qH,p0,p1,p2);found=true;break;}
-   }
-   if(!found)set3(qH,hB[0]+hD[0]*from,hB[1]+hD[1]*from,hB[2]+hD[2]*from-drop);
+  else if(!sprint&&kHc!=='port'&&!worked&&gunnerHand(g,hB0,hD0,site,qH))gh=true;   // (Gunners 7.131) a gunner's own hold
+  else set3(qH,hB0[0]+hD0[0]*g.fore,hB0[1]+hD0[1]*g.fore,hB0[2]+hD0[2]*g.fore-drop);
+  if(shoulderTo(shL,qH[0],qH[1],qH[2],most)){set3(M[J.lSh],shL[0],shL[1],shL[2]);qShM=true;}
+  if(gh)gunnerHand(g,hB,hD,site,qH);
+  else if(lMode!==2){
+   const t=along(set3(hWk,hB[0],hB[1],hB[2]-drop),set3(hWo,hB[0]+hD[0],hB[1]+hD[1],hB[2]+hD[2]-drop),shL,g.fore,Math.min(g.fore,g.grip+.12),most)-worked;
+   set3(qH,hB[0]+hD[0]*t,hB[1]+hD[1]*t,hB[2]+hD[2]*t-drop);
   }
   if(gh)set3(qPo,GH_POLE[0],GH_POLE[1],GH_POLE[2]);else set3(qPo,hPL[0],hPL[1],hPL[2]);
  }
+ set3(qS,shL[0],shL[1],shL[2]);
  qSolve2(true);
  set3(M[J.lEl],qE[0],qE[1],qE[2]);set3(M[J.lHa],qT[0],qT[1],qT[2]);
  if(hasHead&&kHead){set3(M[J.head],hHead[0],hHead[1],hHead[2]);qHeadM=true;}
@@ -1960,9 +2016,18 @@ const TRUNK=[1,1,1,1,0,0,1,0,0,1,0,0,1,0,0,0,0];
    Per 1/120 s substep. A man who is still conscious is holding himself: much stiffer. */
 const TISSUE={dead:.035,unconscious:.05,conscious:.1};
 
+/* (Already fought 7.407) The ground under each of his joints is kept: its height where it was read and its two slopes there, a small
+   tilted plane, used until the joint is a centimetre from where that was, or GROUND.often substeps have gone (the ground is dug
+   and shelled). It was read six times for every joint in every substep, some twenty thousand times a second for a man lying there,
+   each through every hand that has a say in how high the ground is (a crater, a ditch, a floor, water), while nothing of him had moved
+   a millimetre. The height alone will not do: as a joint creeps down a slope it goes in steps then, each a small knock, and
+   he is longer in coming to rest. A joint that has moved more than a centimetre since it was read is falling: its height only, good for a
+   millimetre. So is one by an edge (steeper than two in one), where a plane would be wrong. Kept for each: x, y, height, slopes,
+   how far off it holds (squared). The last two slots are for places he reaches for that are none of his joints. */
+const GROUND={near2:1e-4,step2:1e-6,often:30,slots:44,wound:42,prop:43};
 /* (Lying on it) his trunk on the ground as it is drawn (Ragdoll.lieTrunk); off, the two balls of Side on 7.176 */
 const LIE={on:true};
-class Ragdoll{                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          
+class Ragdoll{                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              
  /* `pose`: 17 joints, world metres. `opts`: mode, duration, facing, fall{x,y} (unit vector the
     trunk goes over toward), carry{x,y} (m/s of his own movement), hit{x,y,z,dv,joint} (the
     round), seed, heightAt(x,y), boxes[] (world boxes nearby), anchor{x,y}, keepWeapon,
@@ -1984,7 +2049,7 @@ class Ragdoll{
   this.mode=opts.mode||'dropped';
   this.duration=opts.duration||.8;
   this.t=0;this.done=false;this.still=0;
-  this.heightAt=opts.heightAt||(()=>0);
+  this.heightAt=opts.heightAt||(()=>0);this.gr=new Float64Array(GROUND.slots*6).fill(NaN);this.grAt=0;
   this.boxes=opts.boxes||[];
   this.anchor=opts.anchor?{x:opts.anchor.x,y:opts.anchor.y}:null;
   this.rand=rng(opts.seed||1);
@@ -2101,6 +2166,15 @@ class Ragdoll{
   return s;
  }
 
+ /* how high the ground is at (x, y), under his joint i (GROUND) */
+ under(i     ,x     ,y     ){
+  const G=this.gr,o=i*6,dx=x-G[o],dy=y-G[o+1],d=dx*dx+dy*dy;
+  if(d<=G[o+5])return G[o+2]+G[o+3]*dx+G[o+4]*dy;
+  const h=this.heightAt,z=h(x,y);let sx=0,sy=0,far=GROUND.step2;
+  if(d<GROUND.near2){sx=(h(x+.01,y)-z)*100;sy=(h(x,y+.01)-z)*100;if(Math.abs(sx)<2&&Math.abs(sy)<2)far=GROUND.near2;else sx=sy=0;}
+  G[o]=x;G[o+1]=y;G[o+2]=z;G[o+3]=sx;G[o+4]=sy;G[o+5]=far;
+  return z;
+ }
  /* Advance by `dt` seconds of simulation time, in fixed substeps. */
  step(dt     ){
   if(this.done)return;
@@ -2108,7 +2182,7 @@ class Ragdoll{
   for(let s=0;s<steps&&!this.done;s++)this.substep();
  }
  substep(){
-  this.t+=SUB;
+  this.t+=SUB;if(++this.grAt>=GROUND.often){this.grAt=0;this.gr.fill(NaN);}
   const n=this.n,P=this.p,Q=this.q,sup=this.support();
   let moved=0;
   for(let i=0;i<n;i++){
@@ -2140,7 +2214,7 @@ class Ragdoll{
    const lie=this.pins?0:Math.max(0,Math.min(1,(this.t-this.duration*1.1)/(this.duration*.5)));
    const slide=(touching>=6?.8:.9)*(1-lie)+.6*lie;
    for(let i=0;i<n;i++){
-    const o=i*3,gz=this.heightAt(P[o],P[o+1])+this.r[i];
+    const o=i*3,gz=this.under(i,P[o],P[o+1])+this.r[i];
     if(P[o+2]<gz+.015||(this.trunk&&LIE.on&&(i===J.pelvis?this.trunkTouch[0]:i===J.chest?this.trunkTouch[1]:0))){
      Q[o]=P[o]-(P[o]-Q[o])*slide;Q[o+1]=P[o+1]-(P[o+1]-Q[o+1])*slide;
      if(P[o+2]>Q[o+2])Q[o+2]=P[o+2]-(P[o+2]-Q[o+2])*.4;
@@ -2286,7 +2360,7 @@ class Ragdoll{
   const fl=Math.hypot(fx,fy,fz)||1;fx/=fl;fy/=fl;fz/=fl;
   const onBack=fz>.45,onFace=fz<-.45;
   const w=Math.sin(t*this.wf+this.phase),w2=Math.sin(t*this.wf*.61+this.phase*1.7);
-  const g=(x     ,y     )=>this.heightAt(x,y);
+  const g=(x     ,y     ,i     )=>this.under(i,x,y);
   /* The hand on the wound: whichever hand is nearer it, pressed on the front of the body over
      it. A leg wound is held at the thigh. */
   const wj=this.woundJoint;
@@ -2296,13 +2370,13 @@ class Ragdoll{
   tx+=fx*.1;ty+=fy*.1;tz+=fz*.1;
   const dl=Math.hypot(X(J.lHa)-tx,Y(J.lHa)-ty),dr=Math.hypot(X(J.rHa)-tx,Y(J.rHa)-ty);
   const hand=dl<dr?J.lHa:J.rHa,other=hand===J.lHa?J.rHa:J.lHa,otherSh=other===J.lHa?J.lSh:J.rSh;
-  if(has(hand))this.toward(hand,tx,ty,Math.max(tz,g(tx,ty)+.06),k*2.2);
+  if(has(hand))this.toward(hand,tx,ty,Math.max(tz,g(tx,ty,GROUND.wound)+.06),k*2.2);
   /* The other hand: on his side it props him, flat on the ground in front of his chest; on his
      face it is under the shoulder, pushing; on his back it lies at his side or reaches across. */
   if(has(other)){
-   if(onFace){const sx=X(otherSh)+ux*.1,sy=Y(otherSh)+uy*.1;this.toward(other,sx,sy,g(sx,sy)+.05,k*.8);}
-   else if(!onBack){const cx=X(J.chest)+fx*.34,cy=Y(J.chest)+fy*.34;this.toward(other,cx,cy,g(cx,cy)+.05,k*.8);}
-   else if(w2>.35)this.toward(other,tx,ty,Math.max(tz,g(tx,ty)+.06),k);
+   if(onFace){const sx=X(otherSh)+ux*.1,sy=Y(otherSh)+uy*.1;this.toward(other,sx,sy,g(sx,sy,GROUND.prop)+.05,k*.8);}
+   else if(!onBack){const cx=X(J.chest)+fx*.34,cy=Y(J.chest)+fy*.34;this.toward(other,cx,cy,g(cx,cy,GROUND.prop)+.05,k*.8);}
+   else if(w2>.35)this.toward(other,tx,ty,Math.max(tz,g(tx,ty,GROUND.wound)+.06),k);
   }
   /* The knees come up: curled toward the chest on his side or front, one knee raised with the
      foot flat when he is on his back — the one on the wounded side left where it is. */
@@ -2312,7 +2386,7 @@ class Ragdoll{
    if(onBack){
     if(wounded||side===(this.side||1))continue;
     const lift=.34+.08*w;
-    this.toward(kn,X(kn)+ux*.02,Y(kn)+uy*.02,g(X(kn),Y(kn))+lift,k*.9);
+    this.toward(kn,X(kn)+ux*.02,Y(kn)+uy*.02,g(X(kn),Y(kn),kn)+lift,k*.9);
    }else{
     const want=(wounded?.72:.52)+.1*w*side;
     if(this.dist(kn,J.chest)>want)this.pull(kn,J.chest,want,k*.9);
@@ -2321,7 +2395,7 @@ class Ragdoll{
   /* The head: lifted to look at the wound, then let back down. */
   if(has(J.head)){
    const hx=X(J.head),hy=Y(J.head),lift=onBack?.07+.1*Math.max(0,w2):onFace?.1+.04*w2:.04+.03*w2;
-   this.toward(J.head,hx+(onBack?ux*.02:0),hy+(onBack?uy*.02:0),g(hx,hy)+this.r[J.head]+lift,k);
+   this.toward(J.head,hx+(onBack?ux*.02:0),hy+(onBack?uy*.02:0),g(hx,hy,J.head)+this.r[J.head]+lift,k);
   }
  }
  /* Which way up he finishes was decided by bodies.js — face, back or side — from how his
@@ -2376,7 +2450,7 @@ class Ragdoll{
    const nx=cx+vx*c+kx*s+ux*kd*(1-c),ny=cy+vy*c+ky*s+uy*kd*(1-c),nz=cz+vz*c+kz*s+uz*kd*(1-c);
    Q[o]+=(nx-P[o])*.5;Q[o+1]+=(ny-P[o+1])*.5;Q[o+2]+=(nz-P[o+2])*.5;
    P[o]=nx;P[o+1]=ny;P[o+2]=nz;
-   sink=Math.max(sink,this.heightAt(P[o],P[o+1])+this.r[i]-P[o+2]);
+   sink=Math.max(sink,this.under(i,P[o],P[o+1])+this.r[i]-P[o+2]);
   }
   /* A body on the ground rolls over its lowest edge, not about its own middle: turned about the
      spine alone, the shoulder going down goes into the ground and the ground undoes the turn.
@@ -2469,12 +2543,12 @@ class Ragdoll{
     joints as the place lies between them (a straight trunk: the least lift of its two ends that lifts that place so far).
     The joint so lifted stops going down and is held as the ground holds any joint. */
  lieTrunk(){
-  const P=this.p,Q=this.q,T=this.trunk,hAt=this.heightAt,pi=J.pelvis*3,ci=J.chest*3,ls=J.lSh*3,rs=J.rSh*3,V=T.vest;
+  const P=this.p,Q=this.q,T=this.trunk,pi=J.pelvis*3,ci=J.chest*3,ls=J.lSh*3,rs=J.rSh*3,V=T.vest;
   this.trunkTouch[0]=this.trunkTouch[1]=0;
   /* where to look: his trunk's ends and middle, and where each of his carrier's parts begins and ends */
   const at=T._lieAt||(T._lieAt=[...new Set([0,.5,1].concat(V&&V.parts?V.parts.flatMap((q     )=>[q[4],q[5]]):[]).map((f        )=>Math.max(0,Math.min(1,f))))].sort((a,b)=>a-b));
   /* high off the ground (more than any part is deep), nothing of his trunk can be in it */
-  if(P[pi+2]-hAt(P[pi],P[pi+1])>.25&&P[ci+2]-hAt(P[ci],P[ci+1])>.25)return;
+  if(P[pi+2]-this.under(J.pelvis,P[pi],P[pi+1])>.25&&P[ci+2]-this.under(J.chest,P[ci],P[ci+1])>.25)return;
   for(let it=0;it<3;it++){
    let ux=P[ci]-P[pi],uy=P[ci+1]-P[pi+1],uz=P[ci+2]-P[pi+2];const ul=Math.hypot(ux,uy,uz);if(ul<1e-4)return;ux/=ul;uy/=ul;uz/=ul;
    /* (Right-handed) in this world (x east, y south, a left-handed frame) his front is across x up (across: his left
@@ -2484,7 +2558,7 @@ class Ragdoll{
    let fx=ay*uz-az*uy,fy=az*ux-ax*uz,fz=ax*uy-ay*ux;const fl=Math.hypot(fx,fy,fz);if(fl<1e-6)return;fx/=fl;fy/=fl;fz/=fl;
    const lz=fx*uy-fy*ux,tilt=Math.sqrt(Math.max(0,1-uz*uz));
    let worst=-Infinity,wf=0,near0=Infinity,near1=Infinity;
-   const g0=hAt(P[pi],P[pi+1]),g1=hAt(P[ci],P[ci+1]);
+   const g0=this.under(J.pelvis,P[pi],P[pi+1]),g1=this.under(J.chest,P[ci],P[ci+1]);
    for(const f of at){
     const w=f===0||f===1?1:tilt,cz=P[pi+2]+uz*ul*f,g=g0+(g1-g0)*f;
     /* how far the lowest of his parts here is below his trunk's line */
@@ -2504,7 +2578,7 @@ class Ragdoll{
   this.contacts+=this.trunkTouch[0]+this.trunkTouch[1];
  }
  collide(){
-  const P=this.p,Q=this.q,n=this.n,hAt=this.heightAt,boxes=this.boxes,R=this.r,LT=!!(this.trunk&&LIE.on);
+  const P=this.p,Q=this.q,n=this.n,boxes=this.boxes,R=this.r,LT=!!(this.trunk&&LIE.on);
   for(let i=0;i<n;i++){
    const o=i*3,r=R[i];
    // Walls and rubble: out through the shallowest face.
@@ -2526,7 +2600,7 @@ class Ragdoll{
     else{P[o+1]+=dy>0?py:-py;Q[o+1]=P[o+1];}
    }
    if(LT&&(i===J.pelvis||i===J.chest))continue;
-   const gz=hAt(P[o],P[o+1])+r;
+   const gz=this.under(i,P[o],P[o+1])+r;
    if(P[o+2]<gz+.004&&TRUNK[i])this.contacts++;
    if(P[o+2]<gz){
     P[o+2]=gz;
@@ -2717,13 +2791,16 @@ const REACT={
  stepFor:[.18,.24],         // seconds a step takes
  handFor:.6                 // seconds the hand is on the wound
 };
-class Reaction{                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            
+/* how hard each joint is held at the step being worked out (Reaction.hold) */
+const HELD=new Float64Array(JOINTS);
+class Reaction{                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                
  /* `pose`: the animated pose now. `o`: {region, severity, dir{x,y,z}, dv, facing, heightAt, seed, duck}. */
  constructor(pose     ,o     ){
   this.p=Float32Array.from(pose);this.q=Float32Array.from(pose);this.T=Float32Array.from(pose);
   this.out=new Float32Array(pose.length);
   this.n=JOINTS;this.t=0;this.done=false;
   this.heightAt=o.heightAt||(()=>0);
+  this.gr=new Float64Array(JOINTS*6).fill(NaN);this.grAt=0;   // (Already fought 7.407) the ground under each joint, kept as the fallen keep it (Ragdoll.under)
   this.rand=rng(o.seed||1);
   this.region=o.region||'chest';this.duck=!!o.duck;
   const sev=Math.max(0,Math.min(1.5,o.severity||0));
@@ -2801,14 +2878,16 @@ class Reaction{
   if((this.region==='chest'||this.region==='abdomen')&&!this.duck&&t<.5&&(j===J.chest||j===J.head))k*=.55;
   return k;
  }
+ under(i     ,x     ,y     ){return Ragdoll.prototype.under.call(this,i,x,y);}
  step(dt     ){
   if(this.done)return;
   const steps=Math.min(240,Math.round(dt/SUB));
   for(let s=0;s<steps&&!this.done;s++)this.substep();
  }
  substep(){
-  this.t+=SUB;
+  this.t+=SUB;if(++this.grAt>=GROUND.often){this.grAt=0;this.gr.fill(NaN);}
   const P=this.p,Q=this.q,T=this.T,n=this.n;
+  for(let i=0;i<n;i++)HELD[i]=this.hold(i);
   for(let i=0;i<n;i++){
    const o=i*3,vx=(P[o]-Q[o])*.985,vy=(P[o+1]-Q[o+1])*.985,vz=(P[o+2]-Q[o+2])*.985;
    Q[o]=P[o];Q[o+1]=P[o+1];Q[o+2]=P[o+2];
@@ -2821,7 +2900,7 @@ class Reaction{
    for(let i=0;i<n;i++){
     if(i===J.lFo||i===J.rFo)continue;
     if(H&&i===this.hand)continue;
-    const o=i*3,k=this.hold(i),qs=REACT.qShare;
+    const o=i*3,k=HELD[i],qs=REACT.qShare;
     let tx=T[o],ty=T[o+1],tz=T[o+2];
     if(R)for(const r of R)if(r[0]===i){tx+=this.fx*r[1]*rf;ty+=this.fy*r[1]*rf;tz-=r[2]*rf;}
     const dx=(tx-P[o])*k,dy=(ty-P[o+1])*k,dz=(tz-P[o+2])*k;
@@ -2841,7 +2920,7 @@ class Reaction{
     P[ao]+=dx*diff*wa;P[ao+1]+=dy*diff*wa;P[ao+2]+=dz*diff*wa;
     P[bo]-=dx*diff*wb;P[bo+1]-=dy*diff*wb;P[bo+2]-=dz*diff*wb;
    }
-   for(let i=0;i<n;i++){const o=i*3,gz=this.heightAt(P[o],P[o+1])+RADIUS[i]*.5;if(P[o+2]<gz){P[o+2]=gz;if(Q[o+2]<gz)Q[o+2]=gz;}}
+   for(let i=0;i<n;i++){const o=i*3,gz=this.under(i,P[o],P[o+1])+RADIUS[i]*.5;if(P[o+2]<gz){P[o+2]=gz;if(Q[o+2]<gz)Q[o+2]=gz;}}
   }
   if(this.t>this.dur+REACT.blend)this.done=true;
  }
@@ -2998,7 +3077,7 @@ function trunkStd(){
  return TRUNK_SHAPE;
 }
 trunkStd();
-const CLEAR={on:true,cheap:true,gun:.025,mag:.02,magLen:.17,magAt:.42,stock:.1,cheek:.35,tube:.55,upper:.05,fore:.0425,head:.125,
+const CLEAR={on:true,cheap:true,gun:.025,mag:.02,magLen:.17,magAt:.42,stock:.1,cheek:.35,tube:.24,tubeOut:.08,upper:.05,fore:.0425,head:.125,
  hips:.085,thigh:.065,shin:.055,pack:.14,margin:.005,iter:5,hold:.07,gripHold:.12,turn:.35,soft:.015,tubeR:.04,sh:.28,
  slide:[.05,.1,.15,.2,.25,-.05,-.1],relax:.06,relaxGrip:.01,
  steps:[0,.26,-.26,.52,-.52,.79,-.79,1.05,-1.05,1.31,-1.31,1.57,-1.57,1.83,-1.83,2.09,-2.09,2.36,-2.36,2.62,-2.62]};
@@ -3200,6 +3279,11 @@ function gunDeep(out     ,o     ,from     ,r     ,kinds     ){
 let CL_LIM     =null;
 /* (From life 7.336) how many pictures' worth of the way back toward his own pose this asking makes (clearPose) */
 let CL_REL=1;
+/* (Openings) his head moved, and the ball it is here with it */
+function headOver(out     ,x        ,y        ,z        ){
+ const h=J.head*3;out[h]+=x;out[h+1]+=y;out[h+2]+=z;
+ for(let i=0;i<OBN;i++)if(OBK[i]==='h'){const j=i*8,c=i*5;for(const k of [0,3]){OB[j+k]+=x;OB[j+k+1]+=y;OB[j+k+2]+=z;}OBX[c]+=x;OBX[c+1]+=y;OBX[c+2]+=z;}
+}
 /* o: {L (the gun's length), aiming (on the sights or the high ready: the stock in his shoulder), tube (a launcher on the
    shoulder), held (the gun in his hands), pack, facing, limbs (his, kit.ts S.limbsOf)}. Returns the deepest overlap left
    (m), for the tests. */
@@ -3218,6 +3302,7 @@ function clearPose(out     ,o     ){
      hand on the line may shift along it (1); one on the model's own pistol grip (o.grip) or under the box holds that
      part and stays on it (2) */
   const hasMag=!o.tube&&o.caps&&magAt(out,o);
+  let laid=0;   // how far an aimed launcher has been laid out on his shoulder (m)
   for(let k=0;k<2;k++){
    const h=(k?J.rHa:J.lHa)*3,hx=out[h],hy=out[h+1],hz=out[h+2];
    const dl=closestSS(out[B],out[B+1],out[B+2],out[M],out[M+1],out[M+2],hx,hy,hz,hx,hy,hz);
@@ -3231,15 +3316,20 @@ function clearPose(out     ,o     ){
    let ax=out[M]-bx,ay=out[M+1]-by,az=out[M+2]-bz;const L=Math.hypot(ax,ay,az)||1;ax/=L;ay/=L;az/=L;
    /* the gun ahead of the stock's heel (a launcher's ahead of where it sits on the shoulder): (Drawn 7.135) each part as
       it is drawn when the model is given (gunDeep), the stick otherwise */
-   const t0=o.tube&&o.aiming?CLEAR.tube*L:CLEAR.stock;
+   /* (Openings) his cheek is against an aimed one as far as CLEAR.tube ahead of where it lies on his shoulder: that was a
+      share of its length, and right for the one place the tubes lay */
+   const cheek=(o.sh||CLEAR.sh)+CLEAR.tube,t0=o.tube&&o.aiming?cheek:CLEAR.stock;
    const gr=o.tube?CLEAR.tubeR:CLEAR.gun;
    let worst=gunDeep(out,o,t0,gr,GUNK),px=PUSH[0],py=PUSH[1],pz=PUSH[2],cx=PUSH[3],cy=PUSH[4],cz=PUSH[5];
    /* a launcher on his shoulder: the part behind the shoulder clears his pack as well */
-   if(o.tube){const w0=gunDeep(out,o,0,gr,'p');if(w0>worst){worst=w0;px=PUSH[0];py=PUSH[1];pz=PUSH[2];cx=PUSH[3];cy=PUSH[4];cz=PUSH[5];}}
-   /* the head: on the sights his cheek is on the stock */
-   const th=o.aiming?(o.tube?CLEAR.tube*L:Math.min(CLEAR.cheek,.9*L)):CLEAR.stock;
+   let pack=false;
+   if(o.tube){const w0=gunDeep(out,o,0,gr,'p');if(w0>worst){pack=true;worst=w0;px=PUSH[0];py=PUSH[1];pz=PUSH[2];cx=PUSH[3];cy=PUSH[4];cz=PUSH[5];}}
+   /* the head: on the sights his cheek is on the stock; against a launcher it is wherever his head has come to along it, and
+      its sight at his eye: as far as the front of his face */
+   const hj=J.head*3,face=(out[hj]-bx)*ax+(out[hj+1]-by)*ay+(out[hj+2]-bz)*az+CLEAR.head;
+   const th=o.aiming?(o.tube?Math.max(cheek,face):Math.min(CLEAR.cheek,.9*L)):CLEAR.stock;
    let w=gunDeep(out,o,th,gr,HEADK);
-   if(w>worst){worst=w;px=PUSH[0];py=PUSH[1];pz=PUSH[2];cx=PUSH[3];cy=PUSH[4];cz=PUSH[5];}
+   if(w>worst){pack=false;worst=w;px=PUSH[0];py=PUSH[1];pz=PUSH[2];cx=PUSH[3];cy=PUSH[4];cz=PUSH[5];}
    /* its magazine, hanging below it (drawWeapon's frame: the gun's top square to it and to the horizontal across it) */
    if(!o.tube&&magAt(out,o)){
     w=deepest(MAG[0],MAG[1],MAG[2],MAG[3],MAG[4],MAG[5],MAG[7],GUNK+HEADK);
@@ -3250,8 +3340,17 @@ function clearPose(out     ,o     ){
       margin clear: pushed a margin clear from the moment it was a hair over, the weapon went a centimetre at once,
       and turned about its butt that was 10 cm at the muzzle for a graze near the stock (a kneeling man at the high
       ready, his muzzle 10 cm to his right for a tenth of a second and back) */
-   const d=Math.min(worst+CLEAR.margin,(worst-CLEAR.margin)*1.3);
-   if(o.aiming){
+   let d=Math.min(worst+CLEAR.margin,(worst-CLEAR.margin)*1.3);
+   /* (Openings) an aimed launcher with his pack or his face in its way: he lays it further out on his shoulder, level and
+      square to its own line (a push of d the way px,py,pz is d/s sideways, s the share of that way that is sideways: up, it
+      left his shoulder, and down, it went into it), and his head goes over with it from his pack. Turned about his shoulder,
+      as it was, it pointed up to 26 degrees off what he was aiming at. What is left past CLEAR.tubeOut (from beside his neck
+      to the end of his shoulder), or is over or under it, turns it */
+   const aq=Math.hypot(ax,ay)||1,s=(py*ax-px*ay)/aq;
+   if(o.tube&&o.aiming&&laid<CLEAR.tubeOut&&Math.abs(s)>.3){
+    const e=s<0?-1:1;px=-ay/aq*e;py=ax/aq*e;pz=0;d=Math.min(d/Math.abs(s),CLEAR.tubeOut-laid);laid+=d;
+    if(pack)headOver(out,px*d,py*d,0);
+   }else if(o.aiming){
     /* turned about the butt in his shoulder (a launcher about where it sits on it): the point that overlaps goes the
        way out by d */
     const pv=o.tube?(o.sh||CLEAR.sh):0,qx=bx+ax*pv,qy=by+ay*pv,qz=bz+az*pv;
@@ -3825,6 +3924,7 @@ function handOverPose(out     ,X     ,rec         ,x        ,y        ,g        
   X.t0=now;X.T=Math.max(HANDOVER.least,Math.min(HANDOVER.most,1.5*big/HANDOVER.ease));
  }
  X.rec=rec;
+ if(now<X.t0)X.T=0;   // (Already fought 7.407) the battle's clock gone back: the ease grows without end behind its start
  const u=X.T>0?(now-X.t0)/X.T:1;
  if(u<1){
   const w=1-u*u*(3-2*u),uf=Math.min(1,(now-X.t0)/Math.min(X.T,HOLD.swing)),wf=1-uf*uf*(3-2*uf);

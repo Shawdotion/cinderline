@@ -106,7 +106,7 @@ addEventListener('keydown',(e     )=>{
  const eat=()=>{e.preventDefault();e.stopImmediatePropagation();};
  /* (The command room 7.9.6: while a man's hands are on something, a plot table, ESC is its, to step back from it.) */
  /* (Word of command 7.380) and while his order line is open, ESC is the line's, to put it away */
- if(e.code==='Escape'){if(window.CinderPOVControl&&(POV.control&&CinderPOVControl.lent&&CinderPOVControl.lent()||CinderPOVControl.orderLine&&CinderPOVControl.orderLine()))return;eat();exit();return;}
+ if(e.code==='Escape'){if(window.CinderPOVControl&&(POV.control&&CinderPOVControl.lent&&CinderPOVControl.lent()||CinderPOVControl.orderLine&&CinderPOVControl.orderLine()||POV.control&&(window       ).CinderKeySlots&&(window       ).CinderKeySlots.open()))return;eat();exit();return;}
  if(e.code==='BracketRight'){eat();cycle(1);return;}
  if(e.code==='BracketLeft'){eat();cycle(-1);return;}
  /* M: the marks on the men he has seen, on or off while watching (kept between battles). Taking him (F) has its own M. */
@@ -230,7 +230,7 @@ function seenMarks(ctx     ,t     ,W     ,H     ){
   const z=ground(e.x,e.y)+(e.vehicle?1.3:e.posture==='prone'?.25:e.posture==='crouch'?.8:1.1);
   const p=POV.project(e.x,e.y,z);if(!p||p.x<-40||p.y<-40||p.x>W+40||p.y>H+40)continue;
   if(inGlass(p,24))continue;
-  const s=Math.max(12,Math.min(52,(e.vehicle?3.2:1.1)*POV.focalPx/((typeof devicePixelRatio==='number'?Math.min(devicePixelRatio,2):1)*p.d)));
+  const s=Math.max(12,Math.min(52,(e.vehicle?3.2:1.1)*POV.focalPx/((POV.dpr||1)*p.d)));
   const aimed=t.aimTarget===id||t.gunTarget===id;
   /* In his sights the man he is aiming at is in the sight picture: the mark stands back from it, unlabelled. */
   const sights=aimed&&POV.auto&&POV.ctrl&&POV.ctrl.adsT>.5;

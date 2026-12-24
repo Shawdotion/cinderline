@@ -13,11 +13,14 @@ require(path.join(GAME, 'atlas-place.js')); S.runOnHere = true; require(path.joi
 let n = 0;
 const test = (name, f) => { f(); console.log('PASS ' + name); n++; };
 
-test('The ghost loads with the battle, its relay last of the battle\'s scripts, the switch last of the page\'s', () => {
+test('The ghost loads with the battle, its relay after the points it watches, the switch last of the page\'s', () => {
   const list = [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
   const at = list.indexOf('portraits.js');
   assert(list.indexOf('ghost.js') >= 0 && list.indexOf('ghost.js') < at, 'ghost.js with the battle');
-  assert.equal(list[at - 1], 'ghost-relay.js');
+  /* the relay watches the battle at the outlet's points (outlet.ts) and wraps nothing, so a script of the battle may come
+     after it: covered.js (7.395) and fought.js (Already fought 7.407), which writes a battle down through it, do */
+  const relay = list.indexOf('ghost-relay.js');
+  assert(relay > list.indexOf('ghost.js') && relay > list.indexOf('outlet.js') && list.indexOf('outlet.js') >= 0 && relay < at, 'ghost-relay.js after ghost.js and outlet.js, with the battle');
   assert.equal(list[list.length - 1], 'ghost-thread.js');
 });
 

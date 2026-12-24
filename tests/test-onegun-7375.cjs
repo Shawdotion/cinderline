@@ -25,6 +25,8 @@ const mm = v => (v * 1000).toFixed(1);
 
 /* a part's box in the gun's own frame: [x0, x1, y0, y1, z0, z1] */
 function boxOf(q) {
+  /* (a gun made of triangles: each moving part says the box it fills) */
+  if (q.k === 'mesh') return [0, 1, 2].flatMap(i => [q.c[i] - q.s[i] / 2, q.c[i] + q.s[i] / 2]);
   if (q.k === 'box') {
     const ax = q.ax, az = q.az, ay = [az[1] * ax[2] - az[2] * ax[1], az[2] * ax[0] - az[0] * ax[2], az[0] * ax[1] - az[1] * ax[0]];
     const e = [0, 1, 2].map(i => (Math.abs(ax[i] * q.s[0]) + Math.abs(ay[i] * q.s[1]) + Math.abs(az[i] * q.s[2])) / 2);

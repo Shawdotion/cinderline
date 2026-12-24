@@ -327,7 +327,7 @@ function talkSecond(           u     ){
   if(loud)this.talkShout(u);
   if(u.police){
    this.policeLog?.('LESSON',u,'"'+w.shout+'"',10);
-   if(u.radio&&this.policeRadio){const rec=this.policeRadio(u,{type:'LESSON',priority:'priority',text:w.radio});if(rec){TALK.stats.radio++;this.livingAt(rec.time+rec.seconds,'talkRadio',u.id,{name,th});}}
+   if(u.radio&&this.policeRadio){const rec=this.policeRadio(u,{type:'LESSON',priority:'priority',text:w.radio});if(rec){TALK.stats.radio++;this.policeWhenSaid(rec,'talkRadio',u.id,{name,th});}}
   }
   said=true;
  }

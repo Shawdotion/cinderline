@@ -188,8 +188,8 @@ function hungOf(u: any,key: string,p: any,t: number){
  let s=M[key];
  if(!s){s=M[key]={t,p:[p[0],p[1],p[2]],v:[0,0,0],a:[0,0,0],dt:0,fresh:true};return s;}
  const dt=t-s.t;s.dt=0;s.fresh=false;
- if(!(dt>1e-4))return s;
- if(Math.hypot(p[0]-s.p[0],p[1]-s.p[1],p[2]-s.p[2])>HANG.jump||dt>HANG.gap){
+ if(!(dt>1e-4)&&dt>-.1)return s;   // (Already fought 7.407: gone back in time, it is as one just seen)
+ if(dt<0||Math.hypot(p[0]-s.p[0],p[1]-s.p[1],p[2]-s.p[2])>HANG.jump||dt>HANG.gap){
   s.t=t;s.p[0]=p[0];s.p[1]=p[1];s.p[2]=p[2];s.v[0]=s.v[1]=s.v[2]=0;s.a[0]=s.a[1]=s.a[2]=0;s.fresh=true;return s;}
  const vx=(p[0]-s.p[0])/dt,vy=(p[1]-s.p[1])/dt,vz=(p[2]-s.p[2])/dt;
  let ax=(vx-s.v[0])/dt,ay=(vy-s.v[1])/dt,az=(vz-s.v[2])/dt;
@@ -271,6 +271,10 @@ function hangTurn(a: any,b: any,v: any,out: any){
  out[0]=v[0]*cs+cx*sn+kx*kv*(1-cs);out[1]=v[1]*cs+cy*sn+ky*kv*(1-cs);out[2]=v[2]*cs+cz*sn+kz*kv*(1-cs);
  return out;
 }
+/* (Shouldered 7.423) the top of his shoulder, his strap over it, as he is drawn (R.skin: in his skin), where the page has his carrier's shape */
+function shoulder(R: any,G: any,f: number,l: number){
+ const CM=(root as any).CinderCarrierMesh;return CM&&CM.shoulderAt?CM.shoulderAt(G,f,l,!!R.skin):S.trunkGeom.topAt(G.T,G.tl,f,l);
+}
 function whipAndCord(u: any,R: any,pl: any,put: any,px: any){
  const w=pl.whip;if(!w)return 0;
  /* (Hung 7.383) a radio in his pack: its whip out of the lid rides the pack down his back as it sags and bounces */
@@ -284,12 +288,13 @@ function whipAndCord(u: any,R: any,pl: any,put: any,px: any){
     under a pixel wide comes out in dashes with sky between them, the whip in pieces over his head */
  put.seg(TP,TQ,.007,'black',1);put.seg(TQ,TW,.005,'black',1);
  if(!(px>60))return 2;
+ if(byPtt(u)){headsetCable(R,w,dn,put);return 2;}
  /* its end: the handset on its clip, or his left hand (hands.ts's radio act takes it in his left) */
  const h=u&&u.hands,talk=!!(h&&h.act==='radio'&&h.steps&&h.steps[h.i]&&/^(lift|key|talk|listen|lower)$/.test(h.steps[h.i].ph));
  if(talk){const j=R.M.hL*3;TY[0]=R.p[j];TY[1]=R.p[j+1];TY[2]=R.p[j+2];}
  else{const hp=S.outfitAt(R.G,'handset','handset',0);if(!hp)return 2;const F=placeFrame(R,hp,IFC);for(let k=0;k<3;k++)TY[k]=F.O[k]-F.U[k]*(hp.h||.05);}
  /* over his shoulder: the top of him 10 cm to his left of his neck (outfit.ts's trunk) */
- const G=R.G,TG=S.trunkGeom,top=TG&&G?TG.topAt(G.T,G.tl,-.03,.1):-1;
+ const G=R.G,TG=S.trunkGeom,top=TG&&G?shoulder(R,G,-.03,.1):-1;
  trunkPt(R,-.03,.1,(top>0?top:R.tl+.1)+.012,TX);
  /* from the radio's connector (2 cm under the whip's foot), lying back over his back to his shoulder, and sagging forward
     down to the handset */
@@ -300,11 +305,36 @@ function whipAndCord(u: any,R: any,pl: any,put: any,px: any){
  put.seg(TX,B,.011,'black',1);put.seg(B,TY,.011,'black',1);
  return 2;
 }
+/* (Press to talk 7.415) what a man talks through, as the battle has it: true with a switch on his chest and not a handset */
+const byPtt=(u: any)=>{const K=S&&S.talkKitOf?S.talkKitOf(u,null):null;return!!K&&(K.headset||K.strap);};
+/* His headset's cable: from the radio over his left shoulder to the switch, lying on the strap all the way (or on his shoulder, with
+   no carrier), and from the switch up the strap's inner edge to the left of his collar, where it goes in under what he wears on his
+   head (head-style-toynose.ts draws it from there). Thin and straight where a handset's cord is coiled (EST: 5 mm and 4).
+   The strap's outer face as carrier-mesh.ts lays it (Shouldered 7.423: CM.shoulderAt, on his shoulders as he is drawn), or the plates'
+   tops where he is lower; the cable's middle its own radius over that, and as much again, for its short straight lengths across the strap's round.
+   Its front face is the one the switch's back is on. The neck's place is his head's, 11.5 cm down and 5 to the left. */
+const CABLE_OVER=[.0,.24,.48,.74,1];
+function headsetCable(R: any,w: any,dn: any,put: any){
+ const G=R.G,TG=S.trunkGeom,hp=S.outfitAt(G,'handset','ptt',0);if(!hp||!TG)return;
+ const F=placeFrame(R,hp,IFC),h=hp.h||.03,vest=!!G.T.vest,face=hp.f-.004,Ut=G.Ut,l=hp.l+.009;
+ const over=(f: any)=>{const t=shoulder(R,G,f,l);return(t>0?t:vest?Ut+.01:R.tl)+.0055;};
+ trunkPt(R,w[0],w[1],w[2]-.02-dn,TP);
+ for(const t of CABLE_OVER){const f=-.065+(face-.012+.065)*t;trunkPt(R,f,l,over(f),TX);put.seg(TP,TX,.005,'black',1);for(let k=0;k<3;k++)TP[k]=TX[k];}
+ trunkPt(R,face,l,Ut-.004,TX);put.seg(TP,TX,.005,'black',1);
+ for(let k=0;k<3;k++)TY[k]=F.O[k]+F.U[k]*h+F.L[k]*.006;put.seg(TX,TY,.005,'black',1);
+ for(let k=0;k<3;k++)TP[k]=F.O[k]+F.U[k]*h-F.L[k]*.006;
+ trunkPt(R,face,hp.l-.026,Ut-.006,TX);put.seg(TP,TX,.004,'black',1);
+ /* (on his neck's own line, a little over half way up it, so it stays on him when he leans to his sights) */
+ const j=R.M.head*3,c=R.M.chest*3;for(let k=0;k<3;k++)TY[k]=R.p[c+k]+(R.p[j+k]-R.p[c+k])*.55-R.F[k]*.01+R.L[k]*.052;
+ /* (Shouldered 7.423: along the strap to where it comes over his collarbone, and from there to his collar) */
+ const li=hp.l-.02,C=trunkPt(R,.045,li,shoulder(R,G,.045,li)+.003,TQ);
+ put.seg(TX,C,.004,'black',1);put.seg(C,TY,.004,'black',1);
+}
 const MT0=[0,0,0],MT1=[0,0,0];
 const at3=(F: any,f: any,l: any,u: any,o: any)=>{for(let k=0;k<3;k++)o[k]=F.O[k]+F.F[k]*f+F.L[k]*l+F.U[k]*u;return o;};
 /* one thing he carries where his outfit puts it; -1: his outfit does not place it (kit-draw's own site, as before) */
 function placedItem(u: any,it: any,k: any,st: any,R: any,put: any,px: any){
- const hs=it.site==='handset',pmag=k==='mag'&&it.site==='pouchBelt',kk=hs?'handset':pmag?'pmag':k;
+ const hs=it.site==='handset',pmag=k==='mag'&&it.site==='pouchBelt',kk=hs?it.id==='ptt'?'ptt':'handset':pmag?'pmag':k;
  const copies=k==='mag'||k==='dump'?1:Math.max(1,Math.min(3,it.n|0||1)),sl=hs?0:(it.slot|0)&&!/^magPouch/.test(it.site)?it.slot:0;
  const pl=S.outfitAt(R.G,it.site,kk,sl);if(!pl)return -1;
  /* in his pack: not seen (a radio's whip is, out of the lid) */
@@ -353,6 +383,7 @@ const ON: any={
  tourniquet:[[0,0,-.045,0,0,.045,.034,'black'],[.012,0,.04,.012,0,.06,.02,'red']],
  radio:[[0,0,-.13,0,0,.11,.14,'olive'],[-.02,-.05,.11,-.05,-.08,.62,.008,'black']],
  handset:[[0,0,-.05,0,0,.05,.04,'black']],
+ ptt:[[0,0,-.018,0,0,.018,.034,'black']],
  canteen:[[0,0,-.08,0,0,.07,.085,'olive'],[0,0,.07,0,0,.09,.03,'black']],
  charge:[[-.05,0,-.05,-.05,0,.05,.09,'tan']],
  flare:[[0,0,-.08,0,0,.08,.03,'red']],
@@ -483,7 +514,7 @@ function drawMan(u: any,p: any,M: any,put: any,o: any){
  FRONT=o&&o.front||0;BACK=o&&o.back||0;
  /* (Where it hangs 7.208) his outfit's geometry (outfit.ts S.outfitGeom, kept on his dress by the drawing); none for the
     close-combat figure, whose trunk is its own */
- RF.G=o&&o.fit&&o.from!=='melee'?o.fit:null;
+ RF.G=o&&o.fit&&o.from!=='melee'?o.fit:null;RF.skin=!!(o&&o.skin);
  if(!on()||!u)return 0;
  const list=S.kitOf(u);if(!list||!list.length)return 0;
  /* (Speed 7.3, S.speedDraw: his frame is worked out when the first item big enough to draw needs it, not before; with every
@@ -535,7 +566,7 @@ function drawMan(u: any,p: any,M: any,put: any,o: any){
   /* (Where it hangs 7.208) where his outfit puts it, when it does */
   if(R.G&&outfitOn()){const m=placedItem(u,it,k,st,R,put,px);if(m>=0){n+=m;continue;}}
   const shape=ON[k];if(!shape||!siteOn(R,it.site,SITE_P))continue;
-  if(k==='radio'&&it.site==='handset'){if(!(put.item&&put.item('handset','',SITE_P,R.F,R.L,R.U,1)))n+=parts(ON.handset,SITE_P,R.F,R.L,R.U,put,0);else n++;continue;}
+  if(k==='radio'&&it.site==='handset'){const hk=it.id==='ptt'?'ptt':'handset';if(!(put.item&&put.item(hk,'',SITE_P,R.F,R.L,R.U,1)))n+=parts(ON[hk],SITE_P,R.F,R.L,R.U,put,0);else n++;continue;}
   /* several of one thing at one site stack down the pouch row (EST 7.5 cm apart); a second slot sits behind the first */
   const copies=k==='mag'?1:Math.max(1,Math.min(3,it.n|0||1)),sl=(it.slot|0)&&!/^magPouch/.test(it.site)?it.slot:0;
   if(sl)for(let c=0;c<3;c++)SITE_P[c]-=R.F[c]*.065*sl;
@@ -559,7 +590,7 @@ function drawMan(u: any,p: any,M: any,put: any,o: any){
    if(st==='empty'||!(it.n>0))put.seg(add3(SITE_P,R,0,0,.045),add3b(SITE_P,R,.045,0,.072),.05,'pouch');
    else put.seg(add3(SITE_P,R,.004,0,.045),add3b(SITE_P,R,.004,0,.088),.028,'mag');
   }
-  if(k==='radio'&&siteOn(R,'handset',SITE_P))parts(ON.handset,SITE_P,R.F,R.L,R.U,put,0);
+  if(k==='radio'&&siteOn(R,'handset',SITE_P))parts(byPtt(u)?ON.ptt:ON.handset,SITE_P,R.F,R.L,R.U,put,0);
  }
  stats.items+=n;
  return n;
@@ -634,22 +665,43 @@ function drawAct(u: any,p: any,M: any,put: any,ai: any,bare: any){
  /* (Ear kit 7.284) a pair of ear protection: held by its cup on this hand's side, the band up his forearm's way */
  if(k==='ears'){const gk=earG(ai.item),sd=ai.hand==='L'?-1:1,h=EAR_HOLD[gk]||0;
   for(let q=0;q<3;q++)EO[q]=H.O[q]+H.L[q]*sd*h;return earAt(gk,EO,H.F,H.L,H.U,put);}
- const sh=IN[k]||IN[k==='sword'?'dagger':'mag'];
- parts(sh,H.O,H.F,H.L,H.U,put,0);return 1;
+ const sh=IN[k]||IN[k==='sword'?'dagger':'mag'],B=k==='handset'&&ai.hand==='L'?handsetAt(u,p,M,H):H;
+ parts(sh,B.O,B.F,B.L,B.U,put,0);return 1;
+}
+
+/* ---- (Press to talk 7.415) the switch on his rifle --------------------------------------------------------------------
+   A man whose headset has a second one (headset.ts talkKitOf) has it on the left of his fore-end, lying along the barrel, its near
+   end just ahead of his thumb: 6.4 cm forward of the middle of his hand and 2.5 over the guard's foot, where the side of a
+   guard is flat, and as far out as the guard is half as wide in his hand (pov-weapons.ts fore, foreW). Measured against the
+   metal of 22 guns that is within 2 mm on 17; SWITCH_AT is how far out the side stands on the other five. A laser box that
+   has the place already (an M249's) keeps it, and the switch is not drawn. fr: the gun's frame {O (its sight), F, R, U}. */
+const SWITCH_AT: any={m4a1:.0285,gl40:.0287,m249:.0316,pkm:.0114,rpd:.0265};
+const SWO=[0,0,0],SWN=[0,0,0];
+function gunSwitch(u: any,fr: any,G: any,key: any,put: any){
+ if(!on()||!u||!G||!G.fore||G.foreW==null||G.cls==='tube'||G.fam==='pistolX'||!put.item)return 0;
+ const K=S&&S.talkKitOf?S.talkKitOf(u,null):null;if(!K||!K.rifle)return 0;
+ const f=G.fore,out=SWITCH_AT[G.base||String(key).split('@')[0]]||G.foreW,x=f[0]+.064,y=(f[1]||0)-out-.008,z=f[2]+.052,q=G.seats&&G.seats.laser;
+ if(q&&q.roll<-1&&u.fit&&u.fit.laser&&Math.abs(q.at[2]-z)<.047)return 0;
+ for(let k=0;k<3;k++){SWO[k]=fr.O[k]+fr.F[k]*x+fr.R[k]*y+fr.U[k]*z;SWN[k]=-fr.R[k];}
+ return put.item('pttGun','',SWO,SWN,fr.U,fr.F,1)?1:0;
 }
 
 /* ---- a hand to the ground, or into another man's pouch -------------------------------------------------------------- */
 const isWorld=(n: any)=>n==='ground'||typeof n==='string'&&(n.startsWith('body:')||n.startsWith('door:')||n.startsWith('at:'));
 /* Two bones from the shoulder to the target, his own lengths kept, the elbow out and down (EST); past his reach, the hand
-   goes as far as the arm does along the line. Writes the elbow and hand of p. */
-function reachArm(p: any,M: any,side: any,T: any,R: any){
+   goes as far as the arm does along the line. Writes the elbow and hand of p.
+   (Press to talk 7.415) way: where his elbow goes, if not there (forward, out, up). share: how far he is into the reach: his
+   elbow leaves where the pose has it as his hand does, and is back there when his hand is. */
+const ELBOW=[-.3,.5,-.5];
+function reachArm(p: any,M: any,side: any,T: any,R: any,way?: any,share?: number){
  const si=(side==='L'?M.shL:M.shR)*3,ei=(side==='L'?M.elL:M.elR)*3,hi=(side==='L'?M.hL:M.hR)*3;
  const a=Math.hypot(p[ei]-p[si],p[ei+1]-p[si+1],p[ei+2]-p[si+2]),b=Math.hypot(p[hi]-p[ei],p[hi+1]-p[ei+1],p[hi+2]-p[ei+2]);
  let dx=T[0]-p[si],dy=T[1]-p[si+1],dz=T[2]-p[si+2],d=Math.hypot(dx,dy,dz);
  if(!(d>1e-4)||!(a>0)||!(b>0))return false;
  const mx=a+b-1e-3;if(d>mx){const k=mx/d;dx*=k;dy*=k;dz*=k;d=mx;}
  const ux=dx/d,uy=dy/d,uz=dz/d,x=(a*a-b*b+d*d)/(2*d),h=Math.sqrt(Math.max(0,a*a-x*x)),sd=side==='L'?1:-1;
- let px=-R.U[0]*.5+R.L[0]*sd*.5-R.F[0]*.3,py=-R.U[1]*.5+R.L[1]*sd*.5-R.F[1]*.3,pz=-R.U[2]*.5+R.L[2]*sd*.5-R.F[2]*.3;
+ const E=way||ELBOW;let px=R.U[0]*E[2]+R.L[0]*sd*E[1]+R.F[0]*E[0],py=R.U[1]*E[2]+R.L[1]*sd*E[1]+R.F[1]*E[0],pz=R.U[2]*E[2]+R.L[2]*sd*E[1]+R.F[2]*E[0];
+ if(share!=null&&share<1){const w=share,k=(1-w)/a;px=px*w+(p[ei]-p[si])*k;py=py*w+(p[ei+1]-p[si+1])*k;pz=pz*w+(p[ei+2]-p[si+2])*k;}
  const dt=px*ux+py*uy+pz*uz;px-=ux*dt;py-=uy*dt;pz-=uz*dt;const pl=Math.hypot(px,py,pz)||1;px/=pl;py/=pl;pz/=pl;
  p[ei]=p[si]+ux*x+px*h;p[ei+1]=p[si+1]+uy*x+py*h;p[ei+2]=p[si+2]+uz*x+pz*h;
  p[hi]=p[si]+dx;p[hi+1]=p[si+1]+dy;p[hi+2]=p[si+2]+dz;
@@ -715,6 +767,60 @@ function moved(id: any,ctx: any,out: any,b: any){
  if(k&&v&&Math.abs(b.p[i]-k.px)<1e-4&&Math.abs(b.p[i+1]-k.py)<1e-4){out[0]+=v.x-k.x;out[1]+=v.y-k.y;}
  return out;
 }
+/* (Press to talk 7.415) HIS HAND AT HIS RADIO'S SWITCH, or at his handset on its clip. The pose puts it where the battle's table has
+   the thing, on a trunk that stands straight; the thing itself is drawn on him as he leans, and his hand came out 4 cm inside
+   his chest behind it, standing, and 9 over it, crouched. So over the reach his hand comes onto the thing as it is drawn, stays on
+   it while he talks, and leaves it over the way back (s, the reach's own share). HAND_ON: the middle of his hand from the thing's
+   middle, out from him, to his left and up (m): at a switch the pack is in his palm, his fingers' ends over its buttons. */
+const HAND_ON: any={ptt:[.036,.02,-.022],handset:[.024,.006,0]};
+function onRadio(u: any,p: any,M: any,H: any,R: any){
+ const L=H.L;if(H.act!=='radio'||!Array.isArray(L))return 0;
+ let n=0;const share=(at: any)=>{const a=L[0]===at,b=L[1]===at,s=H.s!=null?H.s:1;return a&&b?1:b?s:a?1-s:0;},i=M.hL*3,w=share('handset');
+ const kind=byPtt(u)?'ptt':'handset',pl=w>0&&R.G&&outfitOn()?S.outfitAt(R.G,'handset',kind,0):null;
+ if(pl){
+  const F=placeFrame(R,pl,IFC),o=HAND_ON[kind];
+  for(let k=0;k<3;k++)WT[k]=p[i+k]+(F.O[k]+F.F[k]*o[0]+F.L[k]*o[1]+F.U[k]*o[2]-p[i+k])*w;
+  if(reachArm(p,M,'L',WT,R,null,w))n++;
+ }
+ const e=share('ear'),q=e>0?earHold(u,p,M,R):null;
+ if(q){
+  for(let k=0;k<3;k++)WT[k]=p[i+k]+(q.O[k]-p[i+k])*e;
+  if(reachArm(p,M,'L',WT,R,PHONE,e)){n++;q.w=e;q.x=p[i];q.y=p[i+1];q.z=p[i+2];AT_EAR.set(u,q);}
+ }
+ return n?1:0;
+}
+/* HIS HANDSET AT HIS EAR. His hand went to where his ear would be if he looked the way his chest does, and the handset stood along his
+   forearm, so a man who had turned his head held it out behind it. It is laid on his head as that was last drawn (gl-world.ts
+   headDrawn): the earpiece flat on the outside of his left ear (helmets.ts S.headShape), or tucked under the rim of a helmet that
+   comes down over it, and the other end down past his cheek, clear of the snout, beside his lips; his hand is round the middle
+   of it, his elbow forward and down (PHONE). It goes round with his head to his left only as far as his elbow folds (AWAY, rad off
+   his chest): past that he looks away from it. LIPS: where that end comes, forward of his head's joint, out to his left and up
+   (EST, m). Null for a head too far off to be drawn as a solid: his hand is where the pose has it. */
+const LIPS=[.13,.083,-.15],PHONE=[.75,.25,-.55],AWAY=.6,AT_EAR=new WeakMap<any,any>();
+function earHold(u: any,p: any,M: any,R: any){
+ const GL=root.CinderGL,D=GL&&GL.headDrawn&&M.head!=null?GL.headDrawn(u):null,Q=S.headShape;if(!D||!Q||performance.now()-D.t>1000)return null;
+ const E=Q.ear,B=Q.B0,A=Q.RA,hel=S.helmetOf?S.helmetOf(u):null,HM=S.helmetModel;
+ const out=A[1]*Math.sqrt(Math.max(0,1-((E.x-B[0])/A[0])**2-((E.z-B[2])/A[2])**2))+E.out*.8;
+ const rim=hel&&HM&&HM.shellOf?HM.shellOf(hel.type,hel.k).rim(Math.PI/2):1,ear=[E.x,out,Math.min(E.z,rim-.034)];
+ const way=[LIPS[0]-ear[0],LIPS[1]-ear[1],LIPS[2]-ear[2]],l=Math.hypot(way[0],way[1],way[2]),t=D.up;let f=D.fwd;
+ const across=()=>[f[1]*t[2]-f[2]*t[1],f[2]*t[0]-f[0]*t[2],f[0]*t[1]-f[1]*t[0]],h=M.head*3;let left=across();
+ const by=Math.atan2(f[0]*R.L[0]+f[1]*R.L[1]+f[2]*R.L[2],f[0]*R.F[0]+f[1]*R.F[1]+f[2]*R.F[2])-AWAY;
+ if(by>0){const c=Math.cos(by),q=Math.sin(by);f=[f[0]*c-left[0]*q,f[1]*c-left[1]*q,f[2]*c-left[2]*q];left=across();}
+ const dir=(v: any,k: number)=>f[k]*v[0]+left[k]*v[1]+t[k]*v[2];
+ const O=[0,0,0],L=[0,0,0],U=[0,0,0];                 // its caps stand 15 mm off the bar on its L side (IN.handset): that side to his head
+ for(let k=0;k<3;k++){U[k]=-dir(way,k)/l;O[k]=p[h+k]+dir(ear,k)+left[k]*.045-U[k]*.095;L[k]=-left[k];}
+ return{O,L,U,w:0,x:0,y:0,z:0};
+}
+/* how it lies in his hand now: turned from the way his hand has it to that, over the lift and the lowering */
+function handsetAt(u: any,p: any,M: any,H: any){
+ const q=AT_EAR.get(u),i=M.hL*3;if(!q||Math.hypot(p[i]-q.x,p[i+1]-q.y,p[i+2]-q.z)>.08)return H;      // (gl-world.ts handsLiving eases his hand there)
+ const w=q.w,U=[0,0,0],F=[0,0,0],L=[0,0,0];let l=0,d=0;
+ for(let k=0;k<3;k++){U[k]=H.U[k]*(1-w)+q.U[k]*w;l+=U[k]*U[k];}l=Math.sqrt(l)||1;for(let k=0;k<3;k++)U[k]/=l;
+ for(let k=0;k<3;k++){L[k]=H.L[k]*(1-w)+q.L[k]*w;d+=L[k]*U[k];}l=0;for(let k=0;k<3;k++){L[k]-=U[k]*d;l+=L[k]*L[k];}l=Math.sqrt(l);if(!(l>1e-3))return H;
+ for(let k=0;k<3;k++)L[k]/=l;
+ F[0]=U[1]*L[2]-U[2]*L[1];F[1]=U[2]*L[0]-U[0]*L[2];F[2]=U[0]*L[1]-U[1]*L[0];             // (L is F x U: handFrame)
+ return{O:H.O,F,L,U};
+}
 /* Each hand whose step goes to or from the ground or another man is put there on the drawn (stooped) body. */
 function reachWorld(u: any,p: any,M: any,H: any,ctx: any){
  const G=u&&u.ownHands;
@@ -727,6 +833,7 @@ function reachWorld(u: any,p: any,M: any,H: any,ctx: any){
   WT[0]=a[0]+(b[0]-a[0])*s;WT[1]=a[1]+(b[1]-a[1])*s;WT[2]=a[2]+(b[2]-a[2])*s+arc;
   if(reachArm(p,M,side,WT,R))n++;
  }
+ if(H)n+=onRadio(u,p,M,H,R);
  /* (Each hand) his hands his own (grips.ts): a hand that holds, or reaches to take hold, drawn where the battle has it
     (seen from outside him: over his shoulder, or by anyone else's eye) */
  if(G)for(const side of ['R','L']){const X=side==='L'?G.L:G.R;if(X&&X.p&&(X.t||X.want)&&reachArm(p,M,side,X.p,R))n++;}
@@ -857,6 +964,6 @@ function drawPov(ai: any,cam: any,lift: any,put: any,at: any){
  return 1+parts(IN[ai.item.kind],O,F,Lf,Up,put,0);
 }
 
-root.CinderKitDraw={version:1,on,SITES,siteOf,PAL,ON,IN,SIZE,stats,jointsRD,jointsMF,frameOf,siteOn,placeFrame,whipSwing,WHIP,HANG,hangPack,hangBob,hangTurn,packNow,hungState,drawMan,drawAct,actItem,itemHand,
+root.CinderKitDraw={version:1,on,SITES,siteOf,PAL,ON,IN,SIZE,stats,jointsRD,jointsMF,frameOf,siteOn,placeFrame,whipSwing,WHIP,HANG,hangPack,hangBob,hangTurn,packNow,hungState,drawMan,drawAct,gunSwitch,actItem,itemHand,
  stoopOf,reachWorld,reachArm,worldSite,bodyIds,drawGround,drawPov,fallbackKitOf,stepOf};
 })(typeof globalThis!=='undefined'?globalThis:this);

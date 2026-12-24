@@ -292,16 +292,59 @@ function station(sim: any,h: any){
  (J.craftOf||(J.craftOf=new Map())).set(s.id,h);
  return s;
 }
-/* Words on the air net: when the transmission starts and ends. A net busy with something as important waits; dropped
-   (comms.js drops what would wait too long), the caller tries again. */
+/* Words on the air net: the call's own record. A net busy with something as important waits; dropped (comms.js drops what
+   would wait too long), the caller tries again (null). When it has been said is asked of the record, each time it matters
+   (comms.ts S.saidAt): his hands may be at a magazine when he comes to key, and then nobody knows yet. (Hands full 7.410:
+   the time was read once, as the call was made. A man asked for his position while the controller was still asking had
+   Infinity for it, and the mission waited for ever.) */
 function tx(sim: any,from: any,text: any,opts?: any){
  const o=opts||{};
- if(!sim.transmit){const w=text.trim().split(/\s+/).length,s=clamp(w*.38+.55,.8,9);return{at:sim.time,end:sim.time+s};}
+ if(!sim.transmit){const w=text.trim().split(/\s+/).length,s=clamp(w*.38+.55,.8,9);return{time:sim.time,seconds:s};}
  /* (7.316) an aircraft's words in the voice of the man who talks for it (aircrew.js talker), not a nobody's */
  const AC=(globalThis as any).CinderAircrew,h=from.station&&sim.jtac&&sim.jtac.craftOf?sim.jtac.craftOf.get(from.id):null;
  const rec=sim.transmit({from,by:h&&AC&&AC.talker?AC.talker(sim,h):undefined,to:o.to||null,net:o.net||'AIR:'+from.team,type:o.type||'AIR',priority:o.priority||'priority',text,channel:o.net?undefined:'aviation'});
- if(!rec)return null;
- return{at:rec.time,end:rec.time+rec.seconds};
+ return rec&&S.saidAt(rec)!=null?rec:null;
+}
+/* The mission's next step waits for the end of this call, and `pause` after it. from: the state it was said in, taken up
+   again if it is never said; out: the mission's times that are the end of it (briefOut: the start); step: its line in the
+   mission's account, taken out again if it is never said. */
+function waitFor(m: any,r: any,from: any,pause: any,out?: any,step?: any){
+ m.said={r,from,pause,out:out||[],step:step||null,held:false,least:0};
+ said(m,0);
+}
+/* What is known of that call now. True: the mission may go on, once its time (m.wait) has come. */
+function said(m: any,t: any){
+ const w=m.said,at=S.saidAt(w.r);
+ if(at===Infinity){
+  w.held=true;
+  /* the crew goes on looking while he finds a hand for the next line of the talk-on */
+  if(w.from==='talk'){m.lastTalk=Infinity;m.wait=t;return true;}
+  return false;
+ }
+ if(at==null)return false;
+ for(const k of w.out)m.times[k]=k==='briefOut'?w.r.time:at;
+ if(w.held&&w.step)w.step.t=w.r.time;
+ if(w.from==='talk')m.lastTalk=at;
+ m.wait=Math.max(at+w.pause,w.least);
+ if(t>=at)m.said=null;
+ return true;
+}
+/* Never said: the mission is back where it was, and he says it again, as when the net would not take it. */
+function neverSaid(sim: any,m: any){
+ const w=m.said,t=sim.time;
+ if(w.from==='request'&&w.ask){
+  /* the man asking for the fire: the controller has heard nothing yet */
+  const by=sim.unitById(m.by),ctl=sim.unitById(m.ctl);
+  if(downed(by)){abort(sim,m,'the man asking went down before he had said it');return;}
+  const r=able(by)?tx(sim,by,w.ask,{to:ctl,net:'COMMAND:'+m.team}):null;
+  if(r)w.r=r;
+  return;
+ }
+ m.said=null;for(const k of w.out)delete m.times[k];
+ const i=w.step?m.steps.indexOf(w.step):-1;if(i>=0)m.steps.splice(i,1);
+ if(w.from==='clear')JT.stats.cleared--;
+ if(w.from==='talk')m.lastTalk=t+1;
+ m.asked=null;m.state=w.from;m.wait=t+1;
 }
 const csOf=(sim: any,u: any)=>sim.callsign?sim.callsign(u):String(u&&u.id);
 
@@ -315,7 +358,7 @@ P.jtacLz=function(ctl: any,lz: any,opts: any){
  this.jtacTake(ctl);
  const o=opts||{},ids=(o.aircraft||[]).map((h: any)=>typeof h==='string'?h:h&&h.id).filter(Boolean);
  const z={key:lz.key||('LZ '+(J.lzs.length+1)),x:lz.x,y:lz.y,r:lz.r||40,team:ctl.team,ctl:ctl.id,state:'go',
-  ac:ids.map((id: any)=>({id,point:null,briefed:false,seen:null,down:null,lifted:null,called:false,lz:null})),
+  ac:ids.map((id: any)=>({id,point:null,briefed:false,tx:null,word:null,seen:null,down:null,lifted:null,called:false,lz:null})),
   callIn:!!o.callIn,markNow:!!o.markNow,go:o.go!==false,touch:null,points:[],pattern:[],lights:[],strobe:null,survey:null,work:0,
   heading:null,mark:0,placing:null,times:{assigned:this.time},why:null,hot:false};
  J.lzs.push(z);JT.stats.lzs++;J.busy++;
@@ -462,6 +505,15 @@ P.jtacEndLz=function(z: any,why: any,state: any){
  if(!this.jtac||!z)return null;
  return endLz(this,z,state==='done'?'done':'failed',why||null);
 };
+/* Sent round: she hears it and goes, over the point and back along her way in. (One he had no hand free to say in time:
+   she is down by then, and it is said to nobody.) */
+function sendRound(sim: any,z: any,a: any,h: any,at: any){
+ if(h.state!=='APPROACH')return;
+ const c=DM.cos(z.heading),s=DM.sin(z.heading),k=JT.lz.approach;
+ const ahead={x:clamp(a.point.x+c*600,10,sim.map.w-10),y:clamp(a.point.y+s*600,10,sim.map.h-10)},entry={x:clamp(a.point.x-c*k,10,sim.map.w-10),y:clamp(a.point.y-s*k,10,sim.map.h-10)};
+ sim.rotorFly(h,[ahead,entry],'land',{lz:{x:h.lz?h.lz.x:a.point.x,y:h.lz?h.lz.y:a.point.y},unload:!!h.unload,task:'land on '+z.key});
+ a.round=(a.round||0)+1;a.goneRoundTx=at;say(sim,csOf(sim,station(sim,h))+' sent round: '+z.key+' fouled.');
+}
 function lzStep(sim: any,z: any,dt: any){
  if(z.state==='done'||z.state==='refused'||z.state==='failed')return;
  const u=sim.unitById(z.ctl),t=sim.time;
@@ -536,10 +588,17 @@ function lzStep(sim: any,z: any,dt: any){
    for(const a of z.ac){
     const h=sim.rotorById(a.id);
     if(!h||h.state==='GONE'||h.state==='DOWN')continue;
+    /* what he has told this crew and not yet said out (Hands full 7.410): one never said, he says again */
+    if(a.tx&&S.saidAt(a.tx)==null)a.tx=null;
+    if(a.word){
+     const at=S.saidAt(a.word.r);
+     if(at==null)a.word=null;
+     else if(at<Infinity){const w=a.word;a.word=null;if(w.round)sendRound(sim,z,a,h,at);else a.cleared=at;}
+    }
     /* the brief, once, when it is near or waiting on his word */
     if(!a.briefed){
      if(!(eta(z,h)<JT.lz.markBefore||z.callIn&&waiting(h)))continue;
-     if(a.txEnd==null){
+     if(!a.tx){
       /* the strobe on now that it is needed: unshrouded for a helicopter coming in low (shroudFor) */
       if(strobe&&!strobe.on)sim.jtacSwitch(strobe,true,shroudFor(sim,strobe,[h]));
       const S_=z.survey,w=sim.wind,kt=w?Math.round(w.speed*1.94):0;
@@ -547,13 +606,14 @@ function lzStep(sim: any,z: any,dt: any){
        ', MARKED BY IR STROBE AND INVERTED Y, LAND '+word(DM.cos(z.heading),DM.sin(z.heading))+', WIND '+(kt>2?word(-w.x,-w.y)+' '+num(sim,kt)+' KNOTS':'CALM')+
        (S_.wireAt&&a.point===z.touch?', WIRES '+word(S_.wireAt.x-a.point.x,S_.wireAt.y-a.point.y)+' '+num(sim,S_.wireAt.d)+' METRES':'')+'. OVER.';
       const r=tx(sim,u,text);if(!r)continue;
-      a.txEnd=r.end;if(z.times.briefOut==null)z.times.briefOut=r.at;if(z.state==='marked'){z.state='talk';z.times.talk=t;}
+      a.tx=r;if(z.times.briefOut==null&&r.time<Infinity)z.times.briefOut=r.time;if(z.state==='marked'){z.state='talk';z.times.talk=t;}
       continue;
      }
-     if(t<a.txEnd)continue;
+     if(z.times.briefOut==null&&a.tx.time<Infinity)z.times.briefOut=a.tx.time;
+     if(t<S.saidAt(a.tx))continue;
      if(a.rbEnd==null){
       const r=tx(sim,station(sim,h),csOf(sim,u)+', '+csOf(sim,station(sim,h))+', COPY '+z.key.toUpperCase()+', '+(z.callIn&&waiting(h)?'INBOUND':'CALLING THE STROBE')+'. OUT.');
-      if(r)a.rbEnd=r.end;
+      if(r)a.rbEnd=S.saidAt(r);
       continue;
      }
      if(t<a.rbEnd)continue;
@@ -582,20 +642,15 @@ function lzStep(sim: any,z: any,dt: any){
     }
     /* short final: the point clear, he clears it to land; a man or a lorry on the point, he sends it round (twice at
        most: then the crew puts down where it can, as crews do) */
-    if(a.cleared==null&&h.state==='APPROACH'&&t>=(a.goneRoundTx||0)&&Math.hypot(h.x-a.point.x,h.y-a.point.y)<JT.lz.final){
+    if(a.cleared==null&&!a.word&&h.state==='APPROACH'&&t>=(a.goneRoundTx||0)&&Math.hypot(h.x-a.point.x,h.y-a.point.y)<JT.lz.final){
      const R=z.survey.R,on=sim.units.some((m: any)=>m.alive&&!m.aboardHost&&!m.editorRemoved&&Math.hypot(m.x-a.point.x,m.y-a.point.y)<R)||
       (sim.transports||[]).some((v: any)=>v.hp>0&&!v.departed&&Math.hypot(v.x-a.point.x,v.y-a.point.y)<R+4);
      if(on&&(a.round||0)<2){
       const r=tx(sim,u,csOf(sim,station(sim,h))+', GO AROUND, '+z.key.toUpperCase()+' FOULED.',{priority:'flash'});
-      if(r){
-       const c=DM.cos(z.heading),s=DM.sin(z.heading),k=JT.lz.approach;
-       const ahead={x:clamp(a.point.x+c*600,10,sim.map.w-10),y:clamp(a.point.y+s*600,10,sim.map.h-10)},entry={x:clamp(a.point.x-c*k,10,sim.map.w-10),y:clamp(a.point.y-s*k,10,sim.map.h-10)};
-       sim.rotorFly(h,[ahead,entry],'land',{lz:{x:h.lz?h.lz.x:a.point.x,y:h.lz?h.lz.y:a.point.y},unload:!!h.unload,task:'land on '+z.key});
-       a.round=(a.round||0)+1;a.goneRoundTx=r.end;say(sim,csOf(sim,station(sim,h))+' sent round: '+z.key+' fouled.');
-      }
+      if(r){const at=S.saidAt(r);if(at<Infinity)sendRound(sim,z,a,h,at);else a.word={r,round:true};}
      }else{
       const r=tx(sim,u,csOf(sim,station(sim,h))+', '+z.key.toUpperCase()+', CLEARED TO LAND.');
-      if(r)a.cleared=r.end;
+      if(r){const at=S.saidAt(r);if(at<Infinity)a.cleared=at;else a.word={r,round:false};}
      }
     }
     if(a.down==null&&(h.state==='LANDED'||h.state==='UNLOADING'||h.state==='BOARDING')&&Math.hypot(h.x-z.x,h.y-z.y)<z.r+40){
@@ -705,15 +760,16 @@ P.jtacCall=function(ctl: any,target: any,opts: any){
  if(!o.weapon&&air&&target.transport!=null){const r=gunOf(air,true);if(r&&r.G&&r.G.ammo>0&&!friendsNear(this,ctl.team,p,JT.fire.danger.rocket).length)weapon='rocket';}
  const m: any={id:'cf'+(++J.serial),ctl:ctl.id,by:by.id,team:ctl.team,air:air?air.id:null,target:{...target},weapon,
   accept:o.accept??null,state:'request',why:null,wait:t,steps:[],times:{request:t},danger:null,type:null,marks:[],look:0,need:0,talks:0,rounds:0,
-  call:null,orbit0:null,effect:null,kind:null,grid:null};
+  call:null,orbit0:null,effect:null,kind:null,grid:null,said:null,asked:null};
  J.missions.push(m);JT.stats.calls++;J.busy++;
  if(!air||!armed(air))return refuse(this,m,'no armed aircraft on station');
  /* the request on the net, when it is not the controller's own: from the man asking to him */
  if(by!==ctl){
   const link=this.radioLink?this.radioLink(by,ctl):null;
   if(!link)return refuse(this,m,'no link from '+csOf(this,by)+' to the controller');
-  const r=tx(this,by,csOf(this,ctl)+', THIS IS '+csOf(this,by)+', REQUEST FIRE ON '+describe(m.target,p)+', '+word(p.x-by.x,p.y-by.y)+' OF ME '+num(this,Math.hypot(p.x-by.x,p.y-by.y))+' METRES. OVER.',{to:ctl,net:'COMMAND:'+ctl.team});
-  m.wait=Math.max(r?r.end:t,t+(link.delay||1));
+  const ask=csOf(this,ctl)+', THIS IS '+csOf(this,by)+', REQUEST FIRE ON '+describe(m.target,p)+', '+word(p.x-by.x,p.y-by.y)+' OF ME '+num(this,Math.hypot(p.x-by.x,p.y-by.y))+' METRES. OVER.',r=tx(this,by,ask,{to:ctl,net:'COMMAND:'+ctl.team});
+  m.wait=t+(link.delay||1);
+  if(r){m.said={r,from:'request',pause:0,out:[],step:null,held:false,least:m.wait,ask};said(m,t);}
  }
  m.steps.push({step:'request',t,text:csOf(this,by)+' asks for fire on '+describe(m.target,p).toLowerCase()+'.'});
  say(this,csOf(this,by)+' asks for fire on '+describe(m.target,p).toLowerCase()+'.');
@@ -806,10 +862,12 @@ function missionStep(sim: any,m: any,dt: any){
  if(!able(ctl))return;
  if(!h||!rotorLive(h)||!crewIn(h))return abort(sim,m,'the aircraft is not flying');
  const T=m.target,p=targetPos(sim,T),me=csOf(sim,ctl),ac=csOf(sim,station(sim,h));
- const step=(name: any,text: any)=>m.steps.push({step:name,t:sim.time,text});
+ const step=(name: any,text: any)=>{const s={step:name,t:sim.time,text};m.steps.push(s);return s;};
  if(!p.alive&&m.state!=='run'&&m.state!=='fired'){m.effect='gone before the run';return abort(sim,m,'the target is gone');}
+ /* the last call: said, or waiting for his hands, or never to be said and so to be said again */
+ if(m.said){if(S.saidAt(m.said.r)==null){neverSaid(sim,m);return;}if(!said(m,t))return;}
  if(t<m.wait)return;
- const next=(s: any,r: any,pause: any)=>{m.state=s;m.wait=(r?r.end:t)+(pause??JT.fire.think);};
+ const next=(s: any,r: any,pause: any,out?: any,st?: any)=>{const from=m.state;m.state=s;waitFor(m,r,from,pause??JT.fire.think,out,st);};
  switch(m.state){
   case 'request':{
    m.times.heard=t;
@@ -830,7 +888,7 @@ function missionStep(sim: any,m: any,dt: any){
    const d=Math.hypot(p.x-ctl.x,p.y-ctl.y);
    const r=tx(sim,ctl,ac+', THIS IS '+me+', FIVE LINE. MY POSITION GRID '+grid(sim,ctl)+', MARKED BY IR STROBE. TARGET '+word(p.x-ctl.x,p.y-ctl.y)+' '+num(sim,d)+' METRES. OVER.');
    if(!r){m.wait=t+1;break;}
-   m.times.briefOut=r.at;step('brief','Five-line brief, lines 1-3: '+me+' to '+ac+'.');next('brief2',r,.3);
+   next('brief2',r,.3,['briefOut'],step('brief','Five-line brief, lines 1-3: '+me+' to '+ac+'.'));
    break;
   }
   case 'brief2':{
@@ -839,18 +897,18 @@ function missionStep(sim: any,m: any,dt: any){
    const text=describe(T,p)+', GRID '+m.grid+'. MARK, NONE. FRIENDLIES '+(f0?word(f0.u.x-p.x,f0.u.y-p.y)+' '+num(sim,f0.d)+' METRES':'NONE')+
     '. '+(m.weapon==='rocket'?'ROCKETS':'GUN')+(m.danger&&m.danger.accepted?', DANGER CLOSE, INITIALS '+(m.danger.initials||'').replace(/\./g,' '):'')+'. OVER.';
    const r=tx(sim,ctl,text);if(!r){m.wait=t+1;break;}
-   step('brief','Lines 4-5: the target and the friendlies, '+(m.weapon==='rocket'?'rockets':'the gun')+(m.danger&&m.danger.accepted?', danger close':'')+'.');next('readback',r,.4);
+   next('readback',r,.4,null,step('brief','Lines 4-5: the target and the friendlies, '+(m.weapon==='rocket'?'rockets':'the gun')+(m.danger&&m.danger.accepted?', danger close':'')+'.'));
    break;
   }
   case 'readback':{
    const r=tx(sim,station(sim,h),me+', '+ac+', READBACK, TARGET GRID '+m.grid+', FRIENDLIES '+(m.danger&&m.danger.nearest!=null?num(sim,m.danger.nearest)+' METRES':'CLEAR')+(m.danger&&m.danger.accepted?', DANGER CLOSE':'')+'. LOOKING.');
    if(!r){m.wait=t+1;break;}
-   m.times.readback=r.end;step('readback',ac+' reads it back.');
+   const rb=step('readback',ac+' reads it back.');
    /* what the crew has to find, and how long finding it takes it (EST): the target's kind, its own skill; a share of it
       from a hash, never the battle's dice */
    const K=kindOf(sim,T,p);
    m.need=JT.fire.search[K]*(1.6-(h.skill??.75))*(.8+.4*hash01(sim.operationSeed|0,+m.id.slice(2)));
-   m.kind=K;m.look=0;m.talk0=r.end;m.lastTalk=r.end;next('talk',r,0);
+   m.kind=K;m.look=0;m.talk0=m.lastTalk=S.saidAt(r);next('talk',r,0,['readback'],rb);
    break;
   }
   case 'talk':{
@@ -858,17 +916,16 @@ function missionStep(sim: any,m: any,dt: any){
    if(has)m.look+=dt*(mark?1:1/JT.fire.noMark);
    if(m.look>=m.need){
     const r=tx(sim,station(sim,h),me+', '+ac+', TALLY TARGET'+(mark?', CONTACT STROBE':'')+'.');if(!r){m.wait=t+.5;break;}
-    m.times.tally=r.end;m.marked=mark;step('tally',ac+' has the target'+(mark?' and our strobe':'')+' after '+(r.end-m.talk0).toFixed(1)+' s of looking.');
-    next('friendlies',r,.3);break;
+    m.marked=mark;next('friendlies',r,.3,['tally'],step('tally',ac+' has the target'+(mark?' and our strobe':'')+' after '+(S.saidAt(r)-m.talk0).toFixed(1)+' s of looking.'));break;
    }
    if(t-m.talk0>JT.fire.noJoy)return abort(sim,m,'the crew never found it (no joy)',false);
    if(t-m.lastTalk>JT.fire.again){
     /* another line of the talk-on, from the strobe nearest it or from the controller */
     const L0=m.marks.length?sim.jtac.lights.find((l: any)=>l.id===m.marks[0]):null,ref=L0&&lightPos(sim,L0)||ctl;
     const r=tx(sim,ctl,ac+', FROM '+(ref===ctl?'MY POSITION':'THE STROBE')+', '+num(sim,Math.hypot(p.x-ref.x,p.y-ref.y))+' METRES '+word(p.x-ref.x,p.y-ref.y)+', '+describe(T,p)+'. HOW COPY?');
-    m.lastTalk=r?r.end:t+1;m.talks++;
-    if(r)step('talk-on','Talk-on '+m.talks+': '+(has?'the crew has a line, still looking':'the crew has no line to it yet')+'.');
-    m.wait=r?r.end:t+1;
+    m.talks++;
+    if(r)waitFor(m,r,'talk',0,null,step('talk-on','Talk-on '+m.talks+': '+(has?'the crew has a line, still looking':'the crew has no line to it yet')+'.'));
+    else m.lastTalk=m.wait=t+1;
    }
    break;
   }
@@ -887,22 +944,27 @@ function missionStep(sim: any,m: any,dt: any){
    const far=friendsNear(sim,m.team,p,JT.fire.near).filter(f=>f.u!==ctl&&Math.hypot(f.u.x-ctl.x,f.u.y-ctl.y)>40);
    let r=null;
    if(far.length){
-    const lead=far[0].u;
-    r=tx(sim,ctl,csOf(sim,lead)+', THIS IS '+me+', CONFIRM YOUR POSITION, AIRCRAFT INBOUND. OVER.',{net:'COMMAND:'+m.team});
-    if(r){const r2=tx(sim,lead,me+', '+csOf(sim,lead)+', '+word(lead.x-p.x,lead.y-p.y)+' OF TARGET '+num(sim,Math.hypot(lead.x-p.x,lead.y-p.y))+' METRES. OUT.',{net:'COMMAND:'+m.team});if(r2)r=r2;}
+    /* asked already, when his hands let him: now the answer */
+    const was=m.asked!=null?far.find(f=>f.u.id===m.asked):null,lead=(was||far[0]).u;m.asked=null;
+    if(!was){
+     r=tx(sim,ctl,csOf(sim,lead)+', THIS IS '+me+', CONFIRM YOUR POSITION, AIRCRAFT INBOUND. OVER.',{net:'COMMAND:'+m.team});
+     /* his hands are at something: nobody answers what has not been asked */
+     if(r&&S.saidAt(r)===Infinity){m.asked=lead.id;waitFor(m,r,'friendlies',0);break;}
+    }
+    if(was||r){const r2=tx(sim,lead,me+', '+csOf(sim,lead)+', '+word(lead.x-p.x,lead.y-p.y)+' OF TARGET '+num(sim,Math.hypot(lead.x-p.x,lead.y-p.y))+' METRES. OUT.',{net:'COMMAND:'+m.team});if(r2)r=r2;}
    }
-   m.times.friendlies=r?r.end:t+2;
+   if(!r)m.times.friendlies=t+2;
    /* the type of control: he sees the aircraft and the target himself (Type 1), or not (Type 2) */
    const eye={x:ctl.x,y:ctl.y,z:gAt(sim,ctl.x,ctl.y)+1.6},aeye=crewEye(sim,h);
    const seesT=!(sim.losBlocked&&sim.losBlocked(eye,p,null,null)),seesA=!(sim.rotorLine&&!sim.rotorLine(eye,aeye));
    m.type=seesT&&seesA?1:2;
-   step('friendlies','Friendlies checked'+(far.length?' with '+csOf(sim,far[0].u):' by eye')+'; Type '+m.type+' control.');
-   m.state='in';m.wait=m.times.friendlies+.3;
+   const fc=step('friendlies','Friendlies checked'+(far.length?' with '+csOf(sim,far[0].u):' by eye')+'; Type '+m.type+' control.');
+   if(r)next('in',r,.3,['friendlies'],fc);else{m.state='in';m.wait=m.times.friendlies+.3;}
    break;
   }
   case 'in':{
    const r=tx(sim,station(sim,h),me+', '+ac+', IN FROM THE '+word(h.x-p.x,h.y-p.y)+'.');if(!r){m.wait=t+.5;break;}
-   step('in',ac+' calls in.');next('clear',r,.2);
+   next('clear',r,.2,null,step('in',ac+' calls in.'));
    break;
   }
   case 'clear':{
@@ -910,8 +972,7 @@ function missionStep(sim: any,m: any,dt: any){
    const fr=friendsNear(sim,m.team,p,m.danger.dist);
    if(fr.length&&!m.danger.accepted)return abort(sim,m,'friendlies inside danger close at the clearance',true);
    const r=tx(sim,ctl,ac+', CLEARED HOT.',{priority:'flash'});if(!r){m.wait=t+.5;break;}
-   m.times.cleared=r.end;JT.stats.cleared++;step('cleared',me+': cleared hot.');
-   m.state='handed';m.wait=r.end;
+   JT.stats.cleared++;next('handed',r,0,['cleared'],step('cleared',me+': cleared hot.'));
    break;
   }
   case 'handed':{
@@ -956,7 +1017,7 @@ function missionStep(sim: any,m: any,dt: any){
     m.effect=effectOn(T,p);
     const r=tx(sim,ctl,ac+', '+(({destroyed:'GOOD EFFECTS, TARGET DESTROYED',down:'GOOD EFFECTS, TARGET DOWN','hit and stopped':'GOOD EFFECTS, TARGET STOPPED',hit:'TARGET HIT, STILL MOVING'} as any)[m.effect]||'NO EFFECT, TARGET STILL THERE')+'. OUT.');
     lightsDown(sim,m);restoreOrbit(sim,m,h);
-    m.state='done';m.times.done=r?r.end:t;sim.jtac.busy--;
+    m.state='done';m.times.done=r&&r.time<Infinity?S.saidAt(r):t;sim.jtac.busy--;
     step('done','Effects: '+m.effect+'.');
    }
    break;

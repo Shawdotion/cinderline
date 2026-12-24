@@ -122,7 +122,30 @@ function ears(T: any,S: any,skip: any){
      cups   electronic muffs: a domed cup on its dark cushion over each ear, a microphone's grille on its face and a knob under
             it; in his helmet's fittings' colour where it has them; the band over his crown where nothing is on his head over it
             (under a helmet it is the helmet's own business)
-     muff   ear defenders: the same cups, plain, their band over his crown */
+     muff   ear defenders: the same cups, plain, their band over his crown
+   (Press to talk 7.415) and what he talks through (P.talk, headset.ts talkKitOf's look), on his left, clear of the stock at his
+   other cheek:
+     boom   a microphone on a stalk from the front of his left cup round to his lips, and that cup's cable down to his collar
+     open   the set's own earpiece where he has no electronic cups: a flat pad on his left ear, open to the sound round him, with
+            its boom and its cable, and a thin band over his crown where nothing is on his head over it */
+function boom(T: any,S: any,from: any){
+ /* its foam at the left corner of his lips: a man's own (head-human.ts MARK), or on the Toy Nose against the snout's lower left near
+    its root, 4 mm clear of it and lying along its round toward his middle (under the snout is his helmet strap's cup) */
+ const MK=S.human&&S.human.MARK,a=Math.PI+.95;
+ const m=MK?[MK.mouth[0]+.013,-.024,MK.mouth[2]-.001]:S.axial(S.t1+.012,S.ws+.0115,a);
+ const w=MK?[.004,.017,0]:mul(add(mul(S.E1,Math.sin(a)),mul(S.E2,-Math.cos(a))),.017),el=[m[0]-.05,-.078,m[2]-.004];
+ rod(T,from,el,.0024,METAL,6);rod(T,el,m,.0024,METAL,6);rod(T,m,add(m,w),.0075,INSIDE,8);
+}
+function collarCable(T: any,from: any){
+ const k=[from[0]-.012,from[1]*.86,(from[2]-.115)/2],d=[-.022,-.052,-.115];
+ rod(T,from,k,.0018,METAL,5);rod(T,k,d,.0018,METAL,5);
+}
+/* a round bar from a to b, closed at both ends */
+function rod(T: any,a: any,b: any,r: any,col: any,n: any){
+ const d=unit(sub(b,a)),s=unit(cross(Math.abs(d[2])<.9?[0,0,1]:[1,0,0],d)),w=cross(d,s);
+ const ring=(p: any,q: any)=>Array.from({length:n},(_,i)=>{const t=TAU*i/n;return add(p,add(mul(s,q*Math.cos(t)),mul(w,q*Math.sin(t))));});
+ sheet(T,[ring(a,0),ring(a,r),ring(b,r),ring(b,0)],col,true,mul(add(a,b),.5));
+}
 function earpro(T: any,S: any,P: any,crown: boolean){
  const E=S.H&&S.H.ear;if(!E||!P)return;
  const RA=S.RA,side=(x: any,z: any)=>{const q=1-((x-B0[0])/RA[0])**2-((z-B0[2])/RA[2])**2,zz=(z-B0[2])/RA[2];return RA[1]*Math.sqrt(Math.max(0,q))*(zz<0?1-TAPER*zz*zz:1);};
@@ -142,7 +165,18 @@ function earpro(T: any,S: any,P: any,crown: boolean){
   const w=[0,0,.0125];sheet(T,[pts.map((p: any)=>sub(p,w)),pts.map((p: any)=>add(p,w))],PRO,false,[-.012,0,-.13]);
   return;
  }
+ if(P.talk==='open'){
+  /* the pad: a disc on foam, flat to his ear */
+  const n=14,r=.027,base=side(E.x,E.z)+E.out*.8,C=[E.x+.002,-base,E.z+.002];
+  const ring=(t: any,s: any)=>Array.from({length:n},(_,i)=>{const q=TAU*i/n;return[C[0]+r*s*Math.sin(q),C[1]-.016*t,C[2]+r*s*Math.cos(q)];});
+  sheet(T,[ring(-.4,.95),ring(.4,1.05)],INSIDE,true,[C[0],C[1]+.05,C[2]]);
+  sheet(T,[ring(.4,1.02),ring(.8,.96),ring(1,.7),ring(1.02,0)],METAL,true,[C[0],C[1]+.05,C[2]]);
+  boom(T,S,[C[0]+.018,C[1]-.01,C[2]-.014]);collarCable(T,[C[0]-.004,C[1]-.006,C[2]-.026]);
+  if(crown){const m=14,pts: any[]=[];for(let i=0;i<=m;i++){const a=-Math.PI/2+Math.PI*i/m,d=[0,Math.sin(a),Math.cos(a)],p=add(B0,mul(d,1/Math.sqrt((d[1]/RA[1])**2+(d[2]/RA[2])**2)+.008));p[0]=E.x+.004;pts.push(p);}
+   const w=[.006,0,0];sheet(T,[pts.map((p: any)=>sub(p,w)),pts.map((p: any)=>add(p,w))],METAL,false,[E.x,0,0]);}
+ }
  for(const sd of [1,-1]){
+  if(P.talk==='open'&&sd<0)continue;   // (that ear has the pad on it)
   if(P.look==='plug'||P.look==='inear'){
    const cx=E.canal[0],cz=E.canal[1],c=[cx,sd*(side(cx,cz)+.001),cz];
    if(P.look==='plug')cylY(c,sd,.008,.0045,PRO,8);
@@ -161,6 +195,7 @@ function earpro(T: any,S: any,P: any,crown: boolean){
     const g=[C[0]+.012,C[1]+sd*(dep*.93),C[2]+.008];
     block(T,g,[.006,0,0],[0,sd*.0015,0],[0,0,.006],LENS);
     block(T,[C[0]-.004,C[1]+sd*(dep*.55),C[2]-rz*.98],[.006,0,0],[0,sd*.006,0],[0,0,.0045],METAL);
+    if(P.talk==='boom'&&sd<0){boom(T,S,[C[0]+rx*.62,C[1]-dep*.5,C[2]-rz*.62]);collarCable(T,[C[0]-.004,C[1]-dep*.5,C[2]-rz]);}
    }
   }
  }
@@ -377,7 +412,7 @@ function pack(T: any){
  T.forEach((t: any,i: any)=>{for(let k=0;k<3;k++){pos.set(t[k],i*9+k*3);nrm.set(t[3+k],i*9+k*3);}uv.set(t[7],i*6);col[i]=t[6];
   if(t.vp){if(!vp)vp=new Uint16Array(n*3);for(let k=0;k<3;k++){const q=t.vp[k];vp[i*3+k]=(q[0]&7)|(Math.round(Math.max(0,Math.min(1,q[1]))*63)<<3)|(Math.round(Math.max(0,Math.min(1,q[2]))*127)<<9);}}
   if(t.eye){if(!eye)eye=new Uint8Array(n);eye[i]=t.eye;}});
- return{n,pos,nrm,uv,col,vp,eye,d:null};
+ return{n,pos,nrm,uv,col,vp,eye,d:null as any,e:0,ratio:0,kind:''};
 }
 /* (Close heads for less 7.378) A KEPT SHAPE'S DISTINCT CORNERS. Every corner of every triangle was turned into his head's
    frame and written whole into the frame's triangles, every frame: 9,413 of them for a man in a helmet a few metres off,
@@ -419,6 +454,7 @@ function distinct(T: any){
    turned and by how much, and where his eyes are; PAL and MATW: the colour and the material word of each slot; PCI: the
    colours a corner's skin blends toward */
 const FR=new Float64Array(21),PAL=new Uint32Array(256),MATW=new Uint32Array(256),PCI=new Int32Array(24);
+HM.distinct=distinct;   // (Already fought 7.407: carrier-mesh.ts, for what he wears)
 function placeDistinct(U: number,g: any,k: any,f: any,u32: any,o: number,camo: number){
  const c0=FR[0],c1=FR[1],c2=FR[2],F0=FR[3],F1=FR[4],F2=FR[5],L0=FR[6],L1=FR[7],L2=FR[8],U0=FR[9],U1=FR[10],U2=FR[11],s=FR[12];
  const turn=FR[13]!==0,ecy=FR[14],esy=FR[15],ecp=FR[16],esp=FR[17],E0=FR[18],E1=FR[19],E2=FR[20];
@@ -436,7 +472,14 @@ function placeDistinct(U: number,g: any,k: any,f: any,u32: any,o: number,camo: n
   u32[o+8]=cw;u32[o+9]=cv?camo:MATW[ci];o+=10;
  }
 }
-const CACHE=new Map();
+/* The shapes kept, the one used longest ago first. (Already fought 7.407) There were 96 at the most, and then all were let go at once:
+   with a company round the camera, each helmet as finely as it is near and each face at the height it looks, there are a couple of
+   hundred, and two or three were made again for every picture, a millisecond or two each. KEEP of them now, those used last. Of a
+   shape whose distinct corners are found, all the corners as they were made (three quarters of it) are let go.
+   One not kept is made, half a millisecond each: a crowd met for the first time had twenty made for one picture. So making them has a
+   twentieth of the time that passes (BANK), and until it is made a man has the nearest of the same head: the same helmet and what is on
+   it, his face up to a centimetre higher or lower. HM.owed counts those, so that who keeps a drawing of him asks again (gl-world.ts). */
+const CACHE=new Map(),KEEP=600,KIN=new Map<string,Map<string,any>>(),BANK={ms:6,at:0,share:.05,most:6,far:.1};
 function draw(K: any,o: any,asMan?: any){
  const F=frame(o);
  /* (The face 7.365) as a man's head (the style 'human'), where the battle's head is at a head's size; a closed visor of
@@ -445,7 +488,9 @@ function draw(K: any,o: any,asMan?: any){
  /* the face circle's height and size, from where the game puts it; a man with none (the dead) keeps the usual face */
  let e=-.2,ratio=.68;
  if(o.face){const q=F.local(o.face.at);e=Math.max(-.4,Math.min(.15,.7*Math.atan2(q[2]-B0[2],Math.hypot(q[0],q[1]))));ratio=o.face.r/o.r;}
- e=Math.round(e*50)/50;ratio=Math.round(ratio*50)/50;
+ /* (Already fought 7.407) to a fiftieth; a head under forty pixels across to a third of a pixel, so that men far off share a shape */
+ const small=o.lod==='far',qe=small?16:50,qr=small?25:50;
+ e=Math.round(e*qe)/qe;ratio=Math.round(ratio*qr)/qr;
  /* a man's face is where his head's own frame puts it (its up is already square to where he looks): no snout to tip */
  if(human){e=0;ratio=.68;}
  const g=o.gear==='helmet'||o.gear==='cap'||o.gear==='beanie'||o.gear==='boonie'||o.gear==='kettle'||o.gear==='coif'||o.gear==='bascinet'||o.gear==='sallet'||
@@ -467,10 +512,22 @@ function draw(K: any,o: any,asMan?: any){
  k.human=human;k.hl=human?(o.lod==='close'?0:o.lod==='mid'?2:o.lod==='far'?3:1):0;
  k.lens=k.hel&&k.hel.att&&k.hel.att.visor?(o.lens==='down'?'down':'up'):'';
  /* (Muffs 7.267) what is in or over his ears (gl-world.ts o.earpro: {look, colour}); a man a few pixels across, nothing */
- k.pro=o.earpro&&o.earpro.look&&o.lod!=='far'?{look:o.earpro.look,at:o.earpro.at||''}:null;   // (Ear kit 7.284) at: 'neck' for cups he has off
+ k.pro=o.earpro&&(o.earpro.look||o.earpro.talk)&&o.lod!=='far'?{look:o.earpro.look||'',at:o.earpro.at||'',talk:o.earpro.talk||''}:null;   // (Ear kit 7.284) at: 'neck' for cups he has off; (Press to talk 7.415) talk: his microphone
  k.gearOnly=!!o.gearOnly;
- const key=[e,ratio,g,k.hair,k.beard,k.band,k.mount,k.visor,k.visorUp,k.open,k.bevor,k.hel?k.hel.key:'',k.lod,k.dev,k.tb,k.ears,k.pro?k.pro.look+k.pro.at:'',SHAPE().real,k.human,k.hl,k.lens].join()+(k.gearOnly?'|gear':'');
- let T=CACHE.get(key);if(!T){if(CACHE.size>96)CACHE.clear();T=build(k);CACHE.set(key,T);}
+ const kind=[g,k.hair,k.beard,k.band,k.mount,k.visor,k.visorUp,k.open,k.bevor,k.hel?k.hel.key:'',k.lod,k.dev,k.tb,k.ears,k.pro?k.pro.look+k.pro.at+'/'+k.pro.talk:'',SHAPE().real,k.human,k.hl,k.lens].join()+(k.gearOnly?'|gear':''),key=e+','+ratio+','+kind;
+ let T=CACHE.get(key),lent=false;
+ if(T&&!T.pos&&!(K.vert&&K.mesh))T=null;   // (a preview wants every corner)
+ if(!T){
+  const now=performance.now(),own=KIN.get(kind);BANK.ms=Math.min(BANK.most,BANK.ms+(now-BANK.at)*BANK.share);BANK.at=now;
+  if(BANK.ms<0&&own&&K.vert&&K.mesh){let near=BANK.far;for(const w of own.values()){const d=Math.abs(w.e-e)+Math.abs(w.ratio-ratio);if(d<near){near=d;T=w;}}}
+  if(T){lent=true;HM.owed=(HM.owed||0)+1;}
+  else{
+   T=build(k);T.e=e;T.ratio=ratio;T.kind=kind;if(K.vert&&K.mesh)T.d=distinct(T);BANK.ms-=performance.now()-now;
+   while(CACHE.size>=KEEP){const old=CACHE.keys().next().value,gone=CACHE.get(old),m=KIN.get(gone.kind);CACHE.delete(old);if(m){m.delete(old);if(!m.size)KIN.delete(gone.kind);}}
+   let m=KIN.get(kind);if(!m)KIN.set(kind,m=new Map());m.set(key,T);
+  }
+ }else CACHE.delete(key);
+ if(!lent)CACHE.set(key,T);
  const lift=(c: any)=>K.shade?K.shade(c,LIFT):c,sk=lift(o.skin),gc=o.gearCol!=null?lift(o.gearCol):sk;
  const C_=(h: any,fb: any)=>K.col?lift(K.col(h)):fb;
  const pal=[sk,K.shade?K.shade(o.face&&o.face.col!=null?o.face.col:o.skin,LIFT*1.1):sk,o.hair!=null?lift(o.hair):sk,gc,o.gearCol2!=null?lift(o.gearCol2):gc,
@@ -520,7 +577,7 @@ function draw(K: any,o: any,asMan?: any){
     API.mesh), each distinct corner is turned and written once (distinct, placeDistinct, above); a caller without that call
     (a preview, a drawing of its own) has every corner as before */
  if(V&&K.mesh){
-  const D=T.d||(T.d=distinct(T)),R=K.mesh(D.U,D.ix,T.n*3);
+  const D=T.d||(T.d=distinct(T)),R=K.mesh(D.U,D.ix,T.n*3);T.pos=T.nrm=T.uv=null;
   FR[0]=c0;FR[1]=c1;FR[2]=c2;FR[3]=F0;FR[4]=F1;FR[5]=F2;FR[6]=L0;FR[7]=L1;FR[8]=L2;FR[9]=U0;FR[10]=U1;FR[11]=U2;FR[12]=s;
   FR[13]=eyeTurn?1:0;FR[14]=ecy;FR[15]=esy;FR[16]=ecp;FR[17]=esp;FR[18]=EY?EY[0]:0;FR[19]=EY?EY[1]:0;FR[20]=EY?EY[2]:0;
   for(let q=0;q<D.top;q++){PAL[q]=pal[q];MATW[q]=q<32?MATS[q]??mat:mat;}

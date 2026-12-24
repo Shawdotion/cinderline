@@ -358,7 +358,7 @@ head.innerHTML='<div class="eyebrow">OPERATION GENERATOR</div><h2>Choose the gro
 function section(title: any,ids: any){const el=document.createElement('section');el.className='setup-section';el.innerHTML='<h3>'+title+'</h3>';for(const id of ids){const control=q('#'+id);if(control)el.append(control.matches('input,select')?control.closest('label'):control);}body.append(el);}
 section('01 / MISSION',['gameMode','modeDescription','scenario','scenarioNote','duelArms','landingPrep','landingScale','landingCoast','landingDoctrine','landingDefence','landingWeight','landingDoctrineNote','forceSize','airborneHeld','survivors','garrison','waves']);
 section('02 / GROUND',['compactLayout','groundNote','mapSize','sandboxEnvironment','biome','season','country','battleSeed']);
-section('03 / CONDITIONS',['timeOfDay','battleWeather','battleLighting','fires','fireSupport','supportNote','aewStation','aewNote','aiProfile','firePlan','firePlanNote']);
+section('03 / CONDITIONS',['timeOfDay','battleWeather','battleNight','battleLighting','fires','fireSupport','supportNote','aewStation','aewNote','aiProfile','firePlan','firePlanNote']);
 section('04 / FORCES',['factionBlue','factionRed','factionNote','drones','dronesNote','halters','haltersNote','hfKit','squadsBlue','squadsRed','sidesNote','foundryBox']);
 for(const id of ['launchAuto','launchManual','cancelSetup'])foot.append(q('#'+id));{const box=q('#autoplayAlways');if(box)foot.prepend(box.closest('label'));}
 // Preserve any extension control not known to this composer.

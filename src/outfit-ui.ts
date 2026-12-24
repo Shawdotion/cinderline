@@ -18,7 +18,7 @@ const Wn: any=window as any;
 const Sim=()=>Wn.CinderSim&&Wn.CinderSim.Simulation;
 const ORDER=['head','worn','front','side','strap','belt','back','hands','pack'];
 const NAME: any={head:'head',worn:'worn',front:'front',side:'sides',strap:'straps',belt:'belt',back:'back panel',hands:'in his hands',pack:'in his pack'};
-const COL: any={mag:'#c9b37a',grenade:'#7f9b5e',smoke:'#9aa59a',radio:'#6f8f4f',handset:'#2d3133',tourniquet:'#b8453a',ifak:'#c9a27a',canteen:'#6f7b4f',
+const COL: any={mag:'#c9b37a',grenade:'#7f9b5e',smoke:'#9aa59a',radio:'#6f8f4f',handset:'#2d3133',ptt:'#2d3133',tourniquet:'#b8453a',ifak:'#c9a27a',canteen:'#6f7b4f',
  charge:'#c4ad78',spade:'#7b6a4a',knife:'#5a4630',pmag:'#c9b37a',flare:'#b8453a',gp:'#b5a072',dump:'#8a8460'};
 const STORE='cinderline.outfitFold';
 let panel: any=null,cv: any=null,listEl: any=null,titleEl: any=null,bodyEl: any=null,folded=false,lastSig='';
@@ -73,7 +73,7 @@ function drawFigure(u: any,s: any){
  const list=S.kitOf?S.kitOf(u):[];
  for(const it of list){
   if(it.state==='hand'||/^hand|^grip|^hang|^back$/.test(it.site||''))continue;
-  const kk=it.site==='handset'?'handset':it.kind==='mag'&&it.site==='pouchBelt'?'pmag':it.kind,pl=S.outfitAt(G,it.site,kk,it.slot|0);
+  const kk=it.site==='handset'?it.id==='ptt'?'ptt':'handset':it.kind==='mag'&&it.site==='pouchBelt'?'pmag':it.kind,pl=S.outfitAt(G,it.site,kk,it.slot|0);
   if(!pl||pl.hide)continue;
   const z=S.outfitModel.size[pl.gp?'gp':kk]||[.03,.05,0,.03],side=Math.abs(Math.sin(pl.yaw))>.6;
   for(const v of views){

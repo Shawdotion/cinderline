@@ -3293,6 +3293,15 @@
    yelp, the grunt and the groan are the scream's own model in a chest voice, the pitch falling and the mouth closing
    on it, and no cry opens on a click any more (gunaudio.ts). In the same 28 battles 51 screams are 13. The odds of
    each sound are in notes/CHEATSHEET.md. See UPDATE-TEETH-7404.md and test-teeth-7404.cjs. */
+/* Gunsmoke 7.405: a gun lets its smoke go, and from then on it is the air's. It was three soft dots placed in every picture
+   in front of wherever the muzzle then was. Now a round's smoke is so many milligrammes, thrown out by its gas the way
+   what is on the muzzle turns it, and kept as threads that the battle's wind, its gusts and its eddies carry, draw out and
+   fold, and as a haze when they have thinned (gun-gas.ts). Every gun's barrel has a temperature, from its rounds and its
+   steel (barrels.ts): it smokes, the air over it shimmers, and a machine gun's is changed at 320 C. What goes through
+   the smoke moves it, as wide as it is drawn: men, guns, blades, grenades, vehicles, bursts (body-air.ts), and a grenade's cloud
+   is told where what it shows has come from (air-wake.ts). All of it is added up and laid over the picture once
+   (air-pass.ts), from what the battle gives (gunsmoke-fx.ts). The page's only, but for the barrels. See
+   UPDATE-GUNSMOKE-7405.md and test-gunsmoke-7405.cjs. */
 /* The sand table 7.406: the map editor (sand-table.ts and its tools, panels, study and samples, fetched when it is first
    opened). A map is a plain record (map-doc.ts) that the battle raises itself from with the makers it already has
    (map-build.ts), so an arena floor drawn as a map and fought is the arena's battle to the bit, and a changed one is a
@@ -3301,7 +3310,104 @@
    on its own orders without waiting for the company, logs are drawn, sandbags and rubble are what they are (in full where
    a square is big on the screen), and the haze holds from any height. See UPDATE-SANDTABLE-7406.md and
    test-sandtable-7406.cjs. */
-const EDITION='7.406';
+/* Already fought 7.407: battles fought beforehand and played. Fighting many hundreds of men takes several times as long as
+   it lasts, and showing them does not; so the battle is fought once, at whatever pace, and what changed at each step is
+   written to a file (fought.ts), and the page lays that on the same battle built from the same seed, as it does for one
+   fought on another core (ghost.ts). What moves is kept as straight lines, never further than a set distance from what
+   happened (4 mm for a man), everything else as it changes, and the whole state every sixteen seconds, so any moment can be
+   gone to. fought-store.ts brings a battle in parts and keeps it, fought-play.ts plays it and hands it over to be fought
+   from any second, fought-ui.ts is the library, fought-bar.ts the line of time, fought-eye.ts a camera that knows what is
+   coming; any battle can be fought ahead on another core, or from the command line (scripts/fight-ahead.cjs). In every
+   battle: a far man keeps his drawn shape until half a pixel of him has moved (gl-world.ts), and the street lights' light
+   is worked out again by the page, not copied to it (power.ts). See UPDATE-FOUGHT-7407.md and test-fought-7407.cjs. */
+/* Handset down 7.408: a man on the radio who can see somebody who is a danger to him weighs the time he feels he has (how
+   soon those men could hurt him, frame-of-mind.ts, and the shot he is not taking) against the words he has left, and when
+   it is too little he lowers the handset and fights (hands.ts). How soon he lets go, and whether he still has the call in
+   mind afterwards, are his discipline and his composure. A call put off takes a place on the net while he waits with his
+   hands free, is lifted after a clear moment, and never for nothing. It is a mark of the mind ('handset'), so a side can
+   fight without it; the quick plan's distance (fire-pace.ts) is left for such a side. The player's own man is left to the
+   player. See UPDATE-HANDSET-7408.md and test-handset-7408.cjs. */
+/* Head down 7.409: a man whose chest is hidden where he sees from, and his head not (a window sill, a low wall, rubble, a
+   car), stays up while it is quiet and gets down when rounds are coming in, as late as his training and his nerve make
+   him, and is up again to look and shoot by turns; pinned, he stays down. What shows of him is asked on the line from the
+   enemy's eye to his head (ai-section.ts headShows), so it is no rule for windows. A marksman in the place he was given does
+   the same, where his own drill used to put him back up (ai-soldier.ts headDown, marksmanship.ts). It is a mark of the mind
+   ('headdown'). See UPDATE-HEADDOWN-7409.md and test-headdown-7409.cjs. */
+/* Hands full 7.410: whoever acts on words having been said waits for them to be said, and no longer. A man's hands may be at
+   something when he comes to key his set, and then nobody knows yet when his words will be out. The company commander's
+   answer to the post (post.ts) and an air controller's calls (jtac.ts) had that time read once, as the call was made: it
+   was Infinity, and the order or the mission waited for ever. They keep the call and ask it each time (comms.ts S.saidAt:
+   when it will have been said, not known yet, or never), and one that is never said is said again. So do the police net's
+   lessons (dispatch.ts, talk.ts) and the warning about the halters (halter.ts). See UPDATE-HANDSFULL-7410.md and
+   test-handsfull-7410.cjs. */
+/* Openings 7.411: the guns are made again, with the holes their gas comes out of, and each works as its own mechanism does. They
+   were boxes and closed rods, so Gunsmoke's fire came out of solid ends. Now each is real surfaces worked out in the game from
+   its own measures (gun-shapes.ts, gun-mesh.ts, gun-parts.ts, gun-sights.ts; the guns themselves in gun-rifles.ts, gun-belts.ts,
+   gun-scoped.ts, gun-rollers.ts, gun-heavy.ts and gun-pistols.ts), made on another thread (gun-worker.ts) and drawn one call a
+   gun (gl-guns.ts). What cuts an opening also says where it is and which way it looks (outlets), and the gas goes by that. The
+   working parts are thrown back at a speed and pushed home by a spring (actions.ts), and the shoulder is pushed when they
+   strike (kick.ts). What hangs on a gun is clamped to its rails or taped to it (gun-kit.ts); his hands hold what is there, and
+   his left shoulder goes forward with a hand that reaches (ragdoll.ts). CinderGL.guns.on false draws the far shapes,
+   CinderKick.model.knocks false gives the push at once. See UPDATE-OPENINGS-7411.md and test-openings-7411.cjs. */
+/* In turn 7.412: a call that waits for the radio net has a place of its own in the line for it, by how pressing it is and then in
+   the order asked, and nobody who asks behind it can take that (hands.ts layLine). The net kept one number, the last second it
+   was busy, and whoever asked next moved it on: when his gap came the man who had waited went in behind them all, past what the
+   net holds a call for, and was dropped. What others say aloud beside him is not on the air and does not hold him up. His hands
+   full when his gap comes, the next man has it; and he leaves a chore that would make him miss it. The lines being said are kept
+   by themselves, for the log holds a battle's last 240. See UPDATE-INTURN-7412.md and test-inturn-7412.cjs. */
+/* News 7.413: a man reports a contact when it is news to the man he reports to, by what he has told him and has heard others tell
+   him: a new enemy, one gone a good way or come much nearer, a more dangerous kind, many more, one about to be forgotten, one
+   down (ai-net.ts newsOf). He reported by the clock, every two to four seconds, and only a busy net held it back. The gate is
+   the leader's own rule for two reports of one thing, and a less trained man makes less of what has been said, so he repeats
+   himself. A far man's report reaches the leader when it has been said and not otherwise. A situation report is said when its
+   state has changed; and what is said aloud has left the radio nets (comms.ts laneOf). S.newsModel.on false is the old way. See
+   UPDATE-NEWS-7413.md and test-news-7413.cjs. */
+/* To hand 7.414: one table says which number key brings what to his hands (key-slots.ts), the player's own to set in the
+   INVENTORY (0). Key 3 had been both his secondary's and his ear protection's, the ear kit was asked first, and the pistol
+   could not be drawn. With his hands his own, CTRL raises the hand the mouse is not holding up, held or tapped. See
+   UPDATE-TOHAND-7414.md and test-tohand-7414.cjs. */
+/* Press to talk 7.415: a man with a radio talks through what his army gives him (headset.ts talkKitOf), and for most of them that
+   is a headset: by a switch on his fore-end, both hands on his rifle, as he walks, aims and fires; by the switch at his chest, a
+   hand there while he talks; or by a handset at his ear, where that is all there is (hands.ts, three ways to work a radio). It
+   had been a handset for every man and every call. Talking costs him a quarter of a second on a fresh aim (fire-pace.ts), so by
+   the thumb he gives up only a share of his fighting, and can finish a report nearer to a rifle than a man with a hand away. The
+   boom, the cable, the chest switch and the one on each rifle are drawn, the hand that goes to his chest is on the switch, and
+   a handset is at his ear whichever way he looks (kit-draw.ts). What he says, aloud or on the air, he says in the order it came to him (comms.ts mouthFree, voiceForward).
+   S.talkKitModel.on false gives every man his handset back. See UPDATE-PRESSTOTALK-7415.md and test-presstotalk-7415.cjs. */
+/* Eyes down with him 7.417: the player's eye is where his man's body is as he gets down and up (pov-control.ts stanceNow), along
+   the way the recorded man's head went (from-life.ts headAt). It had gone by the name of his posture, so it stood still and then
+   dropped in half a second, whatever he was doing. How long he takes was already the battle's, by what is pressing him, and
+   could not be seen. See UPDATE-EYESDOWN-7417.md and test-eyesdown-7417.cjs. */
+/* At his elbow 7.418: a contact report to a leader within a voice's reach is said as men beside each other say it (comms.ts
+   elbowWords): a direction by the clock, the range, what it is beside and what it is, by what the man was taught
+   (mates-word.ts mateWords), in place of call signs, a grid and a range figure by figure. Twelve is the way the section
+   faces. 8.7 s became 2.4, and the calls refused meanwhile 161 became 14 of 284. Further off, and by radio, the whole report as
+   before. S.elbowModel.on false, or a side without the mark `elbow`, reports by the radio's form. See UPDATE-ELBOW-7418.md and
+   test-elbow-7418.cjs. */
+/* Sparks 7.420: what is in the air when rounds fly and strike. The particles are worked out on the graphics card from one short
+   record a jet (sparks.ts): flight with drag that goes as the square of the speed, a bounce, a hot body's own colour as it cools. A
+   tracer is a light of so many candela spread over the way it goes while the eye gathers it (tracers.ts), and which rounds are
+   tracers is the battle's (fall-of-shot.ts tracerRound). A strike throws what it struck, by its energy and its way in (strikes.ts); a
+   burst's soot comes as its fire goes out (burst.ts). The TR-1 "Torus" is a plasma carbine whose bolt holds together as long as
+   its own field is stronger than the air (plasma-gun.ts), seen by plasma-fx.ts and gun-plasma.ts; no army is issued it.
+   CinderSparks.model.on, CinderTracers.model.on and CinderStrikes.model.on false draw as before; S.tracerModel.on and
+   S.plasmaGunModel.on are the battle's. See UPDATE-SPARKS-7420.md and test-sparks-7420.cjs. */
+/* As dark as it is 7.421: a night is as bright as its own sky (night-light.ts), and what a man, one of the infected, a crew or the
+   player makes out by it is one law of sight (eyesight.ts, Adrian 1989; eye-fx.ts for the picture). It was 0.05 lux whatever the
+   sky, and one grey. An eye takes the dark up slowly and loses it to a lamp (senses.ts); a man goes no faster than he can see
+   the ground (lamp-kit.ts feet); snow lifts a night (snow.ts); rain is drawn by the light on it. By day nothing is changed.
+   S.nightModel.on false is the old night. See UPDATE-ASDARKASITIS-7421.md and test-asdarkasitis-7421.cjs. */
+/* By their own light 7.422: one model of every lamp that throws a beam (beams.ts), from its glowing spot and its mirror: what it
+   lights, what stops it, what the air, the rain and a wet road do with it (beam-air.ts, rain-light.ts, gl-core.ts), whom it
+   blinds and how far off it is noticed. Lamps are things (lamp-shapes.ts, lamp-draw.ts), issued, worn, held and switched
+   (lamp-kit.ts), on vehicles, boats and aircraft (lamp-mounts.ts, traffic.ts), and the great searchlight has its man
+   (searchlight.ts). Lights out is an order (word-of-command.ts). It had been a cone cut off at 20 m, through walls. S.beamModel,
+   lampKitModel, lampMountModel and searchlightModel .on false are the old rules. See UPDATE-BYTHEIROWNLIGHT-7422.md and
+   test-bytheirownlight-7422.cjs. */
+/* Shouldered 7.423: a carrier's shoulder straps, and the radio's cable and cord over them, lie on the shoulders he is drawn with
+   (rig-skin.ts over, carrier-mesh.ts strapLine). They had been laid on the round top of the old figure's trunk, 7 cm over his skin.
+   Each edge of a strap is a taut line from panel to panel over him. Drawing only. UPDATE-SHOULDERED-7423.md. */
+const EDITION='7.423';
 window.CINDERLINE_EDITION=EDITION;
 function show(folder: any){
  /* The interface shell (ui-shell.js) draws its own brand in the header; the page's original one is

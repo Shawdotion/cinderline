@@ -20,6 +20,9 @@
       waits; the page says what it has laid with ack {step, lead?}. A call may carry touched {men, sim, mem}: what running
       it on the ghost changed there, sent whole in the next diff. relay: the points of the battle the page watches through
       its outlet (outlet.ts), whose calls are noted here and told to the page's watchers when their step is laid there.)
+     (a battle fought to be kept, Already fought: {keep: {seconds, after}}, or `keep` said to one the page is watching, for the rest
+      of it. It is stepped as fast as this thread can and answers
+      with 'going', 'part' and 'kept', fought.ts FO.Keeper's, till it is over or the page says enough {}; clock {paused} holds it.)
      worker -> page  loaded {proto, edition}                 the scripts are in, waiting for 'start' (Speed 7.3: a spare
                                                            worker says when it is ready to be given a battle)
                      ready {proto, edition, hashes, words, men, objects, buffers, h, map, sight}
@@ -91,12 +94,15 @@
     paced?: 'page';        // the page keeps the clock (the watched battle): step to `lead` past its last ack, one report a step
     lead?: number;         // how many steps past the page's last ack (default 3)
     extras?: string[];     // page scripts that shape the battle where it is fought (atlas-place.js, run-on.js), loaded first
+    said?: string[][];     // what the page's launch wrote in the battle's log once it was set up ([title, words]), written here too
     setupDump?: boolean;   // 'ready' carries the battle's ghostDump as it was set up, for the page to check its ghost against
     relay?: string[];      // the outlet's points the page watches (ghost-relay.ts): each call at them noted for the page
+    keep?: { seconds: number; after?: number };   // fought to be kept (fought.ts, FO.Keeper): its file's parts sent as they are done, and nothing else
+    from?: any;            // taken up at a step of a battle fought before (fought.ts, FO.takeUp): the parts that lead to it
   }
   interface Clock { speed: number; paused: boolean; timeScale: number }
 
-  let sim: any = null;
+  let sim: any = null, keeper: any = null;
   let spec: StartSpec | null = null;
   let snap: any = null;
   let h = 1 / 30;
@@ -203,7 +209,10 @@
     if (m.extras && m.extras.length) loadExtras(m.extras);
     sim = new S(m.seed);
     sim.setAutoplay(m.autoplay !== false);
+    if (m.said) for (const [title, words] of m.said) sim.log(title, words);
+    if (m.from) root.CinderFought.takeUp(sim, m.from);
     setupMs = Date.now() - t0;
+    if (m.keep) { keeper = new root.CinderFought.Keeper(sim, m.keep, post); schedule(); return; }
     /* A watched battle's ghost hears what the battle hears from what the relay notes (ghost-relay.ts): each sound the battle
        gives the page is noted where it was made, inside whatever noted call made it, and played on the page when the
        step it was made in is laid there. */
@@ -238,7 +247,7 @@
   }
 
   /* One step, with the calls that arrived since the last one applied first, at the boundary, as the page applies them. */
-  function stepOnce(): void {
+  function applyCalls(): void {
     while (pendingCalls.length) {
       const c = pendingCalls.shift()!;
       callLog.push({ step: steps, op: c.op, args: c.args });
@@ -248,8 +257,13 @@
       sim[c.op].apply(sim, resolve(c.args));
       if (from >= 0) sim.ghostMarkPage(from);
     }
+  }
+  function stepOnce(): void {
+    applyCalls();
     const t0 = now();
     sim.step(h);
+    /* (Already fought 7.407: what it was made with, should the rest of it be fought to be kept) */
+    if (steps === 0 && spec!.paced === 'page' && root.CinderFought) root.CinderFought.first(sim);
     const ms = now() - t0;
     lastStepMs = ms;
     runMs += ms;
@@ -309,6 +323,7 @@
   function tick(): void {
     if (over || !sim) return;
     try {
+      if (keeper) { if (clock.paused) return; keeper.step(); if (!keeper.over) schedule(); return; }
       /* A watched battle: the page keeps the clock and lays each step's diff when its clock says; here the battle runs
          ahead of what the page has laid by `lead` steps at most, so an order the page gives takes effect that many steps
          after the picture it was given on. A decided battle steps on as long as the page lays it (run-on.js its minute);
@@ -410,6 +425,16 @@
           if (typeof m.lead === 'number' && m.lead >= 1) lead = Math.min(64, m.lead | 0);
           schedule();
           return;
+        case 'enough': if (keeper) keeper.finish(); return;
+        /* (Already fought 7.407) The battle the page was watching, fought on to be kept: from where it stands, with every order it was given,
+           and as fast as this thread can, for no page waits on its steps any more. */
+        case 'keep':
+          if (!sim || keeper || over || !root.CinderFought) return;
+          applyCalls(); events = []; sim.onSound = null; clock.paused = false;
+          keeper = new root.CinderFought.Keeper(sim, m.keep || {}, post);
+          schedule();
+          return;
+        case 'further': if (keeper && !keeper.over) keeper.end += +m.seconds || 0; return;
         case 'watch': watched = Array.isArray(m.ids) ? m.ids.filter((x: any) => typeof x === 'number') : []; return;
         case 'ask': {
           const view = VIEWS[m.view];

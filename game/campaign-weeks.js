@@ -569,8 +569,11 @@ if(Sim){
     for(const o of this.objects){
      if(o.team!==1||!['trench','fieldwork','bunker'].includes(o.fixture)||P0.works.has(o.id))continue;
      /* The works are seen when the top of them is: sandbags against the skyline, the spoil of a trench. */
-     const weather=this.visibility/Math.max(.05,this.ambientLight?this.ambientLight():1);
-     const reach=(u.nightSight?120:70)*weather*(this.lightFactor?Math.max(1,this.lightFactor(o)*.5):1);
+     /* (As dark as it is 7.421) by the one law of sight, half as far as he would make out a man standing there: starlight 27 m and
+        140 by goggles, a full moon 110 and 170 */
+     const law=!!(S.nightLit&&S.nightLit()&&this.eyeShare);
+     const weather=law?this.weatherShare():this.visibility/Math.max(.05,this.ambientLight?this.ambientLight():1);
+     const reach=law?250*weather*(this.gogglesOn&&this.gogglesOn(u)?this.tubeShareOn(o,u):this.eyeShare(o)):(u.nightSight?120:70)*weather*(this.lightFactor?Math.max(1,this.lightFactor(o)*.5):1);
      if(dist(u,o)<reach&&this.sight({x:u.x,y:u.y,posture:u.posture==='prone'?'crouch':u.posture},{x:o.x,y:o.y,posture:'stand'}))P0.works.add(o.id);
     }
    }

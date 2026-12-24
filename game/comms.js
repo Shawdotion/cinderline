@@ -98,6 +98,48 @@ P.netOf=function(from     ,to     ){
  return'SQUAD:'+from.squad;
 };
 
+/* ---- (News 7.413) SAID ALOUD, OR ON THE AIR -------------------------------------------------------------------------------
+   What a man says to a mate beside him (a link by voice, 18 m), shouts to his section or calls in a building is his voice and
+   not his set: the page plays it so (voices-out.ts), and his hands are left alone for it (hands.ts). It was given the net's
+   time all the same, so a report made to the man at the next window kept a platoon's net busy for eight seconds, and most of
+   the calls a busy net refused were refused for somebody's voice. A shout does not jam a set.
+   So a net has two lines of talk, what is on the air and what is said aloud among its men, and neither waits for the other.
+   What ties them is a man's mouth: he says one thing at a time, whichever it is; a flash, as ever, breaks in on anybody's
+   words and on his own. It takes men who report only what is news (ai-net.ts): with those who report by the clock (a side
+   without the mark) the shouting is all that keeps a net clear, and there a voice has the net's time as it had. */
+S.airGap=.3;                  // s from one man's last word to the next man's first
+S.saidAloud=function(r     ){return r.kind==='voice'||r.type==='SHOUT'||r.type==='CALL';};
+const laneOf=(net     ,aside         )=>aside?net+' ALOUD':net;
+const newsMinded=(sim     ,u     )=>!!S.newsModel&&S.newsModel.on===true&&(!sim.mindHas||sim.mindHas(u,'news'));
+/* When a man can start `secs` of talk, at `at` or after: the first gap that takes it between his own lines not yet over. Two
+   calls on his set wait for one another in his hands (hands.ts radioKeyFor); here it is his voice and the rest. */
+P.mouthFree=function(id     ,at        ,secs        ,aside         ){
+ const t=this.time;
+ return gapFor(this.radioLog.filter((r     )=>r.from===id&&(aside||r.aside)&&overBy(r)>t),at,secs);
+};
+/* (Press to talk 7.415) When a line begins and ends, as things stand. A call of his that has a place in the net's line and is
+   not begun (hands.ts) has that place in his mouth too: a shout asked for after it was put in front of it, and the call,
+   which had been next, came nine seconds later or was dropped for being late. Infinity: it has no time yet, or never will. */
+const beginsAt=(r     )=>r.cut?Infinity:isFinite(r.time)?r.time:S.talkKitModel&&S.talkKitModel.on===true&&r._place!=null&&!r.dropped&&!r.forgot?r._place:Infinity;
+const overBy=(r     )=>{const b=beginsAt(r);return b===Infinity?-1:b===r.time?S.airEnd(r):b+(r.seconds||1);};
+function gapFor(M       ,at        ,secs        ){
+ for(const r of M.sort((a     ,b     )=>beginsAt(a)-beginsAt(b)))if(beginsAt(r)<at+secs+S.airGap&&overBy(r)+S.airGap>at)at=overBy(r)+S.airGap;
+ return at;
+}
+/* (Press to talk 7.415) A call of his broken off, or out of the net's line, what he had put after it to say aloud comes
+   forward: each line not begun, to the first gap that his own lines and the other voices on that net leave it. It kept the
+   time it had been given, up to eight seconds on and with nothing before it any more; and since his next call waits for his
+   own mouth, that waited too. (Who acts on a line asks for its time when he needs it: saidAt.) */
+P.voiceForward=function(id     ){
+ const t=this.time,L=this.radioLog.filter((r     )=>overBy(r)>t);
+ for(const r of L.filter((r     )=>r.from===id&&r.aside&&r.time>t).sort((a     ,b     )=>a.time-b.time)){
+  const at=gapFor(L.filter((o     )=>o!==r&&(o.from===id||o.aside&&o.net===r.net)),t,r.seconds);
+  if(at>=r.time)continue;
+  const B=this.netBusy[laneOf(r.net,true)],end=r.time+r.seconds;r.time=at;
+  if(B&&Math.abs(B.until-end)<1e-6)B.until=Math.max(...L.filter((o     )=>o.aside&&o.net===r.net).map((o     )=>S.airEnd(o)));
+ }
+};
+
 /* Put a transmission on the air. Returns the record, or null if the net was busy with
    something more important, which is a real outcome and not a failure. */
 P.transmit=function(spec     ){
@@ -115,16 +157,22 @@ P.transmit=function(spec     ){
     message breaks in over whatever is on it. Traffic that would have to wait longer than it
     is worth is not sent at all, which is what actually happens to it — and it is why an
     acknowledgement does not arrive while the order is still being read out. */
- const busy=this.netBusy[net];
+ const minded=newsMinded(this,from),aside=minded&&S.saidAloud({kind:link.kind,type:spec.type}),lane=laneOf(net,aside),busy=this.netBusy[lane];
  const words=spec.text.trim().split(/\s+/).length;
  const seconds=clamp(words*.38+.55,.8,9);
  let at=this.time;
  if(busy&&this.time<busy.until&&rank<=busy.rank){
   const wait=busy.until-this.time;
   if(wait>(priority==='routine'?4:9))return null;
-  at=busy.until+.3;
+  at=busy.until+S.airGap;
  }
- this.netBusy[net]={until:at+seconds,rank};
+ /* (News 7.413) one mouth: he finishes what he is saying himself */
+ if(minded&&!from.station&&priority!=='flash'){
+  const free=this.mouthFree(from.id,at,seconds,aside);
+  if(free>at&&free-S.airGap-this.time>(priority==='routine'?4:9))return null;
+  at=free;
+ }
+ this.netBusy[lane]={until:at+seconds,rank};
  /* (7.316) A station's words are a man's where the battle has him at its set (spec.by, his person: an aircraft's pilot or
     commander, aircrew.js; a battery's man, fire-support.js), so the record carries his name and voice, and the page says
     them in his army's tongue (voice-live.js finds him by speakerOf). A station nobody speaks for is its callsign, as
@@ -134,7 +182,7 @@ P.transmit=function(spec     ){
  if(by)noteSpeaker(this,by,from.team,byU?byU.id:null);
  const person=by||((!from.station&&this.ensurePerson)?this.ensurePerson(from):null);
  const record={
-  id:this.radioSerial++,time:at,net,team:from.team,
+  id:this.radioSerial++,time:at,net,team:from.team,aside,
   /* (Cut off 7.347) a man of the field keys his own set, and his line lasts while he can (radioCutCheck) */
   man:!from.station&&!from.vehicle,
   from:from.id,fromName:person?person.name:String(from.id),fromCall:this.callsign(from),
@@ -212,7 +260,7 @@ S.airLevel=function(r     ,t        ,effort         ){
 S.radioCut={on:true,hold:{hit:[.25,.6],killed:[.12,.3],down:[.1,.25]},fresh:.25};
 /* What became of a man's line as he went down: how long his key stays down after (s), why, what struck him and what his
    breath does. One rule for the battle (radioCutCheck, and the hands when the handset falls with him, hands.ts) and for
-   the page when it sees him down before his record says so (a battle fought in a worker sends its log after its men). */
+   the page when it sees him down before his record says so (one played from a file has its log after its men). */
 P.radioCutPlan=function(r     ,u     ){
  const C=S.radioCut,now=this.time,dead=!!(u&&u.dead);
  const w=u&&u.wounds&&u.wounds.length?u.wounds[u.wounds.length-1]:null,fresh=!!(w&&now-(w.time??-9)<=C.fresh);
@@ -236,7 +284,7 @@ function unsent(sim     ,r     ){
 P.radioCutLine=function(r     ,u     ){
  if(!r||r.cut||r.stop||!isFinite(r.time))return null;
  if(S.radioCut.on!==true)return'off';
- const now=this.time,into=now-r.time,end=r.time+r.seconds,B=this.netBusy&&this.netBusy[r.net];
+ const now=this.time,into=now-r.time,end=r.time+r.seconds,B=this.netBusy&&this.netBusy[laneOf(r.net,!!r.aside)];
  if(into>=r.seconds-S.airSpeech.tail)return null;
  const st=S.radioCut.stats||(S.radioCut.stats={unsaid:0,stopped:0,airSaved:0});
  let clear;
@@ -270,6 +318,12 @@ P.radioCutCheck=function(){
 };
 /* When a line leaves the air: its key up after its last word, or after the hold of a line stopped. */
 S.airEnd=function(r     ){return r.time+(r.stop?Math.min(r.seconds||1,r.stop.at+r.stop.hold):(r.seconds||1));};
+/* (Hands full 7.410) When a line will have been said, as things stand: the second its last word is out; Infinity while it
+   waits for his hands or for his gap on the net (ask again: hands.ts gives it its time when he lifts the handset, and
+   takes that back if he puts it down with the words unsaid); null if it never will be, because the net dropped it, he
+   forgot it, or he went down with it. Whoever acts on words having been said keeps the record and asks this each time.
+   Read once, as the call was made, the time could be Infinity, and what waited on it waited for ever. */
+S.saidAt=function(r     ){return!r||r.dropped||r.cut||r.forgot||r.stop?null:r.time+r.seconds;};
 /* What he had said: the words as far as he got, a word he was in the middle of as far as its share of its time, and a
    dash; nothing for a line never said; the line whole otherwise. The air time's own model (airLevel): the switch's lead,
    then each word an even share of the rest. */
@@ -307,20 +361,100 @@ P.speakerOf=function(id     ){const M=this._speakers;return M&&id!=null?M.get(St
    Each of these hangs off an event the simulation was already producing. Nothing below
    invents a situation in order to have something to say about it. */
 
+/* (News 7.413) The call a message was made with: null if the net would not take it, undefined if it has none. */
+const LINES=new WeakMap         ();
+S.lineOf=function(m     ){return m&&typeof m==='object'?LINES.get(m):undefined;};
+/* What a contact report says he is, in the net's own words (side-picture.ts wordsOf, voice-tongue.ts). A report that is news
+   says what makes it so: the kind, how many when he sees several, that he is still there, or down. The grid and the range
+   say the rest. */
+function contactWords(r     ,all          ){
+ if(r.gone)return'TARGET DOWN';
+ if(r.news==='still')return'CONTACT. ENEMY STILL THERE';
+ const what=r.vehicle?'ENEMY ARMOUR':r.news&&r.kind==='MG'?'MACHINE GUN':r.news&&r.kind==='AT'?'ANTI-TANK':
+  all&&r.kind==='marksman'?'SNIPER':'ENEMY INFANTRY';      // (At his elbow 7.418: he was news for it, and it went unsaid)
+ return'CONTACT. '+what+(r.news&&!r.vehicle&&r.men>1&&r.men<=12?', '+MEN[r.men]+' MEN':'');
+}
+/* ---- (At his elbow 7.418) WHAT HE SAYS TO A LEADER WHO STANDS BESIDE HIM ---------------------------------------------------
+   Every contact report was the radio's, whoever it was for: both call signs, the kind, a grid and a range figure by figure,
+   OVER. That is what a man needs who can neither see the speaker nor look where he looks, and it takes eight seconds. Said to
+   the man at his elbow it held up what was more pressing: in one section a machine gun was asked for at 9.3 s, and none was
+   said until 48.
+
+   A leader within a voice's reach (NET.voice, ai-net.ts) has most of it already:
+     WHO IS TALKING   he hears him, and hears that he is spoken to: no call signs, no OVER
+     THE PLACE        he can look: a direction by the clock, the range and what it is beside, in place of a grid he would have
+                      to find on his map. It is the section's own way to show a target, by what the man was taught of it
+                      (mates-word.ts mateWords, `indicate`): the clock, the range and a feature; the clock and the range; the
+                      clock; a quarter; or THERE. It is given for the leader and not for the speaker. Twelve is the way their
+                      section faces (ai-section.ts enemyBearing, as its shouted contacts have it), not the way his chest
+                      points: he had turned more than 15 degrees within 3 s of half the calls, before the words were out.
+                      The clock and the range are from where he stands: b metres apart, two men see an enemy at d metres up to
+                      asin(b / d) apart, 3 degrees with 18 m between them at 350 m and 37 at 30 m. And a feature is named only
+                      if he has it in sight himself
+     WHAT HE KNOWS    where he has been told of the place, and what is new is the kind, how many, that they are still
+                      there or that the man is down, the direction is enough to say which he means, and the rest is left out
+   So what he says is the direction and what is new: "CONTACT, TWO O'CLOCK, 150, BY THE WALL, MACHINE GUN." To a leader further
+   off, and on the radio, he gives the whole report as before. Mark 'elbow' (mind-marks.ts). */
+const ELBOW     =S.elbowModel={on:true,
+ feature:6,                   // m round a thing by which it is named (mates-word.ts mateFeature)
+ stats:{short:0,whole:0,hidden:0}};
+if(S.mindMark)S.mindMark({key:'elbow',label:'Short to a leader beside him',edition:'7.418',date:'2026-12-23',model:ELBOW,
+ what:'A contact report to a leader within a voice\'s reach is said as men beside each other say it: the direction by the clock, from where the leader stands and with twelve the way their section faces, the range, a feature he can see, and what is there, by what the man was taught; and only the direction where the leader has the place already. Without it, both call signs, the grid and the range, as on the radio.'});
+/* Has he the thing named in sight: a line from his eyes to its upper part, or to its middle, is clear or stops at it. */
+function inSight(sim     ,v     ,f     ){
+ const g=(x        ,y        )=>sim.heightAt?.(x,y)||0,E=S.eyeHeight,eye={x:v.x,y:v.y,z:g(v.x,v.y)+(E&&E[v.posture]||1.65)};
+ const home=f.name==='THE BUILDING',own=home?sim.buildingWith(f,0):(sim.objects||[]).find((o     )=>o.x===f.x&&o.y===f.y);
+ const tall=home?own&&own.top||3.6:own&&own.h||1;
+ for(const part of [.9,.5]){
+  const h=sim.ray(eye,{x:f.x,y:f.y,z:g(f.x,f.y)+tall*part});if(!h)return true;
+  const at={x:eye.x+(f.x-eye.x)*h.t,y:eye.y+(f.y-eye.y)*h.t};if(dist(at,f)<ELBOW.feature)return true;
+  if(home&&own&&sim.buildingWith(at,1)===own)return true;
+ }
+ return false;
+}
+function elbowWords(sim     ,from     ,to     ,r     ){
+ const has=r.gone||r.news==='kind'||r.news==='more'||r.news==='still';let q=sim.mateKeyA(from,'indicate');
+ if(has)q=Math.min(q,.59);
+ else if(q>=.8){const f=sim.mateFeature(r);if(f&&!inSight(sim,to,f)){q=.79;ELBOW.stats.hidden++;}}
+ const what=contactWords(r,true).replace(/^CONTACT\. /,'').replace(/^ENEMY /,''),face=sim.enemyBearing?sim.enemyBearing(to.team,to):to.facing??to.angle??0;
+ const W=sim.mateWords({x:to.x,y:to.y,facing:face},r,null,q,false,what);
+ const said=W.text.replace(/!$/,'')+(W.W.quad||W.W.there?', '+what:'');
+ return(has?said.replace(/^CONTACT, /,''):said)+'.';
+}
+/* (News 7.413) A situation report is news when the state in it is not the one his commander has from him already: how many
+   he has, his ammunition, whether he is engaged. Before he has said any, his commander has him as he set out: all well.
+   One that was never said has told nobody. (Said by the clock, they filled the net as soon as it was not kept busy by
+   men's voices: 114 in six battles where 22 had got through.) What the message carries goes up as it did. */
+const STATES=new WeakMap         ();
+function stateIsNews(sim     ,from     ,to     ,words        ,well         ){
+ if(!newsMinded(sim,from))return true;
+ let L=STATES.get(from);if(!L||L.sim!==sim||L.to!==to.id)STATES.set(from,L={sim,to:to.id,said:[]});
+ while(L.said.length&&L.said[L.said.length-1].rec&&S.saidAt(L.said[L.said.length-1].rec)==null)L.said.pop();
+ if(!L.said.length&&well)L.said.push({words,rec:null});
+ return!L.said.length||L.said[L.said.length-1].words!==words;
+}
+const MEN=['','','TWO','THREE','FOUR','FIVE','SIX','SEVEN','EIGHT','NINE','TEN','ELEVEN','TWELVE'];
 P.sendCommandMessage=function(from     ,to     ,type     ,payload     ){
  const ok=send.call(this,from,to,type,payload);
  if(!ok)return ok;
  if(type==='REPORT'){
-  const what=payload.vehicle?'ARMOUR':'INFANTRY';
   const range=Math.round(dist(from,payload));
-  this.transmit({from,to,type:'CONTACT',priority:'priority',
-   text:`${this.callsign(to)}, THIS IS ${this.callsign(from)}, CONTACT. ENEMY ${what}, GRID ${this.digits(this.gridOf(payload))}, RANGE ${this.digits(range)} METRES. OVER.`});
+  /* (At his elbow 7.418) one who judges what is news, to a leader who hears him speak */
+  const plain=ELBOW.on===true&&payload.news&&(!this.mindHas||this.mindHas(from,'elbow')),near=plain&&ok.link==='voice'&&!!this.mateWords&&!!this.mateKeyA;
+  if(payload.news)ELBOW.stats[near?'short':'whole']++;
+  const line=this.transmit({from,to,type:'CONTACT',priority:payload.gone||payload.news==='still'?'routine':'priority',news:payload.news,
+   text:near?elbowWords(this,from,to,payload):
+    `${this.callsign(to)}, THIS IS ${this.callsign(from)}, ${contactWords(payload,plain)}, GRID ${this.digits(this.gridOf(payload))}, RANGE ${this.digits(range)} METRES. OVER.`});
+  if(typeof ok==='object')LINES.set(ok,line||null);
  }else if(type==='SITREP'){
   const r=payload.readiness||{};
   const ammo=r.ammo>.6?'GREEN':r.ammo>.25?'AMBER':'BLACK';
   const state=r.pressure>.6?'ENGAGED AND PINNED':r.pressure>.25?'ENGAGED':'NO CONTACT';
-  this.transmit({from,to,type:'SITREP',priority:'routine',
-   text:`${this.callsign(to)}, THIS IS ${this.callsign(from)}, SITREP. ${this.digits(r.men||0)} EFFECTIVE, AMMUNITION ${ammo}, ${state}. OVER.`});
+  const words=`${this.digits(r.men||0)} EFFECTIVE, AMMUNITION ${ammo}, ${state}`;
+  if(stateIsNews(this,from,to,words,ammo==='GREEN'&&state==='NO CONTACT')){
+   const line=this.transmit({from,to,type:'SITREP',priority:'routine',text:`${this.callsign(to)}, THIS IS ${this.callsign(from)}, SITREP. ${words}. OVER.`});
+   const L=STATES.get(from);if(line&&L)L.said.push({words,rec:line});
+  }
  }else if(type==='ORDER'){
   const sector=this.sectors[payload.objective];
   this.transmit({from,to,type:'ORDER',priority:'priority',

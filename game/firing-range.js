@@ -50,6 +50,8 @@
       { key: 'longB', label: 'Rifles', x: 100.0, y: 337.5, l: 1.5, w: 2.6, h: 0.9, guns: ['m110', 'dmr762', 'svd', 'sniper338', 'hunting308'] },
       { key: 'pistols', label: 'Pistols', x: 100.0, y: 341.0, l: 1.0, w: 1.6, h: 0.9, guns: ['m17', 'g17', 'beretta92', 'm1911a1', 'makarov'] },
       { key: 'optics', label: 'Optics', x: 100.0, y: 344.6, l: 1.0, w: 2.4, h: 0.9, guns: [] },
+      /* (Sparks) the plasma carbine, on a table of its own by the counter, where a man coming off his mark walks up to it */
+      { key: 'plasma', label: 'Plasma', x: 104.6, y: 337.4, l: 1.0, w: 1.1, h: 0.9, guns: ['torus1'] },
     ],
     /* the ammunition point: its counter, the NCO behind it, his boxes */
     counter: { x: 104.6, y: 333.6, l: 0.7, w: 2.0, h: 1.05 },
@@ -74,7 +76,7 @@
 
   /* a gun's length over all (m; the makers' figures as recalled, a stock extended), for laying it on a bench */
   const LEN                         = { m4a1: 0.84, ar15p: 0.84, ak74: 0.94, akm: 0.88, ak103: 0.94, g3: 1.03, mp5: 0.68, m110: 1.03,
-    dmr762: 1.0, svd: 1.22, sniper338: 1.25, hunting308: 1.1, m14: 1.12 };
+    dmr762: 1.0, svd: 1.22, sniper338: 1.25, hunting308: 1.1, m14: 1.12, torus1: 0.78 };
   S.gunLength = (id        ) => LEN[id] || (W[id] && W[id].pistol ? 0.2 : 1.0);
 
   /* The settings a page launches the range with: a skirmish made small and bare (no district, no vehicles, no guns off

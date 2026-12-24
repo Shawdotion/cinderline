@@ -46,6 +46,10 @@ test('with SUNRAY\'s set dead nobody answers, and nothing reaches the section', 
   const cdr = s.companyCommander(0);
   cdr.radioBattery = 0;   // a flat battery (the net hands every commander a set each second, ai-net.js, so the set is never gone)
   const key = Object.values(s.commandNet.squads).find((n) => n.team === 0 && n.leader !== cdr.id && s.unitById(n.leader) && s.unitById(n.leader).alive).key;
+  /* the battalion net's lines, taken as they are made: the log keeps a battle's last 240, and here that is just about the
+     minute (In turn 7.412: with more of them heard, the post's first call had gone from it) */
+  const net = [], ask = s.transmit;
+  s.transmit = function () { const r = ask.apply(this, arguments); if (r && r.net === 'BATTALION') net.push(r); return r; };
   const o = s.postOrder(0, key, 'hold', null);
   run(s, 60);
   assert.equal(s.companyCommander(0), cdr, 'still in command, only deaf to the battalion net');
@@ -56,7 +60,7 @@ test('with SUNRAY\'s set dead nobody answers, and nothing reaches the section', 
      task afresh, the same task in a new order, which the order's identity counted as something reaching the section. */
   const now = s.commandNet.squads[key].order;
   assert.ok(o.task === null && !(now && now.task && now.task.from === 'post'), 'no order reached the section');
-  assert.equal(s.radioLog.filter((m) => m.net === 'BATTALION').length, S.postModel.calls, 'three calls, and no answer on the net');
+  assert.equal(net.length, S.postModel.calls, 'three calls, and no answer on the net');
 });
 
 /* The base, as the campaign opens it. */

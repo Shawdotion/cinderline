@@ -267,12 +267,15 @@ test('At night a man under a lamp is seen where a man in the dark is not, and a 
  assert(s.darkRate(lit)>s.darkRate(dark)*2,'a man under the lamp is made out no faster than a man in the dark');
  /* His eyes: an hour in the dark, then under the lamp. */
  const u=s.units[0];u.alive=true;u.editorRemoved=false;Object.assign(u,{x:lamp.x,y:lamp.y,nightSight:false});   // his own eyes, not goggles (Factions 4.3)
- u._adapt=1;u._adaptAt=s.time;
- for(let i=0;i<10;i++){s.time+=.4;s.tick++;s.stepAdaptation(u);}
- assert(u._adapt<.5,'four seconds under a street lamp and his eyes are still dark-adapted: '+u._adapt.toFixed(2));
- const lost=u._adapt;Object.assign(u,dark);
- for(let i=0;i<25;i++){s.time+=.4;s.tick++;s.stepAdaptation(u);}
- assert(u._adapt<.7&&u._adapt>lost,'night vision came back in ten seconds, or not at all: '+u._adapt.toFixed(2));
+ /* (As dark as it is) asked as what is left of how far he sees a man in the dark, whichever model of the eye is on */
+ const v=s.units.find(w=>w!==u);v.alive=true;v.editorRemoved=false;Object.assign(v,dark);
+ const wait=(secs)=>{for(let i=0;i<secs/.4;i++){s.time+=.4;s.tick++;s.stepAdaptation(u);}},left=()=>s.adapted(u,v,1,1,true).range;
+ Object.assign(u,dark);u._adapt=1;u._adaptAt=s.time;u._eyN=undefined;wait(4);
+ const used=left();Object.assign(u,{x:lamp.x,y:lamp.y});wait(4);
+ const lost=left();assert(lost<used*.8,'four seconds under a street lamp and his eyes are still dark-adapted: '+lost.toFixed(2)+' of '+used.toFixed(2));
+ Object.assign(u,dark);const back=[1,4,10,45].map((t,i,a)=>{wait(t-(a[i-1]||0));return left();});
+ console.log('  how far he sees in the dark: used to it '+used.toFixed(2)+', from under a lamp '+lost.toFixed(2)+', then after 1, 4, 10 and 45 s of dark '+back.map(b=>b.toFixed(2)).join(', '));
+ assert(back[0]<used*.9&&back[3]>lost&&back[3]>back[0],'night vision came back at once, or not at all: '+back.map(b=>b.toFixed(2)));
 });
 
 test('Men with an enemy about keep out of the light: lit ground costs the route-finder, and the cover search prefers the dark',()=>{

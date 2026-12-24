@@ -102,7 +102,7 @@ const windLevel=(v: number,z?: number)=>{const N=WNL();return N?N.at(Math.max(0,
    the band: 1.1 dB/km at 250 Hz, 5 at 1 kHz, 9 at 2 kHz, 23 at 4 kHz). Modelling choices in the bands
    published figures sit in, not measurements of any weapon, material or boot. */
 const SHOT: any={m9_9mm:154,m4a1_556:157,m249_556:157,m240b_762:160,m110_762:160,m2hb_127:166,mk19_40:150,
- falconet_30:176,culverin_120:188,launcher_placeholder:172};
+ falconet_30:176,culverin_120:188,launcher_placeholder:172,torus1:150};
 const LEVEL: any={
  rifle:157,mg:158,cannon:178,rocket:172,
  impact:{concrete:112,brick:110,wood:102,sand:94,earth:92,steel:120,armor:126,flesh:88,glass:106,

@@ -357,10 +357,13 @@ P.knownHostiles=function(team: any){
  const cache=this._knownCache||(this._knownCache={});
  if(cache.tick===this.tick&&cache.team===team)return cache.out;
  const out=[];
+ /* (Already fought 7.407) everybody the side's own men have in sight, gathered once; each man was looked for in every man's
+    list (880 men: some ten million looks a step). The same men, in the same order. */
+ const sight=new Set<any>();
+ for(const w of this.units)if(w.alive&&w.team===team&&w.seen)for(let i=0;i<w.seen.length;i++)sight.add(w.seen[i]);
  for(const v of [...this.units,...(this.vehicles||[])]){
   if(!v.alive||v.team===team||v.zombie||v.editorRemoved||v.pw)continue;
-  const seen=this.units.some((w: any)=>w.alive&&w.team===team&&(w.seen||[]).includes(v.id));
-  if(seen)out.push(v);
+  if(sight.has(v.id))out.push(v);
  }
  cache.tick=this.tick;cache.team=team;cache.out=out;
  return out;

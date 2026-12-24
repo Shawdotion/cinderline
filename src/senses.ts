@@ -474,8 +474,17 @@ function offAxis(sim: any,v: any,e: any,night: any,o: any){
  return true;
 }
 S.eyeOffAxis=offAxis;
+const HAZE_A={x:0,y:0,z:0},HAZE_B={x:0,y:0,z:0};
 P.eyeWeight=function(u: any,v: any,distance: any){
- if(u.vehicle)return this.vehicleEye(u,v,distance);
+ if(u.vehicle){
+  const e=this.vehicleEye(u,v,distance);
+  /* (By their own light 7.422) the lit air of its own spotlight, for whoever looks along it */
+  if(e.rate>0&&this._beamWho&&this._beamWho.has(u)&&this.hazeOver&&byLaw()&&this.isDark&&this.isDark()){
+   const a=this.eyeAt(u,HAZE_A),b=this.lookPoint(v,HAZE_B),o=this.hazeOver(u,a.x,a.y,a.z,b.x,b.y,b.z);
+   if(o>0){EYE.rate=e.rate;EYE.range=e.range;return veiled(this,v,o,EYE);}
+  }
+  return e;
+ }
  if(!installed.has(u)||u.zombie)return EYE_ALL;
  const dx=v.x-u.x,dy=v.y-u.y,d=distance||Math.hypot(dx,dy)||1;
  const c=(dx*u._hx+dy*u._hy)/d;
@@ -510,10 +519,39 @@ P.eyeAsksLight=function(u: any,v: any,distance: any){
 P.levelAtCached=function(v: any){
  if(v._llT===this.tick)return v._ll;
  v._llT=this.tick;
+ if(byLaw()&&this.luxOn&&S.lightLevel)return v._ll=S.lightLevel(this.luxOn(v));
  return v._ll=this.lightLevelAt?this.lightLevelAt(v):(this.illuminationAt?this.illuminationAt(v):1);
 };
+/* (As dark as it is 7.421) THE EYE AND THE DARK. By the law of sight (eyesight.ts) an eye not yet used to the dark, and an eye with a
+   lamp shining into it, both see as if the ground behind a thing were brighter by so much. So a man carries what his eye is
+   used to (_eyN, the log of a luminance: his nerves', back in seconds) and what light has bleached in it (_eyP: minutes),
+   and a lamp in his face lays its veil by how far off it stands from what he looks at (beams.ts glareAt). What is over the
+   ground's own brightness is asked of the law again, for the man he is looking at. A lit man is seen from the dark all the
+   same; a man in the dark is lost to one who has just come out of the light, or who has a torch in his eyes. */
+const EY=(globalThis as any).CinderEyesight;
+const byLaw=()=>!!(EY&&S.nightLit&&S.nightLit());
+const EYE_NP={n:0,p:0},GROUND=.15/Math.PI;
+if(S.soldierShape)S.soldierShape.fields.push('_eyN','_eyP','_eyAt','_lxE','_lxT','_lxF','_lxX','_lxY','_lxP');
+/* what is over the ground's brightness in his eye as he looks at v (cd/m2) */
+P.eyeOver=function(u: any,v: any){
+ let o=0;
+ if(u._eyN!=null){EYE_NP.n=u._eyN;EYE_NP.p=u._eyP||0;o=EY.eyeOver(EYE_NP)-GROUND*this.showLux(v,this.luxOn(v));if(!(o>0))o=0;}
+ return this.glareAt?o+this.glareAt(u,v):o;
+};
+/* An eye with so much over the ground's own light in it (o, cd/m2) sees v by so much less, and no so far (e: its rate and range). */
+function veiled(sim: any,v: any,o: any,e: any){
+ const E=sim.showLux(v,sim.luxOn(v));
+ if(!(o>GROUND*E*.05))return e;
+ const k=v.vehicle?EY.SIZE.hull:1,s0=EY.share(E,0,k),s=EY.share(E,o,k);
+ if(s0>0){e.range*=s/s0;e.rate*=s>0?EY.quick(s)/EY.quick(s0):0;}
+ return e;
+}
 /* An eye that has lost the dark finds little in it. */
 P.adapted=function(u: any,v: any,rate: any,range: any,night: any){
+ if(night&&byLaw()){
+  EYE.rate=rate;EYE.range=range;
+  return this.gogglesOn&&this.gogglesOn(u)?EYE:veiled(this,v,this.eyeOver(u,v),EYE);
+ }
  if(night&&u._adapt!=null&&u._adapt<.995&&!v.vehicle){
   const Lt=this.levelAtCached(v);
   if(Lt<SENSE.darkTarget){
@@ -525,6 +563,18 @@ P.adapted=function(u: any,v: any,rate: any,range: any,night: any){
  return EYE;
 };
 P.stepAdaptation=function(u: any){
+ if(byLaw()){
+  /* what his eye is used to, and what light has bleached, followed by day too: a man who walks out of the sun into a
+     cellar, or whose day turns to night, brings the sun with him. Goggles are little lamps at his eyes (EST 3 cd/m2: a
+     tube's screen), so a man who puts them up is blind for some seconds. */
+  u._adapt=1;u._adaptAt=this.time;
+  const nv=this.gogglesOn&&this.gogglesOn(u),L=nv?3:GROUND*this.luxOn(u)+(this.glareIn?this.glareIn(u):0);
+  if(u._eyN==null){u._eyN=EY.log10(Math.max(EY.LMIN,L));u._eyP=0;u._eyAt=this.time;return;}
+  const dt=Math.max(0,this.time-(u._eyAt??this.time));u._eyAt=this.time;
+  EYE_NP.n=u._eyN;EYE_NP.p=u._eyP||0;EY.dark(EYE_NP,L,dt,this.lightTint?this.lightTint(u):undefined);
+  u._eyN=EYE_NP.n;u._eyP=EYE_NP.p;
+  return;
+ }
  if(!(this.isDark&&this.isDark())||(this.gogglesOn?this.gogglesOn(u):u.nightSight)){u._adapt=1;u._adaptAt=this.time;return;}
  const L=this.levelAtCached(u);
  const want=clamp(1-(L-SENSE.adaptLit)/(SENSE.adaptBlind-SENSE.adaptLit),0,1);

@@ -303,6 +303,13 @@ TriBuffer.prototype.mesh=function(nv     ,ix     ,ni     ){
  for(let c=0;c<ni;c++)I[k++]=b+ix[c];
  this.ni=k;this.seq=this.n;return b;
 };
+/* (Already fought 7.407) corners written before, again (farMan): c, ten numbers a corner, nv of them, the first `upto` of them those of
+   meshes and what stood before them, drawn by the ni indices ix, each to one of these corners counted from 0; those after are drawn
+   in their own order. The first one's index. */
+TriBuffer.prototype.again=function(c     ,nv     ,ix     ,ni     ,upto     ){
+ const b=ni?this.mesh(upto,ix,ni):this.n;if(nv>(ni?upto:0))this.reserve(nv-(ni?upto:0));
+ this.f.set(c.length===nv*10?c:c.subarray(0,nv*10),b*10);return b;
+};
 /* (Close heads for less 7.378) emptied for a new frame: its corners and its indices */
 TriBuffer.prototype.clear=function(){this.n=0;this.ni=0;this.seq=0;};
 TriBuffer.prototype.upload=function(){
@@ -683,7 +690,7 @@ function hex3(c     ,def      ){const p=C.unpack(col(c||def));return[p[0],p[1],p
 /* ================================================================================================
    STATIC WORLD
    ================================================================================================ */
-const ST     ={sig:'',sim:null,terrain:null,mesh:null,occ:null,occW:0,occH:0,occRX:2,occRY:2,tex:null,texKey:'',
+const ST     ={miniAt:0,miniSim:null,luxAt:0,sig:'',sim:null,terrain:null,mesh:null,occ:null,occW:0,occH:0,occRX:2,occRY:2,tex:null,texKey:'',
  boxes:[],grid:null,gridCell:4,gw:0,gh:0,texVersion:0};
 
 /* Mesh vertices: x y z nx ny nz u v colour mat — ten words. */
@@ -807,6 +814,7 @@ function drawSprung(){
 function buildObject0(o     ,P     ,tallPass     ,cutH     ){
  /* Trees, their stumps and the logs they leave are drawn as trees (glTrees), not as boxes (a log with no tree is a shape). */
  if(o.fixture==='tree'||o.fixture==='log'&&o.treeId!=null||o.fixture==='stump')return;
+ if(o.fixture==='searchlight'&&GL.lampMounts)return;   // (By their own light 7.422) drawn as what it is (lamp-draw.ts)
  /* (Glass and windows) A window's pane is glass, drawn each frame over what is behind it (drawPanes), and never in the
     walls. Built in with them it was a slab of the facade across the opening (BG.parts gives glass the box it gives
     "timber and whatever else", and an outer wall's box is painted as the facade), so from the street every window
@@ -1498,7 +1506,7 @@ function fineTerrain(step     ,th     ,nx     ,ny     ){
  if(tx(Mt)>FINE.texMax)Mt=Math.max(FS.dug?mul[1]:0,FS.cliff?mul[2]:0);
  while(Mt>1&&tx(Mt)>FINE.texMax)Mt--;
  /* the coarse grid as buildTerrain lays it (its normals from the ground a half metre either side), and its heights kept
-    apart (cz) for the coarse edges the blocks meet: a crater sinks the coarse vertices under its patch, not its edges */
+    apart (cz) for the coarse edges the blocks meet */
  const nv0=nx*ny,v=new Float32Array((nv0+N*U)*8),cz=new Float32Array(nv0);
  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
   const x=Math.min(mw,i*step),y=Math.min(mh,j*step),o=(j*nx+i)*8,h=th(x,y),e=.5;
@@ -1533,8 +1541,8 @@ function fineTerrain(step     ,th     ,nx     ,ny     ){
  gl.bindVertexArray(null);
  t.count=na;
  /* (Incoming 7.264) what the craters' ground needs: the vertices as laid (the pool's with them), the grid, the height
-    they were laid from, and each laid block's run of vertices (its block and its seams; fineLay) */
- t.v=v;t.nx=nx;t.ny=ny;t.step=step;t.th=th;t.ranges=new Map();t.fineSq=fine;t.stamp=(t.stamp||0)+1;
+    they were laid from */
+ t.v=v;t.nx=nx;t.ny=ny;t.step=step;t.th=th;t.stamp=(t.stamp||0)+1;
  ST.terrain=t;
  buildSkirt(step);
  fineTexture(t);
@@ -1581,15 +1589,12 @@ function fineAlloc(t     ,k        ){
   fineDrop(t,best);
  }
 }
-/* a block given up: its units free, the craters' record of its sunk vertices forgotten (the room is someone else's
-   now), drawn coarse */
+/* a block given up: its units free, drawn coarse */
 function fineDrop(t     ,s        ){
  const P=t.pool,u0=P.at[s],FS     =FINE.stats;if(u0<0)return;
  for(let u=u0;u<u0+P.k[s];u++)P.owner[u]=-1;
- const V0=P.nv0+u0*P.U;
- if(CRA.t===t&&CRA.sunk.size)for(let q=V0;q<V0+P.nv[s];q++)CRA.sunk.delete(q);
  FS.used-=P.k[s];FS.verts-=P.nv[s];FS.laid--;FS.evicted++;
- t.ranges.delete(s);P.at[s]=-1;P.k[s]=0;P.nv[s]=0;t.fC[s]=0;for(let d=0;d<4;d++)t.seamC[s*4+d]=0;
+ P.at[s]=-1;P.k[s]=0;P.nv[s]=0;t.fC[s]=0;for(let d=0;d<4;d++)t.seamC[s*4+d]=0;
  t.lod[s]=0;
 }
 /* A square's block laid at units u0 on: its nodes at its class's step, the ground's own height at each (with a ring
@@ -1629,10 +1634,8 @@ function fineLay(t     ,s        ,u0        ,z     ){
   t.seamC[s*4+d]=X0+n-t.seamS[s*4+d];sv+=L;}
  for(let u=u0;u<u0+k;u++)P.owner[u]=s;
  P.at[s]=u0;P.k[s]=k;P.nv[s]=nv;FS.used+=k;FS.verts+=nv;FS.laid++;FS.built++;
- /* (Incoming 7.264) the craters already on this square sink what lies under their patches, as they sank the coarse */
- t.ranges.set(s,[[V0,nv]]);
- if(CRA.t===t&&CRA.patches.length){const T=S.T,x0=si*T,y0=sj*T,x1=x0+T,y1=y0+T,no          =[];
-  for(const R of CRA.patches)if(R.x0<=x1&&x0<=R.x1&&R.y0<=y1&&y0<=R.y1)craterSink(t,R,no);}
+ /* (Incoming 7.264) what the craters already on this square have taken out of the ground is left out of its block as well */
+ if(CRA.t===t&&CRA.stamp===t.stamp&&CRA.cells.size)for(let j=j0;j<j1;j++)for(let i=i0;i<i1;i++)if(CRA.cells.has(j*(nx-1)+i))for(let r=(j-j0)*m;r<(j-j0+1)*m;r++){const o=(r*(w-1)+(i-i0)*m)*6;idx.fill(0,o,o+m*6);}
  gl.bindVertexArray(t.vao);
  gl.bindBuffer(gl.ARRAY_BUFFER,t.vb);gl.bufferSubData(gl.ARRAY_BUFFER,V0*32,v.subarray(V0*8,(V0+nv)*8));
  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,t.ib);gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER,X0*4,idx);
@@ -1707,7 +1710,7 @@ function buildTerrain(){
  gl.bindVertexArray(null);
  t.count=idx.length;
  /* (Incoming 7.264) what the craters' ground needs of it: the vertices as laid, the grid, the height they were laid from */
- t.v=v;t.nx=nx;t.ny=ny;t.step=step;t.th=th;t.ranges=null;t.fineSq=null;t.stamp=(t.stamp||0)+1;
+ t.v=v;t.nx=nx;t.ny=ny;t.step=step;t.th=th;t.stamp=(t.stamp||0)+1;
  ST.terrain=t;
  buildSkirt(step);
  groundTexture(nx,ny,step);
@@ -3386,7 +3389,12 @@ function oldTree(x     ,y     ,index     ,P     ){
    And rain is only seen where there is light to see it by. By day it is a grey veil; at night it
    is invisible in the dark and shows as bright lines in a lamp's pool, under a flare, and all at
    once in a lightning flash. Worked out entirely on the GPU from the drop's number and the clock:
-   nothing per drop is stored or sent, and it costs one draw. */
+   nothing per drop is stored or sent, and it costs one draw.
+   (By their own light 7.422) What the sky shows of it is by the law of sight (eyesight.ts), asked once a frame: a streak differs
+   from what is behind it by a twentieth at the most, which an eye makes out by three lux and not by a half; a
+   flake is white, and shows by a full moon through cloud and not by starlight. It had been taken from the light after the
+   eye's exposure, which at night is the day's again, so rain shone by itself on a black night. What a lamp shows of it, among
+   the men, is rain-light.ts's, drop by drop. */
 const PRECIP_VS=`#version 300 es
 layout(location=0)in vec2 aCorner;
 uniform mat4 uMVP;uniform vec2 uViewport;uniform float uPxPerMetre;uniform float uDpr;uniform float uPersp;
@@ -3453,6 +3461,7 @@ const PRECIP_FS=`#version 300 es
 precision highp float;
 in vec2 vLocal;in vec3 vWorld;in float vAlpha;flat in float vSplash;
 uniform vec4 uPrecip;uniform vec3 uTint;uniform float uStrength;
+uniform vec4 uSeen;      // how much of it the sky's light shows, whether by a night's light, whether the lamps' part is drawn elsewhere
 ${C.LIGHT_GLSL}
 out vec4 outColor;
 void main(){
@@ -3460,10 +3469,11 @@ void main(){
  if(vSplash>.5){float d=length(vLocal);if(d>1.)discard;a*=smoothstep(.45,.8,d)*(1.-smoothstep(.85,1.,d))*.6;}
  else if(uPrecip.y>.5){float d=dot(vLocal,vLocal);if(d>1.)discard;a*=(1.-d)*.9;}
  else a*=1.-abs(vLocal.y)*abs(vLocal.y)*.7;
- vec3 m=lightMul(bodyLux(vWorld));
- float sky=clamp((uAmbMul.r+uAmbMul.g+uAmbMul.b)/3.,0.,1.);
- float seen=clamp((sky-.14)*1.15+max(m.r,max(m.g,m.b))*1.5+.05,0.,1.);
- vec3 c=uTint*clamp(sky*1.3+m*1.4+.03,0.,1.4);
+ vec3 E=uSeen.z>.5?vec3(0.):bodyLux(vWorld),m=lightMul(E);
+ float sky=clamp((uAmbMul.r+uAmbMul.g+uAmbMul.b)/3.,0.,1.)*uSeen.x;
+ float seen=clamp((sky-.14)*1.15+max(m.r,max(m.g,m.b))*1.5+.05*uSeen.x,0.,1.);
+ vec3 c=uTint*clamp(sky*1.3+m*1.4+.03*uSeen.x,0.,1.4);
+ if(uSeen.y>.5){c=finish(uTint*.75,E);seen=max(uSeen.x,min(1.,max(m.r,max(m.g,m.b))*1.5));}   // at night: as bright as a white thing is there
  a*=seen*uStrength;
  outColor=vec4(c*a,a);
 }`;
@@ -3503,6 +3513,13 @@ window.CinderPrecip={
  },
  kind(){return PRECIP[sim.weather]?sim.weather:null;}
 };
+/* how much of a streak, or a flake, the sky's own light shows: nought where the difference it makes is less than the least step
+   an eye makes out there (eyesight.ts), all of it at three times that */
+function skyShows(snow     ){
+ const E=(window       ).CinderEyesight;if(!E||!CinderSim.Simulation.nightLit||!CinderSim.Simulation.nightLit())return 1;
+ const L=(snow?.3:.15)*Math.max(1e-7,ambLux)/Math.PI,q=(snow?2:.05)*L/E.step(L,snow?8:17);
+ return Math.max(0,Math.min(1,(q-1)/2));
+}
 function drawPrecipitation(){
  if(!shown('weather'))return;
  /* No rain inside a cabin (river-cabin.js): what falls past the door is outside it. */
@@ -3521,6 +3538,7 @@ function drawPrecipitation(){
  gl.uniform4f(u.uFall,(w.x||0)*drift,(w.y||0)*drift,P_.fall,P_.H);
  gl.uniform4f(u.uPrecip,precipClock%3600,P_.snow?1:0,P_.len,P_.sheets);
  gl.uniform3f(u.uTint,P_.tint[0],P_.tint[1],P_.tint[2]);
+ {const near=GL.beamAir&&GL.beamAir.rain&&!RT&&GL.beamAir.rain.live(),k=skyShows(P_.snow);gl.uniform4f(u.uSeen,k,ambLux<10?1:0,near?1:0,0);if(!(k>0)&&near)return;}
  /* Pulled right back, a drop is smaller than a pixel: fewer, fainter. */
  const k=view.k;gl.uniform1f(u.uStrength,P_.a*Math.max(.25,Math.min(1,k/9)));
  gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,ST.groundTex||ST.occ);gl.uniform1i(u.uGround,3);
@@ -4065,12 +4083,38 @@ function povFreeCamera(){
  POV.on=true;
  return true;
 }
-/* What is worth drawing from here: near enough, and not well behind the eye. */
+/* What is worth drawing from here: near enough, and to be seen. Until now it was everybody not well behind the eye, 114 degrees to
+   either side of where it looks, though the picture is 50 to 100 degrees wide: along a street in a battle of 1,733, 35 men were in the
+   picture and 563 more were posed, jointed and dressed for nothing, which was most of what the picture cost (Already fought 7.407). Now:
+     the ball round him, PSEE.man m (his body, his rifle and what hangs on him), is inside the picture's four sides. Each is a plane
+     through the eye, and is read off the camera's matrix: a point is inside the left one while its w and its x add up to more than
+     nothing, so the plane is the matrix's last row and its first added together;
+     or the ball round his shadow is, from his head to where the sun lays it;
+     or he may stand in the way of the one flash that throws shadows of its own (flashMapDraw);
+     or the telescope at the player's eye may have him, wherever the rifle points;
+     or he is within PSEE.by m, for the eye that turns to him.
+   A man not on the ground under him (in the air, on a rope, up on something, aboard) is judged as before. PSEE.on false, all are. */
+const PSEE     =GL.povSee={on:true,man:2.2,by:8,of:-1,side:new Float64Array(16),scope:null};
 function povNear(u     ){
  const dx=u.x-POV.eye.x,dy=u.y-POV.eye.y,d2=dx*dx+dy*dy;
  if(d2>(POV.reach||420)**2)return false;
  if(d2<25)return true;
- return dx*POV.F[0]+dy*POV.F[1]>-Math.sqrt(d2)*.4;
+ /* (By their own light 7.422) a man out of the picture who stands in a lamp's beam throws his shadow into it */
+ for(const l of BEAMS.list){const ex=u.x-l.x,ey=u.y-l.y,e2=ex*ex+ey*ey;if(e2<3600){const al=ex*l.dx+ey*l.dy;if(al>0&&Math.abs(ex*l.dy-ey*l.dx)<al*.75+1)return true;}}
+ if(!(dx*POV.F[0]+dy*POV.F[1]>-Math.sqrt(d2)*.4))return false;
+ if(!PSEE.on||d2<PSEE.by*PSEE.by||u.inAir||u.onRope||u.onCable||u.board||u.thrown||u.mounted||u.vehicle||u.perchZ||u.routine||u.loadingInto||u.carried)return true;
+ const S=PSEE.side;
+ if(PSEE.of!==frameNo){   // this picture's sides (its matrix is column by column), each of length one, so that a distance from it is in metres
+  PSEE.of=frameNo;let k=0;for(const i of [0,1])for(const s of [1,-1]){const a=MVP[3]+s*MVP[i],b=MVP[7]+s*MVP[4+i],c=MVP[11]+s*MVP[8+i],l=Math.hypot(a,b,c)||1;S[k++]=a/l;S[k++]=b/l;S[k++]=c/l;S[k++]=(MVP[15]+s*MVP[12+i])/l;}
+  const sc=(POV.control||POV.auto)&&POV.ctrl&&POV.ctrl.scope;PSEE.scope=sc&&sc.on?{e:sc.eye,t:Math.tan(Math.min(1.2,sc.fov/2)),F:camAxes(sc.yaw,sc.pitch,0).F.slice()}:null;
+ }
+ const x=u.x,y=u.y,g=hAt(x,y),r=PSEE.man,z=g+.9;
+ if(S[0]*x+S[1]*y+S[2]*z+S[3]>-r&&S[4]*x+S[5]*y+S[6]*z+S[7]>-r&&S[8]*x+S[9]*y+S[10]*z+S[11]>-r&&S[12]*x+S[13]*y+S[14]*z+S[15]>-r)return true;
+ const sx=x+SUN.x*.95,sy=y+SUN.y*.95,q=Math.hypot(SUN.x,SUN.y)*.95+1.6;
+ if(S[0]*sx+S[1]*sy+S[2]*g+S[3]>-q&&S[4]*sx+S[5]*sy+S[6]*g+S[7]>-q&&S[8]*sx+S[9]*sy+S[10]*g+S[11]>-q&&S[12]*sx+S[13]*sy+S[14]*g+S[15]>-q)return true;
+ const l=FLASHMAP.l;if(l&&(x-l.x)**2+(y-l.y)**2<(Math.max(4,Math.min(25,l.reach))+r)**2)return true;
+ const c=PSEE.scope;if(c){const px=x-c.e[0],py=y-c.e[1],pz=z-c.e[2],along=px*c.F[0]+py*c.F[1]+pz*c.F[2];if(along>0&&Math.hypot(px-c.F[0]*along,py-c.F[1]*along,pz-c.F[2]*along)<along*c.t*1.05+r)return true;}
+ return false;
 }
 /* His own weapon and forearms, where his hands are: what a man sees of himself. */
 /* Hand to hand through his own eyes (M1b). His arms and what he holds are the simulation's (body.js's joints, the same
@@ -4172,17 +4216,6 @@ function vmTube(fr     ,a     ,b     ,r0     ,r1     ,t     ,colour     ,n     )
   vmBox(fr,[(A[0]+Bp[0])/2,(A[1]+Bp[1])/2,(A[2]+Bp[2])/2],[sx[0]/sl,sx[1]/sl,sx[2]/sl],rad,[sl,wd,t],colour,GUN_LIT+1+Math.PI/n);
  }
 }
-/* Where a tagged part is in the middle of a reload or a shot: out of the well, the bolt back. Each moving part gets a
-   list of rigid moves, p' = M (p - o) + o + d (M a rotation about the pivot o, d a shift), applied in order (Living 2
-   FPS: a pistol's hammer turns on its pin, a revolver's cylinder on its axis and out on its crane, a Webley's barrel
-   down on its hinge, a Luger's toggle up at the knee — which shifts alone could not do). */
-const XF_HIDE       =[];
-function rotM(ax     ,a     ){const c=Math.cos(a),s=Math.sin(a),t=1-c,x=ax[0],y=ax[1],z=ax[2];
- return[t*x*x+c,t*x*y-s*z,t*x*z+s*y,t*x*y+s*z,t*y*y+c,t*y*z-s*x,t*x*z-s*y,t*y*z+s*x,t*z*z+c];}
-const mulM=(M     ,v     )=>[M[0]*v[0]+M[1]*v[1]+M[2]*v[2],M[3]*v[0]+M[4]*v[1]+M[5]*v[2],M[6]*v[0]+M[7]*v[1]+M[8]*v[2]];
-function xfP(X     ,p     ){for(const T of X){if(T.M){const r=mulM(T.M,[p[0]-T.o[0],p[1]-T.o[1],p[2]-T.o[2]]);p=[r[0]+T.o[0],r[1]+T.o[1],r[2]+T.o[2]];}if(T.d)p=[p[0]+T.d[0],p[1]+T.d[1],p[2]+T.d[2]];}return p;}
-function xfV(X     ,v     ){for(const T of X)if(T.M)v=mulM(T.M,v);return v;}
-const shift=(dx     ,dy      ,dz      )=>[{d:[dx||0,dy||0,dz||0]}];
 /* The action on a shot. 7.0.9 ran a pistol's slide and a rifle's bolt carrier back and home on one 45 ms stroke; 7.6
    read it on the drawn moment (dT), each frame showing the most of the stroke its interval held, as a camera's shutter
    would. Working parts 7.7.1: every gun's parts move by its own system, worked out in actions.js (the slide and its
@@ -4200,156 +4233,14 @@ function vmParts(u     ,key     ){
  return partsAt(u,id&&(V&&V.SPECS&&V.SPECS[id]||!base)?id:base);
 }
 window.CinderVmParts=vmParts;
-function partXf(q     ,C     ,S     ){
- const tag=q.tag,p=C.reload||0;
- if(S.fam==='pistolX')return pistolXf(q,C,S);
- const AP=C.ap,A=AP&&AP.sys;
- if(tag==='mag'||tag==='box'||tag==='round'){
-  /* (The range) a gun with no magazine in it (guns.ts): none drawn in its well, outside a magazine change */
-  if(tag==='mag'&&C.noMag&&!p)return XF_HIDE;
-  /* (7.7.1) a launcher's grenade is gone once it is fired, until the next is loaded */
-  if(tag==='round'&&C.u&&(C.u.rounds??1)<=0&&(!p||p<.45))return XF_HIDE;
-  if(!p)return null;
-  /* (By hand 7.37.9) a magazine in a change where the battle's strokes have it: in his hand, falling, or gone */
-  const sp=C.sup;
-  if(sp&&tag==='mag'){if(sp.hide)return XF_HIDE;return sp.off?shift(sp.off[0],sp.off[1],sp.off[2]):null;}
-  if(p<.18){const k=p/.18;return shift(tag==='round'?k*.4:0,0,-k*k*.32);}
-  if(p<.45)return XF_HIDE;
-  if(p<.72){const k=1-(p-.45)/.27;return shift(-k*.04,-k*.05,-k*.2);}
-  return null;
- }
- if(tag==='belt'||tag==='beltOut'){
-  /* (One gun 7.375) The belt by the battle's count. Slot j is the j-th round from the gun (pov-weapons.ts mgBuild), so
-     it holds a round while more than j are left in the gun: the end of the belt comes up out of its box and into the
-     gun as it runs dry, and a new belt is whole once it is laid in. One round in four is a tracer, counted from the
-     belt's end, so the tipped rounds come up the belt as it is fired. The belt is drawn `lag` of a pitch behind the
-     count (actions.ts), which is what moves it: a round fired, the count drops and every round is one slot nearer the
-     gun, drawn a pitch back from there and across by the gun's own cycle. An empty belt that stays whole (a PKM's)
-     hangs out of the other side, a link for each round gone. */
-  if(p>.12&&p<.7)return XF_HIDE;
-  const out=tag==='beltOut',R=out?S.beltOut:S.beltRun;
-  if(!R||!R.Y)return null;
-  const u=C.u,belt=A&&A.kind==='belt',lag=belt&&AP.lag||0,sw=belt&&AP.swing||0;
-  if(out){
-   const cap=u&&SIMW&&SIMW[u.weaponId]&&SIMW[u.weaponId].magazine||0,gone=cap&&!p?cap-(u.rounds??cap):0;
-   if(q.j>gone)return XF_HIDE;
-   return lag||sw?beltXf(R,q.j+1,-lag,sw,true):null;
-  }
-  const left=u&&p<.7?u.rounds??1e9:1e9;
-  if(q.j>=left)return XF_HIDE;
-  if(q.tip&&((left<1e8?left-q.j:q.j)&3)!==0)return XF_HIDE;
-  return lag||sw?beltXf(R,q.j,lag,sw,false):null;
- }
- /* (One gun 7.375) the carrying handle: standing as he carries the gun by it, laid over to the side away from the belt
-    to shoot (in his own hands, and on its bipod) */
- if(tag==='handle')return !C.near||C.deployed?(S._hx||(S._hx=[{M:rotM([1,0,0],1.35*(S.feedRight?1:-1)),o:[0,0,-S.sightH]}])):null;
- if(tag==='trigger'){
-  /* back to the end of its travel for the shot, held through a burst */
-  return AP&&AP.trigger?shift(-A.trig*AP.trigger):null;
- }
- if(tag==='hammer'){
-  /* the RPG-7's: cocked back on its pin with a grenade in, down when it has fallen */
-  return S.hammerPivot&&AP&&AP.hammer<1?[{M:rotM([0,1,0],(1-AP.hammer)*.9),o:S.hammerPivot}]:null;
- }
- if(tag==='charge'||tag==='bolt'||tag==='slide'||tag==='pump'||tag==='boltBody'){
-  const manual=A&&(A.kind==='bolt'||A.kind==='pump');
-  let back=0;
-  /* the reload: the handle worked back and let go at the end (a turn-bolt's and a pump's are actions.js's) */
-  if(p>.8&&p<.95&&!manual)back=Math.sin((p-.8)/.15*Math.PI)*.055;
-  if(AP){
-   if(A.kind==='bolt'){
-    /* a turn-bolt: the handle lifted on the bolt's own axis and the bolt drawn back, by his hand */
-    if(tag==='bolt'&&S.bolt){const X=[];if(AP.lift)X.push({M:rotM([1,0,0],AP.lift*A.lift),o:[0,0,-S.sightH]});if(AP.back)X.push({d:[-AP.back*A.travel,0,0]});return X.length?X:null;}
-    if(tag==='boltBody')back=AP.back*A.travel;
-   }else if(A.kind==='pump'){
-    /* the fore-end racked, and the bolt in the port going with it (as far as the port shows) */
-    if(tag==='pump')back=AP.back*A.travel;
-    if(tag==='bolt')back=AP.back*Math.min(.06,A.travel);
-   }else{
-    if(tag==='slide')back=Math.max(back,AP.stroke*.03);
-    /* the carrier in the port back on a shot (held back where the gun holds open), and the handle with it where it
-       rides it */
-    /* (One gun 7.375) an open-bolt gun's is held back between rounds, and seen in the port only as each goes */
-    if(tag==='bolt')back=Math.max(back,(A.kind==='belt'?1-(AP.shut||0):AP.stroke)*Math.min(.06,A.travel));
-    if(tag==='charge'&&A.rides)back=Math.max(back,AP.handle*A.travel);
-   }
-  }
-  /* (The range) the bolt held open on an empty magazine, or locked back by hand (guns.ts): back in the port */
-  if(C.boltOpen&&(tag==='bolt'||tag==='slide'))back=Math.max(back,C.boltOpen);
-  if(C.chargeBack&&tag==='charge')back=Math.max(back,C.chargeBack);
-  return back?shift(-back):null;
- }
- /* A belt-fed gun's cover opens on its hinge at the front for the belt. (7.7.1: a Kalashnikov's or a Dragunov's dust
-    cover stays on for a magazine change; it turned about its own middle on every reload.) */
- if(tag==='cover')return S.fam==='mg'&&p>.15&&p<.75?[{M:rotM([0,1,0],.9),o:S.coverHinge||(q.k==='box'?q.c:[0,0,0])}]:null;
- return null;
-}
-/* (One gun 7.375) A belt's round moved along its run from the slot it was built in (j) to where it is drawn, `lag`
-   pitches further from the gun: turned with the run where the run turns (about the gun's own length, through the
-   round's middle) and shifted to its new place. The hanging part bows with the gun's shaking (`sw`, actions.ts swing):
-   held at the tray's lip and at the mouth of its box, so most in the middle; an empty belt hanging `free` swings from
-   the lip like a pendulum. One move, written over for each part (the drawing uses it at once). */
-const BELT_X     =[{M:null,o:[0,0,0],d:[0,0,0]}],BELT_A=[0,0,0,0],BELT_B=[0,0,0,0];
-function beltXf(R     ,j     ,lag     ,sw     ,free     ){
- const V=window.CinderViewmodels,T=BELT_X[0],a=V.beltAt(R,j*R.pitch,BELT_A),s1=(j+lag)*R.pitch,b=V.beltAt(R,s1,BELT_B);
- const turn=Math.atan2(b[3],b[2])-Math.atan2(a[3],a[2]);
- T.M=Math.abs(turn)>1e-4?rotM([1,0,0],turn):null;
- T.o[0]=R.x;T.o[1]=a[0];T.o[2]=a[1];
- let dy=b[0]-a[0],dz=b[1]-a[1];
- if(sw&&s1>R.sLip){
-  const run=R.sMouth-R.sLip,k=free?(s1-R.sLip)*sw:s1<R.sMouth?Math.sin((s1-R.sLip)/run*Math.PI)*run*sw*.6:0;
-  dy+=-b[3]*k;dz+=b[2]*k;
- }
- T.d[0]=0;T.d[1]=dy;T.d[2]=dz;
- return BELT_X;
-}
-/* The pistol's parts, from what pov-control.js works out of the simulation each frame (C.pv). */
-function pistolXf(q     ,C     ,S     ){
- const tag=q.tag,pv=C.pv;if(!pv)return null;
- const bz=-S.sightH;
- if(tag==='slide'||tag==='bolt')return pv.slide>0?shift(-S.travel*pv.slide):null;
- /* the hammer back on its pin: about 60 degrees from down to full cock (EST, from the geometry; 7.7.1, from 54) */
- if(tag==='hammer')return S.hammerPivot&&pv.hammer>0?[{M:rotM([0,1,0],-1.05*pv.hammer),o:S.hammerPivot}]:null;
- /* Working parts 7.7.1: the trigger back through its own travel (pistols.js: its single- or double-action figure) */
- if(tag==='trig')return pv.trig>0?shift(-pv.trig):null;
- if(tag==='mag')return pv.magHide?XF_HIDE:pv.mag?shift(S.magDir[0]*pv.mag,0,S.magDir[2]*pv.mag):null;
- /* (One gun 7.375) The barrel is the frame's. It comes back locked to the slide for the first 3 mm, then is stopped and
-    its breech dropped out of the slide: a Browning's barrel tilts about where the slide's nose carries it, about a
-    degree and a half (pov-weapons.ts tilt, brec); a Beretta's and a P38's stays level, a Makarov's does not move. */
- if(tag==='barrel'){
-  const d=S.travel*(pv.slide||0);
-  if(!(d>0)||!(S.brec||S.tilt))return null;
-  const X       =[];
-  if(S.tilt)X.push({M:rotM([0,1,0],-S.tilt*Math.min(1,d/.008)),o:[S.s1-d,0,bz]});
-  X.push({d:[-Math.min(S.brec||0,d),0,0]});
-  return X;
- }
- /* the next round at the top of the magazine, seen in the port with the slide back: there while the gun has one */
- if(tag==='next'){const u=C.u;return pv.magHide||pv.mag>0||u&&(u.rounds??1)<=0?XF_HIDE:null;}
- /* the slide stop, up in the slide's notch while it holds the slide open on an empty magazine */
- if(tag==='stop')return pv.held?shift(0,0,.002):null;
- const Cy=S.cyl;
- if(Cy&&(tag==='cyl'||tag==='crane'||tag==='brk'||tag.startsWith('rim'))){
-  if(tag.startsWith('rim')&&!(+tag.slice(3)<pv.rims))return XF_HIDE;
-  const X=[];
-  if(tag==='cyl'||tag.startsWith('rim'))X.push({M:rotM([1,0,0],pv.cyl+(pv.pull||0)*Math.PI/3),o:[0,0,bz]});
-  if(pv.swing&&tag!=='brk')X.push({M:rotM([1,0,0],1.4*pv.swing),o:[0,Cy.crane[0],Cy.crane[1]]});
-  if(pv.brk&&S.pf==='topbreak'&&tag!=='crane')X.push({M:rotM([0,1,0],1.05*pv.brk),o:[Cy.hinge[0],0,Cy.hinge[1]]});
-  return X.length?X:null;
- }
- if(S.toggle&&tag.startsWith('tgl')){
-  /* The Luger's toggle: the rear link turns up about its pin, the knee rises and the front link draws the breechblock
-     back along the receiver. */
-  const T=S.toggle,o=pv.toggle||0;if(!o)return null;
-  const Lr=T.k-T.p0,Lf=T.b-T.k,a=1.05*o,Kx=T.p0+Lr*Math.cos(a),Kz=T.z+Lr*Math.sin(a);
-  const bb=Math.asin(Math.min(1,(Kz-T.z)/Lf)),Bx=Kx+Lf*Math.cos(bb);
-  if(tag==='tglR')return[{M:rotM([0,1,0],-a),o:[T.p0,0,T.z]}];
-  if(tag==='tglF')return[{M:rotM([0,1,0],bb),o:[T.b,0,T.z],d:[Bx-T.b,0,0]}];
-  if(tag==='tglB')return shift(Bx-T.b);
-  if(tag==='tglK')return shift(Kx-T.k,0,Kz-T.z);
- }
- return null;
-}
+/* (Openings) Where a part has got to in the gun is its action's to say (actions.ts place: turns and shifts, by the shot, the
+   reload and his hand). The metal is drawn there by gl-guns.ts, all of a gun in one call; here only what goes with a part and
+   is no metal: a sight's glass, on the cover of a belt gun that has been lifted to load it. */
+const glassAt=(q     ,C     ,S     )=>{const A=ACTS(),L=A&&q.tag&&C?A.place(q,C,S):null;return L?A.moved(L,q.c):q.c;};
+const GLASS=new WeakMap             (),NO_GLASS       =[];
+function glassOf(parts       ){let g=GLASS.get(parts);if(!g)GLASS.set(parts,g=parts.filter((q     )=>q.k==='lens'));return g;}
+/* which model of a gun and where it goes in the picture, for GL.guns.put: in his own hands, with the rear sight's leaf or without */
+const PUT_OWN     ={hands:true,near:true},PUT_OWN_BLUR     ={hands:true,near:true,hide:'leaf'},PUT_LAID     ={hands:false,near:false,only:null,noMag:false,back:0},PUT_NEAR     ={near:false,tint:1};
 const HANDCOL={glove:'#3d382f',gloveTan:'#7d6c50',sleeveBlue:'#55665c',sleeveRed:'#6f7064',cuff:'#45534b'};
 /* Whose hands these are: a man's gloves, sleeves and cuffs in his side's colours, both on the gun; a frame's its own metal,
    and only the arms it still has working (machines-fx.js viewArms): a hand machines.js has taken off, or an arm hanging
@@ -4391,10 +4282,11 @@ function drawPlayerWeapon(u     ){
  if(OW&&(OW.slot==='hands'||OW.slot==='kit')){
   VM=true;
   try{
-   const arms=vmArms(u),G=u.ownHands;
+   const arms=vmArms(u),G=u.ownHands,LH=GL.lampHand?GL.lampHand(u,C,null,null):null;   // (By their own light 7.422) a torch in the left one (lamp-draw.ts)
    for(const side of ['L','R']){
     const X=G?(side==='L'?G.L:G.R):null,sg=side==='L'?-1:1;
     let H=X&&X.p,closed=!!(X&&X.t),open=!!(X&&X.want&&!X.t);
+    if(side==='L'&&LH&&!closed){lampFist(u,C,LH,arms.glove,arms.sleeve,arms.cuff);continue;}
     if(OW.slot==='kit'||!H){
      /* not his own hands this time (the grenade's slot): low before him, the right one closed round the grenade */
      const cam=C.cam,cy=Math.cos(cam.yaw),sy=Math.sin(cam.yaw),cp=Math.cos(cam.pitch),sp=Math.sin(cam.pitch);
@@ -4418,59 +4310,49 @@ function drawPlayerWeapon(u     ){
  /* By hand 7.37.9: his support hand in a magazine change where the battle's strokes have it (pov-control.js handAt),
     put on this gun, and the drawn magazine with it while it is in his hand or falling (partXf, drawHands) */
  C.sup=S.fam==='pistolX'?null:rifleSupport(u,C,fr,S);
- const night=sim.timeOfDay==='night'||sim.timeOfDay==='dusk';
+ C.lampHand=GL.lampHand?GL.lampHand(u,C,fr,S):null;   // (By their own light 7.422) a torch in his support hand (lamp-draw.ts)
  /* (On the glass 7.147.7) the optic's body is drawn solid in every way of looking: its picture is on its own glass. */
  const sc=C.scope;
  /* A frame's own gun (machines-arms.js) has no first-person model, nor has a Lance a man took up: what is held is the
     world's model of that gun (MODELS), laid along the sight line of the model the controller stands in for it, its grip
     where that one's grip is (so the hand on it is where a hand is) and its fore-end hand where its own fore-end is
     (ragdoll.js's table of it); the flash and the tracer leave from its own muzzle, a plasma gun's flash violet. Not a
-    carbine in its hands. */
+    carbine in its hands. (Openings) Any other gun is so laid for the moment the card's shader is still being made. */
  const gw=SIMW&&SIMW[u.weaponId];
  const own=(u.mech||gw&&gw.plasma)&&!pv&&V.SPECS&&!V.SPECS[u.weaponId]&&MODELS[u.weaponId]?u.weaponId:null;
  let hold=S,ownM=null;
+ /* (Openings) its bipod down, how high the legs' pivot stands over what they stand on */
+ {const L=C.bipod&&u.posture==='prone'&&S.at&&S.at.legs;C.deployed=!!L;if(L){const q=frameP(fr,L.o);C.legs=q[2]-hAt(q[0],q[1]);}else C.legs=null;}
  VM=true;
  try{
-  if(own){
-   const G=RD.GUNS&&RD.GUNS[own]||{},gl=G.len||1,dn=-(S.sightH||.068),g0=S.grip||[-.04,0,-.12],f0=S.fore||[.2,0,-.1];
-   const b0=g0[0]-(G.grip??gl*.3),b=frameP(fr,[b0,0,dn]);ownM=frameP(fr,[b0+gl,0,dn]);
-   drawWeapon(b[0],b[1],b[2],ownM[0],ownM[1],ownM[2],u.weapon,own,Math.atan2(fr.F[1],fr.F[0]),false,false,u);
-   hold=Object.assign({},S,{fore:[b0+(G.fore??gl*.6),f0[1],f0[2]]});
+  /* (Openings) the gun itself is its model (gl-guns.ts), each moving part where its action has it. The leaf of a rear sight
+     close to his eye is left out: the lens shader draws that one as the eye has it, blurred (rearLens). */
+  const NG=GL.guns,glass=own?NO_GLASS:glassOf(parts),blur=glass.some((q     )=>q.kind==='rear');
+  PUT_OWN.arc=PUT_OWN_BLUR.arc=S.arc&&GL.plasma?GL.plasma.arcOf(u,S):null;
+  const laid=own||(NG&&NG.put(key,fr,C,S,blur?PUT_OWN_BLUR:PUT_OWN)?null:String(key).split('@')[0]);
+  if(laid){
+   const G=RD.GUNS&&RD.GUNS[laid]||{},gl=G.len||1,dn=-(S.sightH||.068),g0=S.grip||[-.04,0,-.12],f0=S.fore||[.2,0,-.1];
+   const b0=g0[0]-(G.grip??gl*.3),b=frameP(fr,[b0,0,dn]),m0=frameP(fr,[b0+gl,0,dn]);
+   drawWeapon(b[0],b[1],b[2],m0[0],m0[1],m0[2],u.weapon,laid,Math.atan2(fr.F[1],fr.F[0]),false,false,u);
+   if(own){ownM=m0;hold=Object.assign({},S,{fore:[b0+(G.fore??gl*.6),f0[1],f0[2]],trigAt:null,foreW:null});}
   }
-  for(const q of own?[]:parts){
-   const X=q.tag?partXf(q,C,S):null;
-   if(X===XF_HIDE)continue;
-   const P=X?(v     )=>xfP(X,v):(v     )=>v,A=X?(v     )=>xfV(X,v):(v     )=>v;
-   const colour=vmCol(q.col||'#222');
-   if(q.k==='box'){
-    vmBox(fr,P(q.c),A(q.ax),A(q.az),q.s,colour,GUN_LIT);
-   }else if(q.k==='cyl'){
-    const a=frameP(fr,P(q.a)),b=frameP(fr,P(q.b));
-    seg(a[0],a[1],a[2],b[0],b[1],b[2],q.r*2,.6,colour,SEG_ROUND|SEG_SHADED|GUN_PAT);
-   }else if(q.k==='tube'){
-    vmTube(fr,P(q.a),P(q.b),q.r0,q.r1,q.t,colour,q.n||14);
-   }else if(q.k==='disc'){
-    const c=frameP(fr,P(q.c));
-    /* Tritium: the sight's dots glow green in the dark. */
-    if(q.tag==='trit'&&night){disc(c[0],c[1],c[2],q.r,.4,vmCol(VC.tritium||'#b9f27a'),1,DISC_SHADED);glowParticle(c[0],c[1],c[2],q.r*2.6,C_.packColour('#a8ff7a',.55),1);}
-    else disc(c[0],c[1],c[2],q.r,.4,colour,1,DISC_SHADED);
-   }else if(q.k==='lens'){
-    const c=frameP(fr,P(q.c));
-    const L={kind:q.kind,c,r:q.r,F:fr.F,R:fr.R,U:fr.U,hole:q.hole||0,dot:q.dot||0,ring:q.ring||0};
-    if(q.kind==='rear')rearLens(L,q,C,S,fr);
-    LENSQ.push(L);
-   }
+  for(const q of glass){
+   const L={kind:q.kind,c:frameP(fr,glassAt(q,C,S)),r:q.r,F:fr.F,R:fr.R,U:fr.U,hole:q.hole||0,dot:q.dot||0,ring:q.ring||0};
+   if(q.kind==='rear')rearLens(L,q,C,S,fr);
+   LENSQ.push(L);
   }
   if(S.fam==='pistolX')drawPistolHands(u,C,fr,S);else drawHands(u,C,fr,hold);
   /* (The range) what is on the gun besides its sight: a fore-grip, a light, a laser, a bipod (gl-range.js, from its fit) */
-  if(GL.gunExtras&&!own)GL.gunExtras(u.fit||null,fr,S);
+  if(GL.gunExtras&&!own){GL.gunLampTo=lampSeat(u);GL.gunExtras(u.fit||null,fr,S,true,C.deployed);GL.gunLampTo=null;}
+  /* (Press to talk 7.415) and his radio's switch by his thumb, if his headset has one there */
+  if(!own){const K=KIT();if(K&&K.gunSwitch)K.gunSwitch(u,fr,S,key,KIT_PUT);}
   /* Kit 6.7.3: the grenade, knife or tourniquet of an act in his hand, coming up as the gun goes down */
   {const K=u.hands&&C.cam?KIT():null,HS=K&&HANDS_S(),HP=HS&&HS.handsPoseAt(sim,u,sim.time),ai=HP&&K.actItem(u,HP);
    /* (By hand 7.37.9) in the hand that holds it, where the battle's strokes have that hand: out of its pouch on his
       chest, the pin pulled at his chest, up and back to throw; before his eyes only where the battle gives no strokes */
    if(ai)K.drawPov(ai,C.cam,HP.down,KIT_PUT,POV.handAt?POV.handAt(u,HP,ai.hand==='L'?'L':'R',null):null);}
   /* The flash at the end of the barrel, and the brass. */
-  if(C.flash>0&&C.muzzle){
+  if(C.flash>0&&C.muzzle&&(S.cls==='tube'||!GL.gunAir||!GL.gunAir.fires(u))&&!(GL.plasma&&GL.plasma.fires(u))){   // (else as burning gas: gunsmoke-fx.ts)
    const f=C.flash/.06,m=ownM||mz,F=fr.F,tube=S.cls==='tube',sc=tube?1.8:S.can?.25:S.cls==='pistol'?pistolFlash(u,S):1;
    const jet=(tube?.6:.26)*sc*(.5+f*.6),fl=own&&gw&&gw.plasma?'#c9b2ff':'#ffd98a';
    /* (One gun 7.375) the jet as burning gas thinning along the bore's line, a ball at the muzzle and smaller ones out
@@ -4480,7 +4362,8 @@ function drawPlayerWeapon(u     ){
    glowParticle(m[0],m[1],m[2],.06*sc,C_.packColour('#ffffff',f),1);
    /* A revolver's flash also comes out of the gap between the cylinder and the barrel, both sides. */
    if(S.rev&&S.cyl){const g=frameP(fr,[S.cyl.x1+.002,0,-S.sightH]);for(const sy of [-1,1])glowParticle(g[0]+fr.R[0]*sy*.03,g[1]+fr.R[1]*sy*.03,g[2]+fr.R[2]*sy*.03,.035*sc*(.5+f),C_.packColour('#ffd98a',f*.7),1);}
-   if(tube){const b=frameP(fr,[-.45,0,-(S.sightH||.06)]);seg(b[0],b[1],b[2],b[0]-F[0]*.9,b[1]-F[1]*.9,b[2]-F[2]*.9,.35*(.5+f),3,C_.packColour('#ffb45a',f*.7),SEG_GLOW);}
+   /* a recoilless gun's other end: where its model opens behind (pov-weapons.ts outlets) */
+   if(tube){const V0=(S.outlets||[]).find((o     )=>o.dir[0]<-.5),b=frameP(fr,V0?V0.at:[-.45,S.boreY||0,-(S.sightH||.06)]);seg(b[0],b[1],b[2],b[0]-F[0]*.9,b[1]-F[1]*.9,b[2]-F[2]*.9,.35*(.5+f),3,C_.packColour('#ffb45a',f*.7),SEG_GLOW);}
   }
   const brass=vmCol('#b4914a');
   for(const b of C.brass||[]){
@@ -4493,6 +4376,7 @@ function drawPlayerWeapon(u     ){
   let rec=MUZZLE.get(u.id);if(!rec){rec={};MUZZLE.set(u.id,rec);}rec.u=u;
   const m=ownM||mz,F=fr.F;
   rec.x=m[0];rec.y=m[1];rec.z=m[2];rec.ax=F[0];rec.ay=F[1];rec.az=F[2];rec.bx=fr.O[0];rec.by=fr.O[1];rec.bz=fr.O[2];rec.frame=frameNo;rec.tube=S.cls==='tube';
+  rec.ux=fr.U[0];rec.uy=fr.U[1];rec.uz=fr.U[2];rec.key=key;rec.spec=S;
   POV.muzzleScreen=POV.project(m[0],m[1],m[2]);
  }
  /* Where the optic's field is on the screen (Living 2 Scope), for what is written over the view to keep out of it
@@ -4503,31 +4387,16 @@ function drawPlayerWeapon(u     ){
   if(p)POV.glass={x:p.x,y:p.y,r:POV.focalPx/dprNow*Math.tan(sc.afov/2),mag:sc.mag,both:false,way:scopeWay(sc),dark:scopeWay(sc)==='full'&&sc.cover>.6};
  }
 }
-/* (The range) A gun's own model (pov-weapons.ts: its parts as first person has them) drawn in the world at a frame
-   {O (its sight's origin), F, R, U}: a gun lying on a bench, coming up into a man's hands, a magazine lying (`only` its
-   magazine's parts). At rest: no part of it moving, its magazine left out where it has none in (`noMag`), its bolt back
-   where it is held open (`back`, metres), its glass dark. Drawing only. */
+/* (The range) A gun's own model (pov-weapons.ts) drawn in the world at a frame {O (its sight's origin), F, R, U}: a gun lying
+   on a bench, coming up into a man's hands, a magazine lying (`only` its magazine's parts), a sight by itself. At rest: no part of
+   it moving, its magazine left out where it has none in (`noMag`), its bolt back where it is held open (`back`, metres). Drawing only. Nothing (0) while its model is still being made (gl-guns.ts), and the caller draws what it did. */
 function drawGunModel(key     ,fr     ,o      ){
- const V=window.CinderViewmodels;if(!V||!fr)return 0;
- const parts=V.parts(key);if(!parts)return 0;
- const noMag=!!(o&&o.noMag),back=o&&o.back||0,only=o&&o.only||null,glass=vmCol('#1b2a33');
- let n=0;
- for(const q of parts){
-  if(only?(Array.isArray(only)?!only.includes(q.tag):q.tag!==only):noMag&&q.tag==='mag')continue;
-  const mv=back&&(q.tag==='bolt'||q.tag==='slide');
-  const P=mv?(v     )=>[v[0]-back,v[1],v[2]]:(v     )=>v;
-  const colour=vmCol(q.col||'#222');
-  if(q.k==='box')vmBox(fr,P(q.c),q.ax,q.az,q.s,colour,GUN_LIT);
-  else if(q.k==='cyl'){const a=frameP(fr,P(q.a)),b=frameP(fr,P(q.b));seg(a[0],a[1],a[2],b[0],b[1],b[2],q.r*2,.4,colour,SEG_ROUND|SEG_SHADED|GUN_PAT);}
-  else if(q.k==='tube')vmTube(fr,P(q.a),P(q.b),q.r0,q.r1,q.t,colour,q.n||14);
-  else if(q.k==='disc'){const c=frameP(fr,P(q.c));disc(c[0],c[1],c[2],q.r,.3,colour,1,DISC_SHADED);}
-  /* (One gun 7.375) a rear sight is its own outline in metal (solidLens): it was a dark disc as wide as the blur the
-     firer's eye makes of it, hanging over the receiver of a gun on a bench */
-  else if(q.k==='lens')solidLens(fr,q);
-  n++;
- }
- if(o&&o.fit&&GL.gunExtras&&!only)GL.gunExtras(o.fit,fr,window.CinderViewmodels.spec(key));
- return n;
+ const V=window.CinderViewmodels,NG=GL.guns;if(!V||!fr||!NG||!NG.ready())return 0;
+ const S=V.spec(key),P=PUT_LAID;if(!S)return 0;
+ P.only=o&&o.only||null;P.noMag=!!(o&&o.noMag);P.back=o&&o.back||0;P.hands=VM;P.near=VM||kitPx(fr.O[0],fr.O[1],fr.O[2])>=NG.close;
+ if(!NG.put(key,fr,null,S,P))return 0;
+ if(o&&o.fit&&GL.gunExtras&&!P.only)GL.gunExtras(o.fit,fr,S,VM);
+ return 1;
 }
 GL.drawGunModel=drawGunModel;
 const VC={tritium:'#c6ff8a'};
@@ -4565,7 +4434,8 @@ function ownHand(u     ,C     ,H     ,side     ,closed         ,open         ,gl
  const P=(f     ,t     ,v     )=>[H[0]+d[0]*f+tx*t+up[0]*v,H[1]+d[1]*f+ty*t+up[1]*v,H[2]+d[2]*f+tz*t+up[2]*v];
  const line=(A     ,B     ,w     ,c     )=>seg(A[0],A[1],A[2],B[0],B[1],B[2],w,.6,c,SEG_ROUND|SEG_SHADED);
  /* the palm's middle is H: the back of the hand behind it, a little narrower at the wrist */
- vmBox(WORLD_FR,P(-.025,0,.014),d,up,[.075,.078,.026],glove);
+ for(const t of[.0285,.0095,-.0095,-.027])line(P(-.064,t*.62,.011),P(.012,t,.0145),t<-.02?.0235:.0258,glove);   // (Openings) the bones of it, not a block
+ line(P(-.06,.012,.004),P(-.018,.004,-.002),.027,glove);
  /* each finger in two lengths from its knuckle (the forefinger the near one, the little finger the far one, a little
     shorter): closed, the first over and down and the second back under round what is held; open and reaching, straight
     and spread; at rest, half curled */
@@ -4584,6 +4454,14 @@ function ownHand(u     ,C     ,H     ,side     ,closed         ,open         ,gl
  line(E,m,.078,sleeve);line(m,Wr,.062,sleeve);
  line(Wr,[Wr[0]+(E[0]-Wr[0])*.12,Wr[1]+(E[1]-Wr[1])*.12,Wr[2]+(E[2]-Wr[2])*.12],.064,cuff);
 }
+/* (By their own light 7.422) His left hand with a torch in it and no long gun under it (lamp-draw.ts lampHand: fr the torch's own frame,
+   at the middle of its underside): the torch along his palm, his fingers up its right side and his thumb along its left. */
+function lampFist(u     ,C     ,H     ,glove     ,sleeve     ,cuff     ){
+ supportHand(H.fr,H.at,.0135,.026,glove);
+ const W=frameP(H.fr,[H.at[0]-.058,H.at[1]-.02,H.at[2]-.036]),E=armIK(u,C,W,-1).e,m=[E[0]+(W[0]-E[0])*.55,E[1]+(W[1]-E[1])*.55,E[2]+(W[2]-E[2])*.55];
+ const line=(A     ,B     ,w     ,c     )=>seg(A[0],A[1],A[2],B[0],B[1],B[2],w,.6,c,SEG_ROUND|SEG_SHADED);
+ line(E,m,.078,sleeve);line(m,W,.062,sleeve);line(W,[W[0]+(E[0]-W[0])*.12,W[1]+(E[1]-W[1])*.12,W[2]+(E[2]-W[2])*.12],.064,cuff);
+}
 /* (Each hand) A hand pointing at a place, on the end of his own arm (first person): the hand along the line from his
    shoulder, its back up, the forefinger straight out along the line, the other three curled under it and the thumb
    along their side; the wrist 5.5 cm behind the hand's middle, the forearm narrowing to it, the elbow from his own upper
@@ -4597,13 +4475,57 @@ function pointHand(u     ,C     ,H     ,side     ,glove     ,sleeve     ,cuff   
  const tx=(d[1]*up[2]-d[2]*up[1])*side,ty=(d[2]*up[0]-d[0]*up[2])*side,tz=(d[0]*up[1]-d[1]*up[0])*side;
  const P=(f     ,t     ,v     )=>[H[0]+d[0]*f+tx*t+up[0]*v,H[1]+d[1]*f+ty*t+up[1]*v,H[2]+d[2]*f+tz*t+up[2]*v];
  const line=(A     ,B     ,w     ,c     )=>seg(A[0],A[1],A[2],B[0],B[1],B[2],w,.6,c,SEG_ROUND|SEG_SHADED);
- vmBox(WORLD_FR,P(0,0,0),d,up,[.08,.078,.03],glove);                   // the back of the hand and the palm
- vmBox(WORLD_FR,P(.045,-.012,-.016),d,up,[.032,.054,.03],glove);       // three fingers curled under
+ for(const t of[.0285,.0095,-.0095,-.027])line(P(-.05,t*.62,-.002),P(.034,t,.003),t<-.02?.0235:.0258,glove);   // the back of the hand, from its bones
+ line(P(-.046,.014,-.008),P(.0,.004,-.012),.028,glove);
+ for(const t of[.0085,-.0105,-.028]){line(P(.034,t,.003),P(.058,t,-.012),.0202,glove);line(P(.058,t,-.012),P(.04,t*.97,-.027),.019,glove);line(P(.04,t*.97,-.027),P(.02,t*.95,-.022),.0178,glove);}   // three fingers curled under
  line(P(.035,.024,.004),P(.118,.026,.002),.018,glove);                  // the forefinger, straight out
  line(P(-.012,.036,-.01),P(.036,.046,-.016),.019,glove);                // the thumb
  const Wr=P(-.055,0,-.004),E=armIK(u,C,Wr,side).e,m=[E[0]+(Wr[0]-E[0])*.55,E[1]+(Wr[1]-E[1])*.55,E[2]+(Wr[2]-E[2])*.55];
  line(E,m,.078,sleeve);line(m,Wr,.062,sleeve);
  line(Wr,[Wr[0]+(E[0]-Wr[0])*.12,Wr[1]+(E[1]-Wr[1])*.12,Wr[2]+(E[2]-Wr[2])*.12],.064,cuff);
+}
+/* (Openings) HIS HANDS ON THE GUN, finger by finger, closed round what is there: the grip as wide and as deep as this gun's is
+   (pov-weapons.ts gripHalf), its trigger where its trigger is, the guard as wide as its guard. They had been two boxes and a bar
+   set by one gun's numbers, and stood in the metal of every other.
+
+   The firing hand: g(f, y, t) a place on it, f ahead, y to the right, t down the grip from the web of his thumb. The bones of
+   the back of his hand run from the wrist, behind the grip, to the knuckles on its right side; three fingers go on from there
+   along the side, across the front and back along the left; the forefinger goes along the right side and in across the
+   trigger at T (this gun's frame; null: it lies along the side; false: it closes with the rest, on a grip with no trigger); the ball of the thumb is behind the grip and the thumb lies
+   along the left. w half the grip's width, d from its middle to its front. */
+function firingHand(fr     ,g     ,ax     ,az     ,w     ,d     ,len     ,T     ,glove     ){
+ const S=(a     ,b     ,r     )=>{const A=frameP(fr,a),B=frameP(fr,b);seg(A[0],A[1],A[2],B[0],B[1],B[2],r,.6,glove,SEG_ROUND|SEG_SHADED);};
+ const y=w+.0105,x=d+.0095,n=len/3.75;   // a finger's thickness off the grip; the fingers' spacing down it
+ for(let i=0;i<4;i++){
+  /* a finger's knuckle on the right side, and the bone behind it from the wrist */
+  const t=i||T===false?.017+n*(i-.55):.001,k=g(x-.041+(i===3?.004:0),y+.0055,t-.002),o=g(-.052,.006+.002*i,.004+i*.0125);
+  /* (his forefinger's knuckle comes forward where the trigger is a long way off: a gloved finger is some 9 cm) */
+  if(!i&&T){const l=Math.hypot(T[0]-k[0],T[1]-k[1],T[2]-k[2]),q=Math.max(0,Math.min(.02,l-.086))/l;for(let j=0;j<3;j+=2)k[j]+=(T[j]-k[j])*q;}
+  S(o,k,i===3?.0235:.0255);
+  if(!i&&T!==false){
+   if(T){const K=g(x-.006,y+.004,-.001),J=[T[0]+.0075,T[1]+.0195,T[2]+.003];S(k,K,.0205);S(K,J,.0188);S(J,[T[0]+.0015,T[1]-.002,T[2]],.0165);}
+   else{const K=g(x-.002,y+.003,-.001);S(k,K,.0205);S(K,g(x+.042,y-.001,-.005),.018);}
+   continue;
+  }
+  const a=g(x-.0035,y-.0012,t),b=g(x-.0008,-y*.5,t+.001),e=g(x-.021,-y+.0005,t+.002),s=i===3?-.0015:0;
+  S(k,a,.0205+s);S(a,b,.0192+s);S(b,e,.0178+s);
+ }
+ S(g(-.05,.002,.012),g(-.031,.004,len*.66),.026);S(g(-.03,.004,.006),g(-.028,.008,len*.7),.023);   // the heel of it, behind
+ const W=g(-.034,-.004,.001),M=g(-.007,-y+.0005,-.001);S(g(-.052,.002,.008),W,.027);S(W,M,.0225);S(M,g(.0125,-y-.0005,.0005),.0195);S(g(.0125,-y-.0005,.0005),g(.03,-y+.0005,.0045),.0178);
+}
+/* The support hand under something: at the middle of its underside (this gun's frame), w half its width, tall how far up its side
+   the fingers reach. The bones of the hand fan out under it from the wrist, behind and to the left, to the knuckles under its
+   right edge; his four fingers go up the right side of it, the ball of his thumb is under its left edge and the thumb up the left. */
+function supportHand(fr     ,at     ,w     ,tall     ,glove     ){
+ const S=(a     ,b     ,r     )=>{const A=frameP(fr,a),B=frameP(fr,b);seg(A[0],A[1],A[2],B[0],B[1],B[2],r,.6,glove,SEG_ROUND|SEG_SHADED);};
+ const x=at[0],y=at[1],z=at[2],b=Math.max(.021,w-.002);
+ for(let i=0;i<4;i++){
+  const e=.0285-i*.0205,q=x+e,l=i===3?.72:i===1?1.08:1,s=i===3?-.0015:0,k=[q,y+b-.004,z-.0135],m=[q+.001,y+w+.0098,z+.002];
+  S([x-.046+e*.45,y-.016,z-.031],[x-.012+e*.8,y-.003,z-.0165],.0265);S([x-.012+e*.8,y-.003,z-.0165],k,.0255+s);
+  S(k,m,.0205+s);S(m,[q+.002,y+w+.0096,z+.002+tall*l*.55],.0192+s);S([q+.002,y+w+.0096,z+.002+tall*l*.55],[q+.0035,y+w+.0082,z+.002+tall*l],.0178+s);
+ }
+ const B0=[x-.05,y-.024,z-.028],B1=[x-.03,y-b-.001,z-.0145],B2=[x-.013,y-w-.0108,z+.004],B3=[x+.006,y-w-.0102,z+.003+tall*.3];
+ S(B0,B1,.0275);S(B1,B2,.0235);S(B2,B3,.0198);S(B3,[x+.024,y-w-.009,z+.003+tall*.52],.018);
 }
 /* A pistol in both hands (Living 2 FPS). His arms come from his own shoulders — a head's drop under his eye and half his
    shoulders' breadth either side (physique.js) — to his hands on the grip, the elbows found from his own upper arm and
@@ -4626,12 +4548,9 @@ function drawPistolHands(u     ,C     ,fr     ,S     ){
  const lerpW=(a     ,b     ,t     )=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
  /* A forearm narrows from the elbow to the wrist (about 8 cm in a sleeve to 5.5 at the cuff, EST). */
  const forearm=(E     ,W     )=>{const m=lerpW(E,W,.55);limb(E,m,.078,sleeve);limb(m,W,.062,sleeve);};
- // The shooting hand.
- vmBox(fr,G(fist/2+.004,.002,.003),ax,az,[.062,.05,fist],glove);
- const tf=frameP(fr,G(.012,.05-((C.pv&&C.pv.trig)||0),-.012)),tb=frameP(fr,G(.016,.03,-.016));
- seg(tb[0],tb[1],tb[2],tf[0],tf[1],tf[2],.016,.6,glove,SEG_ROUND|SEG_SHADED);
- const t0=frameP(fr,G(-.002,.0,-.017)),t1=frameP(fr,[S.gx+.05,-.017,S.gz+.004]);
- seg(t0[0],t0[1],t0[2],t1[0],t1[1],t1[2],.018,.6,glove,SEG_ROUND|SEG_SHADED);
+ // The shooting hand, its web high under the tang, its finger on the trigger as far back as the trigger is.
+ const gw=S.gripW||.0145,gd=S.gripD||.02,T0=S.trigAt,pull=(C.pv&&C.pv.trig)||0;
+ firingHand(fr,(f_     ,y     ,t     )=>G(t+.003,f_,y),ax,az,gw,gd,fist,T0?[T0[0]-pull,T0[1],T0[2]]:null,glove);
  /* The wrist behind and below the web of the hand, so that the back of the hand and the thumbs show over it; the forearm
     lies along the bore whatever the grip's rake (a Luger's hand bends more at the wrist, not higher on the gun). */
  const web=S.web,wR=frameP(fr,[web[0]-.05,-.004,web[2]-.032]),sR=shoulder(1),eR=elbowIK(sR,wR,ua,fa,lR,1);
@@ -4640,6 +4559,7 @@ function drawPistolHands(u     ,C     ,fr     ,S     ){
  /* (Each hand) the support hand out at a place (the order's 'point' act), once it is clear of the pistol */
  const pw=C.hp&&C.hp.act==='point'&&POV.handAt?POV.handAt(u,C.hp,'L',null):null;
  if(pw){const g0=frameP(fr,[S.gx,0,S.gz]);if(Math.hypot(pw[0]-g0[0],pw[1]-g0[1],pw[2]-g0[2])>.22){pointHand(u,C,pw,-1,glove,sleeve,cuff);return;}}
+ if(C.lampHand&&!(C.pv&&C.pv.hand)){lampFist(u,C,C.lampHand,glove,sleeve,cuff);return;}   // (By their own light 7.422) or with a torch in it, clear of the pistol
  // The support hand: on the gun, or where the reload has sent it.
  const pv=C.pv||{},sL=shoulder(-1);
  let hand,wL     ;
@@ -4651,18 +4571,24 @@ function drawPistolHands(u     ,C     ,fr     ,S     ){
   wL=[hand[0]-cy*.055+sy*.012,hand[1]-sy*.055-cy*.012,hand[2]-.035];
  }
  if(hand){
-  /* A gloved hand, its knuckles towards the gun: a box on the line from the wrist. */
-  const hd=nrm3([hand[0]-wL[0],hand[1]-wL[1],hand[2]-wL[2]]);
-  vmBox(WORLD_FR,hand,hd,Math.abs(hd[2])>.9?[1,0,0]:[0,0,1],[.085,.05,.032],glove);
+  /* A gloved hand, closed on what it carries, on the end of his own arm (ownHand: as his hands are when he has nothing in them) */
+  ownHand(u,C,hand,-1,true,false,glove,sleeve,cuff);
   const it=pv.item;
   if(it==='mag'){const m=[hand[0],hand[1],hand[2]+.035];seg(hand[0],hand[1],hand[2]-.01,m[0],m[1],m[2]+.04,.024,.6,vmCol('#2a2d2f'),SEG_SHADED);}
   else if(it==='speedloader'){const m=[hand[0]+cy*.03,hand[1]+sy*.03,hand[2]+.025];disc(m[0],m[1],m[2],.022,1,vmCol('#202224'),1,DISC_SHADED);for(let k=0;k<6;k++){const a=k*Math.PI/3;disc(m[0]-sy*Math.cos(a)*.012,m[1]+cy*Math.cos(a)*.012,m[2]+Math.sin(a)*.012,.0048,.6,vmCol('#b4914a'),1,DISC_SHADED);}}
   else if(it==='round'){seg(hand[0],hand[1],hand[2]+.012,hand[0]+cy*.03,hand[1]+sy*.03,hand[2]+.022,.009,.6,vmCol('#b4914a'),SEG_SHADED);}
  }else{
-  vmBox(fr,G(fist/2+.008,.006,-.027),ax,az,[.058,.03,fist*.95],glove);
-  const l0=frameP(fr,G(.0,.004,-.022)),l1=frameP(fr,[S.gx+.068,-.02,S.gz-.002]);
-  seg(l0[0],l0[1],l0[2],l1[0],l1[1],l1[2],.018,.6,glove,SEG_ROUND|SEG_SHADED);
-  wL=frameP(fr,[web[0]-.035,-.032,web[2]-.045]);
+  /* the support hand's palm on what the other leaves bare of the grip's left side, its fingers round the front over his, its thumb
+     ahead under his other thumb along the frame */
+  const L=(a     ,b     ,r     )=>{const A=frameP(fr,a),B=frameP(fr,b);seg(A[0],A[1],A[2],B[0],B[1],B[2],r,.6,glove,SEG_ROUND|SEG_SHADED);};
+  const y=gw+.013,x=gd+.0095,n=fist/3.75;
+  for(let i=0;i<4;i++){
+   const t=.013+n*(i+.42),s=i===3?-.0015:0,k=G(t-.002,x-.03,-y-.0135),a=G(t,x+.0075,-y-.0065),b=G(t,x+.0182,-.005),e=G(t+.002,x+.0125,gw+.0115);
+   L(G(.022+i*.0135,-.052,-y-.0125),k,.0255+s);L(k,a,.0205+s);L(a,b,.0192+s);L(b,e,.0178+s);
+  }
+  L(G(.02,-.05,-y-.006),G(fist*.8,-.022,-y-.004),.025);   // the heel of it, on what is bare of the grip
+  L(G(.014,-.05,-y-.01),G(.004,-.018,-y-.0095),.0265);L(G(.004,-.018,-y-.0095),G(0,.014,-y-.0095),.0218);L(G(0,.014,-y-.0095),G(-.003,.047,-y-.0045),.0188);
+  const wq=G(.028,-.068,-y-.012);wL=frameP(fr,wq);
  }
  const eL=elbowIK(sL,wL,ua,fa,lR,-1);
  limb(sL,eL,.095,sleeve);forearm(eL,wL);
@@ -4691,13 +4617,11 @@ function drawHands(u     ,C     ,fr     ,S     ){
  const gax=[Math.cos(gripAng),0,Math.sin(gripAng)],gaz=[Math.sin(-gripAng),0,Math.cos(-gripAng)];
  const a=C.adsT||0;
  if(arms.r){
-  vmBox(fr,[g[0]+.005,g[1]+.004,g[2]+.035],gax,gaz,[.05,.046,.075],glove);
-  vmBox(fr,[g[0]+.03,g[1]-.004,g[2]+.03],gax,gaz,[.022,.05,.07],glove);
-  const trig=[g[0]+.06-(AP&&AS?AP.trigger*AS.trig:0),g[1]-.012,g[2]+.06];
-  const tw=frameP(fr,trig),tb=frameP(fr,[g[0]+.04,g[1]-.016,g[2]+.06]);
-  seg(tb[0],tb[1],tb[2],tw[0],tw[1],tw[2],.017,.6,glove,SEG_ROUND|SEG_SHADED);
-  const thumbA=frameP(fr,[g[0]+.0,g[1]-.024,g[2]+.075]),thumbB=frameP(fr,[g[0]+.05,g[1]-.02,g[2]+.08]);
-  seg(thumbA[0],thumbA[1],thumbA[2],thumbB[0],thumbB[1],thumbB[2],.018,.6,glove,SEG_ROUND|SEG_SHADED);
+  /* round this gun's grip; gone to a bolt's handle, round that, with no finger on the trigger */
+  const away=AS&&AS.kind==='bolt'&&S.bolt&&AP.hand>0?AP.hand:0,T0=S.trigAt,back=AP&&AS?AP.trigger*AS.trig:0;
+  const mx=g[0]+.005,my=g[1],mz=g[2]+.035;
+  firingHand(fr,(q     ,y     ,t     )=>[mx+gax[0]*q-gaz[0]*(t-.0375),my+y,mz+gax[2]*q-gaz[2]*(t-.0375)],gax,gaz,
+   away>.3?.009:S.gripW||.015,away>.3?.01:S.gripD||.02,.075,T0&&away<.12?[T0[0]-back,T0[1],T0[2]]:null,glove);
   const wristR=frameP(fr,[g[0]-.04,g[1]+.01,g[2]+.01]);
   /* A pistol is held out at arm's length: the elbows are well forward and under it. */
   let elbowR=pistol?camP(.1+.06*a,.15,-.34):camP(.02-.06*a,.2+.05*(1-a),-.33+.03*a);
@@ -4725,13 +4649,13 @@ function drawHands(u     ,C     ,fr     ,S     ){
  else if(!p&&C.hp&&C.hp.act==='point'&&POV.handAt){const w=POV.handAt(u,C.hp,'L',{grip:frameP(fr,f)});if(w){reach=POV.toLocal(fr,w);tracked=true;pointW=w;}}
  /* (The range) where a piece working the gun has his support hand (a magazine off a bench, the charging handle): a world point */
  else if(!p&&C.supW&&POV.toLocal){reach=POV.toLocal(fr,C.supW);tracked=true;}
+ else if(!p&&C.lampHand&&POV.toLocal){reach=POV.toLocal(fr,C.lampHand.w);tracked=true;}
  else if(p){
-  const mag=[.065,0,-(S.sightH||.068)-.08];
+  const Q=S.site||{},sh=S.sightH||.068,mag=Q.mag?[Q.mag[0],Q.mag[1],Q.mag[2]-.027]:[.065,0,-sh-.08];
   if(p<.2)reach=[f[0]+(mag[0]-f[0])*(p/.2),f[1],f[2]+(mag[2]-f[2])*(p/.2)];
   else if(p<.45){const k=(p-.2)/.25;reach=[mag[0]-.05*k,-.08*Math.sin(k*Math.PI),mag[2]-.35*Math.sin(k*Math.PI)];}
   else if(p<.78){const k=1-(p-.45)/.33;reach=[mag[0],-k*.05,mag[2]-k*.2];}
-  else if(p<.95&&S.fam==='ar'){reach=[-.085,-.02,-(S.sightH||.068)+.03];}
-  else if(p<.95){reach=[-.06,.04,-(S.sightH||.068)+.01];}
+  else if(p<.95&&Q.charge){const k=ACTS();reach=[Q.charge[0]-(k?k.drawn(S,p):0),Q.charge[1],Q.charge[2]-.027];}
  }
  if(pistol){
   /* Both hands on the pistol: the left wrapped round the right. */
@@ -4743,11 +4667,17 @@ function drawHands(u     ,C     ,fr     ,S     ){
  /* (Each hand) out at the place and clear of the gun: his pointing hand on the end of his own arm */
  if(pointW&&Math.hypot(reach[0]-f[0],reach[1]-f[1],reach[2]-f[2])>.18){pointHand(u,C,pointW,-1,glove,sleeve,cuff);return;}
  const at=reach||f;
- vmBox(fr,[at[0],at[1]-.004,at[2]+.012],[1,0,0],[0,0,1],[.085,.05,.03],glove);
- vmBox(fr,[at[0]+.005,at[1]-.026,at[2]+.035],[1,0,0],[0,0,1],[.08,.014,.05],glove);
- const tl=frameP(fr,[at[0]+.02,at[1]+.026,at[2]+.03]),tl2=frameP(fr,[at[0]-.02,at[1]+.024,at[2]+.012]);
- seg(tl2[0],tl2[1],tl2[2],tl[0],tl[1],tl[2],.017,.6,glove,SEG_ROUND|SEG_SHADED);
- const wristL=frameP(fr,[at[0]-.05,at[1]-.02,at[2]-.012]);
+ /* off the guard, what it is going for is a magazine's thickness or a handle's, and it closes to that on the way */
+ {const off=reach?Math.max(0,Math.min(1,Math.hypot(at[0]-f[0],at[1]-f[1],at[2]-f[2])/.1)):0,w0=S.foreW||.022;
+  if(!S.grip2||off>.5)supportHand(fr,[at[0],at[1],at[2]+.027],w0+(.0125-w0)*off,.026+.006*off,glove);}
+ let wq=[at[0]-.05,at[1]-.02,at[2]-.012];
+ /* a tube's other grip: his left hand closed round it, as his right is round the first (S.grip2) */
+ const G2=S.grip2;
+ if(G2&&!(reach&&Math.hypot(at[0]-f[0],at[1]-f[1],at[2]-f[2])>.05)){
+  const c=Math.cos(G2.a),s=Math.sin(G2.a),q=(f_     ,y     ,t     )=>[G2.o[0]+c*f_-s*t,G2.o[1]-y,G2.o[2]-s*f_-c*t];
+  firingHand(fr,q,[c,0,-s],[s,0,c],G2.w,G2.d,.078,false,glove);wq=q(-.066,.012,.026);
+ }
+ const wristL=frameP(fr,wq);
  let elbowL=camP(.2+.08*a,-.06-.04*(1-a),-.38+.04*a);
  /* (By hand 7.37.9) a hand gone off the fore-end on the battle's strokes is on the end of his own arm: the elbow from his
     left shoulder and his own upper arm and forearm (as the pistol's), coming in as the hand leaves the gun */
@@ -4763,15 +4693,29 @@ function drawHands(u     ,C     ,fr     ,S     ){
 /* By hand 7.37.9: his support hand in a rifle's magazine change where the battle's strokes have it, as {local (this gun's
    frame), off (the magazine's offset from home), hide}: the names put on this gun (the fore-end, the magazine home and
    its base at the well's mouth, the empty drawn down out of it, the charging handle), the pouch on him from his eyes
-   (pov-control.js handAt). Null where the battle gives no strokes (then the phases in drawHands). */
+   (pov-control.js handAt). Null where the battle gives no strokes (then the phases in drawHands).
+   (Openings) The names are this gun's own places (pov-weapons.ts site: the foot of its magazine, the end of its handle), not
+   one gun's numbers for all. The magazine comes up into its well over its last ten centimetres in a straight line. The stroke to
+   the handle: his hand is on it by .45 of the time, draws it back with it by .8, and lets it go to slam home by itself
+   (C.rack, actions.ts drawn). And a bolt held open on an empty magazine goes home as he strikes its catch, the magazine tapped
+   home (C.shut), not when the change is counted as done. */
+const RACK=(k     )=>k<.45?0:k<.8?.5-.5*Math.cos((k-.45)/.35*Math.PI):k<.88?1-(k-.8)/.08:0;
 function rifleSupport(u     ,C     ,fr     ,S     ){
- const HP=C.hp,P_=POV.handAt;
+ const HP=C.hp,P_=POV.handAt;C.rack=null;C.shut=false;
  if(!P_||!HP||HP.act!=='reload'||!HP.mo||!(C.reload>0))return null;
- const sh=S.sightH||.068,f=S.fore||[.2,0,-.1],mag=[.065,0,-sh-.08];
- const rack=S.fam==='ar'?[-.085,-.02,-sh+.03]:[-.06,.04,-sh+.01];
- const P={'rl:fore':frameP(fr,f),'rl:seated':frameP(fr,mag),'rl:well':frameP(fr,[mag[0],mag[1],mag[2]-.07]),
+ const sh=S.sightH||.068,f=S.fore||[.2,0,-.1],Q=S.site||{},c=Q.charge,A=ACTS();
+ const mag=Q.mag?[Q.mag[0],Q.mag[1],Q.mag[2]-.027]:[.065,0,-sh-.08],far=S.pull||(S.travel||.058)*.95;
+ const rack=c?[c[0]-far,c[1],c[2]-.027]:S.fam==='ar'?[-.085,-.02,-sh+.03]:[-.06,.04,-sh+.01];
+ const P={'rl:fore':frameP(fr,f),'rl:seated':frameP(fr,mag),'rl:well':frameP(fr,[mag[0],mag[1],mag[2]-.1]),
   'rl:down':frameP(fr,[mag[0],mag[1],mag[2]-.16]),'rl:rack':frameP(fr,rack)};
- const w=P_(u,HP,'L',P);if(!w)return null;
+ let w=P_(u,HP,'L',P);if(!w)return null;
+ const k=(HP.t-HP.t0)/Math.max(.05,HP.t1-HP.t0);
+ C.rack=0;C.shut=HP.ph==='ready'||HP.ph==='rack'||HP.ph==='base'&&k>.5;
+ if(HP.ph==='rack'&&c&&A){
+  C.rack=RACK(k);
+  const to=[c[0]-(k<.8?C.rack:1)*far,c[1],c[2]-.027],s=k<.45?k/.45:1,e=s*s*(3-2*s);
+  w=frameP(fr,[mag[0]+(to[0]-mag[0])*e,mag[1]+(to[1]-mag[1])*e,mag[2]+(to[2]-mag[2])*e]);
+ }
  const q=POV.magWith(HP,S.release!=='button',w,fr,mag,null);
  /* the full one in his hand on its way from the pouch is the gun's own magazine drawn moved to his hand, not hidden */
  return{local:POV.toLocal(fr,w),off:q.off,hide:q.hide&&!q.item,item:q.item};
@@ -5106,10 +5050,15 @@ GL.setPOV=function(target     ,mode     ){
 const MVP=new Float32Array(16);
 const view     ={W:0,H:0,k:1,rot:0,panX:0,panY:0,mw:1,mh:1};
 let dprNow=1;
+/* (Already fought 7.407) GL.size: the share of the window's points the picture is drawn with each way (1 all of them, .5 a
+   quarter), laid over the window by the browser: for a card that cannot draw them all in time (fought-play.ts, while a battle
+   moves). POV.dpr: how many of its points go to one of the page's, for what is drawn over it in the page's own measure.
+   GL.handed: the milliseconds the triangles' hand-over has taken since the page began. A card that is behind keeps it waiting. */
+GL.size=1;GL.handed=0;
 function sizeCanvas(){
- const d=Math.min(devicePixelRatio||1,2),w=Math.round(W*d),h=Math.round(H*d);
+ const d=Math.min(devicePixelRatio||1,2)*(GL.size>0&&GL.size<1?GL.size:1),w=Math.max(16,Math.round(W*d)),h=Math.max(16,Math.round(H*d));
  if(glCanvas.width!==w||glCanvas.height!==h){glCanvas.width=w;glCanvas.height=h;}
- dprNow=d;
+ dprNow=POV.dpr=d;
 }
 function camera(){
  /* (The sand table 7.406) how near and how far is drawn: as an eye among men needs, unless the free camera brings its own
@@ -5141,7 +5090,12 @@ function atmosphere(){
  let m=[1,1,1],a=[0,0,0];
  const fill=(r     ,g     ,b     ,al     )=>{for(let i=0;i<3;i++){m[i]*=1-al;a[i]=a[i]*(1-al)+[r,g,b][i]/255*al;}};
  const night=sim.timeOfDay==='night',dusk=sim.timeOfDay==='dusk',moon=sim.lighting==='moonlit';
- if(night)fill(moon?12:5,moon?28:13,moon?58:30,moon?.64:.82);
+ if(night){
+  /* (As dark as it is 7.421) the map from above is as dark as its night: a full moon's the lightest, cloud without a moon the darkest
+     a map can still be read by */
+  const N=(window       ).CinderNightLight,E=N&&N.model.on&&sim.ambientLux?sim.ambientLux():moon?.25:.002,k=Math.max(0,Math.min(1,(Math.log10(Math.max(E,1e-6))+3.6)/3));
+  fill(5+7*k,13+15*k,30+28*k,.84-.24*k);
+ }
  else if(dusk)fill(64,35,49,.38);
  if(sim.weather==='FOG')night?fill(77,96,116,.26):fill(185,199,206,.32);
  else if(sim.weather==='STORM')fill(26,42,60,.34);
@@ -5162,7 +5116,7 @@ function atmosphere(){
    swinging on its shroud lines under its canopy so that every shadow on the ground swings with it;
    fires; bursts; muzzle flashes; a transformer going. Flares go first — a candle in the sky outshines
    every rifle on the field. */
-const MAXL=16,LP=new Float32Array(MAXL*4),LC=new Float32Array(MAXL*4);let lightCount=0,ambLux=2000;
+const MAXL=16,MANY=4,LP=new Float32Array(MAXL*4),LC=new Float32Array(MAXL*4);let lightCount=0,ambLux=2000;
 /* (In the flash) the two rooms a flash fills from its walls this frame (gl-core.js fillLux) */
 const FILL=new Float32Array(8),FILLC=new Float32Array(8);
 const lightList       =[];
@@ -5182,19 +5136,112 @@ function flareStrength(f     ){
 }
 /* (In the flash) flash: a light the battle itself does not count (a muzzle, a burst, an arc, a flare off an aircraft, a gun
    at sea), which the eye (oneEye) adds to what the battle's own light at it says */
-function pushLight(x     ,y     ,z     ,I     ,r     ,g     ,b     ,prio     ,flash      ){
+/* (Sparks) reach: where it is let go, for a small light that dies away: at a quarter of a lux, its edge was a ring on a dark wall.
+   flash 'many': one of a kind that comes in numbers (strikes, bolts in the air), of which the picture takes the few that bring it most */
+function pushLight(x     ,y     ,z     ,I     ,r     ,g     ,b     ,prio     ,flash      ,reach      ){
  if(!(I>0))return;
- lightList.push({x,y,z,I,r,g,b,prio,reach:Math.min(2500,Math.sqrt(I/.25)),flash:!!flash,beam:0,flux:4*Math.PI*I});
+ lightList.push({x,y,z,I,r,g,b,prio,reach:reach||Math.min(2500,Math.sqrt(I/.25)),flash:!!flash,many:flash==='many',beam:0,flux:4*Math.PI*I});
 }
-/* (In the flash) a beam along (ax, ay, az) (a unit line): its line packed for the shader as its bearing and height in tenths
-   of a degree (gl-core.js lightBeam), its reach the battle's own (power.js torchLux: 20 m), and its light all told: the
-   battle's law, I (c - 0.94) / 0.06 over the cone out to cos 0.94, is 2 pi I 0.03 lumens (0.19 I) */
-function pushBeam(x     ,y     ,z     ,I     ,r     ,g     ,b     ,ax     ,ay     ,az     ,reach     ){
- const A=((Math.atan2(ay,ax)*180/Math.PI)+360)%360,E=Math.asin(Math.max(-1,Math.min(1,az)))*180/Math.PI;
- lightList.push({x,y,z,I,r,g,b,prio:0,reach,flash:true,beam:1+Math.min(3600,Math.round(A*10))+3601*Math.round((E+90)*10),flux:2*Math.PI*I*.03});
+/* (By their own light 7.422) A LAMP'S BEAM, by the battle's own law for that lamp (beams.ts; gl-core.ts lightBeam): from where the
+   lamp is drawn, along its line (a unit vector). D and K are its row of the shader's uBeamD and uBeamK. Its candela are the
+   eye's, so its colour is scaled to give them. With it, what the place it lands on gives back (a quarter of its light, every
+   way out from that face), which lights the wall beside, and the man who holds the lamp. */
+const BD=new Float32Array(MAXL*4),BK=new Float32Array(MAXL*4),BE=new Float32Array(MAXL*4);   // (BE: beam-air.ts: how far behind its face a beam goes from; a small lamp's own near part)
+const colourOf=(c     )=>{const l=.2126*c[0]+.7152*c[1]+.0722*c[2]||1;return[c[0]/l,c[1]/l,c[2]/l];};
+/* A MACHINE'S HEADLAMPS are two (`head`: -1 its left, 1 its right, with the line and tilt of its hull, pairDrawn), each at its own glass with half the pair's
+   light and shadows of its own; past 45 m from the eye they light the road as one, from between them (0). */
+const DIPF=new Float32Array(12);
+function dipFigures(){const L=CinderSim.Simulation.trafficModel.lamps;DIPF.set([-Math.atan(L.dip)*180/Math.PI,L.edge,L.kink,L.step,L.share,L.wide,L.fall,L.flood,L.sink,L.stray,L.strayFall,L.strayWide]);}
+function pushLamp(b     ,x     ,y     ,z     ,ax     ,ay     ,az     ,head      ,q      ){
+ const S     =CinderSim.Simulation,L=b.L,c=colourOf(b.rgb),half=head?.5:1;
+ /* (a wide mirror's beam goes as from a point behind its face, beams.ts ap, and what spills straight from its lamp from the lamp) */
+ const ap=L.ap,l     ={x:x-ax*ap,y:y-ay*ap,z:z-az*ap,fx:x,fy:y,fz:z,ap,head,I:b.I0*half,r:c[0],g:c[1],b:c[2],prio:0,reach:ap+Math.max(4,Math.min(4000,b.reach)),flash:true,beam:b,flux:L.lm*b.k*half,dx:ax,dy:ay,dz:az,tile:-1,
+  D:L.dip?[q[6],q[7],0,1]:[ax,ay,az,Math.min(.9,L.ring||0)],E:[ap,L.dip?.35:L.near,0,0],
+  K:L.dip?[q[8],q[9],0,0]:[1/L.al,L.n,ap?0:L.Is/L.I0,!ap&&L.Is>0?L.rim*1.07:0]};
+ lightList.push(l);
+ if(ap&&L.Is>1)lightList.push(l.spill={x,y,z,I:L.Is*b.k,r:c[0],g:c[1],b:c[2],prio:0,reach:Math.min(240,Math.sqrt(L.Is*b.k/.01)),flash:false,beam:null,pool:true,flux:Math.PI*L.Is*b.k,D:[ax,ay,az,0],K:[1e4,8,1,L.rim*1.07],E:[0,0,0,0]}       );
+ /* its pool: where the drawn line lands (the battle's own ray, from where the lamp is drawn), a hand off what it is on, out from that */
+ const w=S.beams.trace(sim,x,y,z,ax,ay,az,Math.min(b.reach,400),b.who&&b.who.id!=null?b.who:null),d=l.d=w.d;
+ l.wall=w.wall&&!L.dip;if(!(d<Infinity)||!(L.core>0))return l;
+ const s=Math.max(.05,d-.12),n=w.n,px=x+ax*s,py=y+ay*s,pz=z+az*s,I=S.beams.model.rho*L.core*b.k*half/Math.PI*Math.exp(-S.beams.airOf(sim)*d),r=b.room;
+ if(I>1)lightList.push({x:px,y:py,z:pz,I,r:c[0],g:c[1],b:c[2],prio:0,reach:Math.min(24,Math.sqrt(I/.02)),flash:false,beam:null,pool:true,flux:Math.PI*I,E:[0,0,0,0],
+  D:[n[0],n[1],n[2],r?3:2],K:r?[r.x0-.1,r.y0-.1,r.x1+.1,r.y1+.1]:[px-24,py-24,px+24,py+24]});
+ return l;
+}
+/* (By their own light 7.422) A LAMP'S FACE, as bright as the candela it sends the eye over the face's own area (cd/m2: from inside its
+   beam as bright as the spot in it), and the veil it lays on the eye. Smaller than a pixel, its light is kept: the point drawn
+   is dimmer by as much as it is wider. */
+function lampFaces(){
+ if(!(POV.on&&LIGHT.on&&LIGHT.one)||RT)return;
+ const e=POV.eye,SB=CinderSim.Simulation.beams;
+ for(const l of lightList){
+  const b=l.beam;if(!b)continue;
+  FACE.L=b.L;FACE.k=b.k;FACE.dx=l.dx;FACE.dy=l.dy;FACE.dz=l.dz;
+  if(b.L.dip){FACE.ca=l.D[0];FACE.sa=l.D[1];FACE.tp=l.K[0]*Math.PI/180;FACE.tr=l.K[1]*Math.PI/180;
+   if(l.head!=null){FACE.k*=.5;for(const s of l.head?[l.head]:[-1,1]){const q=pairDrawn(b,s,PAIRAT);lampFace(l,b,SB,e,q[0],q[1],q[2]);}continue;}}
+  lampFace(l,b,SB,e,l.fx,l.fy,l.fz);
+ }
+}
+function lampFace(l     ,b     ,SB     ,e     ,fx     ,fy     ,fz     ){
+ {
+  const dx=e.x-fx,dy=e.y-fy,dz=e.z-fz,d=Math.hypot(dx,dy,dz)||1e-3,c=(dx*l.dx+dy*l.dy+dz*l.dz)/d;if(c<.02)return;
+  const I=SB.toward(sim,FACE,dx,dy,dz,d,SB.airOf(sim));if(!(I>.05))return;
+  const R=(b.L.R||60)/1000,px=R*(POV.focalPx||800)/d,Lf=Math.min(I/(Math.PI*R*R*Math.max(c,.2)),(b.L.lum||30)*1e6)*Math.min(1,px*px/1.2),x=fx+l.dx*.003,y=fy+l.dy*.003,z=fz+l.dz*.003;
+  /* the round of it as it is turned to the eye: narrowed one way by the slant, its full width the other */
+  let mx=dy*l.dz-dz*l.dy,my=dz*l.dx-dx*l.dz,mz=dx*l.dy-dy*l.dx;const ml=Math.hypot(mx,my,mz),h=ml>1e-6?Math.max(.0005,R*(1-c))/ml:0;mx*=h;my*=h;mz*=h;if(!h)mz=.0005;
+  seg(x-mx,y-my,z-mz,x+mx,y+my,z+mz,R*2*Math.max(.05,c),2.2,C.rgba(...([l.r,l.g,l.b].map((v     )=>Math.round(255*Math.pow(Math.min(1,v/Math.max(l.r,l.g,l.b)),1/2.2)))                          ),Math.min(1,Lf/1e5)),SEG_GLOW|SEG_ROUND|240);
+  ONE.glare.push({x,y,z,I,c:[l.r,l.g,l.b]});
+ }
+}
+const FACE     ={L:null,k:1,ca:0,sa:0,tp:0,tr:0,dx:1,dy:0,dz:0};
+/* a machine's lamp on that side (0: between the two) as it was last drawn (lamp-draw.ts headGlass), else where the battle has it: its place, the middle of
+   its light, its hull's heading and how far its nose and its right side are up (deg) */
+const PAIRAT=[0,0,0,1,0,0,1,0,0,0];
+function pairDrawn(b     ,s     ,o     ){
+ const v=b.who,h=GL.headAt?GL.headAt(v):null,G=180/Math.PI;
+ if(h){for(let i=0;i<3;i++)o[i]=(h.L[i]*(1-s)+h.R[i]*(1+s))/2;o[6]=h.ca;o[7]=h.sa;o[8]=h.p;o[9]=h.r;}
+ else{const w=s*(v&&v.d||1.8)*.36;o[0]=b.x-b.sa*w;o[1]=b.y+b.ca*w;o[2]=b.z+w*Math.sin(b.tr||0);if(v&&v.x!=null){o[0]+=dX(v)-v.x;o[1]+=dY(v)-v.y;}o[6]=b.ca;o[7]=b.sa;o[8]=(b.tp||0)*G;o[9]=(b.tr||0)*G;}
+ const e=(o[8]-5)/G,c=Math.cos(e);o[3]=o[6]*c;o[4]=o[7]*c;o[5]=Math.sin(e);return o;
+}
+GL.beamList=()=>lightList.slice(0,MAXL);
+/* where a man's lamp is as he is drawn: on his rifle (the last frame's muzzle, noteMuzzle), a hand's breadth behind the muzzle; else where the battle has it */
+const lampSeat=(u     )=>{let r=MUZZLE.get(u.id);if(!r){r={};MUZZLE.set(u.id,r);}return r.lamps||(r.lamps={});};   // (gl-range.ts hung writes them there)
+const LAMPSIDE={x:0,y:0,z:0};
+function lampDrawn(b     ,o     ){
+ lampSeen(b,o);
+ /* (and on his own side of a wall he stands against: lamp-kit.ts, the battle's own rule) */
+ const u=b.who,S     =CinderSim.Simulation;if(u&&u.id!=null&&u.posture&&!u.vehicle&&S.lampThisSide){LAMPSIDE.x=o[0];LAMPSIDE.y=o[1];LAMPSIDE.z=o[2];if(S.lampThisSide(sim,u,LAMPSIDE)){o[0]=LAMPSIDE.x;o[1]=LAMPSIDE.y;}}
+ return o;
+}
+function lampSeen(b     ,o     ){
+ const g=GL.lampLens?GL.lampLens(b):null;if(g){o[0]=g.x;o[1]=g.y;o[2]=g.z;o[3]=g.dx;o[4]=g.dy;o[5]=g.dz;return o;}   // the glass as it is drawn on him (lamp-draw.ts)
+ const u=b.who,m=u&&u.id!=null&&!u.vehicle?MUZZLE.get(u.id):null;
+ if(m&&frameNo-m.frame<=2&&(b.key==='rail'||b.key==='taped'||b.key==='ir')){
+  const q=m.lamps&&m.lamps[b.key];if(q&&frameNo-q.f<=2){o[0]=q.x+m.ax*.004;o[1]=q.y+m.ay*.004;o[2]=q.z+m.az*.004;o[3]=m.ax;o[4]=m.ay;o[5]=m.az;return o;}
+  o[0]=m.x-m.ax*.16;o[1]=m.y-m.ay*.16;o[2]=m.z-m.az*.16+.03;o[3]=m.ax;o[4]=m.ay;o[5]=m.az;return o;}
+ let x=b.x,y=b.y;if(u&&u.x!=null){x+=dX(u)-u.x;y+=dY(u)-u.y;}
+ o[0]=x;o[1]=y;o[2]=b.z;o[3]=b.dx;o[4]=b.dy;o[5]=b.dz;return o;
+}
+const LAMPAT=[0,0,0,1,0,0];
+/* THE GLASS AS IT IS DRAWN. The picture's lights are listed before anything in it is placed, and by then a lamp on a moving truck
+   or on a man running has gone on: light that starts from where its glass was a picture ago starts behind its own rim, which
+   throws a ring of shadow down the beam. So once all is placed, and before any of it is drawn, each beam is put on its glass. */
+function lampRow(l     ,x     ,y     ,z     ,q     ){
+ l.x=x;l.y=y;l.z=z;if(l.D[3]!==1){l.D[0]=q[3];l.D[1]=q[4];l.D[2]=q[5];}else{l.D[0]=q[6];l.D[1]=q[7];l.K[0]=q[8];l.K[1]=q[9];}
+ if(l.at!=null){LP[l.at]=x;LP[l.at+1]=y;LP[l.at+2]=z;BD.set(l.D,l.at);BK.set(l.K,l.at);}
+}
+function lampsSettle(){
+ for(const l of lightList){
+  if(!l.beam)continue;
+  const q=l.beam.L.dip?pairDrawn(l.beam,l.head,PAIRAT):lampDrawn(l.beam,LAMPAT);
+  if(Math.abs(q[0]-l.fx)+Math.abs(q[1]-l.fy)+Math.abs(q[2]-l.fz)+Math.abs(q[3]-l.dx)+Math.abs(q[4]-l.dy)+Math.abs(q[5]-l.dz)<1e-4)continue;
+  l.fx=q[0];l.fy=q[1];l.fz=q[2];l.dx=q[3];l.dy=q[4];l.dz=q[5];
+  lampRow(l,q[0]-q[3]*l.ap,q[1]-q[4]*l.ap,q[2]-q[5]*l.ap,q);if(l.spill)lampRow(l.spill,q[0],q[1],q[2],q);
+ }
 }
 function lights(){
  lightCount=0;lightList.length=0;
+ {const SP=(window       ).CinderSparks;if(SP&&SP.anew)SP.anew();}   // (Sparks) the lights seen in their own colour by night (sparks.ts seen), afresh
  ambLux=typeof sim.ambientLux==='function'?sim.ambientLux():sim.timeOfDay==='night'?.05:sim.timeOfDay==='dusk'?11.6:2000;
  for(const f of sim.flares||[]){
   if(!f.burning)continue;
@@ -5212,8 +5259,13 @@ function lights(){
  for(const e of sim.effects){
   if(!(e.life>0&&e.max>0))continue;
   const fade=Math.min(1,e.life/e.max);
-  if(e.type==='muzzle')pushLight(e.x,e.y,e.z,2500*fade*Math.min(2.5,e.scale||1),1,.72,.4,0,true);
-  else if(e.type==='blast')pushLight(e.x,e.y,e.z+.6,160000*fade*Math.min(4,e.scale||1),1,.78,.5,0,true);
+  /* (Gunsmoke 7.405) a flash's light goes when its fire does: as much light in all as when it faded over its whole 60 ms, in the
+     first 30 (gunsmoke-fx.ts flames) */
+  if(e.type==='muzzle'){const age=e.max-e.life,k=e.labHeld?1:age<.018?1:Math.max(0,1-(age-.018)/.024);const pc=GL.plasma?GL.plasma.lightOf(e.owner):null;
+   /* (Sparks) a plasma gun's is held to where its colour shows, as its bolt's is (strikes.ts held): by night the whole field was lit white by a blue flash */
+   if(k>0){const X=pc&&(window       ).CinderStrikes,I=2500*k*Math.min(2.5,e.scale||1);pushLight(e.x,e.y,e.z,X&&X.held?X.held(e.x,e.y,e.z,I,1.8):I,pc?pc[0]:1,pc?pc[1]:.72,pc?pc[2]:.4,0,true);}}
+  else if(e.type==='blast'){const X=(window       ).CinderStrikes;   // (Sparks) a burst's light, white and gone, then what burns in its soot: strikes.ts
+   if(!(X&&X.on()&&X.lit(e,sim.time-(e.max-e.life))))pushLight(e.x,e.y,e.z+.6,160000*fade*Math.min(4,e.scale||1),1,.78,.5,0,true);}
   else if(e.type==='arc'){
    /* (Arc flash) a transformer's arc by its own energy (lightning.ts arcFlash: a twentieth as light at 60 lm/W over the eye's
       tenth of a second), in copper's blue-green; the old fixed 90,000 cd where a mode gives none */
@@ -5241,24 +5293,17 @@ function lights(){
  {const SS=sim._seaShells,NT=CinderSim.Simulation.gunneryModel;
   if(SS&&NT&&NT.NAT)for(const o of SS){const a=sim.time-o.born;if(a<0||a>.12||o.x0==null)continue;const N=NT.NAT[o.nat];if(!N)continue;
    pushLight(o.x0,o.y0,o.z0,160000*Math.pow(N.charge/8.1,2/3)*(1-a/.12),1,.8,.55,0,true);}}
- /* (In the flash) the men's weapon lights (power.js torchLux; put on for clearing a dark room, interior-light.js and the
-    night's own rules): the battle's beam, 12,000 cd on its line to nothing 20 degrees off it, out to 20 m, from the light
-    on the rail a hand's breadth behind the muzzle as his rifle is drawn (noteMuzzle, the last frame's), or where the
-    battle has it (at his chest's height along his head's line) when his rifle is not drawn */
- for(const u of sim._torches||[]){
-  if(!u||!u.alive||!u.torch)continue;
-  const m=MUZZLE.get(u.id);let x,y,z,ax,ay,az;
-  if(m&&frameNo-m.frame<=2){x=m.x-m.ax*.18;y=m.y-m.ay*.18;z=m.z-m.az*.18+.03;ax=m.ax;ay=m.ay;az=m.az;}
-  else{const a=u.head??u.angle??0;ax=Math.cos(a);ay=Math.sin(a);az=0;x=u.x+ax*.5;y=u.y+ay*.5;z=hAt(u.x,u.y)+(u.posture==='prone'?.35:u.posture==='crouch'?1:1.45);}
-  pushBeam(x,y,z,12000,.95,.97,1,ax,ay,az,20);
+ /* (By their own light 7.422) and every other lamp that throws a beam: the battle's own list of what is lit (beams.ts sim._beams), a
+    car's pair, a launch's, a post's and an aircraft's among them. An infrared one is light only through goggles. */
+ if(sim._beams)for(const b of sim._beams){
+  if(b.ir&&!(POV.on&&POV.nvg))continue;
+  if(b.L.dip){
+   dipFigures();const v=b.who,two=POV.on&&!(v&&v._ch&&v._ch.bike)&&Math.hypot(b.x-POV.eye.x,b.y-POV.eye.y)<45;
+   for(const s of two?[-1,1]:[0]){const q=pairDrawn(b,s,PAIRAT);pushLamp(b,q[0],q[1],q[2],q[3],q[4],q[5],s,q);}
+   continue;
+  }
+  const q=lampDrawn(b,LAMPAT);pushLamp(b,q[0],q[1],q[2],q[3],q[4],q[5]);
  }
- /* (The ride 7.86) a civilian's dipped beams (traffic.ts lamps): the battle's own beams, from its nose, along its heading
-    and a little down, the candela and reach the battle gives them */
- {const LM=CinderSim.Simulation.trafficModel&&CinderSim.Simulation.trafficModel.lamps;
-  if(LM&&sim._lamps)for(const v of sim._lamps){
-   const a=dA(v),ca=Math.cos(a),sa=Math.sin(a),half=(v.w||4)/2,x=dX(v)+ca*half,y=dY(v)+sa*half,bike=!!(v._ch&&v._ch.bike);
-   pushBeam(x,y,hAt(x,y)+(bike?.75:.68),bike?LM.bike:LM.car,1,.95,.86,ca*.9995,sa*.9995,-.03,LM.reach);
-  }}
  /* (What sets it off 7.318) the lamps of what is sounding an alarm (beeps.ts alarmLamps: a car's indicators, a bell box's
     strobe, a fire alarm's beacons, a reversing lamp), each its own candela and colour, lit by its sounder's own clock */
  if(typeof sim.alarmLamps==='function')for(const l of sim.alarmLamps())pushLight(l.x,l.y,l.z,l.cd,l.rgb[0],l.rgb[1],l.rgb[2],0,true);
@@ -5266,19 +5311,28 @@ function lights(){
   const flick=.82+.18*Math.sin(sim.time*9+f.x)*Math.sin(sim.time*5.3+f.y);
   pushLight(f.x,f.y,(f.z||0)+Math.max(1,(f.r||1)*.8),800*(f.intensity||0)*Math.max(1,(f.r||1)*(f.r||1))*flick,1,.62,.3,0);
  }
+ /* (Sparks) the rounds that give light as they fly, and the strikes that do (tracers.ts, strikes.ts) */
+ {const TR=GL.tracers,X=(window       ).CinderStrikes;if(TR&&TR.lights)TR.lights(pushLight);if(X)X.lights(pushLight);if(GL.plasma)GL.plasma.lights(pushLight);}
  /* What reaches the middle of the view most brightly matters most. */
  const cx=(view.x0+view.x1)/2,cy=(view.y0+view.y1)/2;
- for(const l of lightList){if(l.prio<1e9){const d2=(l.x-cx)**2+(l.y-cy)**2+l.z*l.z+25;l.prio=l.I/d2;}}
+ /* (By their own light 7.422) a beam matters where it lands as much as where it is: by its light all told, from the nearer of the two, to the eye */
+ const ev=POV.on?POV.eye:{x:cx,y:cy,z:0},near2=(l     )=>{let t=0;if(l.beam){const L=Math.min(400,l.d);t=Math.max(0,Math.min(L,(ev.x-l.x)*l.dx+(ev.y-l.y)*l.dy+(ev.z-l.z)*l.dz));}
+  return(l.x+(l.dx||0)*t-ev.x)**2+(l.y+(l.dy||0)*t-ev.y)**2+(l.z+(l.dz||0)*t-ev.z)**2+(l.beam?t*t*.05:0);};
+ for(const l of lightList){if(l.prio<1e9){if(l.beam||l.pool)l.prio=l.flux/4/(near2(l)+25);else{const d2=(l.x-cx)**2+(l.y-cy)**2+l.z*l.z+25;l.prio=l.I/d2;}}}
  lightList.sort((a,b)=>b.prio-a.prio);
+ /* (Sparks) each of these is added to the light on every point of the picture, and fifteen strikes on a wall took ten milliseconds of
+    a small chip's time: four of those that come in numbers, and none under a hundred candela has shadows of its own */
+ {let m=0,k=0;for(const l of lightList)if(!l.many||m++<MANY)lightList[k++]=l;lightList.length=k;}
  /* (In the flash) and which of them has its own shadows this frame (FLASHMAP): among the flashes and beams within 25 m
     of the eye, the one whose light there is the most */
- FLASHMAP.want=-1;FLASHMAP.l=null;let fbest=0;const fe=POV.eye;
+ FLASHMAP.want=-1;FLASHMAP.l=null;let fbest=0;const fe=POV.eye;BEAMS.list.length=0;BEAMS.on=false;   // (this frame's beams have no lenses yet: a telescope's picture, drawn first, goes without)
  for(const l of lightList){
   if(lightCount>=MAXL)break;
   const i=lightCount*4;
   LP[i]=l.x;LP[i+1]=l.y;LP[i+2]=l.z;LP[i+3]=l.reach;
-  LC[i]=l.I*l.r;LC[i+1]=l.I*l.g;LC[i+2]=l.I*l.b;LC[i+3]=l.beam||0;
-  if(POV.on&&l.flash&&fe){const d2=(l.x-fe.x)**2+(l.y-fe.y)**2+(l.z-fe.z)**2;if(d2<625){const v=l.flux/(d2+1);if(v>fbest){fbest=v;FLASHMAP.want=lightCount;FLASHMAP.l=l;}}}
+  LC[i]=l.I*l.r;LC[i+1]=l.I*l.g;LC[i+2]=l.I*l.b;LC[i+3]=l.D?1:0;
+  if(l.D){BD.set(l.D,i);BK.set(l.K,i);BE.set(l.E,i);l.at=i;if(l.beam){if(BEAMS.list.length<4&&POV.on)BEAMS.list.push(l);else if(l.wall)LP[i+3]=Math.min(l.reach,l.ap+l.d*1.02+.4);}}   // (with no lens of its own, no further than the wall it lands on)
+  if(POV.on&&l.flash&&!l.beam&&fe&&!(l.many&&l.I<100)){const d2=(l.x-fe.x)**2+(l.y-fe.y)**2+(l.z-fe.z)**2;if(d2<625){const v=l.flux/(d2+1);if(v>fbest){fbest=v;FLASHMAP.want=lightCount;FLASHMAP.l=l;}}}
   lightCount++;
  }
  lightFill();
@@ -5302,7 +5356,7 @@ function lightFill(){
   let R=null;try{R=sim.roomAt({x:l.x,y:l.y});}catch(e){}
   if(!R||!R.room)continue;
   const r=R.room,L=Math.max(.5,r.x1-r.x0),D=Math.max(.5,r.y1-r.y0),H=R.b.ceiling||2.6,A=2*(L*D+L*H+D*H);
-  const E=l.flux*rho/(A*(1-rho)),k=R.b.id+':'+r.id;
+  const E=l.flux*rho/(A*(1-rho))*(l.beam&&l.beam.pool?rho:1),k=R.b.id+':'+r.id;   // (By their own light 7.422: a beam's first throw is its pool's, a light of its own)
   l.fill=E;
   let F=FILLS.get(k);if(!F){F={r,top:hAt((r.x0+r.x1)/2,(r.y0+r.y1)/2)+H,c:[0,0,0],n:0};FILLS.set(k,F);}
   F.c[0]+=E*l.r;F.c[1]+=E*l.g;F.c[2]+=E*l.b;F.n+=E;
@@ -5320,7 +5374,8 @@ function luxTexture(){
     drawn so far and the new one; when the network changes, over the view alone). Through the eye the margin is ten
     tiles, as a lit street 600 m off is seen at night. Zoomed out over the town every tile is baked once, as before. */
  const T=64,M=POV.on?640:T,bx0=Math.floor((view.x0-M)/T),by0=Math.floor((view.y0-M)/T),bx1=Math.floor((view.x1+M)/T),by1=Math.floor((view.y1+M)/T);
- const same=ST.luxSerial===Pw.serial&&ST.luxSim===sim&&ST.luxTex&&ST.luxBox,B=ST.luxBox;
+ /* (Already fought 7.407) while walls fall and lamps go out it changes at every step: put right at most every .4 s then, not for every picture */
+ const lit=sim.lightSerial?sim.lightSerial():Pw.serial,now=performance.now(),same=ST.luxSim===sim&&ST.luxTex&&ST.luxBox&&(ST.luxSerial===lit||now-ST.luxAt<400),B=ST.luxBox;
  if(same&&bx0>=B[0]&&by0>=B[1]&&bx1<=B[2]&&by1<=B[3]){ST.luxOn=true;return;}
  const box=same?[Math.min(bx0,B[0]),Math.min(by0,B[1]),Math.max(bx1,B[2]),Math.max(by1,B[3])]:[bx0,by0,bx1,by1];
  const w=Pw.lw,h=Pw.lh,data=ST.luxData&&ST.luxData.length===w*h*4?ST.luxData.fill(0):new Float32Array(w*h*4);
@@ -5337,7 +5392,7 @@ function luxTexture(){
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
- ST.luxTex=t;ST.luxData=data;ST.luxSerial=Pw.serial;ST.luxSim=sim;ST.luxW=w;ST.luxH=h;ST.luxOn=true;
+ ST.luxTex=t;ST.luxAt=now;ST.luxData=data;ST.luxSerial=lit;ST.luxSim=sim;ST.luxW=w;ST.luxH=h;ST.luxOn=true;
 }
 
 /* The houses' light as a texture (interior-light.js interiorTexture: a window over the buildings), uploaded when it
@@ -5396,6 +5451,24 @@ function eyeOf(m     ){
 /* (Dressed) the share of a man's light that is the sun's beam, in the battle's own light (setCommon, craftCommon): all of it on
    a clear day, what the weather leaves of it, half at dusk and a quarter under the moon (EST), none in a heat sight's picture */
 function bodySunW(){const tod=sim.timeOfDay,wx=LIGHT_WEATHER[sim.weather];return GL.shot&&GL.shot.thermal?0:(wx?wx[0]:1)*(tod==='night'?.25:tod==='dusk'?.5:1);}
+/* the lamps and flares as the shaders have them (gl-core.ts LIGHT_GLSL): for every lit thing, and for the air (beam-air.ts) */
+function lampUniforms(u     ){
+ gl.uniform1i(u.uLightCount,lightCount);
+ if(lightCount){gl.uniform4fv(u.uLightPos,LP);gl.uniform4fv(u.uLightCol,LC);}
+ if(lightCount&&u.uBeamD){gl.uniform4fv(u.uBeamD,BD);gl.uniform4fv(u.uBeamK,BK);if(BEAMS.on){gl.uniformMatrix4fv(u.uBeamM,false,BEAMS.M);gl.uniform4fv(u.uBeamT,BEAMS.T);}}
+ if(lightCount&&u.uBeamE)gl.uniform4fv(u.uBeamE,BE);
+ if(lightCount&&u.uDip)gl.uniform4fv(u.uDip,DIPF);
+ if(u.uBeamQ)gl.uniform4i(u.uBeamQ,lightCount&&BEAMS.on?BEAMS.n:0,BEAMS.find,BEAMS.looks,0);
+ if(u.uBeamB)gl.uniform1f(u.uBeamB,sim._beams?CinderSim.Simulation.beams.airOf(sim):0);
+ /* (In the flash) the flash's depth cube on unit 18, whether it is drawn this frame or not, so its sampler never shares a
+    unit with another pass's texture */
+ if(u.uFlashOn||u.uFlashMap){
+  const on=FLASHMAP.on&&FLASHMAP.l;
+  if(u.uFlashOn)gl.uniform4f(u.uFlashOn,on?1:0,on?FLASHMAP.want:-1,FLASHMAP.stat?1:0,FLASHMAP.S);
+  if(on&&u.uFlashL)gl.uniform4f(u.uFlashL,FLASHMAP.l .x,FLASHMAP.l .y,FLASHMAP.l .z,FLASHMAP.far);
+  gl.activeTexture(gl.TEXTURE18);gl.bindTexture(gl.TEXTURE_2D,on||BEAMS.on?FLASHMAP.tex:null);gl.uniform1i(u.uFlashMap,18);gl.activeTexture(gl.TEXTURE0);
+ }
+}
 function setCommon(p     ,lit     ){
  const u=p.u;
  gl.uniformMatrix4fv(u.uMVP,false,MVP);
@@ -5427,17 +5500,8 @@ function setCommon(p     ,lit     ){
   else{const l=Math.hypot(SUN.x,SUN.y,1);gl.uniform4f(u.uBodySun,-SUN.x/l,-SUN.y/l,1/l,bodySunW());}}
  if(lit&&u.uAmbLux){
   gl.uniform1f(u.uAmbLux,ambLux);
-  gl.uniform1i(u.uLightCount,lightCount);
-  if(lightCount){gl.uniform4fv(u.uLightPos,LP);gl.uniform4fv(u.uLightCol,LC);}
+  lampUniforms(u);
   if(u.uFill){gl.uniform4fv(u.uFill,FILL);gl.uniform4fv(u.uFillC,FILLC);}
-  /* (In the flash) the flash's depth cube on unit 18, whether it is drawn this frame or not, so its sampler never shares a
-     unit with another pass's texture */
-  if(u.uFlashOn){
-   const on=FLASHMAP.on&&FLASHMAP.l;
-   gl.uniform4f(u.uFlashOn,on?1:0,on?FLASHMAP.want:-1,FLASHMAP.stat?1:0,FLASHMAP.S);
-   if(on)gl.uniform4f(u.uFlashL,FLASHMAP.l .x,FLASHMAP.l .y,FLASHMAP.l .z,FLASHMAP.far);
-   gl.activeTexture(gl.TEXTURE18);gl.bindTexture(gl.TEXTURE_2D,on?FLASHMAP.tex:null);gl.uniform1i(u.uFlashMap,18);gl.activeTexture(gl.TEXTURE0);
-  }
   gl.uniform1f(u.uWet,sim.weather==='RAIN'||sim.weather==='STORM'?2:0);
   const c=Math.cos(rotation),s=Math.sin(rotation);
   const vx=POV.on?-POV.F[0]:c+s,vy=POV.on?-POV.F[1]:c-s,vz=POV.on?-POV.F[2]+.2:.82,vl=Math.hypot(vx,vy,vz);
@@ -5555,6 +5619,7 @@ function craftCommon(p     ,c     ){
  if(u.uOccMap)gl.uniform4f(u.uOccMap,0,0,0,0);
  if(u.uLuxMap)gl.uniform4f(u.uLuxMap,0,0,0,0);
  if(u.uIntMap)gl.uniform4f(u.uIntMap,0,0,0,0);
+ if(u.uBeamQ)gl.uniform4i(u.uBeamQ,0,0,0,0);   // (By their own light 7.422) the beams' lenses are the world's, not this frame's
  if(u.uLightCount){const n=c.out?0:Math.min(16,L.n|0);gl.uniform1i(u.uLightCount,n);if(n){gl.uniform4fv(u.uLightPos,L.pos);gl.uniform4fv(u.uLightCol,L.col);}}
  if(u.uFill)gl.uniform4fv(u.uFill,CRAFT_Z8);
  if(u.uFillC)gl.uniform4fv(u.uFillC,CRAFT_Z8);
@@ -5885,8 +5950,16 @@ function oneSky(tod     ,Lk     ){
   if(ok){const m=T.moon?T.moon(A.where.lat,A.where.lon,t):null;return{placed:true,el:s.elev,az:s.az,moon:m?{el:m.elev,az:m.az,illum:m.illum}:null,lat:A.where.lat,lon:A.where.lon,t};}
  }
  const be=Lk.sun.bearing,el=Lk.sun.elevation;
+ /* (As dark as it is 7.421) off the atlas a night has a sky of its own (night-light.ts: a latitude, a date and an hour from the
+    battle's seed), and it is drawn as the men have it: its sun, its moon where it stands and as much of it as is lit, its
+    stars. (Not under the table's work light, which has the look's own day.) */
+ if(tod==='night'&&T&&T.sun&&T.moon&&!(GL.fairSky===true&&sim.onTable===true)){
+  const SS=CinderSim.Simulation,N=SS.skyLight?SS.skyLight(sim):null;
+  if(N&&!N.placed&&typeof N.t==='number'){const s=T.sun(N.lat,N.lon,N.t),m=T.moon(N.lat,N.lon,N.t);
+   return{placed:false,own:true,el:s.elev,az:s.az,moon:{el:m.elev,az:m.az,illum:m.illum},lat:N.lat,lon:N.lon,t:N.t};}
+ }
  /* (In the flash) off the atlas the night is the battle's own: a moon at the night table's height whose phase is fitted to
-    the light the battle says its night has (oneMoon, below); `fit` asks for it */
+    the light the battle says its night has (oneMoon, below); `fit` asks for it (with the night's own sky switched off) */
  if(tod==='night')return{placed:false,el:-30,az:0,moon:{el,az:90+be,illum:.9},fit:true};
  return{placed:false,el,az:90+be,moon:null};
 }
@@ -5905,6 +5978,8 @@ function oneCloud(sk     ,w     ){
  }
  const W=({FOG:[1,10],RAIN:[1,30],STORM:[1,60],SNOWFALL:[1,20]}       )[w];
  if(W)return{cover:W[0],tau:W[1],keepBeam:false};
+ /* (As dark as it is 7.421) a dry deck over a battle with no place, where the setup asked for one (night-light.ts skies.over) */
+ {const SS=CinderSim.Simulation,N=!sk.placed&&SS.skyLight?SS.skyLight(sim):null;if(N&&N.deck)return{cover:1,tau:N.deck,keepBeam:false};}
  const wx=sim.atlas&&sim.atlas.weather;
  return{cover:sk.placed&&wx&&typeof wx.cloud==='number'?Math.min(1,Math.max(0,wx.cloud)):0,tau:15,keepBeam:false};
 }
@@ -5996,7 +6071,7 @@ function oneMoon(SL     ,spec     ,lux     ){
    (senses.js at night, lost in 1.5 s and come back over 60 s; interior-light.js by day, into a room in 9 s and out of
    it in 1.1 s). The eye sees by the brighter of the two: so a man firing in a dark room sees the room in each flash and
    less of it between, and more of it again a minute after the last. */
-const EYE={sim:null,lc:null,lr:null,t:0,x:0,y:0,z:0,L:0,now:0,baked:null       };
+const EYE={sim:null,lc:null,lr:null,t:0,x:0,y:0,z:0,L:0,now:0,baked:null       ,jump:false,rt:0};
 function oneEye(Lg     ){
  const S=CinderSim.Simulation,SL=window.CinderSkylight,e=POV.eye,t=typeof dT==='function'?dT():sim.time;
  const amb=typeof sim.ambientLux==='function'?sim.ambientLux():ambLux;
@@ -6004,7 +6079,7 @@ function oneEye(Lg     ){
     the light where it looks, as a camera is set by what is in its picture. Held to the daylight it hangs in, it saw a
     floor under 400 lux of lamps as black. */
  const Fv=POV.free,over=!!(sim._hallRoof&&Fv.on&&!sim.underHallRoof(e)&&sim.underHallRoof({x:Fv.fx,y:Fv.fy}));
- let E=amb,df=1;try{if(typeof sim.luxAt==='function'){const q=over?{x:Fv.fx,y:Fv.fy,z:1.6}:{x:e.x,y:e.y,z:Math.max(.1,e.z-hAt(e.x,e.y))};E=sim.luxAt(q);const I=sim.interiorAt?sim.interiorAt(q.x,q.y,q.z):null;if(I)df=I.df;}}catch(err){}
+ let E=amb,df=1;try{if(typeof sim.luxAt==='function'){const q     =over?{x:Fv.fx,y:Fv.fy,z:1.6}:{x:e.x,y:e.y,z:Math.max(.1,e.z-hAt(e.x,e.y)),of:POV.on&&!Fv.on?POV.target:null};E=sim.luxAt(q);const I=sim.interiorAt?sim.interiorAt(q.x,q.y,q.z):null;if(I)df=I.df;}}catch(err){}
  /* (Lit inside) the share of the open light the eye stands in, in the film light's own measure: the day through the
     room's factor, and what is not the day (a lamp, a fire, a torch) over what a meter on level ground reads under this
     sky (skylight.ts lux.all: some 100,000 lux at noon), not over the battle's own day of 2,000 lux (power.js ambientLux,
@@ -6036,14 +6111,17 @@ function oneEye(Lg     ){
     where the camera has jumped to */
  const baked=over?sim.interiorLight:null;   // (and at once where the hall's light has only now been worked out: its first step)
  const jump=EYE.sim!==sim||EYE.baked!==baked||Math.hypot(e.x-EYE.x,e.y-EYE.y,e.z-EYE.z)>25||t<EYE.t-.5||t-EYE.t>30;EYE.baked=baked;
+ EYE.jump=jump;
  if(jump){EYE.lc=null;EYE.lr=null;}
  const dark=sim.isDark?sim.isDark():sim.timeOfDay==='night',SE=S.senseModel||{},IE=(S.interiorLightModel&&S.interiorLightModel.eye)||{};
- EYE.L=SL.eyeStep(EYE,now,jump?0:t-EYE.t,dark?(SE.adaptDown||1.5):(IE.up||1.1),dark?(SE.adaptUp||60):(IE.down||9));
+ /* (As dark as it is 7.421) while the battle is held the watcher's own clock runs on, as his eye does */
+ const rt=performance.now()/1000,gone=t>EYE.t?t-EYE.t:Math.min(.1,Math.max(0,rt-EYE.rt));EYE.rt=rt;
+ EYE.L=SL.eyeStep(EYE,now,jump?0:gone,dark?(SE.adaptDown||1.5):(IE.up||1.1),dark?(SE.adaptUp||60):(IE.down||9));
  EYE.sim=sim;EYE.t=t;EYE.x=e.x;EYE.y=e.y;EYE.z=e.z;EYE.now=now;
  return EYE.L;
 }
 GL.eye=EYE;
-GL.lightsNow=()=>({list:lightList.map(l=>({x:+l.x.toFixed(2),y:+l.y.toFixed(2),z:+l.z.toFixed(2),I:Math.round(l.I),flash:l.flash,beam:l.beam,fill:l.fill?+l.fill.toFixed(1):0})),fill:Array.from(FILL),fillc:Array.from(FILLC).map(v=>+v.toFixed(1))});
+GL.lightsNow=()=>({list:lightList.map(l=>({x:+l.x.toFixed(2),y:+l.y.toFixed(2),z:+l.z.toFixed(2),I:Math.round(l.I),flash:l.flash,beam:l.beam?l.beam.key:l.pool?'pool':0,tile:l.D?LC[(l.at||0)+3]:0,fill:l.fill?+l.fill.toFixed(1):0})),fill:Array.from(FILL),fillc:Array.from(FILLC).map(v=>+v.toFixed(1))});
 /* The light for this frame, into LIGHT; false where it is not the one light's to give (the model off or not asked for,
    the map, the night), and the film's own tables or the battle's own light then stand as they did. */
 function oneResolve(S     ){
@@ -6081,7 +6159,7 @@ function oneResolve(S     ){
     the zodiacal light and the airglow make it at this hour, the sun's light less what the moon covers of it, and the
     moon's light by its distance and by the Earth's shadow on it */
  {const ST=window.CinderStars;
-  if(ST&&ST.model.on!==false&&sk.placed&&sk.t!=null){try{
+  if(ST&&ST.model.on!==false&&(sk.placed||sk.own)&&sk.t!=null){try{
    const mb=ST.moonAt(sk.lat,sk.lon,sk.t,h);
    spec.floor=ST.floorAt(sk.lat,sk.lon,sk.t,SL.air(spec.air),h).share;
    /* (what still comes from the sun's own place, and what comes round the moon's shadow from the lit air beyond it) */
@@ -6119,7 +6197,7 @@ function oneResolve(S     ){
   grade:Object.assign({},Lk.grade,{exposure:1,saturation:(Lk.grade&&Lk.grade.saturation!=null?Lk.grade.saturation:1)*ap.sat}),con:ap.con,clear:enc3(mul(Lg.hor)),lg:Lg,
   /* (In the flash) what a picture's value of one (as light) is, in cd/m2 on a white face: for the rods (FINAL_FS) */
   rodUnit:M.rods===false?0:1/(Lg.kE*Math.PI*e),
-  spec:{el:sk.el,az:sk.az,placed:sk.placed,vis,cover:cl.cover,tau:cl.tau,keepBeam:cl.keepBeam,body:Lg.body,lux:Lg.lux,Lbar:Lg.Lbar,Leye,moon:spec.moon&&spec.moon.illum,
+  spec:{el:sk.el,az:sk.az,placed:sk.placed,own:!!sk.own,vis,cover:cl.cover,tau:cl.tau,keepBeam:cl.keepBeam,body:Lg.body,lux:Lg.lux,Lbar:Lg.Lbar,Leye,moon:spec.moon&&spec.moon.illum,moonGain:spec.moon&&spec.moon.gain!=null?spec.moon.gain:1,
    moonEl:spec.moon?spec.moon.el:null,moonAz:spec.moon?spec.moon.az:null,lat:sk.lat,lon:sk.lon,t:sk.t,h}});
  LIGHT.tint=LIGHT.up.map((a     ,i     )=>a/Math.max(1e-9,a+LIGHT.sunCol[i]*sun[2]));
  SUN.x=-sun[0]/sun[2];SUN.y=-sun[1]/sun[2];
@@ -6296,7 +6374,7 @@ function sunMapDraw(){
  const scene=(M     ,men     ,texel     )=>{
   const dp=P.depth;gl.useProgram(dp.p);gl.uniformMatrix4fv(dp.u.uMVP,false,M);
   gl.bindVertexArray(ST.terrain .vao);terrainAll();
-  craterDraw();
+  craterDraw(true);
   /* (Headroom 7.9) every square: the sun sees the whole place */
   if(sq){for(const st of [SQS.stores .opaque,SQS.stores .tall,SQS.stores .decor])if(st.count){st.point(0);gl.drawArrays(gl.TRIANGLES,0,st.total);}if(SQS.tiers===true)sqFarAll();}
   else{const m     =ST.mesh;gl.bindVertexArray(m.vao);gl.drawArrays(gl.TRIANGLES,0,m.opaque+m.tall);if(m.decor)gl.drawArrays(gl.TRIANGLES,m.decorStart,m.decor);}
@@ -6311,6 +6389,7 @@ function sunMapDraw(){
   }
   /* (The rig) and the men in their skin, as the sun sees them */
   if(GL.rig)GL.rig.depth(M);
+  if(GL.guns)GL.guns.depth(M);
  };
  /* the whole place */
  /* (Lie of the land) and when the fine ground's squares drawn fine have changed (fineLod), as the eye draws them */
@@ -6365,7 +6444,7 @@ function flashMapInit(){
  try{
   FLASHMAP.pr={seg:C.program(gl,C.SEG_VS,SEGF_FS,'flashseg'),disc:C.program(gl,C.DISC_VS,DISCF_FS,'flashdisc')};
   const S=FLASHMAP.S,t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);
-  gl.texImage2D(gl.TEXTURE_2D,0,gl.DEPTH_COMPONENT24,3*S,2*S,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.DEPTH_COMPONENT24,4*S,4*S,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null);   // (By their own light 7.422) below and beside the six, the beams' (BEAMS.at)
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   gl.bindTexture(gl.TEXTURE_2D,null);
@@ -6417,10 +6496,78 @@ function flashMapDraw(){
   }
   /* (The rig) and the men in their skin, as the flash sees them */
   if(GL.rig)GL.rig.depth(M);
+  if(GL.guns)GL.guns.depth(M);
  }
  gl.disable(gl.SCISSOR_TEST);gl.disable(gl.POLYGON_OFFSET_FILL);
  gl.bindVertexArray(null);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
  FLASHMAP.on=true;FLASHMAP.far=F;FLASHMAP.stat=stat;
+}
+/* (By their own light 7.422) THE BEAMS' OWN SHADOWS (gl-core.ts beamShadow reads them). The four beams that matter most to the eye
+   (lights) each see the world through a lens as wide as the light they throw: a lamp in the hand to the edge of its spill, a
+   searchlight only its beam (a lens as wide as its spill would leave the beam a few texels), into a square of the flash's
+   texture, below and beside its six: two of 1,024 texels, two of 512. Drawn into it, of the squares of the world the lens
+   can see: the ground, the structures, the trunks and posts, the crowns, vehicles, cloth and men. */
+const BEAMS     ={find:7,looks:16,list:[],on:false,n:0,M:new Float32Array(64),T:new Float32Array(32),m:new Float32Array(16),box:null,near:.1,vis:null,tvis:null,far:null,keep:[],
+ at:[[0,1024,1024],[1024,1024,1024],[1536,0,512],[1536,512,512]],stats:{lenses:0,ms:0}};
+GL.beamMaps=BEAMS;
+const BOXF_FS=`#version 300 es
+precision highp float;
+void main(){}`;
+function beamLens(m     ,l     ,half     ,N     ,F     ){
+ const f=[l.dx,l.dy,l.dz],h=Math.hypot(f[0],f[1]),t=Math.tan(half),r=h>1e-3?[f[1]/h,-f[0]/h,0]:[1,0,0],u=[r[1]*f[2]-r[2]*f[1],r[2]*f[0]-r[0]*f[2],r[0]*f[1]-r[1]*f[0]];
+ const A=(F+N)/(F-N),B=-2*F*N/(F-N),d=(a     )=>a[0]*l.x+a[1]*l.y+a[2]*l.z;
+ for(let c=0;c<3;c++){m[c*4]=r[c]/t;m[c*4+1]=u[c]/t;m[c*4+2]=A*f[c];m[c*4+3]=f[c];}
+ m[12]=-d(r)/t;m[13]=-d(u)/t;m[14]=-A*d(f)+B;m[15]=-d(f);
+ return[A,B,t];
+}
+function beamMapsDraw(){
+ BEAMS.on=false;BEAMS.n=0;
+ const sq=SQ.on&&SQS.ready&&SQS.sim===sim,L=BEAMS.list,OM=CinderSim.Simulation.oneLightModel;
+ if(!L.length||!POV.on||!LIGHT.on||OM&&OM.flashShadows===false||!(sq||ST.mesh)||!sunMapInit()||!flashMapInit())return;
+ const t0=performance.now(),P     =SUNMAP.pr,Q     =FLASHMAP.pr,m=BEAMS.m;
+ if(!BEAMS.box){try{BEAMS.box=C.program(gl,C.BOX_VS,BOXF_FS,'beambox');}catch(e){BEAMS.box={p:null};}}
+ gl.bindFramebuffer(gl.FRAMEBUFFER,FLASHMAP.fb);
+ gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.depthMask(true);gl.clearDepth(1);gl.disable(gl.BLEND);gl.disable(gl.STENCIL_TEST);gl.disable(gl.CULL_FACE);
+ gl.enable(gl.SCISSOR_TEST);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1.5,3);
+ if(sq&&(!BEAMS.vis||BEAMS.vis.length!==SQS.vis .length)){BEAMS.vis=new Uint8Array(SQS.vis .length);BEAMS.far=new Uint8Array(SQS.vis .length);BEAMS.tvis=new Uint8Array(SQS.n);}
+ L.forEach((l     ,k     )=>{
+  const [x0,y0,S]=BEAMS.at[k],b=l.beam,La=b.L,big=b.I0>120000,N=l.ap?l.ap+.02:BEAMS.near;
+  const half=Math.min(.98,La.dip?.84:Math.max(La.out,big?0:La.rim*1.08)+.01),F=l.ap+Math.max(6,Math.min(big?900:160,Math.sqrt(b.I0/.05)));
+  const [A,B1,t]=beamLens(m,l,half,N,F);
+  BEAMS.M.set(m,k*16);BEAMS.T.set([x0,y0,S,2*t/S,(La.R||60)/1000*(l.ap?-.8:.8),A,B1,l.at/4],k*8);LC[l.at+3]=2+k;
+  gl.viewport(x0,y0,S,S);gl.scissor(x0,y0,S,S);gl.clear(gl.DEPTH_BUFFER_BIT);
+  const dp=P.depth;gl.useProgram(dp.p);gl.uniformMatrix4fv(dp.u.uMVP,false,m);
+  const inst=(p     ,st     ,vao     ,count     )=>{
+   const u=p.u;gl.useProgram(p.p);gl.uniformMatrix4fv(u.uMVP,false,m);
+   if(u.uViewport)gl.uniform2f(u.uViewport,S,S);if(u.uPxPerMetre)gl.uniform1f(u.uPxPerMetre,S/2/t);
+   if(u.uDpr)gl.uniform1f(u.uDpr,0);if(u.uPersp)gl.uniform1f(u.uPersp,1);if(u.uNearW)gl.uniform1f(u.uNearW,N);
+   if(st){const n=sqRuns(st,BEAMS.vis);for(let i=0;i<n;i++){const c=SQ_RUNS[2*i+1];if(c){st.point(SQ_RUNS[2*i]);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,c);}}}
+   else{gl.bindVertexArray(vao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,count);}
+  };
+  if(sq){
+   sqPlanes(m,S,S);const V=BEAMS.vis,G=BEAMS.tvis,tb=ST.terrain&&ST.terrain.sqBox;
+   for(let s=0;s<SQS.n;s++){const on=sqSeen(SQS.box,s*6);V[s]=on?1:0;BEAMS.far[s]=on&&SQS.tiers===true&&SQS.full [s]!==1?1:0;G[s]=tb?sqSeen(tb,s*6)?1:0:1;}
+   V[SQS.n]=1;
+   const T     =ST.terrain;gl.bindVertexArray(T.vao);
+   if(T.sqStart){const f=T.anyFine?T.fine:null,L2=T.lod;for(let s=0;s<SQS.n;s++){if(!G[s])continue;const z=f&&f[s]&&L2[s],st=z?T.fS[s]:T.sqStart[s],n=z?T.fC[s]:T.sqCount[s];if(n)gl.drawElements(gl.TRIANGLES,n,gl.UNSIGNED_INT,st*4);}}
+   else gl.drawElements(gl.TRIANGLES,T.count,gl.UNSIGNED_INT,0);
+   for(const st of [SQS.stores .opaque,SQS.stores .tall,SQS.stores .decor])if(st.count)sqTris(st,V);
+   if(SQS.tiers===true)sqTris(SQS.stores .far,BEAMS.far);
+   if(SQS.stores .seg.count)inst(Q.seg,SQS.stores .seg,null,0);
+   if(SQS.stores .disc.count)inst(Q.disc,SQS.stores .disc,null,0);
+  }else{const M     =ST.mesh;gl.bindVertexArray(ST.terrain .vao);terrainAll();gl.bindVertexArray(M.vao);gl.drawArrays(gl.TRIANGLES,0,M.opaque+M.tall);if(M.decor)gl.drawArrays(gl.TRIANGLES,M.decorStart,M.decor);
+   if(B.segStatic.count)inst(Q.seg,null,VAO.segStatic,B.segStatic.count);if(B.discStatic.count)inst(Q.disc,null,VAO.discStatic,B.discStatic.count);}
+  if(BEAMS.box.p&&B.box.count){gl.useProgram(BEAMS.box.p);gl.uniformMatrix4fv(BEAMS.box.u.uMVP,false,m);gl.bindVertexArray(VAO.box);gl.drawElementsInstanced(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0,B.box.count);}
+  if(TRI.n){gl.useProgram(dp.p);gl.uniformMatrix4fv(dp.u.uMVP,false,m);gl.bindVertexArray(TRI.vao);TRI.draw();}
+  if(B.seg.count)inst(Q.seg,null,VAO.seg,B.seg.count);
+  if(B.disc.count)inst(Q.disc,null,VAO.disc,B.disc.count);
+  if(GL.rig)GL.rig.depth(m);
+  if(GL.guns)GL.guns.depth(m);
+  BEAMS.n++;
+ });
+ gl.disable(gl.SCISSOR_TEST);gl.disable(gl.POLYGON_OFFSET_FILL);
+ gl.bindVertexArray(null);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+ BEAMS.on=BEAMS.n>0;BEAMS.stats.lenses=BEAMS.n;BEAMS.stats.ms=performance.now()-t0;
 }
 /* (In his hands 7.370) THE COCKPIT'S PROBE (gl-core.ts PROBE_GLSL reads it). A camera in a cockpit (GL.camShot's
    cam.inside) has what her glass and his visor give back drawn first: round a point between his face and his panel
@@ -6479,6 +6626,7 @@ function probeDraw(spec     ){
    drawInst(PR.disc,VAO.disc,B.disc,4,false);
    if(TRI.n){const mp=PR.mesh;gl.useProgram(mp.p);setCommon(mp,true);gl.uniform1f(mp.u.uAlpha,1);gl.bindVertexArray(TRI.vao);TRI.draw();}
    if(GL.rig&&GL.rig.colour)GL.rig.colour(M);
+   if(GL.guns)GL.guns.colour(M);
    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(true);
    if(spec.opaque)spec.opaque();
    /* her displays' and lamps' light, over what they are on */
@@ -6848,7 +6996,26 @@ uniform vec4 uG;                 // exposure, saturation, bloom, vignette
 uniform vec3 uLift;uniform vec3 uGamma;uniform vec3 uGain;
 uniform vec4 uOne;                // the one light on, the share of the veil's sum that is the eye's glare, the contrast
 uniform vec4 uRod;                // (In the flash) cd/m2 of a value of one as light (0: no rods), unused
+/* (As dark as it is 7.421) the player's own eye (eye-fx.ts): its map by patches of the view (the logarithm of what the picture is
+   multiplied by; an after-image's light; what it is used to), and the picture a quarter the size, for the detail that goes
+   in the dark (behind an image tube: smaller again, for its halo) */
+uniform sampler2D uEyeMap;uniform sampler2D uSoft;
+uniform vec4 uEyeM;               // on; seconds; degrees a pixel; the dark's grain, of the picture's white
+uniform vec4 uTube;               // on; its grain; its halo; the most of its light, of the mean of its glass
+uniform vec3 uTubeC;              // its phosphor's colour, luminance one
+uniform float uSoftMost;
 out vec4 outColor;
+/* chance without a pattern (O'Neill 2014's generator, one round to a number): a grain of about unit spread, new at every
+   sixtieth of a second */
+uint eyePcg(uint v){uint s=v*747796405u+2891336453u,w=((s>>((s>>28u)+4u))^s)*277803737u;return (w>>22u)^w;}
+float eyeHash(vec2 p,uint k){return float(eyePcg(uint(int(p.x))+eyePcg(uint(int(p.y))+eyePcg(k+uint(int(uEyeM.y*60.)))))>>8u)*5.9604645e-8;}
+float eyeGrain(vec2 p){return (eyeHash(p,7u)+eyeHash(p,1009u)+eyeHash(p,2003u)-1.5)*2.;}
+/* the map read through a cubic B-spline, by four looks between its patches: no patch has an edge */
+vec4 eyeAt(vec2 uv){
+ vec2 n=vec2(textureSize(uEyeMap,0)),p=uv*n-.5,i=floor(p),f=p-i,g=1.-f;
+ vec2 w0=g*g*g/6.,w1=(4.-6.*f*f+3.*f*f*f)/6.,w3=f*f*f/6.,w2=1.-w0-w1-w3,a=w0+w1,b=w2+w3,A=(i-.5+w1/a)/n,B=(i+1.5+w3/b)/n;
+ return mix(mix(texture(uEyeMap,vec2(A.x,A.y)),texture(uEyeMap,vec2(B.x,A.y)),b.x),mix(texture(uEyeMap,vec2(A.x,B.y)),texture(uEyeMap,vec2(B.x,B.y)),b.x),b.y);
+}
 vec3 tone(vec3 x){vec3 t=vec3(.6);return mix(x,t+(1.-t)*(1.-exp(-(x-t)/(1.-t))),step(t,x));}
 /* (the rods' night: RODS_GLSL, above the sky's shader) */
 ${RODS_GLSL}
@@ -6858,9 +7025,47 @@ void main(){
     taken again */
  /* (Towers 7.190) a point light's core is the cones' (its image on the eye is a point however faint, and a red one shows
     its colour at its threshold): where the picture's alpha is nought (towers-fx.js writes it so under a lamp's core, and
-    nothing else does) the rods' mix is not taken */
+    nothing else does) the rods' mix is not taken. (Sparks) So with a spark and the ground it lights, by degrees below a quarter */
  vec4 im=texture(uImg,vUv);
- if(uOne.x>.5){vec3 lin=pow(max(im.rgb,0.),vec3(2.2))+texture(uBloom,vUv).rgb*uOne.y;c=pow(im.a<.02?lin:rods(lin),vec3(.4545))*uG.x;}
+ /* (Sparks) a spark and the ground it lights: from the one to the other by degrees */
+ float dim=0.,own=clamp((im.a-.02)/.23,0.,1.);
+ if(uOne.x>.5){
+  vec3 lin=pow(max(im.rgb,0.),vec3(2.2)),veil=texture(uBloom,vUv).rgb*uOne.y;
+  if(uTube.x>.5){
+   /* through an image tube: every light one colour, red and the near infrared more than blue; lifted by the tube's gain
+      as its automatic brightness has it, to no more than its glass can give; a lamp's halo; and the grain of the photons,
+      more of it the darker the thing (its square root's law) */
+   vec4 ey=eyeAt(vUv);
+   vec3 w=vec3(.45,.45,.1);
+   /* (a lamp's halo: what its light knocks loose in the tube flies back off the plate behind and lands round it, in a disc of
+      one width whatever the lamp is: uSoftMost, of the picture's height) */
+   vec3 hb=min(texture(uSoft,vUv).rgb,vec3(6e4));{vec2 sz=vec2(textureSize(uImg,0)),ha=uSoftMost*vec2(sz.y/sz.x,1.);
+    for(int i=0;i<18;i++){float o=i<12?.88:.45,a=i<12?float(i)*.5235988:float(i)*1.0471976+.26;hb+=min(texture(uSoft,vUv+vec2(cos(a),sin(a))*ha*o).rgb,vec3(6e4));}hb/=19.;}
+   float l=max(dot(lin+veil*.5,w),0.)+dot(hb,w)*uTube.z;
+   float E=l*uRod.x*20.94,am=uEyeM.z*60.;     // the light on the thing (lux) as a ground of .15 would have it; minutes of arc a pixel
+   l*=max(0.,1.+min(2.,uTube.y/(am*sqrt(max(E,1e-9))))*eyeGrain(gl_FragCoord.xy));
+   float v=l*exp(ey.r),m=max(uTube.w,1e-3);v=m*(1.-exp(-v/m));
+   /* and now and then a spark in it, an ion's */
+   v+=step(.999985,eyeHash(floor(gl_FragCoord.xy*.5),4001u))*m*.6;
+   c=pow(max(uTubeC*v,vec3(0.)),vec3(.4545));
+  }else if(uEyeM.x>.001){
+   vec4 ey=eyeAt(vUv);
+   float L=dot(lin+veil,vec3(.2126,.7152,.0722))*uRod.x,ll=log(max(L,1e-7))/2.302585;
+   /* The veil takes away what it takes away, but as a thing it is hardly seen until it is the brightest thing there: it lies
+      still on the eye and has no edge, and an eye does not notice such light (Troxler 1804). So it is drawn whole near the
+      lamp and falls out of the picture where it is less than what the eye is used to (EST: half at a twelfth of white) */
+   {float vs=dot(veil,vec3(.2126,.7152,.0722))*exp(ey.r);veil*=mix(1.,vs/(vs+.08),uEyeM.x);}
+   /* the finest thing the eye tells there: half a cycle, in pixels (Ward's fit to Shlaer: cycles a degree) */
+   float hc=.5/max(17.25*atan(1.4*ll+.35)+25.72,.6)/uEyeM.z,sf=clamp((hc-.8)/6.,0.,uSoftMost);
+   if(sf>0.)lin=mix(lin,min(texture(uSoft,vUv).rgb,lin*4.+1e-9+texture(uSoft,vUv).rgb*.5),sf);
+   lin+=veil;
+   lin=mix(lin,rods(lin),own);
+   dim=1.-smoothstep(-3.,-.5,ll);
+   /* (what the cones see at the eye's centre, the moon's face, a lamp's heart, a bright star, is drawn as the centre has it
+      already, whatever the rest of the eye is used to) */
+   c=pow(max(lin*mix(1.,exp(ey.r),own)+vec3(.8,.9,1.15)*ey.g,vec3(0.)),vec3(.4545))*uG.x;
+  }else{lin+=veil;c=pow(mix(lin,rods(lin),own),vec3(.4545))*uG.x;}
+ }
  else c=texture(uImg,vUv).rgb*uG.x+texture(uBloom,vUv).rgb*uG.z;
  c=tone(max(c,0.));
  /* (One light) the contrast a screen needs, about a mid grey (0.46 is 18 per cent of white) */
@@ -6869,6 +7074,7 @@ void main(){
  float l=dot(c,vec3(.2126,.7152,.0722));
  c=mix(vec3(l),c,uG.y);
  vec2 q=vUv-.5;c*=1.-uG.w*pow(dot(q,q)*2.,1.5);
+ if(dim>0.)c=max(c+(eyeGrain(floor(gl_FragCoord.xy*.5))*.7+eyeGrain(gl_FragCoord.xy)*.5)*uEyeM.w*dim,0.);
  c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.;
  outColor=vec4(clamp(c,0.,1.),1.);
 }`;
@@ -6890,11 +7096,15 @@ void main(){outColor=vec4((rd(vec2(-1.,-1.))+rd(vec2(1.,-1.))+rd(vec2(-1.,1.))+r
 const GUP_FS=`#version 300 es
 precision highp float;
 in vec2 vUv;
-uniform sampler2D uImg;uniform sampler2D uUp;uniform vec2 uTexel;
+uniform sampler2D uImg;uniform sampler2D uUp;uniform vec2 uTexel;uniform float uUpK;
 out vec4 outColor;
 void main(){
- vec3 a=texture(uUp,vUv+uTexel*vec2(-.5,-.5)).rgb+texture(uUp,vUv+uTexel*vec2(.5,-.5)).rgb+texture(uUp,vUv+uTexel*vec2(-.5,.5)).rgb+texture(uUp,vUv+uTexel*vec2(.5,.5)).rgb;
- outColor=vec4(texture(uImg,vUv).rgb+a*.25,1.);
+ /* (As dark as it is 7.421) nine looks in a tent, not four: by night the veil of one lamp is most of the picture, and four left the
+    widest rings square */
+ vec3 a=texture(uUp,vUv).rgb*.25;
+ a+=(texture(uUp,vUv+uTexel*vec2(-1.,0.)).rgb+texture(uUp,vUv+uTexel*vec2(1.,0.)).rgb+texture(uUp,vUv+uTexel*vec2(0.,-1.)).rgb+texture(uUp,vUv+uTexel*vec2(0.,1.)).rgb)*.125;
+ a+=(texture(uUp,vUv+uTexel*vec2(-1.,-1.)).rgb+texture(uUp,vUv+uTexel*vec2(1.,-1.)).rgb+texture(uUp,vUv+uTexel*vec2(-1.,1.)).rgb+texture(uUp,vUv+uTexel*vec2(1.,1.)).rgb)*.0625;
+ outColor=vec4(texture(uImg,vUv).rgb+a*uUpK,1.);
 }`;
 const GLARE_FS=`#version 300 es
 precision highp float;
@@ -6970,7 +7180,8 @@ function postTarget(w     ,h     ){
  if(half){
   POST.pyr=[];let pw=Math.max(1,w>>2),ph=Math.max(1,h>>2);
   const fbOf=(t     )=>{const fb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);return fb;};
-  for(let i=0;i<6&&pw>=4&&ph>=4;i++){const y     ={w:pw,h:ph,dn:postTex(pw,ph),up:postTex(pw,ph)};y.dfb=fbOf(y.dn);y.ufb=fbOf(y.up);POST.pyr .push(y);pw>>=1;ph>>=1;}
+  /* (As dark as it is 7.421) two octaves more: the law runs on past twenty degrees, and in the dark that far veil is what is seen */
+  for(let i=0;i<8&&pw>=3&&ph>=2;i++){const y     ={w:pw,h:ph,dn:postTex(pw,ph),up:postTex(pw,ph)};y.dfb=fbOf(y.dn);y.ufb=fbOf(y.up);POST.pyr .push(y);pw=(pw+1)>>1;ph=(ph+1)>>1;}
  }
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
  POST.w=w;POST.h=h;
@@ -7005,10 +7216,12 @@ function oneGlare(pass     ,w     ,h     ){
  if(!P.gdown||!P.gup||!Y||!Y.length||POST.type!==gl.HALF_FLOAT)return null;
  pass(P.gdown,Y[0].dfb,Y[0].w,Y[0].h,POST.tex,(u     )=>{gl.uniform2f(u.uTexel,1/w,1/h);gl.uniform1f(u.uDec,1);});
  for(let i=1;i<Y.length;i++)pass(P.gdown,Y[i].dfb,Y[i].w,Y[i].h,Y[i-1].dn,(u     )=>{gl.uniform2f(u.uTexel,.5/Y[i-1].w,.5/Y[i-1].h);gl.uniform1f(u.uDec,0);});
+ /* (As dark as it is 7.421) the two widest octaves are the night's: by day a veil so far from its light is under anything seen */
+ const far=GL.eyeFx?GL.eyeFx.much(LIGHT):0;
  let acc=Y[Y.length-1].dn,top=Y[Y.length-1].dfb;
  for(let i=Y.length-2;i>=0;i--){
   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,acc);gl.activeTexture(gl.TEXTURE0);
-  pass(P.gup,Y[i].ufb,Y[i].w,Y[i].h,Y[i].dn,(u     )=>{gl.uniform1i(u.uUp,1);gl.uniform2f(u.uTexel,1/Y[i+1].w,1/Y[i+1].h);});
+  pass(P.gup,Y[i].ufb,Y[i].w,Y[i].h,Y[i].dn,(u     )=>{gl.uniform1i(u.uUp,1);gl.uniform1f(u.uUpK,i===5?far:1);gl.uniform2f(u.uTexel,1/Y[i+1].w,1/Y[i+1].h);});
   acc=Y[i].up;top=Y[i].ufb;
  }
  const c=POV.cam;
@@ -7045,20 +7258,29 @@ function postFinish(){
  const exp=(G.exposure??1)/LIGHT.k;
  const pass=(prog     ,fb     ,vw     ,vh     ,tex     ,set     )=>{gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.viewport(0,0,vw,vh);gl.useProgram(prog.p);gl.bindTexture(gl.TEXTURE_2D,tex);gl.uniform1i(prog.u.uImg,0);set(prog.u);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);};
  const veil=LIGHT.one?oneGlare(pass,w,h):null;
+ /* (As dark as it is 7.421) the player's own eye, measured from this picture and its veil (eye-fx.ts); null: exposed as it was drawn */
+ let eye     =null;if(LIGHT.one&&GL.eyeFx){try{eye=GL.eyeFx.step(POST,LIGHT,veil);}catch(e){if(!GL.eyeFx.MODEL.said){GL.eyeFx.MODEL.said=true;GL.eyeFx.MODEL.on=false;console.warn('Cinderline GL: the player\'s own eye failed and is off.',e);}}
+  gl.bindVertexArray(POST.vao);}
+ const tb=eye&&eye.tube;
  if(!LIGHT.one){
   pass(P.bright,POST.bfb[0],POST.bw,POST.bh,POST.tex,(u     )=>{gl.uniform2f(u.uTexel,1/w,1/h);gl.uniform1f(u.uExp,exp);});
   pass(P.blur,POST.bfb[1],POST.bw,POST.bh,POST.btex[0],(u     )=>gl.uniform2f(u.uDir,1/POST.bw,0));
   pass(P.blur,POST.bfb[0],POST.bw,POST.bh,POST.btex[1],(u     )=>gl.uniform2f(u.uDir,0,1/POST.bh));
  }
- gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,veil||POST.btex[0]);gl.activeTexture(gl.TEXTURE0);
+ gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,veil||POST.btex[0]);
+ gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,eye?eye.map:POST.btex[0]);gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,eye?(tb?eye.halo:eye.soft):POST.btex[0]);gl.activeTexture(gl.TEXTURE0);
  pass(P.final,null,w,h,POST.tex,(u     )=>{
   gl.uniform1i(u.uBloom,1);
-  if(u.uOne)gl.uniform4f(u.uOne,LIGHT.one?1:0,veil?.0133:0,LIGHT.one?LIGHT.con||1:1,0);
+  if(u.uEyeMap)gl.uniform1i(u.uEyeMap,2);if(u.uSoft)gl.uniform1i(u.uSoft,3);
+  if(u.uEyeM)gl.uniform4f(u.uEyeM,eye?eye.tube?1:eye.much:0,dT()%1000,eye?eye.deg:.08,eye?GL.eyeFx.MODEL.grain/255*eye.much:0);
+  if(u.uSoftMost)gl.uniform1f(u.uSoftMost,eye?tb?eye.wide:GL.eyeFx.MODEL.soft*eye.much:0);
+  if(u.uTube)gl.uniform4f(u.uTube,tb?1:0,tb?eye.noise:0,tb?tb.halo:0,tb?tb.most*.11:0);if(u.uTubeC&&tb)gl.uniform3fv(u.uTubeC,tb.col);
+  if(u.uOne)gl.uniform4f(u.uOne,LIGHT.one?1:0,veil?.0133:0,tb?1:LIGHT.one?LIGHT.con||1:1,0);
   if(u.uRod)gl.uniform4f(u.uRod,LIGHT.one&&LIGHT.rodUnit>0?LIGHT.rodUnit:0,0,0,0);
-  gl.uniform4f(u.uG,exp,G.saturation??1,G.bloom??.12,G.vignette??.16);
+  gl.uniform4f(u.uG,exp,tb?1:G.saturation??1,G.bloom??.12,tb?0:G.vignette??.16);
   gl.uniform3fv(u.uLift,G.lift||[0,0,0]);gl.uniform3fv(u.uGamma,G.gamma||[1,1,1]);gl.uniform3fv(u.uGain,G.gain||[1,1,1]);
  });
- gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,null);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,null);
+ for(const k of [3,2,1,0]){gl.activeTexture(gl.TEXTURE0+k);gl.bindTexture(gl.TEXTURE_2D,null);}
  gl.enable(gl.DEPTH_TEST);gl.depthMask(true);
  gl.bindVertexArray(null);
 }
@@ -7172,13 +7394,15 @@ function bodyStance(u     )              {
 function motionOf(u     ,stance     ,aim     ,moving     ,x     ,y     ,trunk     ,now     ,carry     ){
  let m=MOTION.get(u);
  const b=buildOf(u);
- if(!m||m.sim!==sim){
+ /* (Already fought 7.407) and a man whose clock has gone back (a fought battle wound back) starts afresh, as one just seen */
+ if(!m||m.sim!==sim||now<m.t-.1){
   m={sim,stance,aim,stride:moving?1:0,t:now,sv:0,av:0,gp:(u.id*.37)%1,px:x,py:y,pa:trunk,
-   rk:0,rkv:0,rr:0,rrv:0,rb:0,rbv:0,shot:u.shotAt,vx:0,vy:0,
+   rk:0,rkv:0,rr:0,rrv:0,rb:0,rbv:0,kb:null,shot:u.shotAt,vx:0,vy:0,
    life:stance,    // (From life 7.336) the stance he last rested at (0 standing, 1 on a knee, 2 flat): from-life.ts between
    hurry:u._pq!=null?u._pq:1,   // how hurried the change of posture he is making is (locomotion.ts u._pq), followed
    heelL:0,heelR:0,             // how far up each heel is, rad (ragdoll.ts plantFeet), for his boots
    sd:null                 ,across:0,rec:false,   // (Square hips 7.398) the way he steps in his legs' frame, its sideways share; drawn from the recording
+   dl:0,   // (Already fought 7.407) how much ground a whole stride of his covers as he goes now (farMan)
    far:false,farT:0,farS:1e9,farAt:null               ,   // (Steps across 7.401) his way further across his chest than the recorded steps go (draw-tween.ts farStep)
    xf:{rec:false,at:-1,t0:0,T:0,P:new Float32Array(RD.JOINTS*3),D:new Float32Array(RD.JOINTS*3),F:new Float64Array(6),Z:new Float64Array(2)},   // (Steps across 7.401) his body let go from where it was drawn at a hand-over (ragdoll.ts handOverPose)
    hold:{on:false,at:-1,lx:0,ly:0,lz:0,rx:0,ry:0,rz:0,rd:[0,0],yaw:[0,0],off:0,air:0,dip:0,   // (Planted 7.400) his gait's feet held where they came down (ragdoll.ts holdFeet): his
@@ -7237,7 +7461,7 @@ function motionOf(u     ,stance     ,aim     ,moving     ,x     ,y     ,trunk   
  if(GT){const sw=Math.max(0,dt)*(1-GT.duty)/HO.swing,Hd=m.hold;
   gi=moving?Math.max(d/D,Math.min(Math.min(turn,1)*GT.duty/HO.turn,sw)):Hd&&Hd.on&&(Hd.air||Hd.off>HO.settle*(b&&b.h||1))?sw:0;}
  else gi=(d+Math.min(turn,1)*.16)/D;
- m.gp=(m.gp+gi)%1;
+ m.gp=(m.gp+gi)%1;m.dl=D;
  /* The shot. */
  if(u.shotAt!=null&&u.shotAt!==m.shot){
   m.shot=u.shotAt;
@@ -7250,20 +7474,24 @@ function motionOf(u     ,stance     ,aim     ,moving     ,x     ,y     ,trunk   
       weapon's pitch, and the battle aims him along it): the drawing added its own on top, so seen from outside his
       muzzle rose twice as far as any other man's. The butt's push and his body's are the drawing's alone, and stay. */
    const own=!!(u.possessed&&u.ctrl);
-   if(K){m.rkv+=K.kick;if(!own)m.rrv+=K.rise;m.rbv+=K.shove;const sp=m.sp||(m.sp=[0,0,0,0,0,0]);sp[0]=K.fw;sp[1]=K.fz;sp[2]=K.rw;sp[3]=K.rz;sp[4]=K.sw;sp[5]=K.sz;}
+   /* (Openings) as it comes to him: some with the shot, the rest as the working parts strike home (kick.ts knocksOf) */
+   if(K){CinderKick.take(m.kb||(m.kb=CinderKick.body()),K,u.shotAt,own?0:1);m.rkv=m.rrv=m.rbv=0;}
    else{
     const [k,r,s]=recoilOf(u),prone=u.posture==='prone',bip=prone&&RD.gunOf(u.weapon,u.weaponId).bipod;
     const body=prone?.3:u.posture==='crouch'?.7:1;
     m.rkv+=k*(bip?.6:1);if(!own)m.rrv+=r*(bip?.45:prone?.8:1)*(.85+((u.id*7+Math.floor(now*50))%10)*.03);m.rbv+=s*body;
-    m.sp=null;
+    m.kb=null;
    }
    ejectBrass(u);
   }
  }
- const SP=m.sp,RS=RECOIL_SPRING;
- if(m.rk||m.rkv)springStep(m,'rk','rkv',SP?SP[0]:RS.kick[0],SP?SP[1]:RS.kick[1],dt);
- if(m.rr||m.rrv)springStep(m,'rr','rrv',SP?SP[2]:RS.rise[0],SP?SP[3]:RS.rise[1],dt);
- if(m.rb||m.rbv)springStep(m,'rb','rbv',SP?SP[4]:RS.shove[0],SP?SP[5]:RS.shove[1],dt);
+ const RS=RECOIL_SPRING;
+ if(m.kb){if(!m.kb.still){const X=CinderKick.carry(m.kb,now).x;m.rk=X[0];m.rr=X[1];m.rb=X[2];}}
+ else{
+  if(m.rk||m.rkv)springStep(m,'rk','rkv',RS.kick[0],RS.kick[1],dt);
+  if(m.rr||m.rrv)springStep(m,'rr','rrv',RS.rise[0],RS.rise[1],dt);
+  if(m.rb||m.rbv)springStep(m,'rb','rbv',RS.shove[0],RS.shove[1],dt);
+ }
  gunWeight(m,u,carry,trunk0,trunk,gp0,m.gp,dt);
  return m;
 }
@@ -7486,7 +7714,7 @@ function bodyOnPose(out     ,tb     ,slung         ){
 }
 /* Hands 6.7.2: the battle's hands (hands.js), when the drawing is to read them; and the act drawn last, for kitOnHim. */
 function HANDS_S(){const S=window.CinderSim&&CinderSim.Simulation;return S&&S.handlingPoseModel&&S.handlingPoseModel.on&&S.handsPoseAt?S:null;}
-const HANDS_NOW={u:null,H:null,gone:false};
+const HANDS_NOW     ={u:null,H:null,gone:false,carry:null};
 /* ---- Kit 6.7.3 (kit-draw.js, S.kitPoseModel): what he carries, where he carries it ---------------------------------
 
    Every item the battle lists for him (S.kitOf) on his drawn body: the pouches with their magazines (one fewer showing
@@ -7557,7 +7785,7 @@ function kitPx(x     ,y     ,z     ){
  return POV.focalPx/Math.max(.3,Math.hypot(x-POV.eye.x,y-POV.eye.y,z-POV.eye.z));
 }
 /* The men and bodies a hand is going into: their drawn joints kept, for the next picture's reach. */
-const KIT_WANT=new Set(),KIT_POSE=new Map(),KIT_O     ={px:0,act:null,pack:false,front:0,back:0,fit:null},KIT_T={ms:0,men:0};
+const KIT_WANT=new Set(),KIT_POSE=new Map(),KIT_O     ={px:0,act:null,pack:false,front:0,back:0,fit:null,skin:false},KIT_T={ms:0,men:0};
 /* (Where it hangs 7.208) HIS OUTFIT'S GEOMETRY (outfit.ts S.outfitGeom: his belt, his carrier's faces, his pack's, each place on
    them), kept on his dress while his trunk, its length to a centimetre, his pack and his belt are what they were */
 function fitOf(u     ,d     ,p     ){
@@ -7637,9 +7865,10 @@ function kitItems(u     ,p     ,H     ){
   KIT_O.front=TR&&KMm&&KMm.carrierFront!=null?(TR.vest?TR.vest.front:TR.front)-KMm.carrierFront:0;
   KIT_O.back=TR&&KMm&&KMm.pack&&KMm.pack.trunk!=null?(TR.vest?TR.vest.back:TR.back)-KMm.pack.trunk:0;
   /* (Where it hangs 7.208) his outfit's places: everything on him where it is worn */
-  KIT_O.fit=fitOf(u,d,p);}
+  KIT_O.fit=fitOf(u,d,p);KIT_O.skin=!!(d&&d.inSkin);}
  K.drawMan(u,p,M,KIT_PUT,KIT_O);
  if(ai)K.drawAct(u,p,M,KIT_PUT,ai,HANDS_NOW.u===u&&HANDS_NOW.gone);
+ if(GL.lampsOn)GL.lampsOn(u,p,M,KIT_O.fit,HANDS_NOW.u===u?HANDS_NOW.carry:null);   // (By their own light 7.422) his lamps
  kitKeep(u,p);
  KIT_T.ms+=performance.now()-t0;KIT_T.men++;
 }
@@ -8213,7 +8442,7 @@ function poseLiving(u     ,out     )     {
     (hands.js, S.handlingPoseModel) the carry is the battle's (S.carryOf): on the sights or at the high ready, never
     mid-act (no more aiming while he changes a magazine). */
  const HS=HANDS_S(),H=HS?HS.handsPoseAt(sim,u,now):null,carry=HS?HS.carryOf(sim,u,now):null;
- HANDS_NOW.u=u;HANDS_NOW.H=H;HANDS_NOW.gone=kitGunGone(u,H,carry);
+ HANDS_NOW.u=u;HANDS_NOW.H=H;HANDS_NOW.gone=kitGunGone(u,H,carry);HANDS_NOW.carry=carry;
  const aiming=carry?carry==='aim'||carry==='high':since<1.4||!!u.aimTarget||!!u.weaponUp;
  const m=motionOf(u,STANCE[SPD.on?pst:u.posture]??0,aiming?1:0,moving,x,y,trunk,now,carry);
  /* The legs go the way he is going, read from his drawn velocity, filtered, with a band either side of the
@@ -8317,7 +8546,8 @@ function poseLiving(u     ,out     )     {
   clearLiving(u,out,m,carry,r>=RM.high,trunk,x,y,now);   // (Clearance 7.127) nothing through anything
   handLiving(out,m,trunk,g);   // (Rush 7.132) a hand to the ground
   if(m.stance>1)drapeOnGround(out,g,Math.min(1,m.stance-1));
-  handsLiving(u,out,m,trunk,now,carry,false,x,y,g,r>=RM.high);   // (From life 7.336) a change of hold is a reach
+  const torch=!!(u.lampHeld&&GL.lampArm&&GL.lampArm(u,out,kitJ(),trunk,carry));   // (By their own light 7.422) a torch held out in his left hand (lamp-draw.ts)
+  handsLiving(u,out,m,trunk,now,torch?carry+' torch':carry,false,x,y,g,r>=RM.high);   // (From life 7.336) a change of hold is a reach
   feetDrawn(out,m,now);
   return g;
  }
@@ -8362,7 +8592,7 @@ function poseLiving(u     ,out     )     {
 function movesOf(u     ,A     ,m     ,body     ,feet     ,now     ){
  const MV=window.CinderMoves;
  A.feetWere=null;
- if(!MV||!MV.K.on||GL.moves===false||!body||feet||u.board||u.swimming||(m.stance||0)>=.999)return null;
+ if(!MV||!MV.K.on||GL.moves===false||FAR_GAIT||!body||feet||u.board||u.swimming||(m.stance||0)>=.999)return null;   // (FAR_GAIT: a man far off, farMan)
  /* (Steps across 7.401) his way further across his chest than the recorded steps go: the gait steps him across, his hips
     with his chest (draw-tween.ts farStep). The recording is not asked; it takes him again from where his feet are */
  if(TW&&TW.farStep&&TW.farStep(m,A.facing,now))return null;
@@ -8374,6 +8604,7 @@ function movesOf(u     ,A     ,m     ,body     ,feet     ,now     ){
  }
  return MV.drive(u,A,now);
 }
+let FAR_GAIT=false;
 /* (Steps across 7.401) a man's feet as the gait drew them the picture before (world, metres) and whether each was down */
 const FEET_WERE={lx:0,ly:0,lz:0,rx:0,ry:0,rz:0,dl:true,dr:true,gp:0};
 /* Each joint of a body lying at g raised or lowered by the ground under it, w of the way (0 standing, 1 lying). Held to
@@ -8993,7 +9224,7 @@ function dressOf(u     ,dead     ){
  /* (Where it hangs 7.208) HIS BELT (outfit.ts S.beltOf): a padded battle belt under a plate carrier, a web belt otherwise, none on a
     man of no army's kit; its colour his carrier's a shade darker (his pouches' with no carrier; on the Lab's suit, dark grey) */
  {const SS=CinderSim.Simulation,bk=SS.beltOf&&!u.mech?SS.beltOf(u,sim):null;
-  d.beltKind=bk;d.belt=!bk?null:d.metal?sh(col('#3a3f44')):d.vest?C.shadePacked(d.vest,.8):d.pouch||sh(base.pouch);d.bpal=null;d.bshape=null;d.fit=null;}
+  d.beltKind=bk;d.belt=!bk?null:d.metal?sh(col('#3a3f44')):d.vest?C.shadePacked(d.vest,.8):d.pouch||sh(base.pouch);d.bpal=null;d.bshape=null;d.fit=null;d.inSkin=false;}
  DRESS.set(u,d);if(SPD.on)dressParts(u,dead,role,lead,d);return d;
 }
 /* The kit, from the frame of his trunk: `up` along the spine, `left` across the shoulders, `fwd` out of
@@ -9082,8 +9313,13 @@ function beltSolid(p     ,K     ,G     ,fx     ,fy     ,fz     ,lx     ,ly     ,
  const O=BELT_O,pi=J.pelvis*3;
  O.pel[0]=p[pi];O.pel[1]=p[pi+1];O.pel[2]=p[pi+2];O.f[0]=fx;O.f[1]=fy;O.f[2]=fz;O.l[0]=lx;O.l[1]=ly;O.l[2]=lz;O.u[0]=ux;O.u[1]=uy;O.u[2]=uz;
  O.cols=K.bpal;
- if(!K.bshape||K.bshape.G!==G)K.bshape={G,s:CMS.beltShape(G)};
- O.shape=K.bshape.s;
+ /* (Already fought 7.407) it lies on his trunk at a set share of its length, where his trunk is as thick whatever that length (outfit.ts cols): as he bends, a
+    centimetre shorter or longer from one picture to the next, it is the same belt a millimetre lower or higher. It was made anew each time.
+    Only where the bar of his hips reaches up to it (in a trunk drawn far shorter than he is) is its shape another */
+ let b=K.bshape;const free=G.hips/2<=G.bU-G.hipU;
+ if(!b||b.G!==G&&!(free&&b.free&&b.T===G.T&&b.hips===G.hips&&b.belt===G.belt))b=K.bshape={G,T:G.T,hips:G.hips,belt:G.belt,free,bU:G.bU,s:CMS.beltShape(G)};
+ const up=b.G===G?0:G.bU-b.bU;if(up){O.pel[0]+=ux*up;O.pel[1]+=uy*up;O.pel[2]+=uz*up;}
+ O.shape=b.s;
  return CMS.belt(API,O)>=0;
 }
 function carrierSolid(p     ,K     ,VS     ,TRV     ,tl     ,fx     ,fy     ,fz     ,lx     ,ly     ,lz     ,ux     ,uy     ,uz     ){
@@ -9099,7 +9335,7 @@ function carrierSolid(p     ,K     ,VS     ,TRV     ,tl     ,fx     ,fy     ,fz 
  /* (the shape kept on his dress while his carrier, his trunk and its length to a centimetre are what they were: no key a
     frame, and a crowd of men near no longer outruns the shared store) */
  const tq=Math.round(tl*100),cs=K.cshape;
- if(!cs||cs.CD!==VS.carrier||cs.T!==TRV||cs.tq!==tq||cs.pouch!==O.pouch)K.cshape={CD:VS.carrier,T:TRV,tq,pouch:O.pouch,s:CMS.shape(TRV,tl,VS.carrier,O.pouch)};
+ if(!cs||cs.CD!==VS.carrier||cs.T!==TRV||cs.tq!==tq||cs.pouch!==O.pouch||cs.skin!==!!K.inSkin)K.cshape={CD:VS.carrier,T:TRV,tq,pouch:O.pouch,skin:!!K.inSkin,s:CMS.shape(TRV,tl,VS.carrier,O.pouch,K.inSkin)};
  O.shape=K.cshape.s;
  return CMS.draw(API,O)>=0;
 }
@@ -9667,6 +9903,9 @@ function drawSkeletonIn(p     ,team     ,dead     ,opts     ){
  const ST=(a     ,b     ,wA     ,wB     ,min     ,c     ,fl=SEG_ROUND|SEG_SHADED|SEG_CLOTH)=>seg(X(a),Y(a),Z(a),X(b),Y(b),Z(b),wA,min,c,taperF(fl,wA,wB));
  /* (Dressed) HIS LIMBS AS THICK AS HE IS (kit.ts S.limbsOf: his flesh by his body, the cloth by his dress), m across */
  const L=limbsFor(opts&&opts.unit,K,ZT);
+ /* (Gunsmoke 7.405) the air he moves is moved by him as he is drawn: gunsmoke-fx.ts */
+ if(GL.gunAir&&GL.gunAir.body)GL.gunAir.body(opts&&opts.unit||K&&K.who||null,p,L,K,opts);
+ FAR_DRESS.L=L;FAR_DRESS.K=K;FAR_DRESS.pack=!!(opts&&opts.pack);
  /* A shin in his trousers to the top of the boot, and the boot below it. */
  /* The pattern rides in the flags (Colours 4.4). */
  const FJ=SEG_ROUND|SEG_SHADED|SEG_CLOTH|((K&&K.camoJ||0)<<4),FT=SEG_ROUND|SEG_SHADED|SEG_CLOTH|((K&&K.camoT||0)<<4);
@@ -9678,6 +9917,7 @@ function drawSkeletonIn(p     ,team     ,dead     ,opts     ){
  const gone=K&&bones?new Set():null;
  /* (The rig) a body with every limb on it lies in its skin, as it stood in it */
  const RGB=K&&bones&&wholeBody(bones)?rigMan(p,K,L,skin,K.glove||skin,K.glove?GLOVE_W:HAND_W):-1;
+ if(K)K.inSkin=RGB>=0;   // (Shouldered 7.423) what his straps lie on: his skin, or the round segments
  if(bones){
   if(RGB<0)for(const b of bones){
    if(b.hidden){
@@ -9728,6 +9968,7 @@ function drawSkeletonIn(p     ,team     ,dead     ,opts     ){
   /* (The rig) in his skin where he can be (rigMan: his limbs, trunk, hands, neck and boots one surface); else the
      segments, as they were */
   const RG=K?rigMan(p,K,L,skin,HC,HW):-1;
+  if(K)K.inSkin=RG>=0;
   if(RG>=0){}else if(SPD.on){
    /* (Speed 7.3: the same segments in the same order, each written from the joints by segJ, the shins by shinJ) */
    const RS=SEG_ROUND|SEG_SHADED|SEG_CLOTH;
@@ -9822,11 +10063,13 @@ function eyeward(x     ,y     ,z     ){
 /* (Muffs 7.267) what the drawing puts in or over his ears: the look of what the battle has in or on them, and its colour */
 function earproOf(u     ,hel     ){
  const SH=CinderSim.Simulation,e=SH.earsOf(u,sim),KS=SH.earDefenceModel.kinds,K=e&&e.worn?KS[e.worn]:null;
+ /* (Press to talk 7.415) and the microphone he talks into, where it is one that shows (the in-ear kind has its own in his ear) */
+ const Q=SH.talkKitOf?SH.talkKitOf(u,sim):null,talk=Q&&Q.look!=='inear'?Q.look||'':'';
  const fit=(Q     )=>Q.look==='cups'&&hel&&hel.fit&&hel.fit!=='#2a2b29'?hel.fit:Q.colour;
- if(K)return K.look==='helmet'?null:{look:K.look,colour:fit(K)};
+ if(K)return K.look==='helmet'?null:{look:K.look,colour:fit(K),talk};
  /* (Ear kit 7.284) nothing on his ears: cups he has off are round his neck (ear-kit.ts e.at 'kept') */
  if(e&&e.at)for(const k of e.carry){const Q=KS[k];if(Q&&e.at[k]==='kept'&&(Q.look==='cups'||Q.look==='muff'))return{look:Q.look,colour:fit(Q),at:'neck'};}
- return null;
+ return talk?{look:'',colour:null,talk}:null;
 }
 /* A head near enough to be seen, as a solid (head-mesh.js): his skull, his neck and what he wears on it; the face circle
    out along his gaze as before. Farther off, the billboards below. */
@@ -10210,13 +10453,13 @@ if(RD.GUNS)for(const [id,g] of Object.entries({p9lance:{cls:'rifle',len:1.05,gri
  /* the men's M107 (machines-men.js), 1.45 m and fired off its bipod: a rifle to malfunctions.js, as in Node */
  m107:{cls:'rifle',len:1.45,grip:.33,fore:.7,bipod:true,sight:.09}}))if(!RD.GUNS[id])RD.GUNS[id]=g;
 const ROLE_MODEL     =RD.ROLE_MODEL;
-const BIPOD     ={m249:.86,m240b:1.02,pkm:.95,m110:.8,sniper338:.95,m107:.93};
+const BIPOD     ={m249:.75,m240b:.92,pkm:.85,rpd:.99,m110:.8,sniper338:.735,m107:.87};   // (Openings) each where the gun drawn close has its legs' pivot
 /* The moving part of the action in the world's models (7.0.9): a pistol's slide is its first part; a rifle's bolt carrier
    a short bright piece at the ejection port on its right, [from, to along the gun, m]. Whether the gun holds open when it
    runs dry: an AR's bolt and most pistols' slides do; a Kalashnikov's does not, nor a pocket gun's. */
 const SLIDE_KEYS=new Set(['m9','pistolFull','pistolCompact','pocket','pistolOld','p1911']);
 /* [from, to along the gun, how far of its travel the port shows before the carrier is under the receiver's back, m] */
-const BOLT_AT     ={m4a1:[.3,.36,.045],m110:[.32,.38,.05],ak74:[.33,.39,.055],ak103:[.32,.38,.055],mp5:[.28,.33,.04],svd:[.36,.42,.06],shotgun:[.32,.38,.05]};
+const BOLT_AT     ={m4a1:[.315,.375,.045],gl40:[.315,.375,.045],m110:[.415,.475,.05],ak74:[.42,.48,.055],ak103:[.42,.48,.055],g3:[.46,.515,.05],mp5:[.375,.425,.04],svd:[.445,.51,.06],shotgun:[.39,.45,.05]};   // (Openings) at each gun's own port
 /* Working parts 7.7.1 (actions.js; whether a gun holds open is its system's now). Where the other moving parts are on
    the models: a pistol's hammer at the back of its frame, a revolver's behind its cylinder [its pin along the gun, under
    the bore]; a revolver's cylinder [from, to, its flutes' radius]; the Luger's toggle (its part); a turn-bolt's handle
@@ -10228,7 +10471,7 @@ const HAMMER_AT     ={m9:[.012,.012],pistolFull:[.012,.012],pistolCompact:[.012,
 const CYL_AT     ={revolverBlue:[.06,.1,.0215],revolverSteel:[.06,.1,.0225],topbreak:[.065,.105,.022]};
 const TOGGLE_PART     ={luger:2},FORE_PART     ={shotgun:[5,.065]},BARREL_FROM     ={m107:8};   // the fore-end: its part, and the gap to the receiver it closes
 const BOLT_HANDLE     ={sniper338:[.33,.29],kar98:[.39,.34],hunting308:[.35,.3]};
-const BELT_AT     ={m249:[.36,.025,.062,-.018,.04,.057],m240b:[.42,.02,.075,-.022,.045,.071],pkm:[.44,.02,-.07,-.02,-.04,.077]};
+const BELT_AT     ={m249:[.42,.025,.062,-.018,.04,.057],m240b:[.42,.02,.075,-.022,.045,.071],pkm:[.44,.02,-.07,-.02,-.04,.077],rpd:[.42,.04,.046,-.02,.02,.056]};
 const HAMMER_RPG     ={rpg7:[.43,.035]};
 const MODEL_ALIAS     =RD.MODEL_ALIAS,MODEL_LEN     =RD.MODEL_LEN;
 function segP(a     ,e     ,w     ,sh     ,c     ,f     ){if(SPD.on)segA(a,e,w,sh,c,f);else seg(a[0],a[1],a[2],e[0],e[1],e[2],w,sh,c,f);}
@@ -10257,9 +10500,9 @@ function workOf(u     ){
   return WORK;
  }
  if(A.kind==='pump'&&AP.back>0){
-  /* his hand goes as far as the fore-end is drawn going (FORE_PART: up to the receiver), in the pose's metres */
-  const F=FORE_PART[key],g=F&&RD.gunOf?RD.gunOf(u.weapon,u.weaponId):null,L=F?(RD.GUNS&&RD.GUNS[key]&&RD.GUNS[key].len)||MODEL_LEN[key]||1:1;
-  WORK.hand=0;WORK.at=0;WORK.back=0;WORK.lift=0;WORK.fore=F?Math.min(AP.back*A.travel,F[1]*AP.back*((g&&g.len)||L)/L):AP.back*A.travel;return WORK;
+  /* (Openings) his hand goes as far as the fore-end does (its model's: gl-guns.ts; the far shape's goes 2 cm less, at a distance
+     where that is a pixel or two) */
+  WORK.hand=0;WORK.at=0;WORK.back=0;WORK.lift=0;WORK.fore=AP.back*A.travel;return WORK;
  }
  return null;
 }
@@ -10277,21 +10520,9 @@ function workOf(u     ){
 const NEAR_GUN=110;
 /* the switch (CinderGL.nearGun): on, and the pixels a metre it starts from; off, every gun is its capsules as before */
 const NEAR_SW     ={on:true,px:NEAR_GUN};GL.nearGun=NEAR_SW;
-const NEAR_C     ={reload:0,ap:null,u:null,noMag:false,boltOpen:0,chargeBack:0,sup:null,pv:null,near:true,deployed:false},
+const NEAR_C     ={reload:0,ap:null,u:null,noMag:false,boltOpen:0,chargeBack:0,sup:null,pv:null,near:true,deployed:false,legs:null},
  NEAR_PV     ={slide:0,toggle:0,hammer:0,trig:0,pull:0,cyl:0,cylWant:0,mag:0,magHide:false,swing:0,brk:0,rims:0},
- NEAR_FR     ={O:[0,0,0],F:[0,0,0],R:[0,0,0],U:[0,0,0]},NEAR_MZ     ={who:null,frame:-1,x:0,y:0,z:0};
-/* A lens as a thing looked at from outside: a rear sight's own outline (rearSight: the leaf, its ears, its base) as
-   metal, any other glass dark. */
-function solidLens(fr     ,q     ,X      ){
- const o=X?xfP(X,q.c):q.c;
- if(q.kind==='rear'&&q.shape){
-  const sh=q.shape,c=vmCol('#1d2022');
-  for(const r of sh.rects||[])vmBox(fr,[o[0],o[1]+r[0],o[2]+r[1]],[1,0,0],[0,0,1],[.003,r[2]*2,r[3]*2],c,GUN_LIT);
-  for(const d of sh.discs||[]){const w=frameP(fr,[o[0],o[1]+d[0],o[2]+d[1]]);disc(w[0],w[1],w[2],d[2],.3,c,1,DISC_SHADED);}
-  return;
- }
- if(q.r>.004){const w=frameP(fr,o);disc(w[0],w[1],w[2],q.r*.95,.3,vmCol('#1b2a33'),1,DISC_SHADED);}
-}
+ NEAR_FR     ={O:[0,0,0],F:[0,0,0],R:[0,0,0],U:[0,0,0]},NEAR_MZ     ={who:null,frame:-1,x:0,y:0,z:0,ux:0,uy:0,uz:1,key:null,spec:null};
 function nearGun(bx     ,by     ,bz     ,ax     ,ay     ,az     ,sx     ,sy     ,sz     ,ux     ,uy     ,uz     ,role     ,id     ,key     ,who     ,dead     ,deployed     ,tint     ){
  const V=window.CinderViewmodels;if(!V||!V.SPECS||!V.FIT)return false;
  const vk0=V.key(id,role);
@@ -10299,18 +10530,26 @@ function nearGun(bx     ,by     ,bz     ,ax     ,ay     ,az     ,sx     ,sy     
  const live=who&&!dead;
  let vk=vk0;
  if(live&&V.fit&&sim.fitOf){const f=sim.fitOf(who);if(f)vk=V.fit(vk0,f.optic||'iron');}
+ /* (Openings) its model on the card, or asked for and the capsules till it is (gl-guns.ts: made on another thread) */
+ const NG=GL.guns;if(!NG||!NG.ready())return false;
+ if(!NG.have(vk)){NG.ask(vk,false,2);return false;}
  const parts=V.parts(vk),S=V.SPECS[vk],H=S&&S.held;
  if(!parts||!H||!H.ok)return false;
- const fr=NEAR_FR,sh=S.sightH||.06,ot=H.ot;
- fr.O[0]=bx+ax*ot+ux*sh;fr.O[1]=by+ay*ot+uy*sh;fr.O[2]=bz+az*ot+uz*sh;
+ const fr=NEAR_FR,sh=S.sightH||.06,ot=H.ot,side=S.boreY||0;
  fr.F[0]=ax;fr.F[1]=ay;fr.F[2]=az;
- if(GUN_DOWN){fr.R[0]=ux;fr.R[1]=uy;fr.R[2]=uz;fr.U[0]=-sx;fr.U[1]=-sy;fr.U[2]=-sz;fr.O[0]=bx+ax*ot-sx*sh;fr.O[1]=by+ay*ot-sy*sh;fr.O[2]=bz+az*ot-sz*sh+.02;}
+ if(GUN_DOWN){fr.R[0]=ux;fr.R[1]=uy;fr.R[2]=uz;fr.U[0]=-sx;fr.U[1]=-sy;fr.U[2]=-sz;}
  else{fr.R[0]=sx;fr.R[1]=sy;fr.R[2]=sz;fr.U[0]=ux;fr.U[1]=uy;fr.U[2]=uz;}
+ /* its bore on the pose's line from butt to muzzle: under its sight line, and beside it on a gun whose sights stand to the left
+    of the barrel (an SVD's scope, a Carl Gustaf's) */
+ for(let i=0;i<3;i++)fr.O[i]=(i?i===1?by:bz:bx)+fr.F[i]*ot+fr.U[i]*sh-fr.R[i]*side;
+ if(GUN_DOWN)fr.O[2]+=.02;
  const Cn=NEAR_C,now=dT(),AP=live?partsAt(who,id||vk0):null,A=AP&&AP.sys;
  /* how far through a change of magazine or belt he is, on the gun's own time for one (weapons.ts `reload`) */
  let p=0;
  if(live&&(who.reloadUntil||0)>now){const w=SIMW&&SIMW[who.weaponId],dur=Math.max(.6,w&&w.reload||2.6);p=Math.max(.01,Math.min(.99,1-(who.reloadUntil-now)/dur));}
  Cn.reload=p;Cn.ap=AP;Cn.u=live?who:null;Cn.pv=null;Cn.deployed=!!deployed;
+ /* its bipod down: how high the legs' pivot is over the ground under it */
+ {const L=deployed&&S.at&&S.at.legs;if(L){const q=frameP(fr,L.o);Cn.legs=q[2]-hAt(q[0],q[1]);}else Cn.legs=null;}
  if(S.fam==='pistolX'){
   /* a pistol's parts as pov-control.ts pistolView has them for its firer: the slide back on a shot and held back on
      an empty magazine, the hammer, the trigger, a revolver's cylinder a chamber a shot; a change by its system */
@@ -10323,25 +10562,11 @@ function nearGun(bx     ,by     ,bz     ,ax     ,ay     ,az     ,sx     ,sy     
   else if(p&&S.rev){const o=Math.sin(Math.min(1,p*1.05)*Math.PI);if(S.pf==='topbreak')pv.brk=o;else pv.swing=o;pv.rims=S.cap||6;}
   Cn.pv=pv;
  }
- for(const q of parts){
-  if(deployed&&q.tag==='bipod')continue;
-  const X=q.tag?partXf(q,Cn,S):null;
-  if(X===XF_HIDE)continue;
-  let colour=vmCol(q.col||'#222');if(tint!==1)colour=C.shadePacked(colour,tint);
-  if(q.k==='box'){if(X)vmBox(fr,xfP(X,q.c),xfV(X,q.ax),xfV(X,q.az),q.s,colour,GUN_LIT);else vmBox(fr,q.c,q.ax,q.az,q.s,colour,GUN_LIT);}
-  else if(q.k==='cyl'){const a=frameP(fr,X?xfP(X,q.a):q.a),b=frameP(fr,X?xfP(X,q.b):q.b);seg(a[0],a[1],a[2],b[0],b[1],b[2],q.r*2,.6,colour,SEG_ROUND|SEG_SHADED|GUN_PAT);}
-  else if(q.k==='tube')vmTube(fr,X?xfP(X,q.a):q.a,X?xfP(X,q.b):q.b,q.r0,q.r1,q.t,colour,q.n||14);
-  else if(q.k==='disc'){const c=frameP(fr,X?xfP(X,q.c):q.c);disc(c[0],c[1],c[2],q.r,.4,colour,1,DISC_SHADED);}
-  else if(q.k==='lens')solidLens(fr,q,X);
- }
- if(live&&GL.gunExtras&&who.fit)GL.gunExtras(who.fit,fr,S);
- /* its bipod down: two legs out to the ground either side, from where the pose's table has its pivot */
- const bip=BIPOD[key];
- if(deployed&&bip!==undefined){
-  const px=bx+ax*bip-ux*.02,py=by+ay*bip-uy*.02,pz=bz+az*bip-uz*.02,g=hAt(px,py);
-  for(const side of PM1)seg(px,py,pz,px+sx*side*.12+ax*.05,py+sy*side*.12+ay*.05,g+.01,.014,.6,GC.black,SEG_SHADED);
- }
- if(live){const m=frameP(fr,[S.muzzle,0,-sh]);NEAR_MZ.who=who;NEAR_MZ.frame=frameNo;NEAR_MZ.x=m[0];NEAR_MZ.y=m[1];NEAR_MZ.z=m[2];}
+ PUT_NEAR.near=kitPx(bx,by,bz)>=NG.close;PUT_NEAR.tint=tint;PUT_NEAR.arc=S.arc&&live&&GL.plasma?GL.plasma.arcOf(who,S):null;
+ if(!NG.put(vk,fr,Cn,S,PUT_NEAR))return false;
+ if(live&&GL.gunExtras&&who.fit){GL.gunLampTo=lampSeat(who);GL.gunExtras(who.fit,fr,S,false,deployed);GL.gunLampTo=null;}
+ if(live){const K=KIT();if(K&&K.gunSwitch)K.gunSwitch(who,fr,S,vk,KIT_PUT);}   // (Press to talk 7.415)
+ if(live){const m=frameP(fr,[S.muzzle,side,-sh]);NEAR_MZ.who=who;NEAR_MZ.frame=frameNo;NEAR_MZ.x=m[0];NEAR_MZ.y=m[1];NEAR_MZ.z=m[2];NEAR_MZ.ux=fr.U[0];NEAR_MZ.uy=fr.U[1];NEAR_MZ.uz=fr.U[2];NEAR_MZ.key=vk;NEAR_MZ.spec=S;}
  /* where its case leaves it, for the battle's case in the air (caseFrom) */
  if(live&&S.caseOut){const m=frameP(fr,S.caseOut.at);let r=PORTS.get(who.id);if(!r)PORTS.set(who.id,r={frame:0,x:0,y:0,z:0});r.frame=frameNo;r.x=m[0];r.y=m[1];r.z=m[2];}
  return true;
@@ -10408,9 +10633,9 @@ function drawWeapon(bx     ,by     ,bz     ,mx     ,my     ,mz     ,role     ,id
    const r=Math.min(AP.back*AS.travel/k,FORE_PART[key][1]*AP.back),a=P(p.a-r,p.dn,p.sd,WP0),e=P(p.b-r,p.dn,p.sd,WP1);segP(a,e,p.w,.7,c,SEG_SHADED);
    continue;
   }
-  if(AP&&AP.stroke>0&&BARREL_FROM[key]!=null&&pi>=BARREL_FROM[key]&&AS.kind==='recoil'){
-   /* the barrel and its brake run back into the receiver with the bolt, and are driven home */
-   const r=AP.stroke*AS.travel/k,a=P(p.a-r,p.dn,p.sd,WP0),e=P(p.b-r,p.dn,p.sd,WP1);segP(a,e,p.w,p.w>=.045?1.2:.7,c,SEG_SHADED);
+  if(AP&&AP.barrel>0&&BARREL_FROM[key]!=null&&pi>=BARREL_FROM[key]&&AS.barrel>0){
+   /* the barrel and its brake run back a little with the bolt, and are driven home */
+   const r=AP.barrel*AS.barrel/k,a=P(p.a-r,p.dn,p.sd,WP0),e=P(p.b-r,p.dn,p.sd,WP1);segP(a,e,p.w,p.w>=.045?1.2:.7,c,SEG_SHADED);
    continue;
   }
   /* (7.7.1) an RPG's grenade is gone once it is fired, until the next is loaded */
@@ -10606,15 +10831,21 @@ function noteMuzzle(u     ,p     ){
  const bx=p[J.butt*3],by=p[J.butt*3+1],bz=p[J.butt*3+2];let mx=p[J.muzzle*3],my=p[J.muzzle*3+1],mz=p[J.muzzle*3+2];
  const l=Math.hypot(mx-bx,my-by,mz-bz)||1,ax=(mx-bx)/l,ay=(my-by)/l,az=(mz-bz)/l;
  /* (One gun 7.375) drawn as the modelled gun this frame, the flash and the tracer leave from its own muzzle (nearGun) */
- if(NEAR_MZ.who===u&&NEAR_MZ.frame===frameNo){mx=NEAR_MZ.x;my=NEAR_MZ.y;mz=NEAR_MZ.z;}
+ const near=NEAR_MZ.who===u&&NEAR_MZ.frame===frameNo;
+ if(near){mx=NEAR_MZ.x;my=NEAR_MZ.y;mz=NEAR_MZ.z;}
  // An RPG's round leaves from the warhead on the front of it, not the end of the tube (the battle's own, muzzles.ts).
- const MZO=CinderSim.Simulation.manMuzzleModel,out=MZO&&MZO.out[u.weaponId]||.02;
+ // (Openings) The modelled gun's muzzle to the millimetre: its gas comes out of slots that can be seen, and 2 cm on it came out of
+ // the air ahead of them. The rough shape keeps the 2 cm, which is what clears its flash of the end of it.
+ const MZO=CinderSim.Simulation.manMuzzleModel,out=MZO&&MZO.out[u.weaponId]||(near?0:.02);
  let rec=MUZZLE.get(u.id);
  if(!rec){rec={};MUZZLE.set(u.id,rec);}
  rec.x=mx+ax*out;rec.y=my+ay*out;rec.z=mz+az*out;rec.ax=ax;rec.ay=ay;rec.az=az;
  rec.bx=bx;rec.by=by;rec.bz=bz;rec.frame=frameNo;rec.tube=u.weapon==='AT';rec.u=u;
+ /* (Gunsmoke 7.405) which way up the gun is and which model it is, for the gas out of its openings (gunsmoke-fx.ts) */
+ if(near){rec.ux=NEAR_MZ.ux;rec.uy=NEAR_MZ.uy;rec.uz=NEAR_MZ.uz;rec.key=NEAR_MZ.key;rec.spec=NEAR_MZ.spec;}else{rec.uz=null;rec.key=null;rec.spec=null;}
 }
 function muzzleOf(id     ){const r=id==null?null:MUZZLE.get(id);return r&&r.frame===frameNo?r:null;}
+GL.muzzles=MUZZLE;GL.muzzleOf=muzzleOf;GL.timeDrawn=()=>dT();
 /* (Their fire) A BELT-FED GUN SPITS FIRE. A round's flash is the powder gas still burning as it leaves the muzzle, and it
    lasts a millisecond or two: on a screen showing sixty pictures a second it is in one picture, perhaps two, and gone
    before the next round, so a gun firing 600 rounds a minute strobes, a stab of fire every sixth of a second, each one a
@@ -10698,6 +10929,7 @@ function wayGround(u     ){
 }
 const NO_GROUND=()        =>-1e9;
 function reacted(u     ,pose     ,air          ){
+ if(FAR_GAIT&&!air)return pose;   // (Already fought 7.407) under FARM.steps pixels a metre a blow moves no part of him by more than half a dot
  let st=REACTIONS.get(u);
  /* ((Open sky 7.364) `air`: a man in the air, his pose given in his own frame; a reaction begun there is not carried on
     to the ground, nor one from the ground into the air) */
@@ -11287,6 +11519,14 @@ function makeBody(u     ){
  if(window.CinderGore)window.CinderGore.bodyCreated(u,st);
  return st;
 }
+/* (Already fought 7.407) A casualty who is awake is never done moving, so one first drawn long after he fell, or not drawn for a while
+   (out of sight, far off, a fought battle gone to at another second), was stepped through all of that time at once: a minute
+   of it is seven thousand substeps, a quarter of a second of the page's time for one man. How he falls is worked out as ever.
+   Once he is down and has settled, what he did while nobody could see him is left out: he goes on from how he lay, with the
+   last quarter of a second of it (BODY_GAP substeps), which is the longest any picture takes. A man in somebody's hands is given a
+   whole second, to come to hang as he is held. */
+const BODY_GAP=30;
+const sameBoxes=(a       ,b       )=>{if(!b||a.length!==b.length)return false;for(let i=0;i<a.length;i++){const p=a[i],q=b[i];if(p.x!==q.x||p.y!==q.y||p.z!==q.z||p.w!==q.w||p.d!==q.d||p.h!==q.h||p.yaw!==q.yaw)return false;}return true;};
 function advanceBody(u     ,st     ){
  const rd=st.rd;
  /* The simulation owns where he is: during the fall a soft spring, afterwards he goes with it —
@@ -11298,8 +11538,10 @@ function advanceBody(u     ,st     ){
  else rd.moveAnchor(ax,ay);
  if(st.boxesVersion!==ST.version){
   st.boxesVersion=ST.version;
-  rd.boxes=boxesNear(u.x,u.y,3.5).map(bx=>({x:bx.x,y:bx.y,z:bx.z,w:bx.w,d:bx.d,h:bx.h,yaw:bx.yaw,yc:bx.yc,ys:bx.ys}));
-  rd.done=false;rd.still=0;
+  /* (7.407: only by what stands near him. The count goes up for a wall anywhere on the map, and every body on it got up to lie down
+     again, seventy substeps each) */
+  const bs=boxesNear(u.x,u.y,3.5).map(bx=>({x:bx.x,y:bx.y,z:bx.z,w:bx.w,d:bx.d,h:bx.h,yaw:bx.yaw,yc:bx.yc,ys:bx.ys}));
+  if(!sameBoxes(bs,rd.boxes)){rd.boxes=bs;rd.done=false;rd.still=0;}
  }
  /* Whole substeps only, the remainder kept for the next frame. Stepped by the battle's clock, a step was
     always two or four of the ragdoll's 1/120 s substeps; on the drawn moment a frame is any length, and
@@ -11307,6 +11549,8 @@ function advanceBody(u     ,st     ){
  const want=Math.max(0,now-st.born);
  if(want>st.clock&&!rd.done){
   let n=Math.floor((want-st.clock)/RD.SUB+1e-6);
+  const gap=rd.pins?BODY_GAP*4:BODY_GAP;
+  if(n>gap&&(rd.pins||rd.alive>=1&&rd.vigour>0&&rd.t>rd.duration*1.6+1)){st.clock+=(n-gap)*RD.SUB;n=gap;}
   if(n>ffBudget)n=Math.max(0,ffBudget);
   if(n>0){rd.step(n*RD.SUB);ffBudget-=n;st.clock+=n*RD.SUB;}
  }else if(rd.done)st.clock=want;
@@ -12623,6 +12867,7 @@ function glTankParts(t     ){
 }
 function glTankPartsIn(t     ){
  if(t.railHidden)return;
+ GL.veh=t;                                          // (whose lamps lamp-draw.ts headGlass is told of)
  const cls=(sim.vehicleClass&&sim.vehicleClass(t))||{};
  const live=t.hp>0&&!t.destroyed;
  const w=t.w||cls.w||4.6,d=t.d||cls.d||2.6,h=t.h||cls.h||2.05;
@@ -13145,12 +13390,12 @@ function glCivilCar(t     ,cls     ,T     ,g     ,yaw     ,q     ,live     ,w   
  const RSL=CinderSim.Simulation.roadSoundersModel,lit=live&&t.crashed&&RSL&&RSL.lit?RSL.lit(sim,t):null;
  const hz=live&&t.crashed&&(lit!=null?lit:Math.floor(sim.time*1.6)%2===0);
  for(const s of [-1,1]){
-  part(nose-.03,s*d*.36,cls.van?.82:.7,.06,.3,.12,col('#e9ecee'));
+  part(nose-.03,s*d*.36,cls.van?.82:.7,.06,.3,.12,col('#e9ecee'));if(s>0&&GL.headGlass)GL.headGlass(T,yaw,g,nose+.01,d*.36,(cls.van?.82:.7)+.06);
   part(tail+.02,s*d*.38,cls.van?.9:.7,.05,.22,.16,col(live?'#9c1f1c':'#3a2a2a'));
   if(hz){for(const e of [nose,tail]){const [x,y]=toWorld(T,e,s*d*.44,yaw);glowParticle(x,y,g+(cls.van?.86:.72),.45,C.packColour('#ffb12e',.85),1);}}
   /* (The ride 7.86) lit (traffic.ts lamps): the head lamps' glow and the tail lamps' red */
   if(live&&t.lamps){const [hx,hy]=toWorld(T,nose+.02,s*d*.36,yaw),[tx,ty]=toWorld(T,tail-.02,s*d*.38,yaw);
-   glowParticle(hx,hy,g+(cls.van?.82:.7),.32,C.packColour('#fff4dc',.9),1);glowParticle(tx,ty,g+(cls.van?.9:.7),.24,C.packColour('#ff2a1c',.8),1);}
+   if(!GL.lampsLit||!GL.lampsLit())glowParticle(hx,hy,g+(cls.van?.82:.7),.32,C.packColour('#fff4dc',.9),1);glowParticle(tx,ty,g+(cls.van?.9:.7),.24,C.packColour('#ff2a1c',.8),1);}
  }
 }
 function glPatrolCar(t     ,cls     ,T     ,g     ,yaw     ,q     ,live     ,w     ,d     ,h     ){
@@ -13178,7 +13423,7 @@ function glPatrolCar(t     ,cls     ,T     ,g     ,yaw     ,q     ,live     ,w  
  /* the pillars between the doors' windows, white */
  for(const x of [-.15,-1.1])part(x,0,belt+.02,.1,d*.905,.62,white);}
  /* lamps: head lamps either side of the grille, tail lamps */
- for(const s of [-1,1]){part(nose-.03,s*d*.37,.74,.06,.3,.12,col('#e9ecee'));part(tail+.02,s*d*.4,.72,.05,.22,.16,col(live?'#9c1f1c':'#3a2a2a'));}
+ if(GL.headGlass)GL.headGlass(T,yaw,g,nose+.01,d*.37,.8);for(const s of [-1,1]){part(nose-.03,s*d*.37,.74,.06,.3,.12,col('#e9ecee'));part(tail+.02,s*d*.4,.72,.05,.22,.16,col(live?'#9c1f1c':'#3a2a2a'));}
  /* the light bar across the roof's front, its lenses red on the left and blue on the right */
  const lz=belt+.71,lx=-.62+(w-2.35)/2-.35;
  part(lx,0,lz,.32,d*.66,.1,black);
@@ -13188,6 +13433,7 @@ function glPatrolCar(t     ,cls     ,T     ,g     ,yaw     ,q     ,live     ,w  
   part(lx,s*d*.2,lz+.02,.26,d*.24,.08,col(c));
   if(on){const [x,y]=toWorld(T,lx,s*d*.2,yaw);glowParticle(x,y,g+lz+.08,.7,C.packColour(c,.85),1);}
  }
+ if((GL       ).lampDraw&&(GL       ).lampDraw.pillar)(GL       ).lampDraw.pillar(t,T,yaw,g,live);   // (By their own light 7.422) the spotlight on the driver's pillar
 }
 /* (the chassis, wave 2) THE MEN ABOARD. Who is in a vehicle is the battle's (its crew and its seats, armor.js and
    occupants.js); which of them shows is what the vehicle is:
@@ -13313,6 +13559,8 @@ function aboardMan(t     ,c     ,x     ,y     ,floor     ,facing     ,how     ,h
  if(lap){const R=lap/2;let mx=0,my=0,mz=0;for(const j of [J.lHi,J.rHi,J.lKn,J.rKn]){mx+=P[j*3]/4;my+=P[j*3+1]/4;mz+=P[j*3+2]/4;}
   mx+=cf*.02;my+=sf*.02;mz+=tR+R;LAP_A[0]=mx-sf*.135;LAP_A[1]=my+cf*.135;LAP_A[2]=mz;LAP_B[0]=mx+sf*.135;LAP_B[1]=my-cf*.135;LAP_B[2]=mz;}
  if(carry==='ready'){put(J.butt,.04,-.15,.62);put(J.muzzle,.86,-.09,.84);}
+ /* (Already fought) STOOD in the well of a boat ('port'): his rifle up before him, its butt at his hip and its muzzle past his left shoulder */
+ else if(carry==='port'){put(J.butt,.2,-.16,.86);put(J.muzzle,.3,.17,1.58);}
  /* (Room aboard) MUZZLE DOWN between his knees, as men ride under a roof: its muzzle on the floor between his feet, its butt up
     before his chest; with his pack on his lap it leans back against the pack's front, and his hands are on the pack */
  else if(carry==='down'){if(lap){put(J.muzzle,.44,-.02,.05);put(J.butt,.22,0,.84);}else{put(J.muzzle,.38,-.02,.05);put(J.butt,.28,0,.87);}}
@@ -13363,6 +13611,7 @@ function aboardMan(t     ,c     ,x     ,y     ,floor     ,facing     ,how     ,h
  else if(carry&&carry!=='rack'){
   const b=J.butt*3,mz=J.muzzle*3,on=(k     ,du     ,o     )=>{CARRY_H[o]=P[b]+(P[mz]-P[b])*k;CARRY_H[o+1]=P[b+1]+(P[mz+1]-P[b+1])*k;CARRY_H[o+2]=P[b+2]+(P[mz+2]-P[b+2])*k+du;};
   if(carry==='ready'){on(.24,-.05,0);on(.56,-.03,3);}
+  else if(carry==='port'){on(.22,-.03,0);on(.6,-.02,3);}
   else if(HA){
    /* his right hand on the grip; his left by the step the battle has him at (s: the stroke's share; after it, the hold) */
    on(.3,-.05,0);
@@ -13775,7 +14024,7 @@ function glTransport(t     ){
    PER FRAME: EFFECTS
    ================================================================================================ */
 const projSeen=new WeakMap();
-const FX={tracer:col('#ffe9a0dd'),rocket:col('#f9bc73ff'),rocketHead:col('#fff4c5ff'),muzzle:col('#ffe6a3ff'),
+const FX={slug:col('#4b4a33'),tracer:col('#ffe9a0dd'),rocket:col('#f9bc73ff'),rocketHead:col('#fff4c5ff'),muzzle:col('#ffe6a3ff'),
  muzzleCore:col('#ffffffee'),blood:col('#7d1d16dd'),motor:col('#ffb45acc'),impact:col('#fff0c8aa'),
  plasma:col('#b48cffcc'),plasmaCore:col('#ffffffee'),plasmaWake:col('#8a6ae066'),plasmaHead:col('#f0e8ffff'),plasmaHalo:col('#9a78f066')};
 const RND={hx:0,hy:0,hz:0,tx:0,ty:0,tz:0,fresh:false};
@@ -13944,27 +14193,33 @@ function glEffects(){
     along the latest step, the tracer one step's flight long behind it; a round fired in the latest step comes out
     of the muzzle that is drawn and grows from it, along the line the simulation gave it. */
  const between=!!TW&&TW.valid&&TW.alpha<1,al=between?TW.alpha:1;
+ /* (Sparks) as the eye has them: a tracer's fire, a rocket's, a bolt's (tracers.ts); what it does not draw is drawn below */
+ const TR=GL.tracers&&GL.tracers.begin()?GL.tracers:null;
+ /* a grenade gives no light and goes slowly enough to be seen for what it is: a dark slug, a tenth of a metre long */
+ const flown=(p     ,ax     ,ay     ,az     ,bx     ,by     ,bz     )=>{const r=TR.round(p,ax,ay,az,bx,by,bz);if(r===2){const l=Math.hypot(bx-ax,by-ay,bz-az)/.1||1;seg(bx-(bx-ax)/l,by-(by-ay)/l,bz-(bz-az)/l,bx,by,bz,.043,1.6,FX.slug,SEG_SHADED|SEG_ROUND);}return r;};
  for(const p of sim.projectiles){
   if(!Number.isFinite(p.x+p.y+p.z+p.px+p.py+p.pz))continue;
   if(between){
    const r=TW.round(p,RND);let tx=r.tx,ty=r.ty,tz=r.tz,hx=r.hx,hy=r.hy,hz=r.hz;
    if(r.fresh&&p.kind!=='fragment'){const m=muzzleOf(p.owner)||rotorMuzzle(p);if(m){tx=m.x;ty=m.y;tz=m.z;hx=m.x+(p.x-p.px)*al;hy=m.y+(p.y-p.py)*al;hz=m.z+(p.z-p.pz)*al;}}
+   if(TR&&flown(p,tx,ty,tz,hx,hy,hz))continue;
    if(p.plasma){plasmaBolt(tx,ty,tz,hx,hy,hz,p);continue;}
    if(p.kind==='rocket'){seg(tx,ty,tz,hx,hy,hz,.08,3,FX.rocket,SEG_GLOW);glowParticle(hx,hy,hz,.45,FX.rocketHead,1);}
    else if(p.kind==='fragment')seg(tx,ty,tz,hx,hy,hz,.012,.7,col('#ffcf8a77'),SEG_GLOW);
    else seg(tx,ty,tz,hx,hy,hz,.03,1.3,FX.tracer,SEG_GLOW);
    continue;
   }
+  let ox=p.px,oy=p.py,oz=p.pz;
+  if(!projSeen.has(p)){projSeen.set(p,frameNo);}
+  /* The frame a round leaves, its tracer starts at the end of the barrel that is drawn. */
+  if(frameNo-projSeen.get(p)<2&&p.kind!=='fragment'){const m=muzzleOf(p.owner)||rotorMuzzle(p);if(m){ox=m.x;oy=m.y;oz=m.z;}}
+  if(TR&&flown(p,ox,oy,oz,p.x,p.y,p.z))continue;
   if(p.kind==='rocket'){
    seg(p.px,p.py,p.pz,p.x,p.y,p.z,.08,3,FX.rocket,SEG_GLOW);
    glowParticle(p.x,p.y,p.z,.45,FX.rocketHead,1);
   }else if(p.kind==='fragment'){
    seg(p.px,p.py,p.pz,p.x,p.y,p.z,.012,.7,col('#ffcf8a77'),SEG_GLOW);
   }else{
-   /* The frame a round leaves, its tracer starts at the end of the barrel that is drawn. */
-   let ox=p.px,oy=p.py,oz=p.pz;
-   if(!projSeen.has(p)){projSeen.set(p,frameNo);}
-   if(frameNo-projSeen.get(p)<2){const m=muzzleOf(p.owner)||rotorMuzzle(p);if(m){ox=m.x;oy=m.y;oz=m.z;}}
    if(p.plasma)plasmaBolt(ox,oy,oz,p.x,p.y,p.z,p);
    else seg(ox,oy,oz,p.x,p.y,p.z,.03,1.3,FX.tracer,SEG_GLOW);
   }
@@ -13985,12 +14240,17 @@ function glEffects(){
    if(m&&m.u&&m.u.gunKick&&m.u.gunKick.m&&Math.abs(dT()-m.u.gunKick.t)<.3)continue;
    /* A plasma gun's discharge: no burning gas out of the muzzle, a violet-white flash of the bolt leaving the last coil. */
    if(m&&m.u&&PLASMA_GUN(m.u.weaponId)){
+    if(GL.plasma&&GL.plasma.fires(m.u))continue;
     glowParticle(m.x+m.ax*.06,m.y+m.ay*.06,m.z+m.az*.06,.32*(.5+f*.7),C.packColour('#b48cff',f*.8),1);
     glowParticle(m.x,m.y,m.z,.1*(.6+f*.6),C.packColour('#ffffff',f),1);
     seg(m.x,m.y,m.z,m.x+m.ax*.16,m.y+m.ay*.16,m.z+m.az*.16,.06*(.5+f),2,C.packColour('#e0d4ff',f*.9),SEG_GLOW);
     continue;
    }
+   /* (Gunsmoke 7.405) burning gas, in the shape its device gives it (gunsmoke-fx.ts); what is under is for a picture without
+      that pass: the map, a helmet camera's */
+   if(m&&GL.gunAir&&GL.gunAir.takes(e,m))continue;
    if(m&&!m.tube&&mgFire(m,e))continue;
+   if(m&&m.tube&&TR&&TR.launch(e,m))continue;   // (Sparks) a launcher's: burning powder and smoke out of both its ends
    if(m){
     const jet=(m.tube?.55:.28)*s*(.5+f*.6);
     /* (One gun 7.375) the jet as gas thinning along the bore's line (as the firer's own view draws it): one glowing
@@ -14021,8 +14281,10 @@ function glEffects(){
    glowParticle(e.x,e.y,e.z,.12+.1*f,C.packColour('#f4f6ff',f),1);
    glowParticle(e.x,e.y,e.z,.45*f,C.packColour('#9fb4ff',.4*f),1);
   }else if(e.type==='motor'){
+   if(TR)continue;   // (Sparks) its motor's fire goes with it, and leaves smoke and sparks
    glowParticle(e.x,e.y,e.z,.5,C.packColour('#ffb45a',f),1);
   }else if(e.type==='impact'){
+   if(STRIKES())continue;   // (Sparks) what a strike throws, and its light, by what was struck (strikes.ts)
    /* A round into water throws up a little column of it instead of a spark (Hunters 4.2). */
    const wd=sim.waterDepth?sim.waterDepth(e.x,e.y):0;
    if(wd>.05&&e.z<hAt(e.x,e.y)+wd+.4){
@@ -14038,7 +14300,11 @@ function glEffects(){
    glFireball(e);
   }
  }
- glFire();glBlast();glFlares();glPower();glAlarmLamps();glGunSmoke();
+ glFire();glBlast();glFlares();glPower();glAlarmLamps();
+ /* (Gunsmoke 7.405) what comes out of the guns, in the battle's own air: its smoke, its fire, the hot air off a barrel */
+ if(GL.guns)GL.guns.frame();   // (Openings) the guns' models as they come (gl-guns.ts)
+ if(GL.gunAir)GL.gunAir.frame();
+ if(GL.plasma)GL.plasma.frame();   // (Sparks) a plasma carbine's fire, once its muzzle is known
  glThrown();
  if(window.CinderGore)window.CinderGore.submit(API);
 }
@@ -14085,46 +14351,6 @@ function glFireball(e     ){
    particle(e.x+Math.cos(a)*d,e.y+Math.sin(a)*d,zc+r*(.45+.25*k),r*(.45+.3*k),rgba(38,33,30,Math.min(.85,.2+.7*k)),0,.9,0,i*1.7+e.x);
   }
   particle(e.x,e.y,zc+r*(.7+.2*k),r*(.6+.3*k),rgba(30,27,25,Math.min(.8,.15+.7*k)),0,.9,0,e.y);
- }
-}
-
-/* ---- smoke off a gun (7.0.9) ------------------------------------------------------------------------------
-
-   Every round leaves a little powder smoke at the muzzle that drifts on and up for a second or so; a barrel that has been
-   working stays hot and smokes on its own, a thin thread off the muzzle for a minute while it cools (the oil on it, the
-   fouling), and in rain, snow or a cold winter's air it steams. The heat is the drawing's own, from his shots on the
-   battle's clock (a round a pistol .06 of the way to a hot barrel, a rifle .035, a machine gun .02 or the simulation's
-   own barrel heat where it keeps one, malfunctions.js), cooling with a 45 s time constant (EST). Presentation only. */
-const GUN_HEAT=new WeakMap();
-const HEAT_PER     ={PISTOL:.06,RIFLE:.035,SMG:.03,MG:.02,MARKSMAN:.05,SNIPER:.08,SCOUT:.035,MEDIC:.035,ENGINEER:.035,BREACHER:.05,SUPPLY:.035,GRENADIER:.035};
-function glGunSmoke(){
- if(!sim||!MUZZLE.size)return;
- const SIM_=window.CinderSim&&CinderSim.Simulation;
- const steam=!!PRECIP[sim.weather]||!!(SIM_&&SIM_.settings&&SIM_.settings.environment==='winter');
- const puffC=steam?'#e6eaec':'#c8c8c2',heatC=steam?'#f4f6f7':'#bcbcb6';
- for(const [id,rec] of MUZZLE){
-  if(rec.frame!==frameNo||!rec.u||rec.tube)continue;
-  const u=rec.u;
-  let H=GUN_HEAT.get(u);
-  if(!H||sim.time<H.t){H={h:0,t:sim.time,last:u.shotAt??-1e9};GUN_HEAT.set(u,H);}
-  H.h*=Math.exp(-(sim.time-H.t)/45);H.t=sim.time;
-  if(u.shotAt!=null&&u.shotAt>H.last){H.h=Math.min(1.5,H.h+(HEAT_PER[u.weapon]||.035));H.last=u.shotAt;}
-  const heat=u.weapon==='MG'&&u.barrelHeat!=null?Math.max(H.h,u.barrelHeat):H.h;
-  /* the puff of the last round, on and up */
-  const age=u.shotAt!=null?sim.time-u.shotAt:1e9;
-  if(age>=0&&age<1.5)for(let k=0;k<3;k++){
-   const t=age-k*.06;if(t<0)continue;
-   const d=.05+.7*t*(1-t/3),up=.35*t*t+.1*t,a=.5*(1-t/1.5)*(1-k*.2);
-   particle(rec.x+rec.ax*d,rec.y+rec.ay*d,rec.z+rec.az*d+up,.06+t*.32,C.packColour(puffC,a),0,1,0,id*3+k);
-  }
-  /* a hot barrel's thread */
-  if(heat>.25){
-   const s=Math.min(1,(heat-.25)/.6);
-   for(let k=0;k<8;k++){
-    const ph=(sim.time*.55+k/8+(id%7)*.137)%1,wob=Math.sin((sim.time*1.3+k)*2.3)*.035*ph;
-    particle(rec.x+wob,rec.y-wob*.6,rec.z+.02+ph*.6,.04+ph*.14,C.packColour(heatC,s*.5*(1-ph*.8)),0,1,0,id*8+k);
-   }
-  }
  }
 }
 
@@ -14204,7 +14430,7 @@ function glPower(){
   /* (Glass and windows) a room's bulb draws nothing of its own: its room, lit by it, is seen through the glass. A warm
      card at each window of a lit room (a third opaque, from 1.05 to 1.95 m over the ground, ground floors only) stood
      in for it while the glass was dark and nothing behind it showed; it lay over the lit room once the glass was clear. */
-  if(l.kind==='room')continue;
+  if(l.kind==='room'||l.lifeSearch&&(GL       ).lampDraw&&(GL       ).lampDraw.on&&(sim.constructor       ).beamModel&&(sim.constructor       ).beamModel.on)continue;   // (By their own light 7.422: a post's searchlight is drawn as what it is, lamp-draw.ts)
   if(!inView(l.x,l.y,14))continue;
   const g=hAt(l.x,l.y);
   if(l.kind==='street'){
@@ -14367,7 +14593,11 @@ function glAloftAll(){
    const lag=ticked?Math.max(0,Math.min(.45,sim.time-Math.max(tr.moved,q.born))):0;
    const p=lag?{x:q.x+(tr.wx||0)*lag,y:q.y+(tr.wy||0)*lag,z:q.z+((tr.wz||0)+(q.v||0))*lag,s2:q.s2,m:q.m,born:q.born}:q;
    /* (Breath) a fire's plume its smoke and its mist: the mist white, by its share of the light the puff takes */
-   const ts=AL.steamTau?AL.steamTau(q):0,tau=AL.tau(p)+ts,a=1-Math.exp(-tau),s=Math.sqrt(p.s2);
+   const ts=AL.steamTau?AL.steamTau(q):0;let tau=AL.tau(p)+ts;
+   /* (Sparks) a burst's soot is what its fire leaves: none of it is there while the fire is white (it stood at its full size in the
+      picture before the flash), and all of it once the fire is out */
+   if(burst&&tr.th&&tr.th.burn>0){const g=(GL.timeDrawn()-tr.th.t0)/tr.th.burn;if(g<=0)continue;if(g<5)tau*=(1-Math.exp(-g))**2;}
+   const a=1-Math.exp(-tau),s=Math.sqrt(p.s2);
    if(a<.004||!inView(p.x,p.y,2*s+10))continue;
    const wm=ts>0?ts/tau:0,cr=col[0]+(247-col[0])*wm,cg=col[1]+(248-col[1])*wm,cb=col[2]+(250-col[2])*wm;
    /* (One light) Through an eye a puff is drawn as smoke (gl-core.js PART_FS, kind 5): by its optical depth, in lumps,
@@ -14437,6 +14667,8 @@ function glFlares(){
 }
 
 /* blast-fx.js integrates its own particles; this is only how they are drawn. */
+/* (Sparks) what a strike throws is drawn by strikes.ts, where it is there and switched on */
+const STRIKES=()=>{const X=(window       ).CinderStrikes;return !!(X&&X.on());};
 function glBlast(){
  const X=window.CinderBlastFX;if(!X)return;
  const parts=X.particles();
@@ -14453,7 +14685,8 @@ function glBlast(){
     glowParticle(q.x,q.y,q.z,r,C.packColour('#fffff0',f),1);
     break;}
    case'shock':{
-    const r=q.r0+(q.r1-q.r0)*Math.pow(t,.45),a=Math.pow(1-t,1.7)*.7;
+    /* (Sparks) no more than a passing brightness on the ground: a hard white hoop was the one thing in it nobody has seen */
+    const r=q.r0+(q.r1-q.r0)*Math.pow(t,.45),a=Math.pow(1-t,1.7)*(STRIKES()?.035:.7);
     glowParticle(q.x,q.y,q.z,r*Math.SQRT2,C.packColour('#fff8e2',a),2,.51,.9);
     break;}
    case'fire':{
@@ -14900,6 +15133,9 @@ const API     ={seg,disc,particle,glowParticle,boxI,groundDecal,ring,quatYaw,hAt
  dropsSet:(f     ,n        )=>dropsSet(f,n),dropsDraw:()=>dropsDraw(),
  /* (Boats away) a thing drawn level in its own frame and carried through a body's attitude, as the vehicles are: the frame
     (tiltFor), what is drawn inside fn goes through it (boxI), and a point through it (tilted: for discs and segments) */
+ /* (Already fought) a man aboard something, stood at (x, y) on its deck in its level frame, drawn as every man aboard is (landing-fx.ts: the men in a landing
+    craft); and how many pixels a metre is at a place */
+ manAboard:(t     ,id     ,x     ,y     ,floor     ,face     )=>aboardMan(t,{unitId:id},x,y,floor,face,'stand',null,{carry:'port'}),pxAt:(x     ,y     ,z     )=>kitPx(x,y,z),
  tiltFor,withTilt(T     ,fn     ){const keep     =TILT;TILT=T;try{fn();}finally{TILT=keep;}},tilted(x     ,y     ,z     ){if(!TILT)return[x,y,z];tiltPt(x,y,z);return[TP[0],TP[1],TP[2]];},vert:(x     ,y     ,z     ,nx     ,ny     ,nz     ,c     ,m     ,u     ,v     )=>TRI.vertN(x,y,z,nx,ny,nz,c,m,u||0,v||0),/* (Carriers 7.179) room for nv vertices written straight in: {f, u, i} (the arrays and the first one's index) */reserve:(nv     )=>{const i=TRI.reserve(nv);RSV.f=TRI.f;RSV.u=TRI.u;RSV.i=i;return RSV;},
  /* (Close heads for less 7.378) room for nv distinct corners of a mesh, written as reserve's, and its triangles drawn by
     the ni indices ix into them (TriBuffer.mesh): a solid head writes a quarter of the corners it wrote whole */
@@ -14972,9 +15208,19 @@ function resetScene(){
  if(window.CinderGore)window.CinderGore.reset(sim);
 }
 
+/* (Already fought 7.407) The battle's clock was taken somewhere else (fought-play.ts: a fought battle wound on or back). What
+   the drawing keeps of a man's last hit belongs to the moment left; so does a body that has not fallen yet, or that lies where
+   it was only dragged to later. The rest see for themselves that their clock has gone back. */
+addEventListener('cinder:moment',(e     )=>{
+ if(!e.detail||e.detail.sim!==sim)return;
+ const t=sim.time;ZSTATE=new WeakMap();ZREACT=new WeakMap();REACTIONS=new WeakMap();BRASS.length=0;
+ for(const [u,st] of bodies){const p=st.rd&&st.rd.p,i=J.pelvis*3;if(u.alive||st.born>t||p&&Math.hypot(p[i]-u.x,p[i+1]-u.y)>2.5)bodies.delete(u);}
+});
+
 let lastSimTime=0;
 function glRender(){
  const t0=performance.now();
+ farPace(t0);
  frameNo++;
  if(ST.sim!==sim){ST.sim=sim;resetScene();lastSimTime=dT();}
  /* a new battle after a duel, the duel drawn as it was (GL.lookOff) or left for the map: the map's own sun back before
@@ -15037,6 +15283,7 @@ function glRender(){
  for(const v of sim.vehicles)if(!v.editorRemoved&&!(POV.on&&v===POV.target&&POV.hideSelf))districtVehicle(v);
  glFlags();
  glCrews();
+ if(GL.lampMounts)GL.lampMounts();   // (By their own light 7.422) searchlights on their posts, a torch on the ground (lamp-draw.ts)
  if(typeof appendTacticalEntries==='function'){
   const entries       =[];appendTacticalEntries(entries);
   entries.sort((a,b)=>a.depth-b.depth);
@@ -15051,6 +15298,7 @@ function glRender(){
  else if(pointer&&pointer.button===0&&drag&&Math.hypot(drag.x-pointer.x,drag.y-pointer.y)>6){ctx.fillStyle='#489ac21a';ctx.strokeStyle='#4389ae';ctx.fillRect(pointer.x,pointer.y,drag.x-pointer.x,drag.y-pointer.y);ctx.strokeRect(pointer.x,pointer.y,drag.x-pointer.x,drag.y-pointer.y);}
  /* Stage 2's draw layers (draw-layers.js) add their instances here: nothing registered, nothing added. */
  if(window.CinderDrawLayers&&CinderDrawLayers.count)CinderDrawLayers.world(gl,sim,{B});
+ lampsSettle();lampFaces();
  const tSubmit=performance.now();
  drawGL();
  const tGL=performance.now();
@@ -15062,7 +15310,8 @@ function glRender(){
    `Shots ${sim.stats.shots} · penetration ${sim.stats.penetrations}`,`Healed ${sim.metrics.healed} · breaches ${sim.metrics.breaches}`,
    `Smoke ${sim.metrics.smokes} · replans ${sim.metrics.replans}`].forEach((s,i)=>ctx.fillText(s,W-305,199+i*19));
  }
- drawMini();
+ /* (Already fought 7.407) the small map ten times a second: in a tenth of one a man running crosses a third of a pixel of it */
+ if(t0-ST.miniAt>=100||ST.miniSim!==sim){ST.miniAt=t0;ST.miniSim=sim;drawMini();}
  GL.stats.ms=performance.now()-t0;
 }
 
@@ -15070,7 +15319,7 @@ function drawGL(){
  let instances=0;
  for(const k in B)if(k!=='segStatic'&&k!=='discStatic'&&k!=='wall'){B[k].upload();instances+=B[k].count;}
  GL.stats.instances=instances+(SQ.on&&SQS.stores?SQS.stores.seg.count+SQS.stores.disc.count:B.segStatic.count+B.discStatic.count)+B.wall.count;
- shadowDyn.upload();TRI.upload();VEIL.upload();
+ const h0=performance.now();shadowDyn.upload();TRI.upload();VEIL.upload();GL.handed+=performance.now()-h0;
  const hands=POV.on&&(POV.control||POV.auto)&&POV.ctrl;
  if(hands)for(const k in VMB)VMB[k].upload();
  /* Through the telescope first, into its texture: the same world from its objective, through its own true field, at
@@ -15090,6 +15339,7 @@ function drawGL(){
    gl.viewport(0,0,n,n);
    clearPass();
    drawScene(true);
+   if(GL.gunAir)GL.gunAir.scope(sc,n,SCOPE.ms||SCOPE.fb);
    if(SCOPE.ms){gl.bindFramebuffer(gl.READ_FRAMEBUFFER,SCOPE.ms);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,SCOPE.fb);gl.blitFramebuffer(0,0,n,n,0,0,n,n,gl.COLOR_BUFFER_BIT,gl.NEAREST);}
    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
    MVP.set(saved);RT=null;SCOPE.live=true;SCOPE.n=n;
@@ -15102,6 +15352,7 @@ function drawGL(){
  leafMapDraw();
  /* (In the flash) the brightest flash near the eye, its own shadows */
  flashMapDraw();
+ beamMapsDraw();
  gl.viewport(0,0,glCanvas.width,glCanvas.height);
  /* the duel's light: the frame drawn offscreen, then exposed, graded and bloomed onto the screen (postFinish) */
  const post=LIGHT.on&&!shut&&postTarget(glCanvas.width,glCanvas.height);
@@ -15113,6 +15364,11 @@ function drawGL(){
  if(!shut)drawScene(false);
  /* (One light) which of the flares the eye can see, asked of this picture's depth */
  if(post&&LIGHT.one&&!shut)oneOcclude();
+ /* (Gunsmoke 7.405) the thin smoke, hot air and burning gas over the world: here where nothing is in the hands, else after
+    what is in them, which some of it is before and some behind */
+ /* (By their own light 7.422) the beams in the air (beam-air.ts) */
+ if(post&&!shut&&GL.beamAir)GL.beamAir.after();
+ if(post&&!shut&&GL.gunAir)GL.gunAir.after(!!hands);
  /* (Aboard the Stork 7.104) a body's inside, in its own frame, over the world */
  if(CRAFT&&!shut)craftPass();
  /* Then what is in his hands, over everything, with its own near plane. */
@@ -15123,10 +15379,12 @@ function drawGL(){
   gl.clear(gl.DEPTH_BUFFER_BIT);
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.depthMask(true);gl.disable(gl.BLEND);
   drawBoxes(VMB.box,VAO.vmBox);
+  if(GL.guns)GL.guns.hands(MVP);
   gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
   drawInst(PR.seg,VAO.vmSeg,VMB.seg,4,true);
   drawInst(PR.disc,VAO.vmDisc,VMB.disc,4,true);
   drawLenses();
+  if(post&&GL.gunAir)GL.gunAir.hands(he);
   gl.enable(gl.BLEND);gl.depthMask(false);gl.blendFunc(gl.ONE,gl.ONE);
   drawInst(PR.part,VAO.vmGlow,VMB.glow,4,false);
   drawInst(PR.seg,VAO.vmSegGlow,VMB.segGlow,4,false);
@@ -15157,66 +15415,143 @@ function clearPass(){
 
    A crater is the battle's ground (craters.js puts it in the relief, and heightAt has it), but the ground is drawn on a
    grid a metre to three apart, and an 81 mm bomb's hole is 0.9 m across: on that grid it was not there, or a single
-   vertex dropped into a pyramid. So each crater, or each run of craters that touch, has its own patch of ground: a grid
-   over the square of coarse cells its dug ground reaches into (and one more all round), a quarter of a metre or finer
-   (a third of its radius), its heights the battle's own (the height the ground was laid from), its edge on the coarse
-   ground's own edge (the line between two coarse nodes, as the coarse triangles draw it; a fine square's ground where
-   the patch lies on one), so no crack opens. The coarse ground's vertices strictly inside the patch are sunk thirty metres
-   (each once: its height kept to give back), so what was drawn there lies under the patch and nothing of it shows through.
+   vertex dropped into a pyramid. So the squares of that grid a crater reaches into (its `reach`: as far out as it changed
+   the ground) are taken out of the ground's triangles, and each is drawn instead as a grid of its own, a quarter of a metre
+   apart or less, an eighth where a small crater reaches it, its heights the battle's own (the height the ground was laid
+   from). A side towards a square left as it was lies on the line between their two nodes, as the ground's triangles draw
+   it, so no crack opens; a side two of them share has the same heights in both, the coarser's where one is finer. And a
+   strip hangs from every side, for the pixel that falls between two triangles that only touch.
    Drawn after the ground with the ground's own program and picture, and into the sun's map, so it is lit and shadowed as
    the ground is. And the fresh earth: the bowl and the ground the burst threw its earth on painted on the district's own
-   picture, the earth darker for being turned and wet under the surface, burnt at the middle, thrown furthest downrange. */
-const CRA     ={sim:null,n:0,t:null,stamp:-1,patches:[],sunk:new Map(),undo:[],kundo:[],vao:null,vb:null,ib:null,count:0,painted:0,SINK:30,
- stats:{patches:0,verts:0,sunk:0,painted:0,ms:0}};
+   picture, the earth darker for being turned and wet under the surface, burnt at the middle, thrown furthest downrange.
+
+   (Already fought 7.407) Craters that touched were joined, before, in one rectangle round them all at the finest of their
+   spacings, and it was made again whole for each new shell: after a landing's bombardment one of 174 by 486 m with 589
+   craters in it, 5.9 million vertices drawn in every picture and two to three seconds' work for every shell after that. Now
+   a shell makes the few squares it reaches, once, and only what the camera can see of them is drawn. Where many fall at
+   once (or a tape is taken to a moment with hundreds) they are laid nearest first, some milliseconds of them a picture. */
+const CRA     ={sim:null,n:0,t:null,stamp:-1,cells:new Map(),sq:new Map(),wait:[],undo:[],kundo:[],painted:0,had:[],moment:false,grid:null,ib:[null,null],ibN:[0,0],N:[0,0],
+ SPACE:.25,SMALL:.75,T:64,HANG:.4,MS:8,stats:{cells:0,verts:0,made:0,painted:0,ms:0}};
 (window       ).CinderCraterGround=CRA;
-function craterRect(c     ,step        ){
- const r=(c.reach||c.Ra*2)+step,mw=sim.map.w,mh=sim.map.h,cx=c.cx??c.x,cy=c.cy??c.y;
- return{x0:Math.max(0,Math.floor((cx-r)/step)*step),y0:Math.max(0,Math.floor((cy-r)/step)*step),
-  x1:Math.min(Math.floor(mw/step)*step,Math.ceil((cx+r)/step)*step),y1:Math.min(Math.floor(mh/step)*step,Math.ceil((cy+r)/step)*step),
-  sp:Math.max(.12,Math.min(.25,c.Ra/3)),craters:[c],V:null,I:null,dirty:true};
+/* the squares of the ground's grid a crater reaches into, by their number in it */
+function craterCells(t     ,c     ){
+ const r=c.reach||c.Ra*3,st=t.step,qx=t.nx-1,qy=t.ny-1,cx=c.cx??c.x,cy=c.cy??c.y,L          =[];
+ const i0=Math.max(0,Math.floor((cx-r)/st)),i1=Math.min(qx-1,Math.floor((cx+r)/st)),j0=Math.max(0,Math.floor((cy-r)/st)),j1=Math.min(qy-1,Math.floor((cy+r)/st));
+ for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const dx=Math.max(i*st-cx,0,cx-(i+1)*st),dy=Math.max(j*st-cy,0,cy-(j+1)*st);if(dx*dx+dy*dy<r*r)L.push(j*qx+i);}
+ return L;
 }
-const touch=(a     ,b     )=>a.x0<=b.x1&&b.x0<=a.x1&&a.y0<=b.y1&&b.y0<=a.y1;
-/* every vertex strictly inside the rectangle sunk under it (the coarse grid by its rows; a fine square's own runs by search) */
-function craterSink(t     ,R     ,dirty          ){
- const v=t.v,nx=t.nx,ny=t.ny,st=t.step,SK=CRA.sunk,e=1e-4;
- const i0=Math.floor(R.x0/st)+1,i1=Math.ceil(R.x1/st)-1,j0=Math.floor(R.y0/st)+1,j1=Math.ceil(R.y1/st)-1;
- for(let j=Math.max(0,j0);j<=Math.min(ny-1,j1);j++)for(let i=Math.max(0,i0);i<=Math.min(nx-1,i1);i++){const k=j*nx+i,x=v[k*8],y=v[k*8+1];
-  if(x>R.x0+e&&x<R.x1-e&&y>R.y0+e&&y<R.y1-e&&!SK.has(k)){SK.set(k,v[k*8+2]);v[k*8+2]-=CRA.SINK;dirty.push(k);CRA.stats.sunk++;}}
- if(t.ranges&&SQS.n){const T=SQS.T;
-  for(let sj=Math.max(0,Math.floor(R.y0/T));sj<=Math.min(SQS.ny-1,Math.floor(R.y1/T));sj++)for(let si=Math.max(0,Math.floor(R.x0/T));si<=Math.min(SQS.nx-1,Math.floor(R.x1/T));si++){
-   const L=t.ranges.get(sj*SQS.nx+si);if(!L)continue;
-   for(const [a0,n] of L)for(let k=a0;k<a0+n;k++){const x=v[k*8],y=v[k*8+1];
-    if(x>R.x0+e&&x<R.x1-e&&y>R.y0+e&&y<R.y1-e&&!SK.has(k)){SK.set(k,v[k*8+2]);v[k*8+2]-=CRA.SINK;dirty.push(k);CRA.stats.sunk++;}}}}
+/* where each square of the grid is in the ground's triangles: which of the 64 m squares it went with (buildTerrain, fineTerrain), and from
+   and to which that one runs; null where the ground's triangles are in one piece, row by row */
+function craterGrid(t     ){
+ if(!t.sqStart)return null;
+ const S=SQS,axis=(n        ,q        )=>{const of=new Int32Array(q),a=new Int32Array(n),b=new Int32Array(n);
+  for(let s=0;s<n;s++){a[s]=Math.min(q,Math.ceil(s*S.T/t.step));b[s]=s===n-1?q:Math.min(q,Math.ceil((s+1)*S.T/t.step));for(let i=a[s];i<b[s];i++)of[i]=s;}
+  return{of,a,b};};
+ return{x:axis(S.nx,t.nx-1),y:axis(S.ny,t.ny-1),nx:S.nx};
 }
-/* the drawn ground's height on the patch's edge: on the coarse edge between its two nodes, or the ground itself where the
-   patch lies on a fine square */
-function craterEdgeZ(t     ,x        ,y        ,fineHere         ){
- if(fineHere)return t.th(x,y);
- const st=t.step,nx=t.nx,v=t.v,SK=CRA.sunk;
- const z=(i        ,j        )=>{const k=j*nx+i,s0=SK.get(k);return s0!==undefined?s0:v[k*8+2];};
- const fi=x/st,fj=y/st,i=Math.min(nx-2,Math.max(0,Math.floor(fi+1e-6))),j=Math.min(t.ny-2,Math.max(0,Math.floor(fj+1e-6))),u=fi-i,w=fj-j;
- if(Math.abs(w)<1e-5||Math.abs(w-1)<1e-5){const jj=Math.abs(w)<1e-5?j:j+1;return z(i,jj)+(z(i+1,jj)-z(i,jj))*u;}
- const ii=Math.abs(u)<1e-5?i:i+1;return z(ii,j)+(z(ii,j+1)-z(ii,j))*w;
+const craterSq=(i        ,j        )=>{const g=CRA.grid;return g?g.y.of[j]*g.nx+g.x.of[i]:-1;};
+/* A square taken out of the ground's triangles (its own made points of no size), or given back; and out of the block laid over it, where it lies
+   on a fine square (fineLay does it for a block laid later). The ground's own indices are bound. */
+const CRA_I=new Uint32Array(6*64);
+function craterOut(t     ,i        ,j        ,out         ){
+ const nx=t.nx,g=CRA.grid,I=CRA_I,s=craterSq(i,j),quad=(o        ,a        ,w        )=>{I[o]=a;I[o+1]=a+1;I[o+2]=a+w+1;I[o+3]=a;I[o+4]=a+w+1;I[o+5]=a+w;};
+ const xi=g?g.x.of[i]:0,yi=g?g.y.of[j]:0,i0=g?g.x.a[xi]:0,wide=g?g.x.b[xi]-i0:nx-1,j0=g?g.y.a[yi]:0;
+ if(out)I.fill(0,0,6);else quad(0,j*nx+i,nx);
+ gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER,((g?t.sqStart[s]:0)+((j-j0)*wide+i-i0)*6)*4,I,0,6);
+ const P=t.pool;if(!g||!P||!t.fine||!t.fine[s]||P.at[s]<0)return;
+ const m=P.mul[t.fine[s]],w=wide*m+1,V0=P.nv0+P.at[s]*P.U,q0=(i-i0)*m;
+ for(let r=(j-j0)*m;r<(j-j0+1)*m;r++){
+  if(out)I.fill(0,0,m*6);else for(let q=0;q<m;q++)quad(q*6,V0+r*w+q0+q,w);
+  gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER,(t.fS[s]+(r*(w-1)+q0)*6)*4,I,0,m*6);}
 }
-function craterFineAt(t     ,R     ){
- if(!t.fineSq||!SQS.n)return false;const T=SQS.T;
- for(let sj=Math.max(0,Math.floor(R.y0/T));sj<=Math.min(SQS.ny-1,Math.floor(R.y1/T));sj++)for(let si=Math.max(0,Math.floor(R.x0/T));si<=Math.min(SQS.nx-1,Math.floor(R.x1/T));si++)if(t.fineSq[sj*SQS.nx+si])return true;
- return false;
+/* The ground's height at each of a square's own points and a little way past its sides, for the slopes there: read once, and kept for when a
+   square beside it changes. (Plume 7.280: read once a point, not five times.) */
+function craterHeights(t     ,c     ){
+ const n=CRA.N[c.lev],m=c.lev+1,w=n+1+2*m,v=t.v,a=(c.j*t.nx+c.i)*8,b=a+(t.nx+1)*8,x0=v[a],y0=v[a+1],sx=(v[b]-x0)/n,sy=(v[b+1]-y0)/n;
+ const G=c.G&&c.G.length===w*w?c.G:(c.G=new Float32Array(w*w));let k=0;
+ for(let r=-m;r<=n+m;r++)for(let q=-m;q<=n+m;q++)G[k++]=t.th(x0+q*sx,y0+r*sy);
 }
-function craterMesh(t     ,R     ){
- const mw=sim.map.w,mh=sim.map.h,nx=Math.max(2,Math.ceil((R.x1-R.x0)/R.sp)),ny=Math.max(2,Math.ceil((R.y1-R.y0)/R.sp));
- const sx=(R.x1-R.x0)/nx,sy=(R.y1-R.y0)/ny,fine=craterFineAt(t,R),V=new Float32Array((nx+1)*(ny+1)*8),I=new Uint32Array(nx*ny*6);
- /* (Plume 7.280) the ground's height read once at each vertex, and a step outside the patch all round, and a vertex's
-    slope from its neighbours' heights: the slope of the faces it is drawn with. It was read five times a vertex (there
-    and half a step off it each way), and a salvo's patch, made again in each frame a shell of it landed in, took 49 ms. */
- const gx=nx+3,G=new Float64Array(gx*(ny+3));
- for(let j=-1;j<=ny+1;j++)for(let i=-1;i<=nx+1;i++)G[(j+1)*gx+i+1]=t.th(R.x0+i*sx,R.y0+j*sy);
- for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){
-  const x=R.x0+i*sx,y=R.y0+j*sy,o=(j*(nx+1)+i)*8,edge=i===0||j===0||i===nx||j===ny,c=(j+1)*gx+i+1;
-  const h=edge?craterEdgeZ(t,x,y,fine):G[c],dx=(G[c+1]-G[c-1])/(2*sx),dy=(G[c+gx]-G[c-gx])/(2*sy),l=Math.hypot(dx,dy,1);
-  V[o]=x;V[o+1]=y;V[o+2]=h;V[o+3]=-dx/l;V[o+4]=-dy/l;V[o+5]=1/l;V[o+6]=x/mw;V[o+7]=y/mh;}
- let k=0;for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const a=j*(nx+1)+i,b=a+1,c=a+nx+1,d=c+1;I[k++]=a;I[k++]=b;I[k++]=d;I[k++]=a;I[k++]=d;I[k++]=c;}
- R.V=V;R.I=I;
+/* a square's points in its square's store: how many (its grid's, and its four hanging strips'), and their triangles' corners */
+const craterRoom=(l        )=>{const p=CRA.N[l]+1;return p*p+4*p;},craterTris=(l        )=>{const n=CRA.N[l];return 6*n*n+24*n;};
+let CRA_H=new Float32Array(1);
+function craterMesh(t     ,c     ){
+ const l=c.lev,n=CRA.N[l],m=l+1,p=n+1,w=p+2*m,G=c.G,v=t.v,nx=t.nx,qx=nx-1,qy=t.ny-1,mw=sim.map.w,mh=sim.map.h,K=CRA.cells;
+ if(CRA_H.length<p*p)CRA_H=new Float32Array(p*p);const H=CRA_H;
+ const by=(di        ,dj        )=>{const i=c.i+di,j=c.j+dj;return i<0||j<0||i>=qx||j>=qy?null:K.get(j*qx+i)||null;};
+ const a=(c.j*nx+c.i)*8,b=a+(nx+1)*8,x0=v[a],y0=v[a+1],x1=v[b],y1=v[b+1],sx=(x1-x0)/n,sy=(y1-y0)/n,z00=v[a+2],z10=v[a+10],z01=v[a+nx*8+2],z11=v[b+2];
+ const W=by(-1,0),E=by(1,0),S=by(0,-1),N=by(0,1),s=craterSq(c.i,c.j),f=t.fine&&s>=0&&t.fine[s]?t.pool.mul[t.fine[s]]:0;
+ for(let r=0;r<p;r++)for(let q=0;q<p;q++)H[r*p+q]=G[(r+m)*w+q+m];
+ /* a side with nothing of the kind beyond it: on the ground's own edge there, straight between its nodes (a fine square's has nodes between) */
+ const outer=(o        ,st        ,za        ,zb        ,xa        ,ya        ,xb        ,yb        )=>{
+  if(!f){for(let k=0;k<p;k++)H[o+k*st]=za+(zb-za)*k/n;return;}
+  let g=-1,h0=0,h1=0;for(let k=0;k<p;k++){const u=k/n*f,e=Math.min(f-1,Math.floor(u));if(e!==g){g=e;h0=t.th(xa+(xb-xa)*e/f,ya+(yb-ya)*e/f);h1=t.th(xa+(xb-xa)*(e+1)/f,ya+(yb-ya)*(e+1)/f);}H[o+k*st]=h0+(h1-h0)*(u-e);}};
+ if(!W)outer(0,p,z00,z01,x0,y0,x0,y1);if(!E)outer(n,p,z10,z11,x1,y0,x1,y1);if(!S)outer(0,1,z00,z10,x0,y0,x1,y0);if(!N)outer(n*p,1,z01,z11,x0,y1,x1,y1);
+ /* a corner is the ground's own node unless all four squares round it are of the kind */
+ if(!(W&&S&&by(-1,-1)))H[0]=z00;if(!(E&&S&&by(1,-1)))H[n]=z10;if(!(W&&N&&by(-1,1)))H[n*p]=z01;if(!(E&&N&&by(1,1)))H[n*p+n]=z11;
+ /* a side shared with a coarser one: its points between that one's on the lines that one draws */
+ const cw=W&&W.lev<l,ce=E&&E.lev<l,cs=S&&S.lev<l,cn=N&&N.lev<l,mid=(o        ,st        )=>{for(let k=1;k<n;k+=2)H[o+k*st]=(H[o+(k-1)*st]+H[o+(k+1)*st])/2;};
+ if(cw)mid(0,p);if(ce)mid(n,p);if(cs)mid(0,1);if(cn)mid(n*p,1);
+ const q0=c.s.lv[l],V=q0.V,o0=c.slot*craterRoom(l)*8;let o=o0,lo=Infinity,hi=-Infinity;
+ for(let r=0;r<p;r++)for(let q=0;q<p;q++){const g=(r+m)*w+q+m,h=H[r*p+q],e=cw&&q===0||ce&&q===n||cs&&r===0||cn&&r===n?2:1;
+  const dx=(G[g+e]-G[g-e])/(2*e*sx),dy=(G[g+e*w]-G[g-e*w])/(2*e*sy),k=1/Math.sqrt(dx*dx+dy*dy+1),x=x0+q*sx,y=y0+r*sy;
+  V[o]=x;V[o+1]=y;V[o+2]=h;V[o+3]=-dx*k;V[o+4]=-dy*k;V[o+5]=k;V[o+6]=x/mw;V[o+7]=y/mh;o+=8;if(h<lo)lo=h;if(h>hi)hi=h;}
+ for(let d=0;d<4;d++)for(let k=0;k<p;k++){const g=o0+(d===0?k*p:d===1?k*p+n:d===2?k:n*p+k)*8;for(let e=0;e<8;e++)V[o+e]=V[g+e];V[o+2]-=CRA.HANG;o+=8;}
+ const B=c.s.box;if(x0<B[0])B[0]=x0;if(y0<B[1])B[1]=y0;if(lo-CRA.HANG<B[2])B[2]=lo-CRA.HANG;if(x1>B[3])B[3]=x1;if(y1>B[4])B[4]=y1;if(hi>B[5])B[5]=hi;
+ q0.touched.add(c.slot);
+}
+/* The triangles of so many squares one after another, the same for every store of a level, so they are kept once */
+function craterIndex(l        ,cap        ){
+ if(CRA.ibN[l]>=cap)return;
+ const n=CRA.N[l],p=n+1,F=craterRoom(l),I=new Uint32Array(cap*craterTris(l));let k=0;
+ for(let s=0;s<cap;s++){const o=s*F;
+  for(let r=0;r<n;r++)for(let q=0;q<n;q++){const a=o+r*p+q,b=a+1,c=a+p,d=c+1;I[k++]=a;I[k++]=b;I[k++]=d;I[k++]=a;I[k++]=d;I[k++]=c;}
+  for(let d=0;d<4;d++)for(let e=0;e<n;e++){const a=o+(d===0?e*p:d===1?e*p+n:d===2?e:n*p+e),b=a+(d<2?p:1),c=o+p*p+d*p+e;I[k++]=a;I[k++]=b;I[k++]=c+1;I[k++]=a;I[k++]=c+1;I[k++]=c;}}
+ gl.bindVertexArray(null);if(!CRA.ib[l])CRA.ib[l]=gl.createBuffer();
+ gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,CRA.ib[l]);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,I,gl.STATIC_DRAW);CRA.ibN[l]=cap;
+}
+/* a place for a square in the store of its level in the 64 m square it lies in; and its place given up (the last one's put there) */
+function craterPut(t     ,c     ){
+ const T=CRA.T,l=c.lev,k=Math.floor(c.j*t.step/T)*4096+Math.floor(c.i*t.step/T),F=craterRoom(l)*8;let s=CRA.sq.get(k);
+ if(!s)CRA.sq.set(k,s={box:new Float64Array([Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity]),lv:[0,1].map(()=>({n:0,cap:0,V:null,cells:[],vao:null,vb:null,whole:false,touched:new Set()}))});
+ const q=s.lv[l];
+ if(q.n===q.cap){const V=new Float32Array((q.cap=Math.max(8,q.cap*2))*F);if(q.V)V.set(q.V);q.V=V;q.whole=true;craterIndex(l,q.cap);}
+ c.s=s;c.slot=q.n;q.cells[q.n++]=c;
+}
+function craterTake(c     ){
+ const q=c.s.lv[c.lev],F=craterRoom(c.lev)*8,z=--q.n,o=q.cells.pop();
+ if(o!==c){q.V.copyWithin(c.slot*F,z*F,(z+1)*F);q.cells[c.slot]=o;o.slot=c.slot;q.touched.add(c.slot);}
+ q.touched.delete(z);
+}
+function craterSend(s     ){
+ for(let l=0;l<2;l++){const q=s.lv[l],F=craterRoom(l)*8;if(!q.V||!q.whole&&!q.touched.size)continue;
+  if(!q.vao){q.vao=gl.createVertexArray();q.vb=gl.createBuffer();gl.bindVertexArray(q.vao);gl.bindBuffer(gl.ARRAY_BUFFER,q.vb);
+   gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,32,0);
+   gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,3,gl.FLOAT,false,32,12);
+   gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,2,gl.FLOAT,false,32,24);
+   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,CRA.ib[l]);gl.bindVertexArray(null);}
+  gl.bindBuffer(gl.ARRAY_BUFFER,q.vb);
+  if(q.whole)gl.bufferData(gl.ARRAY_BUFFER,q.V,gl.DYNAMIC_DRAW);else for(const k of q.touched)gl.bufferSubData(gl.ARRAY_BUFFER,k*F*4,q.V,k*F,F);
+  q.whole=false;q.touched.clear();}
+}
+/* The craters waiting to be laid: the squares each reaches made (one already made since the crater was dug has it already), and those beside them, whose
+   sides meet them. At least one a picture, and as many as MS milliseconds hold; four times that while more than forty wait. */
+function craterLay(t     ,C     ){
+ const t0=performance.now(),L=CRA.wait,K=CRA.cells,qx=t.nx-1,ms=CRA.MS*(L.length>40?4:1),again=new Set     (),fresh       =[];
+ if(L.length>4&&POV.on){const e=POV.eye,far=(q        )=>{const c=C[q];return c?(c.x-e.x)*(c.x-e.x)+(c.y-e.y)*(c.y-e.y):0;};L.sort((a        ,b        )=>far(b)-far(a));}
+ while(L.length){
+  const q=L.pop(),c=C[q];if(!c)continue;const lev=c.Ra<CRA.SMALL?1:0;
+  for(const k of craterCells(t,c)){
+   let s=K.get(k);const l=s?Math.max(s.lev,lev):lev;
+   if(s&&s.made>q&&s.lev===l){s.of.push(q);continue;}
+   if(!s){K.set(k,s={i:k%qx,j:Math.floor(k/qx),lev:l,made:0,of:[],G:null,s:null,slot:0});craterPut(t,s);fresh.push(s);}
+   else if(s.lev!==l){craterTake(s);s.lev=l;s.G=null;craterPut(t,s);}
+   s.of.push(q);s.made=C.length;craterHeights(t,s);CRA.stats.made++;
+   for(let j=s.j-1;j<=s.j+1;j++)for(let i=Math.max(0,s.i-1);i<=Math.min(qx-1,s.i+1);i++){const o=K.get(j*qx+i);if(o)again.add(o);}}
+  if(performance.now()-t0>ms)break;
+ }
+ if(fresh.length){gl.bindVertexArray(t.vao);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,t.ib);for(const s of fresh)craterOut(t,s.i,s.j,true);gl.bindVertexArray(null);}
+ const S=new Set     ();for(const s of again){craterMesh(t,s);S.add(s.s);}for(const s of S)craterSend(s);
+ let nv=0;for(const s of CRA.sq.values())for(let l=0;l<2;l++)nv+=s.lv[l].n*craterRoom(l);CRA.stats.verts=nv;CRA.stats.cells=K.size;CRA.stats.ms+=performance.now()-t0;
 }
 /* the fresh earth on the district's picture: the bowl's turned earth, burnt at its middle, and the earth thrown out, in
    lumps and streaks, furthest downrange; seeded by where it is */
@@ -15280,63 +15615,42 @@ function craterKinds(c     ){
  if(n>0&&GK.touchRows)GK.touchRows(j0,j1+1);
  return n>0;
 }
-function craterUpload(){
- const P_=CRA.patches;let nv=0,ni=0;for(const R of P_){nv+=R.V.length/8;ni+=R.I.length;}
- const V=new Float32Array(nv*8),I=new Uint32Array(ni);let ov=0,oi=0;
- for(const R of P_){V.set(R.V,ov*8);for(let k=0;k<R.I.length;k++)I[oi+k]=R.I[k]+ov;ov+=R.V.length/8;oi+=R.I.length;}
- if(!CRA.vao){CRA.vao=gl.createVertexArray();CRA.vb=gl.createBuffer();CRA.ib=gl.createBuffer();}
- gl.bindVertexArray(CRA.vao);
- gl.bindBuffer(gl.ARRAY_BUFFER,CRA.vb);gl.bufferData(gl.ARRAY_BUFFER,V,gl.DYNAMIC_DRAW);
- gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,32,0);
- gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,3,gl.FLOAT,false,32,12);
- gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,2,gl.FLOAT,false,32,24);
- gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,CRA.ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,I,gl.DYNAMIC_DRAW);
- gl.bindVertexArray(null);
- CRA.count=ni;CRA.stats.verts=nv;CRA.stats.patches=P_.length;
+/* (Already fought 7.407) Whether the battle has gone back to before a crater that is drawn: a tape taken back, or a battle taken
+   over left for the one it came from. */
+function craterBack(C     ){
+ const n=C?C.length:0,H=CRA.had;if(n<CRA.n)return true;if(!CRA.moment)return false;CRA.moment=false;
+ for(let i=0;i<CRA.n;i++)if(C[i].x!==H[i*3]||C[i].y!==H[i*3+1]||C[i].at!==H[i*3+2])return true;
+ return false;
 }
-/* Once a frame: a new battle or a new ground starts again from every crater; each new crater has its patch (joined with
-   any it touches) and its earth painted. */
+addEventListener('cinder:moment',()=>{CRA.moment=true;});
+/* Once a frame: a new battle or a new ground starts again from every crater; each new crater has its squares made
+   and its earth painted. */
 function craterSync(){
  const t     =ST.terrain,C=sim&&sim.craters;
  if(!t||!t.v||!gl)return;
- if(CRA.sim!==sim||CRA.t!==t||CRA.stamp!==t.stamp){
-  /* another battle on the same ground (the same map made again: the ground is not laid again): what was sunk for the
-     last one's craters given back; the ground laid again is new, and has nothing sunk */
-  if(CRA.t===t&&CRA.stamp===t.stamp&&CRA.sunk.size){
-   const ks=[...CRA.sunk.keys()].sort((a,b)=>a-b);for(const k of ks)t.v[k*8+2]=CRA.sunk.get(k);
-   gl.bindBuffer(gl.ARRAY_BUFFER,t.vb);let a=ks[0],b=a;const send=()=>gl.bufferSubData(gl.ARRAY_BUFFER,a*32,t.v.subarray(a*8,(b+1)*8));
-   for(let i=1;i<ks.length;i++){const k=ks[i];if(k===b+1){b=k;continue;}send();a=b=k;}send();
-  }
+ if(CRA.sim!==sim||CRA.t!==t||CRA.stamp!==t.stamp||craterBack(C)){
+  /* another battle on the same ground (the same map made again: the ground is not laid again): the squares taken out of it
+     given back; the ground laid again is new, and has them all */
+  if(CRA.t===t&&CRA.stamp===t.stamp&&CRA.cells.size){gl.bindVertexArray(t.vao);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,t.ib);for(const c of CRA.cells.values())craterOut(t,c.i,c.j,false);gl.bindVertexArray(null);}
+  for(const s of CRA.sq.values())for(const q of s.lv)if(q.vao){gl.deleteVertexArray(q.vao);gl.deleteBuffer(q.vb);}
   /* ...and the district's picture as it was under their earth */
   if(CRA.undo.length&&ST.tex&&typeof districtTexture!=='undefined'){const g2=(districtTexture       ).getContext('2d');gl.bindTexture(gl.TEXTURE_2D,ST.tex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
    for(let i=CRA.undo.length-1;i>=0;i--){const u=CRA.undo[i];g2.putImageData(u.img,u.x,u.y);gl.texSubImage2D(gl.TEXTURE_2D,0,u.x,u.y,gl.RGBA,gl.UNSIGNED_BYTE,u.img);}
    gl.generateMipmap(gl.TEXTURE_2D);}
   /* (Bursts) and the ground's kinds as they were under their earth */
   if(CRA.kundo.length&&window.CinderGroundKind){const d=window.CinderGroundKind.data;for(let i=CRA.kundo.length-2;i>=0;i-=2)d[CRA.kundo[i]]=CRA.kundo[i+1];window.CinderGroundKind.touch();}
-  CRA.sim=sim;CRA.t=t;CRA.stamp=t.stamp;CRA.n=0;CRA.patches=[];CRA.sunk=new Map();CRA.undo=[];CRA.kundo=[];CRA.painted=0;CRA.count=0;
+  CRA.sim=sim;CRA.t=t;CRA.stamp=t.stamp;CRA.n=0;CRA.cells=new Map();CRA.sq=new Map();CRA.wait=[];CRA.undo=[];CRA.kundo=[];CRA.painted=0;CRA.had=[];
+  CRA.grid=craterGrid(t);CRA.N[0]=Math.max(1,Math.ceil(t.step/CRA.SPACE));CRA.N[1]=2*CRA.N[0];CRA.ibN=[0,0];CRA.stats.cells=CRA.stats.verts=0;
  }
  const n=C?C.length:0;
  if(n>CRA.n){
-  const t0=performance.now(),dirty          =[];
-  for(let q=CRA.n;q<n;q++){
-   let R=craterRect(C[q],t.step);
-   for(let again=true;again;){again=false;
-    for(let i=CRA.patches.length-1;i>=0;i--){const Q=CRA.patches[i];if(!touch(R,Q))continue;
-     R={x0:Math.min(R.x0,Q.x0),y0:Math.min(R.y0,Q.y0),x1:Math.max(R.x1,Q.x1),y1:Math.max(R.y1,Q.y1),sp:Math.min(R.sp,Q.sp),craters:R.craters.concat(Q.craters),V:null,I:null,dirty:true};
-     CRA.patches.splice(i,1);again=true;}}
-   craterSink(t,R,dirty);
-   CRA.patches.push(R);
-  }
-  for(const R of CRA.patches)if(R.dirty){craterMesh(t,R);R.dirty=false;}
+  for(let q=CRA.n;q<n;q++)CRA.wait.push(q);
   /* (Bursts) their earth on the ground's kinds, sent again once for all of them (Plume 7.280: each crater names its rows) */
   {let k=false;for(let q=CRA.n;q<n;q++)if(craterKinds(C[q]))k=true;if(k&&!window.CinderGroundKind.touchRows)window.CinderGroundKind.touch();}
-  /* the sunk vertices sent again, a run at a time */
-  if(dirty.length){dirty.sort((a,b)=>a-b);gl.bindBuffer(gl.ARRAY_BUFFER,t.vb);
-   let a=dirty[0],b=a;const send=()=>gl.bufferSubData(gl.ARRAY_BUFFER,a*32,t.v.subarray(a*8,(b+1)*8));
-   for(let i=1;i<dirty.length;i++){const k=dirty[i];if(k===b+1){b=k;continue;}send();a=b=k;}send();}
-  craterUpload();
-  CRA.n=n;CRA.stats.ms+=performance.now()-t0;
+  for(let q=CRA.n;q<n;q++)CRA.had.push(C[q].x,C[q].y,C[q].at);
+  CRA.n=n;
  }
+ if(CRA.wait.length)craterLay(t,C);
  /* the earth painted, on the canvas and the texture both */
  if(C&&CRA.painted<n&&ST.tex){
   let box     =null;
@@ -15347,14 +15661,34 @@ function craterSync(){
   CRA.painted=n;
  }
 }
-/* drawn with whatever program is bound (the ground's, or the sun map's depth) */
-function craterDraw(){
- if(!CRA.count||!CRA.vao||CRA.t!==ST.terrain)return;
- gl.bindVertexArray(CRA.vao);gl.drawElements(gl.TRIANGLES,CRA.count,gl.UNSIGNED_INT,0);
+/* drawn with whatever program is bound (the ground's, or the sun map's depth): all of it, or what this pass's camera can see */
+function craterDraw(all         ){
+ if(!CRA.cells.size||CRA.t!==ST.terrain)return;
+ for(const s of CRA.sq.values()){if(!all&&!sqSeen(s.box,0))continue;
+  for(let l=0;l<2;l++){const q=s.lv[l];if(!q.n||!q.vao)continue;gl.bindVertexArray(q.vao);gl.drawElements(gl.TRIANGLES,q.n*craterTris(l),gl.UNSIGNED_INT,0);}}
 }
 function craterUnder(x        ,y        ){
- for(const R of CRA.patches)if(x>R.x0&&x<R.x1&&y>R.y0&&y<R.y1){for(const c of R.craters)if(Math.hypot((c.cx??c.x)-x,(c.cy??c.y)-y)<c.Ra*1.6)return true;}
+ const t=CRA.t,s=t&&CRA.sim===sim&&CRA.cells.size?CRA.cells.get(Math.floor(y/t.step)*(t.nx-1)+Math.floor(x/t.step)):null;if(!s)return false;
+ for(const q of s.of){const c=sim.craters[q];if(c&&Math.hypot((c.cx??c.x)-x,(c.cy??c.y)-y)<c.Ra*1.6)return true;}
  return false;
+}
+/* ---- THE WALLS FIRST, WITH NO COLOUR (Already fought 7.407) --------------------------------------------------------
+   The ground and the houses are painted by long programs (a road's joints and puddles, the masonry, every lamp and fire),
+   and a point of the picture was painted once for each thing that lay behind it there: the street behind the house, the
+   house's far wall, its near one, the house beyond. Only the last of them is seen. So what stands is drawn once beforehand
+   without colour, which leaves at every point how far off the nearest wall is, and the card then passes over by itself
+   every point of ground and house that lies behind one. The distances are put down a little too far (polygonOffset), so a
+   wall always passes its own when its turn comes: the picture is the same, point for point. A town by night on the chip in
+   a processor: the ground 33 to 15 ms, the houses 49 to 19, the look beforehand .9; in open country a tenth of the picture
+   or nothing. The men are not in it: they stand before one another too seldom to gain by it. Nor is the map, where nothing
+   stands before anything. GL.wallsFirst false: as before. */
+function wallsFirst(standing     ){
+ const p=PR.first,runs=SQS.stats.runs;
+ gl.useProgram(p.p);setCommon(p,false);
+ gl.colorMask(false,false,false,false);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1,2);
+ standing();
+ gl.disable(gl.POLYGON_OFFSET_FILL);gl.colorMask(true,true,true,true);
+ SQS.stats.runs=runs;
 }
 /* The world: once to the screen, and once more into the telescope when there is one at the eye. */
 function drawScene(scope     ){
@@ -15365,6 +15699,26 @@ function drawScene(scope     ){
  /* (Headroom 7.9) the squares this pass's camera can see */
  const sq=SQ.on&&SQS.ready&&SQS.sim===sim;
  if(sq)sqVisible();
+ /* Men inside a building being watched — a selected man indoors, or a drill or an exercise in a house — and the walls
+    are drawn cut down to waist height on the map (CUT_H), rather than made translucent: a translucent wall still
+    stood between the watcher and the room, and a drill with nobody selected was watched through solid walls — two
+    men who vanished at the first door. Never through a man's eyes. */
+ /* (The sand table 7.406) or the table's own eye, with the roofs asked off: a house is furnished and manned from above */
+ const inside=GL.roofsOff===true&&sim.onTable===true||!POV.on&&(selected.some((id     )=>sim.unitById(id)&&sim.indoors(sim.unitById(id)))||!!(sim.drill&&(sim.drill.kind==='house'||sim.drill.kind==='lane'))||
+  !!(sim.exercise&&(sim.exercise.ground==='shoothouse'||sim.exercise.ground==='fibua'))||!!sim.duelCut||!!sim.stronghold||!!(sim.arena&&sim.arena.cut));   // a melee duel's room, hallway or alley (duel-arenas.js); the Stronghold's house
+ /* what stands, by whichever program is bound */
+ const M     =ST.mesh,standing=()=>{
+  if(sq){
+   sqTris(SQS.stores .opaque);sqTris(SQS.stores .decor);if(SQS.tiers===true)sqTris(SQS.stores .far,SQS.farVis);
+   sqTris(inside&&SQS.stores .cut.count?SQS.stores .cut:SQS.stores .tall);return;
+  }
+  gl.bindVertexArray(M.vao);
+  gl.drawArrays(gl.TRIANGLES,0,M.opaque);
+  if(M.decor)gl.drawArrays(gl.TRIANGLES,M.decorStart,M.decor);
+  if(inside&&M.cut)gl.drawArrays(gl.TRIANGLES,M.cutStart,M.cut);
+  else if(M.tall)gl.drawArrays(gl.TRIANGLES,M.tallStart,M.tall);
+ };
+ if(POV.on&&GL.wallsFirst!==false)wallsFirst(standing);
  // Terrain.
  const tp=PR.terrain;
  gl.useProgram(tp.p);setCommon(tp,true);
@@ -15374,7 +15728,7 @@ function drawScene(scope     ){
  gl.bindVertexArray(ST.terrain .vao);
  if(sq&&ST.terrain .sqStart)sqTerrain();
  else gl.drawElements(gl.TRIANGLES,ST.terrain .count,gl.UNSIGNED_INT,0);
- craterDraw();
+ craterDraw(!sq);
  /* ...and past the edge of the map, from a man's eye, the same ground going on to the horizon. */
  if(POV.on&&ST.skirt){gl.bindVertexArray(ST.skirt.vao);gl.drawArrays(gl.TRIANGLES,0,ST.skirt.count);}
  if(POV.on&&POV.look&&POV.look.shot&&ST.farSkirt){gl.bindVertexArray(ST.farSkirt.vao);gl.drawArrays(gl.TRIANGLES,0,ST.farSkirt.count);}
@@ -15400,26 +15754,11 @@ function drawScene(scope     ){
  gl.depthMask(true);gl.disable(gl.BLEND);
 
  // Structures.
- const mp=PR.mesh,M     =ST.mesh;
+ const mp=PR.mesh;
  gl.useProgram(mp.p);setCommon(mp,true);
  const P=pal(),mas=(P.masonry||['#8d9297','#858b91','#989b9c','#7c858f']).flatMap((c     )=>hex3(c)),sand=(P.sandbag||['#9b9c94','#92978f','#a0a29b']).flatMap((c     )=>hex3(c));
  gl.uniform3fv(mp.u.uMasonry,mas);gl.uniform3fv(mp.u.uSandbag,sand);gl.uniform1f(mp.u.uAlpha,1);
- if(sq){sqTris(SQS.stores .opaque);sqTris(SQS.stores .decor);if(SQS.tiers===true)sqTris(SQS.stores .far,SQS.farVis);}
- else{
-  gl.bindVertexArray(M.vao);
-  gl.drawArrays(gl.TRIANGLES,0,M.opaque);
-  if(M.decor)gl.drawArrays(gl.TRIANGLES,M.decorStart,M.decor);
- }
- /* Men inside a building being watched — a selected man indoors, or a drill or an exercise in a house — and the walls
-    are drawn cut down to waist height on the map (CUT_H), rather than made translucent: a translucent wall still
-    stood between the watcher and the room, and a drill with nobody selected was watched through solid walls — two
-    men who vanished at the first door. Never through a man's eyes. */
- /* (The sand table 7.406) or the table's own eye, with the roofs asked off: a house is furnished and manned from above */
- const inside=GL.roofsOff===true&&sim.onTable===true||!POV.on&&(selected.some((id     )=>sim.unitById(id)&&sim.indoors(sim.unitById(id)))||!!(sim.drill&&(sim.drill.kind==='house'||sim.drill.kind==='lane'))||
-  !!(sim.exercise&&(sim.exercise.ground==='shoothouse'||sim.exercise.ground==='fibua'))||!!sim.duelCut||!!sim.stronghold||!!(sim.arena&&sim.arena.cut));   // a melee duel's room, hallway or alley (duel-arenas.js); the Stronghold's house
- if(sq){if(inside&&SQS.stores .cut.count)sqTris(SQS.stores .cut);else sqTris(SQS.stores .tall);}
- else if(inside&&M.cut)gl.drawArrays(gl.TRIANGLES,M.cutStart,M.cut);
- else if(M.tall)gl.drawArrays(gl.TRIANGLES,M.tallStart,M.tall);
+ standing();
 
  // Opaque dynamic things, and the static sticks.
  gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
@@ -15476,12 +15815,14 @@ function drawScene(scope     ){
  drawInst(PR.part,VAO.glow,B.glow,4,false);
  drawInst(PR.seg,VAO.segGlow,B.segGlow,4,false);
  drawInst(PR.disc,VAO.discGlow,B.discGlow,4,false);
+ runScene('light',scope);
  gl.depthMask(true);gl.disable(gl.BLEND);
  gl.bindVertexArray(null);
 }
 /* Scene passes from other files: `GL.scene.add(stage, fn)`, `fn(scope)` called with the GL state of the
    pass it is in (depth on, its own program to bind). A pass that throws is switched off, said once. (Through the blades
-   7.193) The 'veil' stage's passes draw what is seen through: depth tested, none written, blended. */
+   7.193) The 'veil' stage's passes draw what is seen through: depth tested, none written, blended. (Sparks) The 'light' stage's
+   come last of all, over the smoke: what gives light of its own (sparks.ts). */
 const SCENE       =[];
 function runScene(stage     ,scope     ){
  const dm=stage!=='veil';
@@ -15503,7 +15844,7 @@ function drawVeil(scope     ){
  gl.depthMask(false);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
 }
 GL.scene={add(stage     ,fn     ,name     ){SCENE.push({stage,fn,name});}};
-GL.internal={gl,setCommon:(p     ,lit     )=>setCommon(p,lit),lookUniforms:(p     )=>lookUniforms(p),get look(){return LIGHT;},get one(){return ONE;},get post(){return POST;},cropColour,cropDoy,get POV(){return POV;},hAt,col,core:C,get MVP(){return MVP;},get RT(){return RT;},get craft(){return CRAFT;},
+GL.internal={gl,shown:(k     )=>shown(k),setCommon:(p     ,lit     )=>setCommon(p,lit),lampUniforms:(u     )=>lampUniforms(u),lookUniforms:(p     )=>lookUniforms(p),get look(){return LIGHT;},get one(){return ONE;},get post(){return POST;},cropColour,cropDoy,get POV(){return POV;},hAt,col,boxesNear,core:C,get MVP(){return MVP;},get RT(){return RT;},get craft(){return CRAFT;},
  /* (Living ground) the ground's own pictures, for the grass and the leaves (ground-life.js): the district's colour, its
     heights (1/w, 1/h of the texture's metres), its kinds, the structures' tops; read only */
  get ground(){return{colour:ST.tex,height:ST.groundTex,hw:ST.groundW,hh:ST.groundH,kind:BLD.kindOn?BLD.kind:null,kw:BLD.kindW,kh:BLD.kindH,occ:ST.occ};},
@@ -15513,7 +15854,7 @@ GL.internal={gl,setCommon:(p     ,lit     )=>setCommon(p,lit),lookUniforms:(p   
     across, vny down, `step` metres apart), for a ring smaller than a square; read only */
  get groundBoxes(){const t=ST.terrain;return t&&t.sqBox&&SQS.nx&&t.sqBox.length===SQS.nx*SQS.ny*6?{box:t.sqBox,T:SQS.T,nx:SQS.nx,ny:SQS.ny,
   v:t.v&&t.nx&&t.v.length>=t.nx*t.ny*8?t.v:null,vnx:t.nx,vny:t.ny,step:t.step}:null;},
- get frame(){return frameNo;},
+ get frame(){return frameNo;},get eyeCam(){return EYE_CAM;},
  get dpr(){return dprNow;},get view(){return view;},get ambLux(){return ambLux;},
  /* (Headroom 7.9) what the static world was built into, for the tests (test-headroom-79.cjs): read only */
  get statics(){return{mesh:ST.mesh,seg:B.segStatic,disc:B.discStatic,shadow:shadowStatic,squares:SQS,occ:ST.occ,grid:ST.grid,gw:ST.gw,occTop:ST.occTop};}};
@@ -15521,6 +15862,7 @@ GL.internal={gl,setCommon:(p     ,lit     )=>setCommon(p,lit),lookUniforms:(p   
    (LIGHT.lux: the picture's value for a lux; a white surface under E lux is E / pi cd/m2), a plain boost in the old */
 const HOT_L=1e5;
 function hotGain(){return LIGHT.on&&LIGHT.one&&LIGHT.lux&&LIGHT.lux[1]>0?Math.PI*HOT_L*LIGHT.lux[1]:6;}
+GL.hotGain=hotGain;
 function drawInst(p     ,vao     ,batch     ,verts     ,solid     ){
  if(!batch.count)return;
  gl.useProgram(p.p);setCommon(p,true);
@@ -15600,7 +15942,7 @@ GL.eyeShot=function(u     ,out     ){
  for(const v of sim.vehicles)if(!v.editorRemoved&&!(v===u&&POV.hideSelf))districtVehicle(v);
    glFlags();glCrews();
    if(typeof appendTacticalEntries==='function'){const en       =[];appendTacticalEntries(en);en.sort((a,b)=>a.depth-b.depth);for(const x of en)x.draw();}
-   effects();
+   effects();lampsSettle();lampFaces();
    for(const k in B)if(k!=='segStatic'&&k!=='discStatic'&&k!=='wall')B[k].upload();
    shadowDyn.upload();TRI.upload();VEIL.upload();
    RT={w,h,focal:POV.focalPx,eye:POV.eye,key:out};   // (key: who keeps what a scene pass keeps for each camera, cloud-look.js)
@@ -15705,6 +16047,7 @@ GL.camShot=function(cam     ,out     ){
   if(typeof appendTacticalEntries==='function'){const en       =[];appendTacticalEntries(en);en.sort((a,b)=>a.depth-b.depth);for(const x of en)x.draw();}
   effects();
   if(cam.glows)try{cam.glows(API,POV);}catch(err){console.warn('Cinderline GL: the sight\'s glows',err);}
+  lampsSettle();lampFaces();
   for(const k in B)if(k!=='segStatic'&&k!=='discStatic'&&k!=='wall')B[k].upload();
   shadowDyn.upload();TRI.upload();VEIL.upload();
   RT={w,h,focal:POV.focalPx,eye:POV.eye,key:out};
@@ -15902,10 +16245,196 @@ function litDraw(){
  }
  gl.bindVertexArray(null);gl.disable(gl.BLEND);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);
 }
+/* ---- men far off (Already fought 7.407) ------------------------------------------------------------
+   Every man was posed, dressed and hung with what he carries for every picture, whatever his size in it: with a square kilometre
+   on the screen he is four pixels tall, and from one picture to the next nothing of him has moved by a tenth of one. So what is
+   written for him is kept, and written again where he is now, for as long as no part of him can be more than FARM.px pixels from
+   where it would be drawn. What a part can have moved by, in metres, past his body, which is always where it is now:
+
+     standing, kneeling or lying: as fast as anything of him was seen to move the last time he was posed, and half as much again,
+     for the battle's time since; never thought slower than FARM.calm m/s, nor faster than FARM.still;
+     setting off, or moved without going anywhere: twice as fast as his body goes, and never thought faster than FARM.limb; at some
+     work: FARM.still m/s, for the time since;
+     walking or running on: he repeats himself, a stride at a time. So his shape is kept at up to FARM.keep parts of his stride, and
+     the one nearest to where he is in it now is drawn: out by that share of the stride, times the way a foot goes past his body
+     in a whole one (twice the ground it covers). After his first few steps he need not be posed again while he walks on, nor
+     when he stops and sets off again; four times a second where he is large enough to be drawn from a recorded walk, which must
+     go on with him. Under FARM.steps the second half of a stride is the first half with his legs changed over, FARM.side m apart;
+     changed: another pace, another posture, stopped or set off. Under FARM.steps a shape he was kept in before, as he is now, does
+     again: out by FARM.ease m, standing, and by FARM.first m in the first of his steps. Else he is posed at once;
+     down, dead or hurt, once he has come to the ground: as fast as he was last seen to move, as a man standing; and when his body has
+     come to rest, FARM.rest m/s, which is a look at him every few seconds. In somebody's hands he is posed for every picture;
+     drawn by another file (GL.farFigure: a man with a solid body, melee-pose.ts): as fast as he was last seen to move, up to FARM.limb;
+     his body, up or down: by his height, as the battle has it; and his weapon by how far he has raised it (FARM.lift m from his belt
+     to his shoulder). A shape is turned with him: what is out then is what has not turned as he did, FARM.turn m of him standing.
+     Walking, his chest and the way he goes turn each its own way, and his feet are FARM.feet m out: the shape is turned to between
+     the two, where his arms are as far out as his feet are.
+
+   Their sum times the pixels a metre makes there is how far out he may be; past the bound he is posed again, and what is kept is
+   kept for FARM.old s at most. A shot, or a change of what he is doing or of his weapon, poses him at once. While the men
+   posed take more than FARM.ms of a picture the bound goes up, to FARM.most at the utmost: the pictures come further apart then
+   than the men do. Under FARM.steps pixels a metre his legs are three pixels long, and the gait steps him: the recorded walks are
+   not searched for him, and a blow he stays up from does not shake him. Held, a battle costs nothing for them.
+
+   From FARM.top pixels a metre up a man is posed for every picture, as ever, for as long as the pictures keep up; one who lies still
+   is kept as a far man is. With five hundred men in front of the camera they do not keep up: everything waits for all of them,
+   the camera and the rounds in the air too, and there are six pictures a second. So while a picture takes longer than FARM.slow ms
+   (25 a second) and the men are a good part of it, a man may be behind himself: his place and the way he faces are always now, and
+   he is posed again when a part of him may be FARM.lag m from where it should be. That goes up a little with every slow picture,
+   from nothing to FARM.late at the utmost, and down again when they come fast enough. It is never more than FARM.behind pixels, so the
+   nearer he is (from a man an eighth of the picture's height up), the fewer metres. What is posed then is
+   whoever has moved most: a man walking is posed ten times a second at least, one who waits behind a wall once a second or so.
+   Of a man that near one shape is kept: it is half a megabyte, with his face, his helmet and his gun.
+   (GL.farMen.on=false: every man posed for every picture.) */
+const FARM     =GL.farMen={on:true,px:.5,most:1.4,limb:3,still:.9,calm:.25,rest:.02,ease:.2,first:.3,side:.2,turn:.3,feet:.5,lift:.6,duck:.3,ms:5,top:12,steps:4,keep:16,old:20,bound:.5,frame:-1,spent:0,posed:0,again:0,slow:40,late:.5,behind:18,close:60,lag:0,began:0,men:0,look:0,stats:{posed:0,again:0,ms:0,bound:.5,men:0}};
+/* where the places are in each batch a man is written to (gl-core.ts layouts, in words); the directions; a turn */
+const FAR_AT     ={seg:[0,4],segGlow:[0,4],disc:[0],discGlow:[0],box:[0],decal:[0],strike:[0]},FAR_DIR     ={decal:[4,8],strike:[4,8]},FAR_TURN     ={box:7},FAR_IN=Object.keys(FAR_AT),FAR_MEN=new WeakMap         (),FAR_N=new Int32Array(16);
+/* what he is about, as far as his drawing changes with it: the low bits are work he is at; without the battle's own raise
+   (raise.ts), whether his weapon is up */
+const FAR_BUSY=127;
+const farState=(u     )=>(u.incapacitated?1:0)|(u.dragging!=null?2:0)|(u.carriedBy!=null?4:0)|(u.hands&&u.hands.act?8:0)|(u.reloading?16:0)|(u.throwing?32:0)|(u._tv?64:0)|(u.raise==null&&(u.weaponUp||u.aimTarget)?128:0)|(u.torch?1<<27:0)|(u.lampHeld?1<<28:0)|(u.lampRed?1<<29:0);   // (his lamp: lamp-draw.ts)
+/* A man down, where he lies and in nobody's hands: his body (bodies), once it is on the ground; null while he goes down, and for one
+   who is drawn some other way. What is told apart about him, above the bits of a man up: dead, awake, at rest, whether his guns lie
+   beside him, whose turn he is at the aid post. */
+const farDown=(u     )=>{
+ if(u.mech||u.zombie||u.inAir||u.thrown||u.carried||u.carriedBy!=null||u.draggedBy!=null||u.laidOut||u.swimmer||u.onRope||u.onCable||u.board)return null;
+ const b=bodies.get(u),rd=b&&b.rd;return rd&&!rd.pins&&(rd.done||rd.t>rd.duration*1.6+1)?rd:null;
+};
+const farLying=(u     ,rd     )=>256|(u.dead?512:0)|(rd.alive>=1?1024:0)|(rd.done?2048:0)|(u.kit&&u.kit.longDown!=null?4096:0)|(u.kit&&u.kit.pistolDown!=null?8192:0)|(u.atCcp?16384:0)|(u.triage?u.triage.length<<15:0);
+/* the same of one another file draws, from joints that are where they are in the world: so nothing of him turns with him */
+const farOther=(u     )=>65536|(u.alive?256:0)|(u.dead?512:0)|(u.kit&&u.kit.longDown!=null?4096:0)|(u.kit&&u.kit.pistolDown!=null?8192:0);
+GL.farFigure=(u     ,draw            )=>{FARM.on?farMan(u,draw):draw();};
+/* only a man on the ground and his own feet: one in the air, in the water, on a rope, in somebody's hands or at a desk has things about
+   him that other files draw */
+const farPlain=(u     )=>u.alive&&!(u.mech||u.zombie||u.inAir||u.thrown||u.carried||u.swimmer||u.onRope||u.onCable||u.board||u.routine);
+/* one shape of him: the words written for him, where he stood, which way, how high, how far his weapon was raised, whether he was
+   startled, when, how large; walking, at what pace, in what posture, where in his stride and which way past his chest */
+const farShape=()     =>({n:-1,x:0,y:0,z:0,a:0,h:0,r:0,s:false,t:0,ppm:0,pace:null,post:null,w:null,st:0,p:0,l:0,D:0,v:0,f:new Float32Array(0),nv:0,c:null,ni:0,i:null,upto:0,guns:null,head:null,skin:null,rig:null,dress:null,lamp:null,k:new Int32Array(FAR_IN.length),mz:new Float64Array(6),gun:false});
+/* the models of guns a man near is drawn with (gl-guns.ts): what each was asked for with, to be asked for again where he is now */
+let FAR_GUNS            =null;
+const FAR_FR     ={O:[0,0,0],F:[0,0,0],R:[0,0,0],U:[0,0,0]};
+function farPut(          key     ,fr     ,Cn     ,S     ,o     ){
+ const ok=FARM.put.call(this,key,fr,Cn,S,o);
+ if(ok&&FAR_GUNS)FAR_GUNS.push({key,O:fr.O.slice(),F:fr.F.slice(),R:fr.R.slice(),U:fr.U.slice(),C:Cn&&Object.assign({},Cn,{pv:Cn.pv&&Object.assign({},Cn.pv)}),S,o:o&&Object.assign({},o)});
+ return ok;
+}
+/* what the last skeleton drawn was dressed in: the smoke is pushed by a man as he is drawn, and asks (gunsmoke-fx.ts FX.body) */
+const FAR_DRESS     ={L:null,K:null,pack:false};
+function farMan(u     ,other             ){
+ const x=dX(u),y=dY(u),r0=FAR_MEN.get(u),ppm=kitPx(x,y,!POV.on?0:r0?r0.g:hAt(x,y)),down=other||u.alive?null:farDown(u),lies=!!(other||down);
+ if(!(ppm<FARM.top||FARM.lag>0||down&&down.done)||TAP||TILT||VM||GL.poseSeen||!(other||(u.alive?farPlain(u):down))||selected.includes(u.id)){
+  if(r0){r0.one.n=-1;r0.many=0;r0.st=-1;}const t0=performance.now();other?other():soldierGL(u);FARM.men+=performance.now()-t0;return;
+ }
+ if(FARM.frame!==frameNo){   // a new picture: the last one's share of the time sets how far out this one's may be
+  const s=FARM.stats;s.posed=FARM.posed;s.again=FARM.again;s.ms=FARM.spent;s.bound=FARM.bound;
+  FARM.bound=FARM.spent>FARM.ms?Math.min(FARM.most,FARM.bound*1.2):FARM.spent<FARM.ms*.6?Math.max(FARM.px,FARM.bound/1.1):FARM.bound;
+  FARM.frame=frameNo;FARM.spent=FARM.posed=FARM.again=0;
+ }
+ const st=other?farOther(u):down?farLying(u,down):farState(u),t=dT(),a=lies?0:dA(u),h=lies?0:u._ph||0,up=lies?0:u.raise||0,startled=!lies&&!!u.startle,go=!lies&&u._speed>.2&&!!(u.path&&u.path.length);
+ let r=r0;if(!r){r={sim:null,one:farShape(),own:null,stood:[],from:0,way:[],many:0,g:0,hx:0,hy:0,hz:0,st:-1,go:false,ppm:0,post:null,w:null,shot:null,owe:0,pace:null,px:0,py:0,pt:0,vx:0,vy:0,run:0,p0:0,D:0,at:0,v:FARM.still,steady:false,spare:null,skin:null};r.own=r.one;r.stood.push(r.one);FAR_MEN.set(u,r);}
+ if(r.sim!==sim){r.many=0;for(const w of r.stood)w.n=-1;}
+ const grown=FARM.lag>0?.4:.15;   // (larger or smaller by that since he was posed: he may be drawn from finer parts)
+ const near=r.sim===sim&&r.w===u.weaponId&&r.shot===u.shotAt&&t>=r.pt&&Math.abs(ppm/r.ppm-1)<grown,same=near&&r.st===st&&r.go===go&&r.post===u.posture&&r.pace===u.pace,small=ppm<FARM.steps,big=ppm>=FARM.close,far=Math.max(FARM.bound,Math.min(FARM.lag*ppm,FARM.behind)),due=r.owe>0&&FARM.began>r.owe;   // (due: he was given another's head, for want of time to make his own)
+ if(near&&!due){
+  const step=Math.hypot(x-r.px,y-r.py),ft=t-r.pt;r.run+=step;if(ft>0){const k=r.go?Math.min(1,ft/.2):1;r.vx+=((x-r.px)/ft-r.vx)*k;r.vy+=((y-r.py)/ft-r.vy)*k;}r.px=x;r.py=y;r.pt=t;
+  let q=r.one,out=1e9,p=r.p0,D=r.D,tw=0;
+  if(same&&q.n>=0&&!(go&&q.t<r.from)){const dt=t-r.from,gone=q.t<r.from?0:Math.hypot(x-q.x,y-q.y),v=st&FAR_BUSY?FARM.still:r.v;
+   if(t-q.t<FARM.old)out=(go||gone>dt*.3?Math.min(FARM.limb*dt,v*dt+gone*2):v*dt)+(q.t<r.from?FARM.ease:0)+Math.abs(wrapYaw(a-q.a))*FARM.turn+Math.abs(h-q.h)+Math.abs(up-q.r)*FARM.lift+(q.s!==startled?FARM.duck:0);}
+  if(r.go&&D>0)p=(p+r.run/D)%1;
+  if(same?r.steady&&t-r.at<=(small?FARM.old:.25):small&&go&&!(st&FAR_BUSY)){const l=Math.atan2(r.vy,r.vx)-a,new1=same||r.go&&r.steady?0:FARM.first;   // (drawn from a recorded walk, that must go on too)
+   for(let i=0;i<r.many;i++){const w=r.way[i];if(w.n<0||t-w.t>FARM.old||w.pace!==u.pace||w.post!==u.posture||w.w!==u.weaponId||w.st!==st||Math.abs(ppm/w.ppm-1)>grown)continue;
+    let e=Math.abs(p-w.p);if(e>.5)e=1-e;e*=2*(same?r.D:w.D);if(small)e=Math.min(e,(same?r.D:w.D)-e+FARM.side);
+    const dl=wrapYaw(l-w.l),o=e+new1+Math.abs(dl)*FARM.feet*FARM.turn/(FARM.feet+FARM.turn)+Math.abs(h-w.h)+Math.abs(up-w.r)*FARM.lift+(w.s!==startled?FARM.duck:0);if(o<out){out=o;q=w;tw=dl*FARM.feet/(FARM.feet+FARM.turn);}}}
+  else if(!same&&small&&!go&&!lies&&!(st&FAR_BUSY))for(const w of r.stood){if(w.n<0||t-w.t>FARM.old||w.post!==u.posture||w.w!==u.weaponId||w.st!==st||Math.abs(ppm/w.ppm-1)>grown)continue;
+    const o=FARM.ease+Math.abs(wrapYaw(a-w.a))*FARM.turn+Math.abs(h-w.h)+Math.abs(up-w.r)*FARM.lift+(w.s!==startled?FARM.duck:0);if(o<out){out=o;q=w;}}
+  if(!same&&out*ppm<far){r.st=st;r.go=r.steady=go;r.post=u.posture;r.pace=u.pace;r.p0=p;r.run=0;r.from=r.at=t;r.one=q;if(go)r.D=q.D;else r.v=q.v;}   // taken up again
+  if(out*ppm<far){if(visible(u)&&!u.editorRemoved){FARM.again++;const dx=x-q.x,dy=y-q.y,ex=x-r.hx,ey=y-r.hy;if(ex*ex+ey*ey>.09){r.hx=x;r.hy=y;r.hz=hAt(x,y);}farAgain(u,q,x,y,dx*dx+dy*dy>.0016?r.hz+(u.perchZ||0)-q.z:0,wrapYaw(a-q.a+tw),ppm);if(!other)manWords(u);}return;}
+ }
+ if(!same){r.steady=false;r.ppm=ppm;}
+ /* posed now, after a while in which he was not: his stride is where the ground he has covered has brought it, and he goes as
+    fast as he does, not as fast as from where he was last posed to here in the longest time a pose reckons with */
+ const m0=MOTION.get(u);
+ if(near&&go&&r.go&&r.D>0&&m0&&m0.sim===sim&&t>m0.t){const dt=Math.min(.25,t-m0.t),v=Math.hypot(r.vx,r.vy);m0.px=x-r.vx*dt;m0.py=y-r.vy*dt;const p=(r.p0+(r.run-v*dt)/r.D)%1;m0.gp=p<0?p+1:p;}
+ const t0=performance.now();for(let i=0;i<FAR_IN.length;i++)FAR_N[i]=B[FAR_IN[i]].count;const soft=B.soft.count+B.glow.count+B.glass.count,tri=TRI.n,own=TRI.ni+tri-TRI.seq,ix=TRI.ni,NG=GL.guns,guns=NG?NG.shown.world:0,skins=GL.rig?GL.rig.count():0;
+ const note=big&&NG&&!FAR_GUNS,HM=window.CinderHeadMesh,owed=HM&&HM.owed||0;FAR_GAIT=ppm<FARM.steps;if(note){FARM.put=NG.put;NG.put=farPut;FAR_GUNS=[];}
+ try{other?other():soldierGL(u);}finally{FAR_GAIT=false;if(note)NG.put=FARM.put;}
+ const armed=note?FAR_GUNS:null;if(note)FAR_GUNS=null;r.owe=HM&&(HM.owed||0)!==owed?FARM.began+150:0;
+ const m=MOTION.get(u),last=r.one,busy=!!(st&FAR_BUSY);
+ r.sim=sim;r.st=st;r.go=go;r.post=u.posture;r.w=u.weaponId;r.shot=u.shotAt;r.pace=u.pace;r.px=x;r.py=y;r.pt=r.at=r.from=t;r.run=0;r.p0=m?m.gp:0;r.D=m?m.dl:0;r.g=r.hz=hAt(x,y);r.hx=x;r.hy=y;
+ r.steady=go&&!busy&&!big&&!!m&&m.dl>.2&&m.stride>.95&&Math.abs(m.sv)<.6;
+ /* what he was drawn with besides (smoke, glass) is not kept, nor then is he; the triangles of what he wears are, his face and his helmet
+    with the corners they share, his gun's model, and his body in its skin (gl-rig.ts) */
+ const skinned=GL.rig?GL.rig.count()-skins:0;
+ if(soft!==B.soft.count+B.glow.count+B.glass.count||skinned>1||NG&&NG.shown.world-guns!==(armed?armed.length:0)){for(const w of r.stood)w.n=-1;last.n=-1;r.many=0;}
+ else{
+  if(!r.steady&&!same&&!big){let s=null;for(const w of r.stood)if(w.n>=0&&w.post===u.posture&&w.st===st)s=w;if(!s){if(r.stood.length<3)r.stood.push(s=farShape());else for(const w of r.stood)if(!s||w.n<0||s.n>=0&&w.t<s.t)s=w;}r.own=s;}   // (one shape for each way he stands)
+  let q=r.own;
+  if(r.steady){   // at this part of his stride: over the shape kept nearest to it, or one too old, or beside them
+   let i=-1,near=.04,old=t;for(let j=0;j<r.many;j++){const w=r.way[j];if(w.n<0||t-w.t>FARM.old||w.t>t){i=j;break;}if(w.pace!==u.pace||w.post!==u.posture)continue;let e=Math.abs(r.p0-w.p);if(e>.5)e=1-e;if(e<near){near=e;i=j;}}
+   if(i<0&&r.many<FARM.keep)i=r.many++;if(i<0)for(let j=0;j<r.many;j++)if(r.way[j].t<=old){old=r.way[j].t;i=j;}
+   q=r.way[i]||(r.way[i]=farShape());
+  }
+  /* standing, how fast anything of him goes: from the shape before to this one, past his body */
+  const was=same&&!go&&!busy&&last.n>=0?last:null,wt=was?t-was.t:0;let v=wt>.02?0:-1;const da=was?wrapYaw(a-was.a):0,ct=Math.cos(da),sn=Math.sin(da),told=was?Math.abs(h-was.h)+Math.abs(up-was.r)*FARM.lift+(was.s!==startled?FARM.duck:0):0;
+  let n=0;for(let i=0;i<FAR_IN.length;i++)n+=(B[FAR_IN[i]].count-FAR_N[i])*B[FAR_IN[i]].stride;
+  const f0=was?was.f:null;if(v===0&&n!==was.n)v=-1;let f=q.f;if(f.length<n||f===f0)f=q===r.own?(f===f0?r.spare&&r.spare.length>=n?r.spare:new Float32Array(n+64):new Float32Array(n+64)):new Float32Array(n);
+  let o=0;for(let i=0;i<FAR_IN.length;i++){const b=B[FAR_IN[i]],k=b.count-FAR_N[i],w=k*b.stride;if(v>=0&&k!==was.k[i])v=-1;q.k[i]=k;if(!k)continue;f.set(b.f.subarray(FAR_N[i]*b.stride,b.count*b.stride),o);
+   if(v>=0)for(const c of FAR_AT[FAR_IN[i]])for(let j=o+c,e=o+w;j<e;j+=b.stride){const px=f0 [j]-was.x,py=f0 [j+1]-was.y,ex=f[j]-x-px*ct+py*sn,ey=f[j+1]-y-px*sn-py*ct,ez=f[j+2]-f0 [j+2],l=ex*ex+ey*ey+ez*ez;if(l>v)v=l;}   // (turned as he has turned: a shape is)
+   o+=w;}
+  if(f0&&f!==q.f&&q===r.own)r.spare=q.f;q.f=f;
+  const nv=q.nv=TRI.n-tri;if(nv){if(!q.c||q.c.length<nv*10)q.c=new Float32Array(nv*10);q.c.set(TRI.f.subarray(tri*10,TRI.n*10));}else q.c=null;
+  const ni=q.ni=TRI.ni>ix?TRI.ni-own:0;q.upto=0;if(ni){if(!q.i||q.i.length<ni)q.i=new Uint32Array(ni);const I=TRI.I,to=q.i;for(let i=0;i<ni;i++)to[i]=I[own+i]-tri;q.upto=TRI.seq-tri;}else q.i=null;
+  q.guns=armed&&armed.length?armed:null;const H=ni?HEADS_DRAWN.get(u):null;q.head=H&&H.t>=t0?[H.c[0],H.c[1],H.c[2],H.up[0],H.up[1],H.up[2],H.fwd[0],H.fwd[1],H.fwd[2]]:null;
+  if(skinned){const k=GL.rig.keep(r.skin),j=k.j,j0=was&&was.rig?was.rig.j:null;   // (his limbs are in the skin, not among what was written above)
+   if(v>=0&&j0)for(let i=0;i<51;i+=3){const px=j0[i]-was.x,py=j0[i+1]-was.y,ex=j[i]-x-px*ct+py*sn,ey=j[i+1]-y-px*sn-py*ct,ez=j[i+2]-j0[i+2],l=ex*ex+ey*ey+ez*ez;if(l>v)v=l;}
+   r.skin=q.skin;q.skin=q.rig=k;if(!q.dress)q.dress={L:null,K:null,pack:false};q.dress.L=FAR_DRESS.L;q.dress.K=FAR_DRESS.K;q.dress.pack=FAR_DRESS.pack;
+  }else q.rig=null;
+  const most=other?FARM.limb:FARM.still;r.v=v>=0?Math.max(down&&down.done?FARM.rest:FARM.calm,Math.min(most,Math.max(0,Math.sqrt(v)-told)/wt*1.5)):most;
+  q.n=n;q.a=a;q.t=t;q.x=x;q.y=y;q.z=r.g+(u.perchZ||0);q.h=h;q.r=up;q.s=startled;q.ppm=ppm;q.pace=u.pace;q.post=u.posture;q.w=u.weaponId;q.st=st;q.D=r.D;q.v=r.v;q.p=r.p0;q.l=near&&go&&(r.vx||r.vy)?Math.atan2(r.vy,r.vx)-a:m?Math.atan2(m.vy||0,m.vx||0)-a:0;r.one=q;
+  q.lamp=GL.lampKept?GL.lampKept(u):null;
+  const z=MUZZLE.get(u.id);q.gun=!!z&&z.frame===frameNo;if(q.gun){const w=q.mz;w[0]=z.x;w[1]=z.y;w[2]=z.z;w[3]=z.bx;w[4]=z.by;w[5]=z.bz;}
+ }
+ const took=performance.now()-t0;FARM.posed++;FARM.spent+=took;FARM.men+=took;
+}
+/* Once a picture: how long the last one took from the one before, and how much of that the men did, sets how far behind himself a man may
+   be in this one. And a few of the battle's men are looked at for shapes nobody has needed for a while, which are let go. */
+function farPace(now        ){
+ const wait=now-FARM.began,men=FARM.men;FARM.began=now;FARM.men=0;FARM.stats.men=men;FARM.stats.lag=FARM.lag;
+ if(wait>0&&wait<1000)FARM.lag=wait>FARM.slow&&men>Math.max(FARM.ms*2,wait/4)?Math.min(FARM.late,FARM.lag*1.25+.02):wait<FARM.slow*.8||men<FARM.ms?Math.max(0,FARM.lag/1.2-.004):FARM.lag;
+ const U=sim.units,t=dT();for(let i=Math.min(16,U.length);i-->0;){const u=U[FARM.look++%U.length],r=u&&FAR_MEN.get(u);if(r&&(r.sim!==sim||Math.abs(t-r.pt)>FARM.old))FAR_MEN.delete(u);}
+}
+/* what was written for him in one of his shapes, written again where he stands now, dz higher and turned by da about his own middle,
+   and his muzzle with it */
+function farAgain(u     ,q     ,x        ,y        ,dz        ,da        ,ppm        ){
+ let n=0;const dx=x-q.x,dy=y-q.y,turned=Math.abs(da)*ppm>.05,c=Math.cos(da),s1=Math.sin(da),cw=Math.cos(da/2),sw=Math.sin(da/2),X=q.x,Y=q.y;
+ for(let i=0;i<FAR_IN.length;i++){
+  const k=q.k[i];if(!k)continue;
+  const b=B[FAR_IN[i]],s=b.stride,w=k*s,o=b.many(k),f=b.f;f.set(q.f.subarray(n,n+w),o);n+=w;
+  const name=FAR_IN[i],at=FAR_AT[name];
+  if(turned){
+   for(const k0 of at)for(let j=o+k0,e=o+w;j<e;j+=s){const px=f[j]-X,py=f[j+1]-Y;f[j]=x+px*c-py*s1;f[j+1]=y+px*s1+py*c;f[j+2]+=dz;}
+   const dir=FAR_DIR[name],tq=FAR_TURN[name];
+   if(dir)for(const k0 of dir)for(let j=o+k0,e=o+w;j<e;j+=s){const px=f[j],py=f[j+1];f[j]=px*c-py*s1;f[j+1]=px*s1+py*c;}
+   if(tq)for(let j=o+tq,e=o+w;j<e;j+=s){const a0=f[j],a1=f[j+1],a2=f[j+2],a3=f[j+3];f[j]=cw*a0-sw*a1;f[j+1]=cw*a1+sw*a0;f[j+2]=cw*a2+sw*a3;f[j+3]=cw*a3-sw*a2;}
+  }
+  else if(dx||dy||dz)for(const k0 of at)for(let j=o+k0,e=o+w;j<e;j+=s){f[j]+=dx;f[j+1]+=dy;f[j+2]+=dz;}
+ }
+ if(q.rig){const p=GL.rig.again(q.rig,ppm,X,Y,x,y,dz,c,s1);if(p&&GL.gunAir&&GL.gunAir.body)GL.gunAir.body(u,p,q.dress.L,q.dress.K,q.dress);}
+ if(q.nv){   // the triangles of what he wears: a place and the way it looks, ten numbers a corner
+  const w=q.nv*10,o=TRI.again(q.c,q.nv,q.i,q.ni,q.upto)*10,e=o+w,f=TRI.f;
+  if(turned)for(let j=o;j<e;j+=10){const px=f[j]-X,py=f[j+1]-Y,nx=f[j+3],ny=f[j+4];f[j]=x+px*c-py*s1;f[j+1]=y+px*s1+py*c;f[j+2]+=dz;f[j+3]=nx*c-ny*s1;f[j+4]=nx*s1+ny*c;}
+  else if(dx||dy||dz)for(let j=o;j<e;j+=10){f[j]+=dx;f[j+1]+=dy;f[j+2]+=dz;}
+ }
+ if(q.guns){const R=FAR_FR,t=(o     ,v     )=>{o[0]=v[0]*c-v[1]*s1;o[1]=v[0]*s1+v[1]*c;o[2]=v[2];};
+  for(const g of q.guns){const px=g.O[0]-X,py=g.O[1]-Y;R.O[0]=x+px*c-py*s1;R.O[1]=y+px*s1+py*c;R.O[2]=g.O[2]+dz;t(R.F,g.F);t(R.R,g.R);t(R.U,g.U);GL.guns.put(g.key,R,g.C,g.S,g.o);}}
+ if(q.head){const H=HEADS_DRAWN.get(u),h=q.head;if(H){const px=h[0]-X,py=h[1]-Y;H.c[0]=x+px*c-py*s1;H.c[1]=y+px*s1+py*c;H.c[2]=h[2]+dz;H.up[0]=h[3]*c-h[4]*s1;H.up[1]=h[3]*s1+h[4]*c;H.up[2]=h[5];H.fwd[0]=h[6]*c-h[7]*s1;H.fwd[1]=h[6]*s1+h[7]*c;H.fwd[2]=h[8];H.t=performance.now();}}
+ if(q.lamp)GL.lampAgain(u,q.lamp,X,Y,x,y,dz,c,s1);
+ if(q.gun){const m=MUZZLE.get(u.id),z=q.mz;if(m){const ax=z[0]-X,ay=z[1]-Y,bx=z[3]-X,by=z[4]-Y;m.x=x+ax*c-ay*s1;m.y=y+ax*s1+ay*c;m.z=z[2]+dz;m.bx=x+bx*c-by*s1;m.by=y+bx*s1+by*c;m.bz=z[5]+dz;m.frame=frameNo;}}
+}
 soldier=function(u     ){
  if(!GL.active)return legacy.soldier(u);
  /* (Lit red 7.396) one of the player's men while his men are lit: what he is drawn with is kept for the red (litKeep) */
- if(!litWants(u))return soldierGL(u);
+ if(!litWants(u))return FARM.on?farMan(u):soldierGL(u);
  const s0=B.seg.count,d0=B.disc.count,b0=B.box.count,t0=performance.now();
  LIT.rec=true;
  try{return soldierGL(u);}finally{LIT.rec=false;litKeep(u,s0,d0,b0,t0);}
@@ -15945,6 +16474,9 @@ function soldierGL(u     ){
  if(FLUNG.on&&(u.thrown||flungBody(u))&&glFlung(u)){const sb=bodies.get(u);if(sb&&sb.rd&&sb.rd.p)suitMarks(u,sb.rd.p);return;}
  if(bodies.has(u))bodies.delete(u);
  glLiving(u);suitMarks(u);
+ manWords(u);
+}
+function manWords(u     ){
  // The interface part of the old figure: bar, PINNED, debug intent.
  /* (Speed 7.3: the point is worked out only for a man it is used for, selected or pinned; project() reads, it writes nothing) */
  const sel=selected.includes(u.id);

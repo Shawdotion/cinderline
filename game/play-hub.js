@@ -415,7 +415,10 @@ function start(way     ){
  write(way.form);
  const box=q('#randomSkirmish');if(box)box.checked=!!way.random;
  close();
- launchOperation(typeof freshSeed==='function'?freshSeed():Math.floor(Math.random()*1e9),false);
+ const go=()=>launchOperation(typeof freshSeed==='function'?freshSeed():Math.floor(Math.random()*1e9),false);
+ /* (Already fought 7.407) or fought first on another core and kept, when the library's card on this screen says so */
+ if(window.CinderFoughtUI&&CinderFoughtUI.takes(go,way.title))return;
+ go();
 }
 function setUp(way     ){
  if(way.open){close();way.open();return;}
@@ -692,6 +695,8 @@ function render(){
    line:'The war’s railway as it runs, by the world’s own clock: Zarechye’s trains of armour and shells to the basin, the Corridor’s fuel through the front to the port, the Compact’s up the west bank, the committees’ coal. Click a train for its waybill, and any load for its papers: where it was made, where it has been, where it is going.'},true));
   shell.append(el('div','ph-group','THE WORLD'),grid);
  }
+ /* (Already fought 7.407) battles fought beforehand, to be taken down and played (fought-ui.ts) */
+ if(window.CinderFoughtUI)shell.append(el('div','ph-group','ALREADY FOUGHT'),CinderFoughtUI.hubCard());
  shell.append(el('div','ph-group','A WAR'),warCards());
  shell.append(el('div','ph-group','AMONG THE INFECTED'),
   el('p','ph-group-note','Into an infected town, from one man to a battalion: choose how many go'+(window.CinderSim&&CinderSim.Simulation.outbreakStageModel&&CinderSim.Simulation.outbreakStageModel.on?', and how far the outbreak has gone — the second day, a week, or three weeks':'')+'. For the few, quiet is the only weapon that works; for the many, it is a fight from the first minute.'),

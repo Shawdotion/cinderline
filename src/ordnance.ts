@@ -79,11 +79,14 @@ P.shoot=function(u: any,target: any){
  const before=this.projectiles.length;
  baseShoot.call(this,u,target);
  if(this.projectiles.length<=before)return;
- const p=this.projectiles[this.projectiles.length-1];
- if(p.kind!=='rocket')return;
- const motor=ORD.motors[u.weaponId];
- if(!motor)return;
- p.motor={to:motor.to,burn:motor.burn,startAt:this.time+motor.delay,spent:0,fin:motor.fin,lead:motor.delay};
+ this.lightMotor(u,this.projectiles[this.projectiles.length-1]);
+};
+/* (Sparks) Its motor, set to light a moment after it leaves the tube. The player's hands fire past the wrap above (possess.ts
+   playerFire goes straight to the round), so his rockets had no motor: an RPG-7's left at 115 m/s, only slowed, and fell
+   where everybody else's went on to 294. They are given it here too, and his sight is laid for it (rocketHold, below). */
+P.lightMotor=function(u: any,p: any){
+ const motor=p&&p.kind==='rocket'?ORD.motors[u.weaponId]:null;
+ if(motor)p.motor={to:motor.to,burn:motor.burn,startAt:this.time+motor.delay,spent:0,fin:motor.fin,lead:motor.delay};
 };
 
 /* (7.33) THE SIGHT IS GRADUATED FOR THE ROCKET'S OWN FLIGHT. The lay (sim.ts laySolution) held over for a round that
@@ -103,6 +106,8 @@ function rocketHold(motor: any,speed: any,drag: any,d: any){
  for(let i=0;i<6&&Math.abs(z1)>.005;i++){const h2=h1-z1*(h1-h0)/((z1-z0)||1e-9);h0=h1;z0=z1;h1=h2;z1=at(h1);}
  return h1;
 }
+/* the climb (m/s) that brings a launcher's rocket back to its line d metres out; 0 for a weapon with no motor (possess.ts) */
+S.rocketHold=(id: any,speed: any,drag: any,d: any)=>ORD.motors[id]&&SIGHT.on===true?rocketHold(ORD.motors[id],speed,drag,d):0;
 const baseLay=P.laySolution;
 P.laySolution=function(u: any,target: any,c: any){
  const motor=c&&c.isRocket&&SIGHT.on===true&&u&&ORD.motors[u.weaponId];

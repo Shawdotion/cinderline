@@ -371,7 +371,7 @@ function pollVoice(){
    A line the speakers say is a copy of the battle's record, made as it was heard; the battle's own record of it (found by
    its id) says if its man went down saying it (comms.ts radioCutLine: stop). Each line playing is looked at twenty times a
    second, and one whose man is down is cut where the battle cut it, by the share of its words said (its voice, its key's
-   hold and its set's squelch after: voice-live.ts cutLive, radio-voice.ts cutOld). A battle fought in a worker sends its
+   hold and its set's squelch after: voice-live.ts cutLive, radio-voice.ts cutOld). A battle played from a file has its
    log after its men, so a man of the field seen down before his record says so is cut by the battle's own rule for it
    (radioCutPlan, as far as the page's battle has it), at the share his words had reached when he was seen. A line the
    hands put down for something more pressing (hands.ts radioYield: its time gone, to be said again) is cut where it was,

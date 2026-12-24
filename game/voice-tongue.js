@@ -512,6 +512,7 @@ const PH     ={
  'CONTACT':[['Наблюд+аю прот+ивника','Конт+акт'],['Б+ачу прот+ивника','Конт+акт']],
  'ENEMY INFANTRY':['Пех+ота','Піх+ота'],'ENEMY ARMOUR':[['Бронет+ехника','Брон+я'],['Бронет+ехніка','Брон+я']],
  'ENEMY':['Прот+ивник','Прот+ивник'],'ARMOUR':['Брон+я','Брон+я'],'MACHINE GUN':['Пулемёт','Кулем+ет'],'ANTI-TANK':['Гранатомётчик','Гранатом+етник'],
+ 'TARGET DOWN':['Цель пораж+ена','Ціль ур+ажена'],      // (News 7.413) a man reported, and since seen to be down
  'SITREP':['Докл+адываю','Доп+овідаю'],'NO CONTACT':['Прот+ивника не наблюд+аю','Прот+ивника не спостеріг+аю'],
  'ENGAGED':['Вед+у бой','Вед+у бій'],'ENGAGED AND PINNED':['Вед+у бой, приж+аты огнём','Вед+у бій, нас прит+иснули'],
  'AMMUNITION GREEN':['Бэк+а в н+орме','Бек+а в н+ормі'],'AMMUNITION AMBER':['Бэк+а полов+ина','Бек+а полов+ина'],
@@ -562,6 +563,15 @@ const PH     ={
  /* (7.316) a battery's words to its observer (fire-support.js): the round is away, the round is about to land */
  'SHOT':[['В+ыстрел','В+ыход'],['Постр+іл','В+ихід']],'SPLASH':['Подлёт','Підл+іт']
 };
+/* (At his elbow 7.418) a target shown to the man beside him, or shouted (mates-word.ts mateWords): by the clock, and what it is by.
+   A Russian says it by the hours (two of them, five of them), a Ukrainian by which hour it is */
+PH.THERE=['Вон там','Он там'];PH.SNIPER=['Сн+айпер','Сн+айпер'];
+const HOUR     ={ONE:['час','п+ершу'],TWO:['два час+а','др+угу'],THREE:['три час+а','тр+етю'],FOUR:['чет+ыре час+а','четв+ерту'],
+ FIVE:['пять час+ов',"п'+яту"],SIX:['шесть час+ов','ш+осту'],SEVEN:['семь час+ов','сь+ому'],EIGHT:['в+осемь час+ов','в+осьму'],
+ NINE:['д+евять час+ов',"дев'+яту"],TEN:['д+есять час+ов','дес+яту'],ELEVEN:['од+иннадцать час+ов','один+адцяту'],
+ TWELVE:['двен+адцать час+ов','дван+адцяту']};
+const BESIDE     ={BUILDING:['у зд+ания','б+іля буд+івлі'],TREE:['у д+ерева','б+іля д+ерева'],SANDBAGS:['у мешк+ов','б+іля мішк+ів'],
+ FENCE:['у заб+ора','б+іля парк+ану'],WRECK:['у подб+итой маш+ины','б+іля підб+итої маш+ини'],WALL:['у стен+ы','б+іля стін+и']};
 /* An order's task (ai-net.js intent) and a sector's name */
 const INTENT     ={ATTACK:['Атаков+ать','Атакув+ати'],ASSAULT:['Штурмов+ать','Штурмув+ати'],SEIZE:['Зан+ять','Зайн+яти'],
  HOLD:['Уд+ерживать','Утр+имувати'],DEFEND:['Оборон+ять','Оборон+яти'],SUPPORT:['Поддерж+ать','Підтр+имати'],OVERWATCH:['Прикр+ыть','Прикр+ити'],
@@ -735,6 +745,8 @@ function clause(c        ,lang        ,pick                     )     {
  if((m=c.match(/^RANGE ([A-Z ]+) METRES$/))){const n=numberOf(m[1]);return n==null?null:(lang==='uk'?'Д+альність ':'Д+альность ')+cardinal(n,lang);}   // metres understood, as on a net
  if((m=c.match(/^([A-Z ]+) EFFECTIVE$/))){const n=numberOf(m[1]);return n==null?null:(lang==='uk'?'У стро+ю ':'В стро+ю ')+cardinal(n,lang);}
  if((m=c.match(/^(\d+)$/)))return cardinal(+m[1],lang);
+ if((m=c.match(/^([A-Z]+) O'CLOCK$/))&&HOUR[m[1]])return'На '+HOUR[m[1]][i]+(i?' год+ину':'');
+ if((m=c.match(/^BY THE ([A-Z]+)$/))&&BESIDE[m[1]])return BESIDE[m[1]][i];
  if((m=c.match(/^([A-Z-]+) SECTOR (.+)$/))){
   const a=INTENT[m[1]],s=SECTOR[m[2]];
   return(a?a[i]:m[1])+' '+(lang==='uk'?'с+ектор':'с+ектор')+' '+(s?s[i]:placeSaid(m[2],lang,false)??m[2]);
@@ -742,7 +754,7 @@ function clause(c        ,lang        ,pick                     )     {
  /* (7.316) a station called by itself, ahead of its task (UTYOS TWO, MOVE SECTOR ...) */
  const w=c.split(' ');
  if(w.some(x=>CALL[x]||x==='SUNRAY')&&w.every(x=>CALL[x]||x==='SUNRAY'||EN_DIGIT[x]!=null))return callsign(c,lang);
- const b=briefClause(c,lang);if(b!=null)return b;
+ const b=briefClause(c,lang)??thingSaid(c,lang);if(b!=null)return b;      // (News 7.413) how many he sees: TWO MEN
  if(INTENT[c])return INTENT[c][i];                                  // a task alone (RESERVE)
  return null;
 }
@@ -843,7 +855,8 @@ const DE_SAY     ={'FRAG OUT':'Hand=granate',GRENADE:'Gran+ate','GET DOWN':'Runt
  'NEED A BELT':'Brauche Gurt','LAST BELT':'Letzter Gurt','NEED AMMO':'Brauche Muni',AMMO:'Muni','LOW ON AMMO':'Muni wird knapp',
  'RUNNING LOW':'Muni wird knapp','LAST MAG':'Letztes Magaz+in','LAST MAGAZINE':'Letztes Magaz+in',"I'M OUT":'Leer',
  CONTACT:'Kontakt',ENEMY:'Feind',VEHICLE:'Fahrzeug','MACHINE GUN':'MG',SNIPER:'Scharf=schütze',ARMOUR:'Panzer',
- 'ANTI-TANK':'Panzer=abwehr',FIRING:'Be·schuss',CLOSE:'Nah','PASS IT ON':'Weiter=sagen',COVERING:'Gebe Feuer=schutz'};
+ 'ANTI-TANK':'Panzer=abwehr',FIRING:'Be·schuss',CLOSE:'Nah','PASS IT ON':'Weiter=sagen',COVERING:'Gebe Feuer=schutz',
+ INFANTRY:'Infanter+ie','STILL THERE':'Noch d+a'};      // (At his elbow 7.418) and how many, below
 const DE_HOUR     ={ONE:'+ein',TWO:'zwo',THREE:'drei',FOUR:'vier',FIVE:'fünf',SIX:'sechs',SEVEN:'sieben',EIGHT:'acht',NINE:'neun',
  TEN:'zehn',ELEVEN:'elf',TWELVE:'zwölf'};
 const DE_QUAD     ={FRONT:'vorne',REAR:'hinten',LEFT:'links',RIGHT:'rechts'};
@@ -870,6 +883,7 @@ function deClause(c        )     {
  if((m=c.match(/^CONTACT (FRONT|REAR|LEFT|RIGHT)$/)))return'Kontakt '+DE_QUAD[m[1]];
  if(/^\d+$/.test(c))return deNumber(+c);
  if((m=c.match(/^BY (THE [A-Z ]+)$/))&&DE_BY[m[1]])return DE_BY[m[1]];
+ if((m=c.match(/^([A-Z]+) MEN$/))){const n=enNumber(m[1]);if(n!=null)return deNumber(n)+' Mann';}
  if((m=c.match(/^(ALPHA|BRAVO|CHARLIE|DELTA) TEAM$/)))return DE_TEAM[m[1]];
  return null;
 }

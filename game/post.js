@@ -12,6 +12,7 @@
      3 HIS ORDER    He takes a few seconds to mark it and pick his moment, then gives it to the section as his own order,
                     down his own net (ai-orders.js giveSectionTask, ai-net.js transmitOrder): by radio, by voice if he is
                     near, by runner if no set reaches. It can be late, and it can be overtaken by a newer one.
+                    (Hands full 7.410) The few seconds run from the end of his answer, whenever his hands let him give it.
      4 WILCO        The section leader acknowledges when it reaches him, and the post sees the acknowledgement go up.
                     A leader who is down cannot take it; a message that never arrives is LOST after half a minute past
                     when it should have.
@@ -68,7 +69,7 @@
     const p = post(this, team);
     const o = {
       id: ++p.serial, team, key, kind, at: at ? { x: Math.max(1, Math.min(this.map.w - 1, at.x)), y: Math.max(1, Math.min(this.map.h - 1, at.y)) } : null,
-      issued: this.time, state: 'calling', calls: 0, next: this.time, callEnds: -1, answered: -1, passAt: -1, sent: -1,
+      issued: this.time, state: 'calling', calls: 0, next: this.time, callEnds: -1, answered: -1, passAt: -1, sent: -1, answer: null       ,
       by: '', due: -1, wilco: -1, ended: -1, why: '', task: null       , sunray: -1,
     };
     p.orders.push(o);
@@ -87,12 +88,31 @@
     sim.post.open = Math.max(0, sim.post.open - 1);
   }
 
+  /* (Hands full 7.410) SUNRAY's answer, once it has its time: until then he is still being called. */
+  function answered(o     )       {
+    const at = S.saidAt(o.answer);
+    if (at == null || at === Infinity) return;
+    o.state = 'answered'; o.answered = o.answer.time; o.passAt = at + POST.think;
+  }
+
   /* One order's next move, whenever the system wakes. */
   function advance(sim     , o     )       {
     const p = sim.post, ZERO = p.stations[o.team];
     const cdr = sim.companyCommander ? sim.companyCommander(o.team) : null;
     const family = sim.callFamilyOf ? sim.callFamilyOf(o.team) : 'HAWK';
     if (o.state === 'calling') {
+      /* His answer waits for his hands: a magazine half in, a man he is bandaging. It is not lost, and nobody calls again. */
+      if (o.answer) {
+        const at = S.saidAt(o.answer);
+        if (at === Infinity) return;
+        if (at != null) { answered(o); return; }
+        /* Never said. The man himself tries again when the net is clear; if he is gone, ZERO has heard nothing and calls. */
+        o.answer = null;
+        if (cdr && cdr.id === o.sunray) { o.callEnds = sim.time; return; }
+        if (o.calls >= POST.calls) { end(sim, o, 'no answer', family + ' SUNRAY does not answer'); return; }
+        o.callEnds = -1; o.next = sim.time + POST.answerWait;
+        return;
+      }
       /* Waiting for the end of our own call: then either he answers, or we call again. */
       if (o.callEnds >= 0) {
         if (sim.time < o.callEnds + 0.6) return;
@@ -101,7 +121,8 @@
             text: POST.callsign + ', THIS IS ' + family + ' SUNRAY, ROGER. OUT.' });
           if (!r) { o.callEnds = sim.time; return; }   // the net taken from under him: he answers when it is clear
           r.toCall = POST.callsign;
-          o.state = 'answered'; o.answered = r.time; o.passAt = r.time + r.seconds + POST.think; o.sunray = cdr.id;
+          o.answer = r; o.sunray = cdr.id;
+          answered(o);
           return;
         }
         if (sim.time < o.callEnds + POST.answerWait) return;
@@ -117,6 +138,10 @@
       return;
     }
     if (o.state === 'answered') {
+      /* He may have put the handset down in the middle of it: then the time is not known again until he takes it up. */
+      const at = S.saidAt(o.answer);
+      if (at == null && cdr && cdr.id === o.sunray) { o.state = 'calling'; o.answer = null; o.answered = o.passAt = -1; o.callEnds = sim.time; return; }
+      if (at != null) o.passAt = at + POST.think;
       if (sim.time < o.passAt) return;
       /* the man who answered, still in command: one who has taken over since never heard it */
       if (!cdr || cdr.id !== o.sunray) { end(sim, o, 'no answer', 'SUNRAY went down with it'); return; }

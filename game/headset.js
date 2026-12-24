@@ -270,6 +270,58 @@
     return true;
   };
 
+  /* ---- (Press to talk 7.415) A SOLDIER'S HEADSET: WHO TALKS THROUGH WHAT ------------------------------------------------
+     Every soldier with a radio took a hand off his rifle for every call, up to a handset at his ear, whoever he was and
+     whatever he wore on his ears. That is how a pack set is worked as it comes, and how poor armies and old ones work
+     theirs. An army that can pay for it does not. The set a section talks on is made for a headset, an earpiece and a boom
+     microphone under the helmet, and what is left for a hand to do is press a switch.
+
+       HEADSET      electronic hearing protection (ear-defence.ts) is made to have a radio wired to it: a man with it on his
+                    ears talks and listens through it. Where an army issues the set's own earpiece and boom (`open`: on one
+                    ear, and open, so that it takes nothing off what he hears), a man without the electronic kind has that.
+       ITS SWITCH   on the cable, clipped high on the left of his chest where a handset would hang, with a button for each of
+                    his sets. His left hand goes to it and stays there while he talks. He listens without it.
+       ON THE RIFLE a second switch on the fore-end, under his left thumb, by wireless to the first (`rifle`: the share of
+                    his army's men with a headset who have one). Neither hand leaves the weapon. They are sold for it, with
+                    a rail mount and a button for each of two sets (INVISIO's R30; 3M Peltor's RCU-300 is another).
+       THE STRAP    a patrol policeman's microphone and speaker in one on his shoulder strap: his hand to it while he talks.
+       A HANDSET    for everybody else: a battle of 1944 or of the cold war, the coal towns' committees, and the Zarechye
+                    leader who was given no ears that take a radio.
+     Who has what is EST, by what each army is said to be (factions.ts). The two that can buy anything have the switch on
+     every such rifle; the exercise army has it on half, as it has everything some armies have and others have not
+     (goggles, lights, lasers); a man of the Fifth buys what he likes, and one in three has bought that; Zarechye issues
+     none. The switch on the rifle is most of what a headset is worth to a man's hands: a contact report is 8 s of talk,
+     and a hand that must hold a switch at his chest is away nearly as long as one that holds a handset (hands.ts, three
+     ways to work a radio). */
+  const TK      = S.talkKitModel = {
+    on: true,
+    /* by army, as ear-defence.ts has him in one */
+    issue: {
+      coalition: { rifle: 1 }, meridian: { rifle: 1 },
+      legion: { open: true, rifle: .3 }, baseline: { open: true, rifle: .5 }, any: { open: true, rifle: .5 },
+      police: { strap: true },
+    }                       ,
+  };
+  { const L = S.livingSwitches || (S.livingSwitches = []); if (!L.includes('talkKitModel')) L.push('talkKitModel'); }
+  /* what he talks through (headset, or not), what is drawn of it (a boom on his electronic cups, the set's own earpiece and
+     boom, or nothing more than the in-ear kind shows), and where its switches are */
+  const kit = (headset         , look               , rifle         , strap         )      => Object.freeze({ headset, look, rifle, strap });
+  const HANDSET = kit(false, null, false, false), STRAP = kit(false, null, false, true), NO_ISSUE = {};
+  const SETS                      = {};
+  for (const look of ['boom', 'inear', 'open']) for (const r of [false, true]) SETS[look + r] = kit(true, look, r, false);
+  S.talkKitOf = function (u     , sim      )      {
+    if (TK.on !== true || !u || u.radio !== true || u.vehicle || u.zombie || !S.earsOf) return HANDSET;
+    /* (with no battle to ask, what the battle last found on his ears: the drawing asks so, and must not make him a record of
+       its own, which would know no army) */
+    const e = sim ? S.earsOf(u, sim) : u._ears; if (!e) return HANDSET;
+    const I = TK.issue[e.army] || NO_ISSUE, r = I.rifle >= 1 || I.rifle > 0 && S.ownShare(u, 'rifle switch') < I.rifle;
+    if (e.worn === 'electronic') return SETS['boom' + r];
+    if (e.worn === 'inear') return SETS['inear' + r];
+    /* (a crewman's helmet is wired to his vehicle, and leaves no ear free for an earpiece) */
+    if (I.open && !(e.worn === 'crew' || e.worn === 'padded' || e.worn === 'aircrew')) return SETS['open' + r];
+    return I.strap ? STRAP : HANDSET;
+  };
+
   /* ---- (Keyed 7.116) THE MEN AT SETS -----------------------------------------------------------------------------------
      A man at a set in a place (places.js, airbase.ts: a console's set in a signals room or an approach room, a position in
      a tower's cab) has its headset on while he is at it, and it hangs on its hook when he is not. He settles it when it has

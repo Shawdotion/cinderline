@@ -329,8 +329,8 @@
     for (const v of sim.vehicles || []) if (hull(v) && v.team === team && v.knows && hullHears(sim, cdr, v)) K.queue.push({ who: v, rec, ks: now });
   }
   /* (Cut off 7.347) a line stopped as its man went down (comms.ts radioCutLine) was not said: half a brief is no brief */
-  const unsaid = (rec     ) => !!(rec.dropped || rec.cut || rec.stop);
-  const saidBy = (rec     , t        ) => Number.isFinite(rec.time) && !rec.stop && rec.time + rec.seconds <= t;
+  const unsaid = (rec     ) => S.saidAt(rec) == null;
+  const saidBy = (rec     , t        ) => { const at = S.saidAt(rec); return at != null && at <= t; };
   /* A hull's set (every fighting vehicle carries one) hears the company net within the net's reach of his set by the
      battle's own rule for it (ai-net.ts: NET.radio, the weather, a share lost to each wall between). A stand-in: the
      radio model (radio-net.ts) has a set for a man riding in a hull but none yet for the crew's own. */

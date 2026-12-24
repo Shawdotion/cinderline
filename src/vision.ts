@@ -264,6 +264,18 @@
      one), its finding share half the eye's rate times the share of the eye's searching arc its true field covers (attach.ts
      glassFor), held from a quarter sure. A point a man's own eyes look out of (a hatch, a ring, a cab, a periscope's block)
      keeps the eye it has. */
+  /* (As dark as it is 7.421) WHAT IT SEES BY IN THE DARK. A fighting vehicle's gunner's sight has a thermal channel (vehicles.ts
+     night: 'heat'): the dark is nothing to it, and it is why a tank owns the night. A man at a hatch, a ring or a window sees
+     as he would on foot, by his goggles if he has them down. Glass without either is a day sight: it magnifies, and wants
+     light. 'heat', 'tube', or null for the bare eye. */
+  P.nightEye = function (this: any, v: any, b: any): string | null {
+    if (!on() || !v || !fresh(this, v, b)) return null;
+    const p = v._vp, K = p && p.K;
+    if (!K) return null;
+    if (!K.man) return p.kind === 'sight' || p.kind === 'camera' ? (this.vehicleClass ? this.vehicleClass(v).night || null : null) : null;
+    const u = soldierAt(this, p.c);
+    return u && this.gogglesOn && this.gogglesOn(u) ? 'tube' : null;
+  };
   const GLASS_OF = new Map<any, any>();
   P.pointGlass = function (this: any, v: any, b: any): any {
     if (!on() || !v || !fresh(this, v, b)) return null;

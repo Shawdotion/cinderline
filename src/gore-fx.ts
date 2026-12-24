@@ -112,7 +112,7 @@ function rr(a: any,b: any){return a+rnd()*(b-a);}
 const CHUNK_CAP=2600,MOTE_CAP=2400,SPARK_CAP=900,MARK_CAP=1600,WALL_CAP=3200;
 let chunks: any[]=[],motes: any[]=[],sparks: any[]=[],marks: any[]=[],wallMarks: any[]=[],wallDirty=true;
 const SPD=window.CinderSim&&CinderSim.Simulation?(CinderSim.Simulation.speedDraw||(CinderSim.Simulation.speedDraw={on:true})):{on:false};
-let simRef: any=null,lastObjects=new Map(),lastVehicles=new Map(),projectiles: any=new Set(),wallHit=new WeakSet(),seenEffects=new WeakSet(),fallsAt: any=null;
+let simRef: any=null,lastObjects=new Map(),lastVehicles=new Map(),projectiles: any=new Set(),wallHit=new WeakSet(),fallsAt: any=null;
 const pendingGibs=new Map();                 // unit → {spec, until}
 const vstate=new WeakMap();                  // vehicle → {turretOff, burning, smokeAt}
 let API: any=null;
@@ -124,11 +124,22 @@ function reset(sim: any){
  fallsAt=sim&&sim.fallsMark?sim.fallsMark():null;
  queue.length=0;
 }
+/* (Already fought 7.407) The battle's clock was taken somewhere else (fought-play.ts: a fought battle wound on or back). What was
+   in the air belongs to the moment left; what lies on the ground or a wall stays if it was there by now; and what came down or
+   was wrecked meanwhile is not news (update, below, would throw all of it up at once). */
+addEventListener('cinder:moment',(e: any)=>{
+ const s=e.detail&&e.detail.sim;if(!s||s!==simRef)return;
+ const t=s.time,then=(m: any)=>!(m.born>t),n=wallMarks.length;
+ chunks=[];motes=[];sparks=[];queue.length=0;pendingGibs.clear();marks=marks.filter(then);wallMarks=wallMarks.filter(then);if(wallMarks.length!==n)wallDirty=true;
+ projectiles=new Set(s.projectiles);fallsAt=s.fallsMark?s.fallsMark():null;lastObjects=new Map();lastVehicles=new Map();
+ for(const v of s.vehicles||[])lastVehicles.set(v,v.hp>0&&!v.destroyed);
+});
 
 /* ---- material --------------------------------------------------------------------------------- */
 function palette(){return (typeof sim!=='undefined'&&sim.palette&&sim.palette())||{};}
 function hexRGB(h: any){const n=parseInt((h||'#888888').slice(1,7),16);return[(n>>16)&255,(n>>8)&255,n&255];}
-function material(name: any){
+function material(name: any): any{const M: any=materialOf(name);M.name=name;return M;}
+function materialOf(name: any){
  const P=palette();
  const mas=(P.masonry||['#8d9297','#858b91','#989b9c','#7c858f']).map(hexRGB);
  const bag=(P.sandbag||['#9b9c94','#92978f','#a0a29b']).map(hexRGB);
@@ -157,7 +168,22 @@ function groundMaterial(){
 
 /* ---- spawning ----------------------------------------------------------------------------------- */
 function mote(o: any){if(motes.length<MOTE_CAP)motes.push(Object.assign({age:0,drag:1.2,buoy:0,grav:0,squash:1,kind:0,a0:.5,rot:rnd()*6.28,vx:0,vy:0,vz:0},o));}
-function spark(x: any,y: any,z: any,vx: any,vy: any,vz: any,life: any){if(sparks.length<SPARK_CAP)sparks.push({x,y,z,vx,vy,vz,life,age:0});}
+/* (Sparks) the page's one kind of spark is sparks.ts's: a single one is a jet of one, exactly along its way */
+const ST=(): any=>{const X=(window as any).CinderStrikes;return X&&X.on()?X:null;},tracers=(): any=>(window as any).CinderTracers;
+/* a plasma bolt's strike, which boils what it meets and does not break it: plasma-fx.ts */
+const PX=(p: any): any=>{if(!p||!p.plasma)return null;const X=(window as any).CinderPlasmaFX;return X&&X.on()?X:null;};
+/* the moment it struck, inside the step: how long the round took to get there from where the step found it */
+const bornAt=(e: any)=>{const p=e.p,s=simRef&&simRef.stepSeconds||1/60,v=e.vx!=null?Math.hypot(e.vx,e.vy,e.vz):p?Math.hypot(p.vx,p.vy,p.vz):0;
+ if(!p||p.px==null||!(v>1))return e.t;return e.t-s+Math.min(s,Math.hypot(e.x-p.px,e.y-p.py,e.z-p.pz)/v);};
+const flameOf=(p: any)=>{const T=tracers();return T&&T.flame?T.flame(p):null;};
+/* (Sparks) when the strike now being played was: its mark is on the wall from then, as its sparks are, and not from the end of the step
+   it came in, which the picture has not reached yet (a hole was there a picture before the round) */
+let struckAt: any=null;
+const since=()=>struckAt!=null?struckAt:simRef?simRef.time:0;
+function spark(x: any,y: any,z: any,vx: any,vy: any,vz: any,life: any){
+ if(ST()){const S=(window as any).CinderSparks,v=Math.hypot(vx,vy,vz)||1e-3,g=simRef&&simRef.heightAt?simRef.heightAt(x,y)||0:0;
+  S.hot({x,y,z,t:simRef?simRef.time:0,ax:vx/v,ay:vy/v,az:vz/v,cone:0,n:1,v,least:1,L:4,T:2350,burn:life*.45,cool:life*.5,light:4,size:.0034,bounce:.4,floor:{nx:0,ny:0,h:Math.max(.02,z-g)}});return;}
+ if(sparks.length<SPARK_CAP)sparks.push({x,y,z,vx,vy,vz,life,age:0});}
 function chunk(o: any){
  if(chunks.length>=CHUNK_CAP){
   // Evict the oldest settled piece; if none has settled, drop the new one.
@@ -173,24 +199,28 @@ function groundMark(x: any,y: any,r: any,angle: any,rgb: any,alpha: any,kind: an
  if(marks.length>=MARK_CAP)marks.shift();
  // The ground does not move, so its height is taken once rather than every frame.
  const z: any=simRef&&simRef.heightAt?simRef.heightAt(x,y):0;
- marks.push({x,y,z,r,angle,rgb,alpha,kind:kind||0,born:simRef?simRef.time:0,life:life||1e9,seed:rnd()});
+ marks.push({x,y,z,r,angle,rgb,alpha,kind:kind||0,born:since(),life:life||1e9,seed:rnd()});
 }
 /* (Crisp strikes) a strike's own mark on a face (strike-marks.ts mark): laid along the round's line, kind 9 */
 function wallStrike(x: any,y: any,z: any,mk: any,rgb: any,o: any){
  if(wallMarks.length>=WALL_CAP)wallMarks.shift();
- wallMarks.push({x,y,z,kind:9,o,rgb,alpha:1,size:mk.su,sv:mk.sv,ux:mk.u[0],uy:mk.u[1],uz:mk.u[2],nx3:mk.n[0],ny3:mk.n[1],nz3:mk.n[2],seed:mk.seed,p3:mk.p3,p4:mk.p4,clip:mk.clip||null});
+ wallMarks.push({x,y,z,kind:9,born:since(),o,rgb,alpha:1,size:mk.su,sv:mk.sv,ux:mk.u[0],uy:mk.u[1],uz:mk.u[2],nx3:mk.n[0],ny3:mk.n[1],nz3:mk.n[2],seed:mk.seed,p3:mk.p3,p4:mk.p4,clip:mk.clip||null});
  wallDirty=true;
 }
 function wallMark(x: any,y: any,z: any,axis: any,sign: any,size: any,rgb: any,alpha: any,kind: any,o: any,nx?: any,ny?: any){
  if(wallMarks.length>=WALL_CAP)wallMarks.shift();
  /* (Walls at any angle 7.67) on a turned face: its own outward normal, nx, ny */
- wallMarks.push({x,y,z,axis,sign,size,rgb,alpha,kind,o,seed:rnd(),rot:rnd()*6.28,nx,ny});
+ wallMarks.push({x,y,z,axis,sign,size,rgb,alpha,kind,born:since(),o,seed:rnd(),rot:rnd()*6.28,nx,ny});
  wallDirty=true;
 }
 
 /* Dust out of a face, along its normal and a little along the round (back along it where it went in, along = -0.3; on
    with it where it came out, 0.6), and chips. */
 function faceDebris(e: any,x: number,y: number,z: number,n: number[],M: any,s: number,frag: boolean,along: number){
+ /* (Sparks) thrown as what it is made of breaks (strikes.ts): its dust, its chips, its sparks, its splinters */
+ const X=ST(),B=PX(e.p);
+ if(B){if(!(along>0))B.face({x,y,z,t:bornAt(e),n,v:[e.vx,e.vy,e.vz],E:e.energy,kind:M.name,dust:M.dust,chip:M.chip,wall:e.axis!=='z',gas:e.p.gas});return;}
+ if(X){X.face({x,y,z,t:bornAt(e),n,v:[e.vx,e.vy,e.vz],s,kind:M.name,dust:M.dust,chip:M.chip,frag,out:along>0,wall:e.axis!=='z',flame:flameOf(e.p)});return;}
  const speed=Math.hypot(e.vx,e.vy,e.vz)||1;
  const puffs=frag?1:Math.round(1+s*1.5);
  for(let i=0;i<puffs;i++){
@@ -250,7 +280,7 @@ function wallImpact(e: any){
   }
  }
  faceDebris(e,e.x,e.y,e.z,n,M,s,frag,-.3);
- if(rnd()<M.spark+(e.energy>8000?.4:0))for(let i=0;i<Math.round(rr(2,6)*s);i++){
+ if(!ST()&&rnd()<M.spark+(e.energy>8000?.4:0))for(let i=0;i<Math.round(rr(2,6)*s);i++){
   const v=rr(4,12);spark(e.x,e.y,e.z,n[0]*v+rr(-3,3),n[1]*v+rr(-3,3),n[2]*v+rr(0,4),rr(.12,.35));
  }
  if(e.p&&e.p.plasma)plasmaStrike(e.x,e.y,e.z,n,e.energy,e.axis,e.o);
@@ -260,10 +290,12 @@ function wallImpact(e: any){
    a curl of smoke. `n` the face's normal (null for the ground). */
 function plasmaStrike(x: any,y: any,z: any,n: any,E: any,axis: any,o: any){
  const s=clamp(Math.sqrt(Math.max(1,E)/9000),.25,1.2),nx=n?n[0]:0,ny=n?n[1]:0,nz=n?n[2]:1;
+ if(!PX({plasma:true})){      // (Sparks: else what it throws is plasma-fx.ts's, and here is only the mark it leaves)
  mote({x:x+nx*.04,y:y+ny*.04,z:z+nz*.04,r0:.08,r1:.55*s+.15,life:.14,rgb:[214,196,255],a0:.95,kind:1,drag:0});
  mote({x:x+nx*.03,y:y+ny*.03,z:z+nz*.03,r0:.05,r1:.18*s,life:rr(.5,.9),rgb:[255,150,70],a0:.6,kind:1,drag:0});
  mote({x:x+nx*.06,y:y+ny*.06,z:z+nz*.06,vx:nx*.4,vy:ny*.4,vz:.5,r0:.06,r1:rr(.3,.5)*s+.1,life:rr(1.2,2.2),rgb:[70,66,64],a0:.4,drag:1.2,buoy:.3});
  for(let i=0;i<Math.round(3+5*s);i++){const v=rr(3,9);spark(x,y,z,nx*v+rr(-3,3),ny*v+rr(-3,3),nz*v+rr(0,3),rr(.15,.4));}
+ }
  if(!n){groundMark(x,y,rr(.09,.15)*s+.04,rnd()*6.28,[34,30,28],.6,0,400);return;}
  if(!(o&&(o.fixture==='boulder'||o.fixture==='hedgehog')))wallMark(x,y,z,axis,nx+ny+nz,rr(.07,.12)*s+.03,[30,26,24],.62,0,o);
 }
@@ -433,6 +465,16 @@ function armourImpact(e: any){
  reseed(e.x,e.y,e.z,e.t);
  armourMark(e);
  const s=clamp(Math.cbrt(Math.max(1,e.energy)/1700),.4,5);
+ const X=ST();
+ if(X&&e.outcome!=='near burst'){
+  /* (Sparks) off the face it met, as the hull has it (hull-plan.ts), or back the way it came */
+  const A=e.at,vv=Math.hypot(e.vx,e.vy,e.vz)||1,n=A&&A.nz!=null?[0,0,A.nz]:A&&(A.nx||A.ny)?[A.nx||0,A.ny||0,0]:[-e.vx/vv,-e.vy/vv,-e.vz/vv];
+  const B=PX(e.p),o={x:e.x,y:e.y,z:e.z,t:bornAt(e),n,v:[e.vx,e.vy,e.vz],kind:'steel',dust:[118,118,116],chip:null,wall:true};
+  if(B)B.face({...o,E:e.energy,gas:e.p.gas});else X.face({...o,s,frag:e.kind==='fragment',flame:flameOf(e.p)});
+  if(e.p&&e.p.plasma)plasmaStrike(e.x,e.y,e.z,n,e.energy,null,{fixture:'boulder'});
+  if(e.cookoff)cookOff(e.v);
+  return;
+ }
  const sp=e.kind==='fragment'?2:Math.round(rr(5,10)*Math.min(3,s));
  for(let i=0;i<sp;i++){const a=rnd()*6.28,v=rr(3,11);spark(e.x,e.y,e.z,Math.cos(a)*v,Math.sin(a)*v,rr(1,6),rr(.12,.4));}
  mote({x:e.x,y:e.y,z:e.z,r0:.06,r1:.25*s,life:.12,rgb:[255,220,160],a0:.9,kind:1,drag:0});
@@ -444,14 +486,23 @@ function groundImpact(p: any,sim: any){
  reseed(p.x,p.y,sim.time);
  const G=groundMaterial(),z=sim.heightAt?sim.heightAt(p.x,p.y):0;
  const s=clamp(Math.cbrt(Math.max(1,p.energy||1000)/1700),.3,3);
+ const X=ST(),B=(window as any).CinderBlastFX;
+ if(X&&B&&B.earthOf){
+  /* (Sparks) as the ground there breaks (strikes.ts): what a boot would meet (footing.ts), a burst's own colours of it */
+  const h=(x: any,y: any)=>sim.heightAt?sim.heightAt(x,y)||0:0,e=.3,gx=(h(p.x+e,p.y)-h(p.x-e,p.y))/(2*e),gy=(h(p.x,p.y+e)-h(p.x,p.y-e))/(2*e),l=Math.hypot(gx,gy,1);
+  const foot=sim.footingAt?sim.footingAt(p.x,p.y):null;if(G.snow&&foot&&!(foot.snow>.03))foot.snow=.1;
+  const o={x:p.x,y:p.y,z,t:bornAt({p,x:p.x,y:p.y,z,t:sim.time}),n:[-gx/l,-gy/l,1/l],v:[p.vx,p.vy,p.vz],foot,look:B.earthOf({ground:foot?foot.ground:'soil',snow:0}),ground:G.ground},A=PX(p);
+  if(A)A.ground({...o,E:p.energy||0,gas:p.gas});else X.ground({...o,s,frag:p.kind==='fragment',flame:flameOf(p)});
+ }else{
  mote({x:p.x,y:p.y,z:z+.05,vx:rr(-.2,.2),vy:rr(-.2,.2),vz:rr(.6,1.4)*s,r0:.05,r1:rr(.2,.35)*s+.05,life:rr(.6,1.2),rgb:G.dust,a0:.55,drag:2,buoy:.1,kind:0});
  const n=p.kind==='fragment'?(rnd()<.4?1:0):Math.round(rr(1,4)*s);
  for(let i=0;i<n;i++){const a=rnd()*6.28,v=rr(1,3);chunk({x:p.x,y:p.y,z:z+.03,vx:Math.cos(a)*v,vy:Math.sin(a)*v,vz:rr(1.5,4),w:.03,d:.025,h:.02,rgb:G.chip[0],life:rr(3,8)});}
+ }
  /* (Crisp strikes) its hole and what it threw up, laid along its line, a furrow where it came in low (strike-marks.ts);
     it was a blob at a random angle */
  const SMk=(window as any).CinderStrikeMarks,mk=SMk?SMk.mark(sim,p,G.snow?'snow':'ground',[0,0,1],p.energy||0,false,p.x,p.y,z,sim.time):null;
  if(mk){if(marks.length>=MARK_CAP)marks.shift();
-  marks.push({x:p.x,y:p.y,z,r:mk.su,sv:mk.sv,angle:Math.atan2(mk.u[1],mk.u[0]),rgb:G.ground,alpha:.95,kind:9,born:sim.time,life:90,seed:mk.seed,p3:mk.p3,p4:mk.p4});}
+  marks.push({x:p.x,y:p.y,z,r:mk.su,sv:mk.sv,angle:Math.atan2(mk.u[1],mk.u[0]),rgb:G.ground,alpha:.95,kind:9,born:since(),life:90,seed:mk.seed,p3:mk.p3,p4:mk.p4});}
  else groundMark(p.x,p.y,rr(.03,.06)*Math.sqrt(s),rnd()*6.28,G.mark,.35,0,90);
  if(p.plasma)plasmaStrike(p.x,p.y,z+.03,null,p.energy||9000,null,null);
 }
@@ -471,6 +522,7 @@ function fleshImpact(e: any){
     off him rather than a mist of blood, little of which a seared wound throws. It burns; it does not tear, so its
     energy, which is a .50's at the muzzle, takes no limb off a man as a .50's does. */
  if(e.p&&e.p.plasma){
+  const B=PX(e.p);if(B){B.flesh({x:e.x,y:e.y,z:e.z,t:bornAt(e),v:[e.vx,e.vy,e.vz],E:e.energy,gas:e.p.gas});return;}
   mote({x:e.x,y:e.y,z:e.z,r0:.06,r1:.4,life:.12,rgb:[214,196,255],a0:.9,kind:1,drag:0});
   mote({x:e.x,y:e.y,z:e.z,vx:dx*.3,vy:dy*.3,vz:.4,r0:.05,r1:.3,life:rr(1,1.8),rgb:[86,80,76],a0:.4,drag:1.4,buoy:.3});
   return;
@@ -623,6 +675,7 @@ function cookOff(v: any){
   rgb:hexRGB(cls.turretColor||'#828b7b').map(x=>x*.6),keep:true,life:1e9,heavy:true,
   wx:rr(-3,3),wy:rr(-3,3),wz:rr(-4,4)});
  if(c){c.barrel=cls.barrel??2.3;}
+ const X=ST();if(X){X.cookOff(v.x,v.y,g+tz,simRef?simRef.time:0);return;}   // (Sparks) a jet of fire for a second and more
  for(let i=0;i<24;i++){const b=rnd()*6.28,sp=rr(5,16);spark(v.x,v.y,g+tz,Math.cos(b)*sp,Math.sin(b)*sp,rr(4,14),rr(.4,1.2));}
  for(let i=0;i<6;i++)mote({x:v.x,y:v.y,z:g+tz+1,vx:rr(-1,1),vy:rr(-1,1),vz:rr(3,7),r0:.8,r1:rr(2.5,4),life:rr(.5,.9),rgb:[255,190,110],a0:.9,kind:3,drag:1});
 }
@@ -643,7 +696,8 @@ function collapse(o: any,sim: any){
  const M=material(o.material);
  const g=sim.heightAt?sim.heightAt(o.x,o.y):0,base=(o.z||0)+g;
  const vol=o.w*o.d*o.h;
- const n=Math.round(clamp(vol*9,10,70));
+ const X=ST(),n=Math.round(clamp(vol*(X?5:9),X?6:10,X?40:70));
+ if(X){const a=(o.yaw||0)+(o.w>=o.d?0:Math.PI/2);X.fall({x:o.x,y:o.y,z:base,w:Math.max(o.w,o.d),d:Math.min(o.w,o.d),h:o.h,ux:Math.cos(a),uy:Math.sin(a)},M,sim.time);}   // (Sparks) its dust and its crumbs
  for(let i=0;i<n;i++){
   const x=o.x+rr(-.5,.5)*o.w,y=o.y+rr(-.5,.5)*o.d,z=base+rr(0,o.h);
   const a=rnd()*6.28,v=rr(.5,3.5);
@@ -651,7 +705,7 @@ function collapse(o: any,sim: any){
   chunk({x,y,z,vx:Math.cos(a)*v,vy:Math.sin(a)*v,vz:rr(0,4),w:big?rr(.2,.45):rr(.08,.2),d:big?rr(.15,.35):rr(.06,.16),h:big?rr(.1,.25):rr(.05,.12),
    rgb:M.chip[Math.floor(rnd()*M.chip.length)],life:big?1e9:rr(30,90),heavy:big});
  }
- for(let i=0;i<Math.round(clamp(vol,3,9));i++)
+ if(!X)for(let i=0;i<Math.round(clamp(vol,3,9));i++)
   mote({x:o.x+rr(-.5,.5)*o.w,y:o.y+rr(-.5,.5)*o.d,z:base+rr(.2,o.h),vx:rr(-.6,.6),vy:rr(-.6,.6),vz:rr(.2,1),
    r0:.6,r1:rr(2,3.5),life:rr(3,6),rgb:M.dust,a0:.55,drag:.6,buoy:.12,kind:0});
  // Its pock marks go with it.
@@ -662,6 +716,7 @@ function vehicleDestroyed(v: any,sim: any){
  const s=vstate.get(v)||{};vstate.set(v,s);s.burning=true;
  const g=sim.heightAt?sim.heightAt(v.x,v.y):0;
  for(let i=0;i<16;i++){const a=rnd()*6.28,sp=rr(2,7);chunk({x:v.x,y:v.y,z:g+1.4,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,vz:rr(2,7),w:rr(.1,.4),d:rr(.08,.3),h:rr(.03,.1),rgb:[62,66,62],life:1e9});}
+ const X=ST();if(X){X.wreck(v.x,v.y,g+1.2,sim.time);return;}
  for(let i=0;i<4;i++)mote({x:v.x,y:v.y,z:g+1.5,vx:rr(-1,1),vy:rr(-1,1),vz:rr(2,4),r0:.6,r1:rr(1.8,3),life:rr(.4,.7),rgb:[255,180,100],a0:.85,kind:3,drag:1});
 }
 
@@ -688,28 +743,29 @@ function update(sim: any,dt: any,api: any){
  // Events from this battle only.
  for(const e of queue){
   if(e.sim!==sim)continue;
+  struckAt=ST()&&(e.p||e.vx!=null)?bornAt(e.type==='ended'?{p:e.p,x:e.p.x,y:e.p.y,z:e.p.z,t:e.t}:e):null;
   if(e.type==='wall'){wallHit.add(e.p);wallImpact(e);}
   else if(e.type==='armour'){wallHit.add(e.p);armourImpact(e);}
   else if(e.type==='flesh'){wallHit.add(e.p);fleshImpact(e);}
   else if(e.type==='blast')blastEvent(e);
   else if(e.type==='ended'){
    /* a round that ended on the ground (not on a wall, a man or a hull first, not a rocket's burst) */
-   const p=e.p;if(wallHit.has(p)||p.kind==='rocket')continue;
+   const p=e.p,TR=(window as any).CinderTracers;if(TR&&TR.ended)TR.ended(p,e.t);   // (Sparks) its light is drawn to where it struck
+   if(wallHit.has(p)||p.kind==='rocket')continue;
    const g=sim.heightAt?sim.heightAt(p.x,p.y):0;
+   /* (Sparks) into water: where its way went in through the top of it */
+   const X=ST(),wd=X&&sim.waterDepth?sim.waterDepth(p.x,p.y):0;
+   if(wd>.05&&p.z<g+wd+.4&&p.z>g-.2){const lvl=g+wd,k=p.vz<-1&&p.z<lvl?Math.min(.05,(lvl-p.z)/-p.vz):0;
+    const B=PX(p);if(B){B.water({x:p.x-p.vx*k,y:p.y-p.vy*k,z:lvl,t:bornAt({p,x:p.x,y:p.y,z:p.z,t:e.t})-k,v:[p.vx,p.vy,p.vz],E:p.energy||0,gas:p.gas});continue;}
+    X.water({x:p.x-p.vx*k,y:p.y-p.vy*k,z:lvl,t:bornAt({p,x:p.x,y:p.y,z:p.z,t:e.t})-k,v:[p.vx,p.vy,p.vz],s:clamp(Math.cbrt(Math.max(1,p.energy||1000)/1700),.3,4),frag:p.kind==='fragment'});continue;}
    if(Math.abs(p.z-g)<.06&&p.x>0&&p.y>0&&p.x<sim.map.w&&p.y<sim.map.h)groundImpact(p,sim);
   }
  }
- queue.length=0;
+ queue.length=0;struckAt=null;
  /* (The hall floor) the strokes since the last frame, from the battle's own record of them (the engine's events) */
  strokeEvents(sim);
  /* (Crisp strikes) rounds that ended on the ground come from the step's own record now (the 'ended' events above) */
  projectiles=new Set(sim.projectiles);
- // A muzzle leaves a little smoke.
- for(const e of sim.effects){
-  if(e.type!=='muzzle'||seenEffects.has(e))continue;
-  seenEffects.add(e);
-  mote({x:e.x,y:e.y,z:e.z,vx:rr(-.2,.2),vy:rr(-.2,.2),vz:rr(.1,.4),r0:.05,r1:.22*Math.sqrt(e.scale||1),life:rr(.5,1),rgb:[200,200,196],a0:.28,drag:2,buoy:.2});
- }
  // Structures that failed, vehicles that died.
  /* (Clear air 7.174) the structures that came down since the last picture are the battle's record of falls
     (operations.js fallsSince), so a picture no longer walks every structure on the map: on the 172's field that walk
@@ -867,9 +923,9 @@ function submit(api: any){
   const f=1-s.age/s.life;
   api.seg(s.x-s.vx*.018,s.y-s.vy*.018,s.z-s.vz*.018,s.x,s.y,s.z,.02,1,C.rgba(255,180+60*f,90+80*f,f),api.SEG_GLOW);
  }
- const now: any=simRef?simRef.time:0;
+ const now: any=simRef?simRef.time:0,seenTo=ST()&&(window as any).CinderGL.timeDrawn?(window as any).CinderGL.timeDrawn():1e9;
  for(const m of marks){
-  if(!api.inView(m.x,m.y))continue;
+  if(m.born>seenTo||!api.inView(m.x,m.y))continue;
   const age=now-m.born;
   if(age>m.life)continue;
   const fade=m.life<1e8?clamp(1-age/m.life,0,1):clamp(1-age/400,.55,1);
@@ -879,6 +935,7 @@ function submit(api: any){
   wallDirty=false;
   const b=api.wallBatch;b.reset();
   for(const w of wallMarks){
+   if(w.born>seenTo){wallDirty=true;continue;}   // not struck yet, in the picture: with the next
    const o=b.alloc(),f=b.f;
    if(w.ux!==undefined){
     f[o]=w.x;f[o+1]=w.y;f[o+2]=w.z;f[o+3]=w.size;f[o+4]=w.ux;f[o+5]=w.uy;f[o+6]=w.uz;f[o+7]=w.sv;
@@ -927,6 +984,8 @@ window.CinderGore={
  vehicleState(v: any){return vstate.get(v)||null;},
  vehicleDrawn(){},
  staticChanged(){wallDirty=true;},
+ /* (Sparks) what a round throws up here, and off a face of this: colours, 0 to 255 (strikes.ts, tracers.ts) */
+ ground:groundMaterial,material,
  get level(){return gore;},
  setLevel(l: any){gore=LEVELS.includes(l)?l:'full';try{localStorage.setItem('cinderline.gore',gore);}catch(e){}updateButton();},
  counts:()=>({chunks:chunks.length,motes:motes.length,sparks:sparks.length,marks:marks.length,wall:wallMarks.length,queue:queue.length}),
