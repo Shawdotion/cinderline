@@ -292,7 +292,8 @@ P.adminUndo=function(){
  /* (At a word 7.373) what was in the air or on its way: before the men, who are found by their aircraft */
  let lost='';
  if(e.air)lost+=this.adminAirBack(e.air,e.units);
- if(e.things&&this.thingRemove)for(const t of e.things)this.thingRemove(t);
+ /* (Small things in the hand) with what is left of a bottle that has broken since (hand-props.ts shatter) */
+ if(e.things&&this.thingRemove)for(const t of e.things){this.thingRemove(t);for(const q of(this.glassDown||[]).filter((s: any)=>s.geo.of===t.id))this.thingRemove(q);}
  else if(e.things)lost+=' (the loose things stay: this battle cannot take one up)';
  if(e.wind)this.wind=e.wind;
  if(e.lamps){for(const q of e.lamps){q.broken=q.gone=true;for(const id of [q.box,q.gen]){const o=id!=null?this.objects[id]:null;if(o){o.hp=0;o.editorRemoved=true;}}}this.rebuildSpatial?.();}
@@ -356,6 +357,8 @@ P.adminSpawnNow=function(spec: any){
   const face=Math.hypot(to.x-x,to.y-y)>1?CinderDMath.atan2(to.y-y,to.x-x):0,c=CinderDMath.cos(face),s=CinderDMath.sin(face),key='SANDBOX '+(team?'RED':'BLUE')+' LIGHT '+k;
   const p=this.standable({x:x-c*2+s*6,y:y-s*2-c*6}),q=this.placeSearchlight(at,face,{team,set:true});
   if(!q)return{error:'No room for it there.'};
+  /* (Borrowed light 7.425) told to lay it on the cloud, or never to; else as he sees fit */
+  if(spec.lay==='cloud'||spec.lay==='ground')q.order=spec.lay;
   this.squads.push({key,team,type:'ASSAULT',initial:1,index:this.squads.length,aggression:0,flankSign:1,placed:{x:p.x,y:p.y},behavior:'hold',sandbox:true,noMerge:true});
   const u=this.newInfantry(team,'RIFLE',key,p);u.sandboxBehavior='hold';u.angle=face;made.push(u.id);
   this.resetCommandNet?.();const said=(team?'A red':'A blue')+' searchlight, and a man to work it from six metres off. It burns when it is dark.';log(said);
@@ -595,22 +598,48 @@ P.adminAirBack=function(air: any,units: any[]){
    (Each hand) and the shapes to be held at any point and thrown (solids.ts): a regular solid by name (tetra, cube, octa,
    dodeca, icosa) or one of the five ('solid'), a Kepler star (ssd, gsd, or 'star' for either), a stick or a branch. Each
    draws its size, wood and twigs from the battle's own seed and how many have been put down; spec.size (m, the farthest
-   corner from its middle) and spec.mat ('wood', 'stone', 'steel') say them instead. */
+   corner from its middle) and spec.mat ('wood', 'stone', 'steel') say them instead.
+   (Small things in the hand) and what lies on a table (hand-props.ts): a ball, a bottle, a knife, a hatchet, and tables with
+   a set laid out on them, by the words for them ('beer bottles', 'a table of knives') or 'table:<set>'. */
+const SMALL=['ball','bottle','knife','hatchet'];
+const CALLED=new Map([['balls','ball'],['juggling ball','ball'],['juggling balls','ball'],['bottles','bottle'],['beer bottle','bottle'],['beer bottles','bottle'],['knives','knife'],['hatchets','hatchet'],['tables','table']]);
+const thingName=(w: any)=>{
+ const s=String(w||'crate').toLowerCase().trim().replace(/^(?:an?|the) /,''),T=/^(?:(juggling|mixed) tables?|tables? (?:of|with) (?:beer |regular )?(solids|bottles|knives))$/.exec(s);
+ if(T)return'table:'+(T[1]==='juggling'?'juggle':T[1]||T[2]);
+ return CALLED.get(s)||s;
+};
+/* Where n of them go, their middle at (x, y): in a row across the way they face, as far apart as they want (m). Tables stand side by side
+   as stalls do, 0.8 m between them, a long side to whoever plays a man within 15 m, or else to the south. The line's ghost asks here
+   too (spawn-line.ts), so it shows what will be made. -> [{x, y, yaw}] */
+P.thingRow=function(k: string,n: number,x: number,y: number,yaw?: any){
+ const M=CinderDMath,tab=k.slice(0,5)==='table',gap=tab?2:k==='shape'?2.5:k==='branch'?2:SMALL.includes(k)?.4:1,L: any[]=[];
+ if(yaw==null){
+  yaw=0;let u: any=null,b=225;
+  if(tab)for(const q of this.units)if(q.possessed&&q.alive){const d=(q.x-x)**2+(q.y-y)**2;if(d<b&&d>.04){b=d;u=q;}}
+  if(u)yaw=M.atan2(x-u.x,u.y-y);
+ }
+ const dx=tab?M.cos(yaw):-M.sin(yaw),dy=tab?M.sin(yaw):M.cos(yaw);
+ for(let i=0;i<n;i++){const o=(i-(n-1)/2)*gap;L.push({x:x+dx*o,y:y+dy*o,yaw});}
+ return L;
+};
 P.adminThing=function(spec: any){
  spec=spec||{};
  if(this.inStep)return{error:'Only between steps.'};
  const cant=this.adminCan('thing');if(cant)return{error:cant};
- const k=String(spec.thing||'crate'),x=+spec.x,y=+spec.y,n=clampA(Math.round(+spec.count||1),1,20),yaw=(+spec.rotation||0)*Math.PI/180,h=Math.max(0,+spec.height||0);
+ const k=thingName(spec.thing),x=+spec.x,y=+spec.y,n=clampA(Math.round(+spec.count||1),1,20),h=Math.max(0,+spec.height||0);
  if(!Number.isFinite(x)||!Number.isFinite(y)||x<2||y<2||x>this.map.w-2||y>this.map.h-2)return{error:'Outside the map.'};
  const SOL=['tetra','cube','octa','dodeca','icosa'],STAR=['ssd','gsd'],shaped=k==='solid'||k==='star'||k==='stick'||k==='branch'||SOL.includes(k)||STAR.includes(k);
- if(k!=='shape'&&!shaped&&!['sandbag','crate','chest','drum'].includes(k))return{error:'No such loose thing. A sandbag, a crate, a chest, a drum, a shape, a regular solid (a tetrahedron, cube, octahedron, dodecahedron or icosahedron), a Kepler star, a stick or a branch.'};
+ const SM=S.propsModel,set=k.slice(0,6)==='table:'?k.slice(6):null,small=set!=null||SMALL.includes(k);
+ if(k!=='shape'&&!shaped&&!['sandbag','crate','chest','drum','table'].includes(k)&&!(small&&(set==null||!SM||Object.keys(SM.sets).includes(set))))return{error:'No such loose thing. A sandbag, a crate, a chest, a drum, a shape, a regular solid (a tetrahedron, cube, octahedron, dodecahedron or icosahedron), a Kepler star, a stick, a branch, a ball, a beer bottle, a knife, a hatchet, a table, a juggling table, or a table of solids, bottles or knives.'};
+ if(small&&(!this.propAdd||!SM||!SM.on))return{error:'No small things to hold in this battle.'};
  if(shaped&&(!this.solidAdd||!S.solidsModel||!S.solidsModel.on))return{error:'No shapes to hold in this battle.'};
- const things: any[]=[],TD=S.thingsModel.density||{},gap=k==='shape'?2.5:k==='branch'?2:1;
- for(let i=0;i<n;i++){
-  const o=(i-(n-1)/2)*gap,px=x-CinderDMath.sin(yaw)*o,py=y+CinderDMath.cos(yaw)*o,at: any={x:px,y:py,yaw};
-  if(h>0)at.z=(this.heightAt?this.heightAt(px,py)||0:0)+h;
+ const things: any[]=[],tables: any[]=[],TD=S.thingsModel.density||{};
+ for(const at of this.thingRow(k,n,x,y,spec.rotation!=null?(+spec.rotation||0)*Math.PI/180:null)){
+  if(h>0)at.z=(this.heightAt?this.heightAt(at.x,at.y)||0:0)+h;
   let t: any=null;
-  if(k==='shape'){
+  if(set!=null){const r=this.propTable(at,set);if(r){tables.push(r);things.push(r.table,...r.things);}}
+  else if(small)t=this.propAdd(k,at);
+  else if(k==='shape'){
    if(!S.shapeRandom)return{error:'No shapes in this battle.'};
    this.shapesPlaced=(this.shapesPlaced||0)+1;
    const sh=S.shapeRandom(((this.operationSeed||1)*7919+this.shapesPlaced*104729)>>>0);
@@ -634,9 +663,10 @@ P.adminThing=function(spec: any){
  if(!things.length)return{error:'No room for it there.'};
  const WORD: any={tetra:['tetrahedron','tetrahedra'],cube:['cube','cubes'],octa:['octahedron','octahedra'],dodeca:['dodecahedron','dodecahedra'],icosa:['icosahedron','icosahedra'],
   ssd:['small stellated dodecahedron','small stellated dodecahedra'],gsd:['great stellated dodecahedron','great stellated dodecahedra'],solid:['regular solid','regular solids'],
-  star:['Kepler star','Kepler stars'],stick:['stick','sticks'],branch:['branch','branches'],chest:['heavy crate','heavy crates']};
- const w=WORD[k]||[k,k+'s'],one=w[0],an=/^[aeiou]/i.test(one)?'An ':'A ';
- return{ok:true,made:[],things,said:(things.length>1?things.length+' '+w[1]:an+one)+(h>0?', let fall from '+Math.round(h)+' m.':', there.')};
+  star:['Kepler star','Kepler stars'],stick:['stick','sticks'],branch:['branch','branches'],chest:['heavy crate','heavy crates'],bottle:['beer bottle','beer bottles'],
+  knife:['knife','knives'],hatchet:['hatchet','hatchets'],'table:juggle':['juggling table','juggling tables'],'table:mixed':['mixed table','mixed tables']};
+ const w=WORD[k]||(set?['table of '+set,'tables of '+set]:[k,k+'s']),one=w[0],an=/^[aeiou]/i.test(one)?'An ':'A ',many=set!=null?tables.length:things.length;
+ return{ok:true,made:[],things,tables,said:(many>1?many+' '+w[1]:an+one)+(h>0?', let fall from '+Math.round(h)+' m.':', there.')};
 };
 /* (At a word 7.373) A FIRE MISSION, by hand: the battle's own call for fire (fire-support.ts callForFire) on the point
    said, with its battery and its ranges, its observer and his radio, its ranging rounds and its time of flight; or one

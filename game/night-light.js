@@ -169,8 +169,9 @@
      stop it, leaves let some through), and the rest of the sky's as the crown over him leaves it. A man's is kept on him
      while he stays where he is: the moon goes a degree in four minutes. */
   const FROM = { x: 0, y: 0, z: 0 }, TO = { x: 0, y: 0, z: 0 };
+  function eyeOf(sim     , p     )         { const g = sim.heightAt ? sim.heightAt(p.x, p.y) || 0 : 0; return p.z > g + 0.3 ? p.z + 1 : g + (p.posture === 'prone' ? 0.4 : p.posture === 'crouch' ? 0.8 : 1.2); }
   function shadeAt(sim     , p     , L     , o     )       {
-    const g = sim.heightAt ? sim.heightAt(p.x, p.y) || 0 : 0, z = p.z > g + 0.3 ? p.z + 1 : g + (p.posture === 'prone' ? 0.4 : p.posture === 'crouch' ? 0.8 : 1.2);
+    const z = eyeOf(sim, p);
     FROM.x = p.x; FROM.y = p.y; FROM.z = z;
     o.s = 1; o.m = 0;
     if (sim.foliageAlong) {
@@ -187,17 +188,17 @@
   }
   const ONCE = { s: 1, m: 1 };
   P.skyLuxAt = function (           p     )         {
-    const L = S.skyLight(this);
-    if (!L || this.timeOfDay === 'day' || !NL.shade.on) return this.ambientLux();
-    let o = ONCE;
+    const L = S.skyLight(this), C = this._cloudLit;       // (Borrowed light 7.425: the cloud a lamp has been laid on, cloud-light.ts)
+    if (!L || this.timeOfDay === 'day' || !NL.shade.on) return C ? this.skyOver(p) : this.ambientLux();
+    let o = ONCE, man = false;
     if (p.alive !== undefined) {
-      o = p._shade;
-      if (o && (o       ).b === L.beam > 0 && (o       ).q === p.posture && this.time - (o       ).t < NL.shade.keep && Math.abs(p.x - (o       ).x) < 0.5 && Math.abs(p.y - (o       ).y) < 0.5) return (L.lux - L.beam) * o.s + L.beam * o.m;
-      if (!o) o = p._shade = { s: 1, m: 1, x: 0, y: 0, t: 0, q: '', b: false }       ;
-      const k = o       ; k.x = p.x; k.y = p.y; k.t = this.time; k.q = p.posture; k.b = L.beam > 0;
+      o = p._shade; man = true;
+      if (o && (o       ).b === L.beam > 0 && (o       ).q === p.posture && this.time - (o       ).t < NL.shade.keep && Math.abs(p.x - (o       ).x) < 0.5 && Math.abs(p.y - (o       ).y) < 0.5) { const E = (L.lux - L.beam) * o.s + L.beam * o.m; return C ? E + S.cloudLight.under(this, p, eyeOf(this, p), o, true) : E; }
+      if (!o) o = p._shade = { s: 1, m: 1, x: 0, y: 0, t: 0, q: '', b: false, c: null }       ;
+      const k = o       ; k.x = p.x; k.y = p.y; k.t = this.time; k.q = p.posture; k.b = L.beam > 0; k.c = null;
     }
     shadeAt(this, p, L, o);
-    return (L.lux - L.beam) * o.s + L.beam * o.m;
+    const E = (L.lux - L.beam) * o.s + L.beam * o.m; return C ? E + S.cloudLight.under(this, p, eyeOf(this, p), o, man) : E;
   };
   if (S.soldierShape) S.soldierShape.fields.push('_shade');
   /* the sky's light on level ground: the sky's own, or the time of day's figure */

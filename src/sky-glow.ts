@@ -376,23 +376,50 @@
   }
 
   /* ---- the air and the cloud over the battle ------------------------------------------------------------------------- */
+  /* (Borrowed light 7.425) THE DECKS OVER A BATTLE that are not fog, the lowest first: base and top (m over the ground there), cover (its share of
+     the sky), tau (its depth), R (the share of the light on its underside that it sends down again: two streams), and deep (m: how far in light
+     goes before it has forgotten which way it was going, 1 / (beta (1 - g)), g .85 for a cloud's drops). */
+  const sentBack = (tau: number): number => 1 - 1 / (1 + 0.75 * tau * 0.15);
+  /* under the atlas's sky, its own */
+  function skyDecks(sim: any): any[] {
+    const out: any[] = [];
+    try {
+      const A = sim.atlas, w = A && A.where, wh = A && A.when, K = root.CinderSky;
+      if (K && K.clouds && K.site && w && wh && typeof wh.t === 'number') {
+        const cs = K.clouds(w.lat, w.lon, Math.floor((wh.t + (sim.time || 0)) / 60) * 60), el = K.site(w.lat, w.lon).elev;
+        for (const l of (cs && cs.layers) || []) if (l.kind !== 'fog' && l.src !== 'fog' && l.cover > 0.05) {
+          const tau = l.tau != null ? +l.tau : 15; out.push({ raw: l.base, base: Math.max(50, l.base - el), top: Math.max(100, l.top - el), cover: clamp(l.cover, 0, 1), tau, R: sentBack(tau), deep: 1 / (0.15 * (l.beta > 0 ? l.beta : OWN)), own: false });
+        }
+        out.sort((a, b) => a.raw - b.raw);
+      }
+    } catch (e) { /* no deck */ }
+    return out;
+  }
+  const OWN = 0.045;                      // (1/m: a rain cloud's extinction, sky.ts nimbostratus: 0.3 g of water a cubic metre in drops of 10 microns)
+  /* and where the sky has none, or the battle has no place on the atlas: the cloud its own weather falls from, or the dry one its setup asked for, as deep
+     as its light is dimmed by (night-light.ts pass, deck), as high as its rain is (light-seen.ts WX_TOP), whole. */
+  function decksOver(sim: any): any[] {
+    const K = kept(sim), CS = root.CinderSim && root.CinderSim.Simulation, w = String(sim.weather || 'CLEAR').toUpperCase(), L = CS && CS.skyLight ? CS.skyLight(sim) : null;
+    const key = w + '|' + Math.floor((sim.time || 0) / 60) + '|' + ((L && L.deck) || 0) + '|' + (sim.atlas ? 1 : 0);
+    if (K.dk && K.dk.key === key && K.dk.at === sim.atlas) return K.dk.list;
+    let list = skyDecks(sim);
+    if (!list.length || list[0].base > 2500) {
+      const NL = CS && CS.nightModel, pass = NL && NL.pass && w !== 'FOG' ? NL.pass[w] : null, tau = pass != null ? (1 / pass - 1) / (0.75 * 0.15) : L && L.deck ? L.deck : 0;
+      const T = root.CinderLightSeen && root.CinderLightSeen.WX_TOP, base = T ? T[w] || T.DECK : 600;
+      if (tau > 0) list = [{ base, top: base + tau / OWN, cover: 1, tau, R: sentBack(tau), deep: 1 / (0.15 * OWN), own: true }];
+    }
+    K.dk = { key, at: sim.atlas, list };
+    return list;
+  }
   function airOf(sim: any): any {
     const SL = root.CinderSkylight, LS = root.CinderLightSeen;
     let visKm = 30, wx = 0, fog = 0, fogTop = 120, wxTop = 1500, base = NaN, cover = 0, alb = 0;
     try {
       const a = LS && LS.air ? LS.air(sim) : null;
-      if (a) { visKm = a.hazeKm || visKm; wx = a.wx || 0; fog = a.fog || 0; fogTop = a.fogTop || fogTop; if (a.wxBase === a.wxBase) wxTop = a.wxBase - (a.ground || 0); else if (LS.WX_TOP) wxTop = LS.WX_TOP; }
+      if (a) { visKm = a.hazeKm || visKm; wx = a.wx || 0; fog = a.fog || 0; fogTop = a.fogTop || fogTop; if (a.wxBase === a.wxBase) wxTop = a.wxBase - (a.ground || 0); else if (LS.WX_TOP) wxTop = LS.WX_TOP[a.weather] || LS.WX_TOP.DECK; }
     } catch (e) { /* the clear air */ }
     /* the lowest deck that is not fog, where the battle stands under the atlas's sky */
-    try {
-      const A = sim.atlas, w = A && A.where, wh = A && A.when, K = root.CinderSky;
-      if (K && K.clouds && K.site && w && wh && typeof wh.t === 'number') {
-        const cs = K.clouds(w.lat, w.lon, Math.floor((wh.t + (sim.time || 0)) / 60) * 60), el = K.site(w.lat, w.lon).elev;
-        let lo: any = null;
-        for (const l of (cs && cs.layers) || []) if (l.kind !== 'fog' && l.src !== 'fog' && l.cover > 0.05 && (!lo || l.base < lo.base)) lo = l;
-        if (lo) { base = Math.max(50, lo.base - el); cover = clamp(lo.cover, 0, 1); const tau = lo.tau != null ? +lo.tau : 15; alb = 1 - 1 / (1 + 0.75 * tau * 0.15); }
-      }
-    } catch (e) { /* no deck */ }
+    const lo = skyDecks(sim)[0]; if (lo) { base = lo.base; cover = lo.cover; alb = lo.R; }
     const Air = SL.air({ visKm });
     return { A: Air, wx, fog, fogTop, wxTop, base, cover, alb,
       key: Air.key + '|' + wx.toFixed(5) + '|' + fog.toFixed(4) + '|' + (base === base ? Math.round(base / 50) + ':' + cover.toFixed(2) + ':' + alb.toFixed(2) : '-') };
@@ -526,7 +553,7 @@
       (w ? '|' + w.lat + ',' + w.lon + '@' + (wh ? wh.t : '') : '');
   }
   const KEPT = new WeakMap<object, any>();
-  const kept = (sim: any): any => { let k = KEPT.get(sim); if (!k) { k = { g: null, gm: '', m: null, job: null, jm: '', mm: '', out: null }; KEPT.set(sim, k); } return k; };
+  const kept = (sim: any): any => { let k = KEPT.get(sim); if (!k) { k = { g: null, gm: '', m: null, job: null, jm: '', mm: '', out: null, dk: null }; KEPT.set(sim, k); } return k; };
   const NONE = { lux: 0, col: [1, 1, 1], mean: 0, low: 0, zenL: 0 };
   /* The battle's one reading: the glow from the middle of its map, a man's height up. Worked when what shines has
      changed, the same in the page and in a headless run (the battle's own maths, the battle's own clock). */
@@ -558,5 +585,5 @@
     return K.m;
   }
 
-  root.CinderSkyGlow = { model, sources, streets, lampOut, townLight, townSrc, bands: KB, bandW, airOf, radiance, map, sky, ground, lumAt, zenith, rowEl };
+  root.CinderSkyGlow = { model, sources, streets, lampOut, townLight, townSrc, bands: KB, bandW, airOf, decksOver, radiance, map, sky, ground, lumAt, zenith, rowEl };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

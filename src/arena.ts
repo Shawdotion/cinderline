@@ -63,6 +63,7 @@ if(S.soldierShape)S.soldierShape.fields.push('teamKit');
    stands; a block; a room's plan for the battle's room clearing (cqc.js). Every piece is a structure of the battle
    with its look on it: o.look the kind of surface, o.tint its colour, o.lookSeed its height in 5 cm (the shader runs
    the strip under its top). */
+const lcg=(seed: number)=>{let k=seed>>>0;return()=>{k=(Math.imul(k,1664525)+1013904223)>>>0;return k/4294967296;};};
 function api(sim: any){
  const piece=(cx: number,cy: number,len: number,t: number,h: number,yaw: number,o: any)=>{
   const ax=Math.abs(Math.sin(yaw))<1e-6,ay=Math.abs(Math.cos(yaw))<1e-6,z=o.z||0;
@@ -98,7 +99,30 @@ function api(sim: any){
    return A.wall(x0,y0,x1,y1,{...o,h:sill,gaps:[]}).concat(A.wall(x0,y0,x1,y1,{...o,h:h-head,z:head,gaps:[]}));
   },
   block(x: number,y: number,w: number,d: number,h: number,o?: any){
-   o=o||{};return piece(x,y,w,d,h,o.yaw||0,{look:'barrier',tint:PAL.barrier,...o});
+   o=o||{};const ob=piece(x,y,w,d,h,o.yaw||0,{look:'barrier',tint:PAL.barrier,...o});
+   if(o.falls>0&&sim.coverFalls)sim.coverFalls([ob],null,o.falls);
+   return ob;
+  },
+  /* (Quarters 7.424) sandbags in a run between two points at any angle: the field's own fixture (battlefield.ts), in
+     lengths of three metres at most, end to end, as a drawn map lays them (map-build.ts) */
+  bags(x0: number,y0: number,x1: number,y1: number,o?: any){
+   o=o||{};const D=(S.fixtures&&S.fixtures.sandbags)||{},L=Math.hypot(x1-x0,y1-y0),h=o.h??1,t=o.t??.7,made: any[]=[];
+   if(L<.12)return made;
+   const ux=(x1-x0)/L,uy=(y1-y0)/L,yaw=CinderDMath.atan2(uy,ux),ax=Math.abs(CinderDMath.sin(yaw))<1e-6,ay=Math.abs(CinderDMath.cos(yaw))<1e-6,k=Math.max(1,Math.ceil(L/3-1e-9)),w=L/k;
+   for(let j=0;j<k;j++){
+    const s=j*w,f=k===1?L:s+w,m=(s+f)/2,x=x0+ux*m,y=y0+uy*m,ob=sim.object(x,y,ay?t:f-s,ay?f-s:t,h,'sand',D.hp||220,0);
+    if(!ax&&!ay)ob.yaw=yaw;
+    ob.fixture='sandbags';made.push(ob);
+   }
+   if(o.falls>0&&sim.coverFalls)sim.coverFalls(made,null,o.falls);
+   return made;
+  },
+  /* (Quarters 7.424) a tree of the battle's (trees.ts), grown from a number of its own as one on a drawn map is */
+  tree(x: number,y: number,kind: string,seed: number,o?: any){
+   const T=S.treeModel;if(!sim.makeTree||!T)return null;
+   const t=sim.makeTree(x,y,kind,lcg(seed*2654435761>>>0^0x74726565),T.biomes[(sim.biome&&sim.biome.key)||'summer']||T.biomes.summer);
+   if(o&&o.falls>0&&sim.coverFalls)sim.coverFalls([sim.objects[t.trunk]],t,o.falls);
+   return t;
   },
   building(x: number,y: number,w: number,d: number,kind?: string,roofed?: boolean){
    /* open to the sky, as a training house is (and so lit by it, interior-light.ts, and perched on, birds.ts); a village's
@@ -121,10 +145,32 @@ function api(sim: any){
 }
 S.arenaApi=api;
 
+/* (Quarters 7.424, decided 2026-12-22) THE FLOOR IN FOUR, as it was drawn: two quarters of covers set slantwise, corner to
+   corner, with a side's start in each; and in the two between them spots on an even grid, every other row half a place
+   along, each spot a tree or a lit column by the toss of a coin. The drawing is 98 wide and 64 deep, and everything is
+   laid by its places in it, so the floor has its proportion (deep) and not the hall's square.
+   SLANTS is the drawing's own twelve strokes, read off it: [x, y, degrees (down to the right), length]. Six to a corner,
+   each six dealt two walls, two runs of sandbags and two that are a wall for half their length and sandbags for the rest:
+   a place to stand behind, a place to kneel behind, and an end where a man can choose. The lower right's are a little
+   longer than the upper left's, as drawn. */
+const QUARTERS={w:98,d:64,rows:6,per:8,px:6.3,py:5,x0:51,y0:7.5,column:{cell:.9,hall:1.6} as any,tree:{cell:'arenatreeslim',hall:'arenatree'} as any,share:.5,drum:.3};
+/* (decided 2026-12-22) The columns stand on lifts, so each stops at a height of its own: so many drums of 30 cm. Against a
+   man's own heights (his eye lying .4 m, kneeling 1.1, standing 1.65; EST, operations.ts), 0.6 hides a man lying down; 0.9 a
+   man kneeling, who shoots over it from his knee; 1.2 and 1.5 a man kneeling, who has to stand to shoot over them; and from
+   1.8 up a man standing, who has to go round. No man is told which is which: he looks (ai-soldier.ts viewPosture). */
+S.arenaColumns={
+ mixed:{label:'Every height',note:'Each column its own height, from 60 cm to 3 m: some to shoot over from the knee, some standing, and some only to go round.',drums:[2,10]},
+ low:{label:'Low',note:'None over 1.5 m: a man can shoot over every one of them, and be shot over it.',drums:[2,5]},
+ tall:{label:'All 3 m',note:'Every column 3 m high: round the side or not at all.',drums:[10,10]}
+};
+const SLANTS=[[11,8.5,-44,10.2],[40.1,11.1,55,9.5],[30.2,16.4,50,11.8],[18.3,20.1,49,10.1],[8.9,22.5,51,8.7],[40.7,24.2,-51,10.2],
+ [57.9,41.6,-48,8.7],[87.6,42.8,26,12],[81.5,49.8,26,16.4],[72.3,53.8,33,15.7],[59.6,56.3,49,12.8],[92,58.8,-49,10.7]];
+
 /* ---- the problems --------------------------------------------------------------------------------------------------
    Each builds on the floor (L metres square, the west side's start at x near 0, the east's at x near L) and says what it
    asks of the men, in one line. `sizes` are the floors it is laid on. `starts` (optional) gives each side its start box
-   as [x0, y0, x1, y1]; without it each side starts against its own wall, in the middle third. */
+   as [x0, y0, x1, y1]; without it each side starts against its own wall, in the middle third. `deep` (optional) is how
+   deep its floor is, north to south, as a part of its width: 1 without it. */
 const PROBLEMS: any=S.arenaProblems={
  open:{key:'open',label:'Open floor',grade:1,sizes:['cell','hall','yard'],
   asks:'Who sees first and shoots straight. Nothing to stand behind.',
@@ -154,6 +200,38 @@ const PROBLEMS: any=S.arenaProblems={
      else A.block(x,y,1.4,1.4,2.6,{look:'panel',tint:PAL.wall});
     }
    }
+  }},
+ quarters:{key:'quarters',label:'Quarters',grade:3,sizes:['cell','hall'],deep:.65,falls:true,columns:true,
+  asks:'What a man does when his cover is taken away: slanted walls and sandbags in two corners, trees and lit columns of every height in the other two, and half of those go down through the floor.',
+  build(sim: any,A: any,F: any,spec: any){
+   const Q=QUARTERS,L=F.L,k=L/Q.w,H=Q.d*k,cm=(v: number)=>Math.round(v*100)/100,r=lcg(Math.imul((sim.operationSeed>>>0)+29,1597334677)^0x71756172);
+   const deal=(l: any[])=>{for(let i=l.length-1;i>0;i--){const j=Math.floor(r()*(i+1)),t=l[i];l[i]=l[j];l[j]=t;}return l;};
+   /* the slants, a hand of six kinds dealt to each corner */
+   for(let q=0;q<2;q++)deal(['wall','wall','bags','bags','both','both']).forEach((kind: string,i: number)=>{
+    const [x,y,deg,len]=SLANTS[q*6+i],a=deg*Math.PI/180,c=CinderDMath.cos(a)*len*k/2,s=CinderDMath.sin(a)*len*k/2,X=x*k,Y=y*k,flip=r()<.5?-1:1;
+    const p=[cm(X-c*flip),cm(Y-s*flip)],m=[cm(X),cm(Y)],e=[cm(X+c*flip),cm(Y+s*flip)],wall=(u: number[],v: number[])=>A.wall(u[0],u[1],v[0],v[1],{h:2.6}),bags=(u: number[],v: number[])=>A.bags(u[0],u[1],v[0],v[1]);
+    if(kind==='wall')wall(p,e);else if(kind==='bags')bags(p,e);else{wall(p,m);bags(m,e);}
+   });
+   /* the grids: the upper right as laid, the lower left the same turned half way round, so neither side has the better of
+      them; then a coin for what stands on each spot, and half of each grid drawn to go down (the odd one to either) */
+   const grid: any[]=[];
+   for(let q=0;q<2;q++)for(let j=0;j<Q.rows;j++)for(let i=0;i<Q.per-j%2;i++){const x=Q.x0+(j%2)*Q.px/2+i*Q.px,y=Q.y0+j*Q.py;grid.push({q,x:cm((q?Q.w-x:x)*k),y:cm((q?Q.d-y:y)*k),tree:r()<.5,seed:1+Math.floor(r()*1e6),falls:0});}
+   const go: any[]=[],odd=r()<.5?0:1;
+   for(let q=0;q<2;q++){const l=deal(grid.filter((g: any)=>g.q===q));go.push(...l.slice(0,Math.floor((l.length+(q===odd?1:0))*Q.share)));}
+   const at=S.fallTimes?S.fallTimes(spec&&spec.falls,go.length,F.limit,r):[];deal(go).forEach((g: any,i: number)=>{g.falls=at[i]||0;});
+   /* how high each stands, drawn after all the rest: the same seed has the same trees, slants and times at any setting */
+   const [lo,hi]=(S.arenaColumns[spec&&spec.columns]||S.arenaColumns.mixed).drums;
+   for(const g of grid)g.h=cm((lo+Math.floor(r()*(hi-lo+1)))*Q.drum);
+   /* the columns and then the trees, the order a drawn map lays them in (map-build.ts), so that a copy of this floor on the
+      sand table is the same floor */
+   const w=Q.column[F.key]||1.6;
+   for(const g of grid)if(!g.tree)A.block(g.x,g.y,w,w,g.h,{look:'panel',tint:PAL.wall,falls:g.falls});
+   for(const g of grid)if(g.tree)A.tree(g.x,g.y,Q.tree[F.key]||Q.tree.hall,g.seed,{falls:g.falls});
+   /* each side starts in the outer corner of its own grid, along the wall behind the last row: the drawing says nothing of
+      where they start, and from the slants (tried first) both sides fought down the two slanted corners and in six rounds
+      nobody was behind a thing that went down */
+   const [nA,nB]=sim.arena.match,box=(n: number)=>{const w=Math.min(44*k,3+n*1.2),d=Math.min(5.2*k,1.2+Math.ceil(n/6)*1.3);return[2*k,H-1-d,2*k+w,H-1];},b=box(nB);
+   return{starts:[box(nA),[L-b[2],H-b[3],L-b[0],H-b[1]]]};
   }},
  lanes:{key:'lanes',label:'Lanes',grade:2,sizes:['cell','hall','yard'],
   asks:'Commitment: three lanes, a few ways between them, and whoever is in the next lane.',
@@ -427,9 +505,9 @@ const PROBLEMS: any=S.arenaProblems={
    ask for it to be staffed (a row of S.arenaArms with `gallery`: the Lab's rounds, run under its protocol), a steel stair
    from the deck down to the apron and a door in the arena's north wall beside its foot, by which the physician comes onto
    the floor. Where a man stands on it and how high is the battle's (observatory.ts perchAt); the shell draws it. */
-function galleryOf(F: any){
+function galleryOf(F: any,deep?: number){
  if(!F||!F.indoor)return null;
- const L=F.L,M=F.apron,z=4.5,gd=Math.min(5,M-1.5),y1=L+M,y0=y1-gd;
+ const L=F.L,M=F.apron,z=4.5,gd=Math.min(5,M-1.5),y1=(deep||L)+M,y0=y1-gd;
  /* the stair: 25 risers of 0.18 m on goings of 0.23 m (EST: a steel stair at 38 degrees, 1 m wide), against the deck's
     front and running down to the west from beside the booth */
  const run=5.8,top=L*.5-9;
@@ -438,7 +516,6 @@ function galleryOf(F: any){
   stair:{x0:top-run,x1:top,y0:y0-1.05,y1:y0-.05,top,foot:top-run,run},door:{x:Math.round(top-run-1.6),w:1.2}};
 }
 S.arenaGalleryOf=galleryOf;
-const lcg=(seed: number)=>{let k=seed>>>0;return()=>{k=(Math.imul(k,1664525)+1013904223)>>>0;return k/4294967296;};};
 /* whether a man stands in a problem's zone: the one carrying the key ('house', 'box', 'exit') */
 function inZone(sim: any,key: string,u: any){const z=sim.arena.zones.find((q: any)=>q[key]!=null&&q[key]!==false);return !!z&&u.x>=z.x0&&u.x<=z.x1&&u.y>=z.y0&&u.y<=z.y1;}
 
@@ -447,7 +524,7 @@ function inZone(sim: any,key: string,u: any){const z=sim.arena.zones.find((q: an
    fight from above), the court's floor out past the arena's walls, its walls and doors, a lamp gantry on masts and a
    gallery along the north wall with its control room. Outside (the yard): the pad and its apron, a fence, four floodlight masts and the control
    tower. Boxes are {k:'b'} and plates {k:'q'} in gl-world.ts buildScenery, material 7 with the kind in v. */
-function shell(sim: any,F: any){
+function shell(sim: any,F: any,D: number){
  const SC: any[]=sim.scenery=[],L=F.L,B=(x0: number,y0: number,z0: number,x1: number,y1: number,z1: number,c: string,v: number,s?: number)=>SC.push({k:'b',x0,y0,z0,x1,y1,z1,c,m:7,v,s:(s||0)&255});
  const Q=(x0: number,y0: number,x1: number,y1: number,z: number,c: string,v: number)=>SC.push({k:'q',x0,y0,x1,y1,z,c,m:7,v,s:0});
  /* The floor inside the arena's walls is the battle's own ground, painted as the hall's floor (arena-ui.ts: a ground
@@ -463,18 +540,18 @@ function shell(sim: any,F: any){
  if(F.indoor){
   /* a walled court: the floor inside its own high walls, the lot round it, a lamp gantry on masts over the apron, the
      gallery and its control room along the north wall (open to the sky, so the battle's own sun lights it) */
-  const M=F.apron,H=F.hallH,x0=-M,y0=-M,x1=L+M,y1=L+M;
+  const M=F.apron,H=F.hallH,x0=-M,y0=-M,x1=L+M,y1=D+M;
   frame([x0,y0,x1,y1],[x0-60,y0-60,x1+60,y1+60],'#3e4144',1);
-  frame([0,0,L,L],[x0,y0,x1,y1],PAL.apron,5);
+  frame([0,0,L,D],[x0,y0,x1,y1],PAL.apron,5);
   B(x0-.6,y0-.6,0,x1+.6,y0,H,PAL.shell,4,Math.min(255,H*20));B(x0-.6,y1,0,x1+.6,y1+.6,H,PAL.shell,4,Math.min(255,H*20));
   B(x0-.6,y0,0,x0,y1,H,PAL.shell,4,Math.min(255,H*20));B(x1,y0,0,x1+.6,y1,H,PAL.shell,4,Math.min(255,H*20));
-  B(L*.3-3.5,y0+.001,0,L*.3+3.5,y0+.06,5.5,'#4b5056',1,7);B(x0+.001,L*.62-3.5,0,x0+.06,L*.62+3.5,5.5,'#4b5056',1,8);
+  B(L*.3-3.5,y0+.001,0,L*.3+3.5,y0+.06,5.5,'#4b5056',1,7);B(x0+.001,D*.62-3.5,0,x0+.06,D*.62+3.5,5.5,'#4b5056',1,8);
   /* the gallery (galleryOf, the same plan the staff stand on): a deck along the north wall 4.5 m up on its columns, its
      rail, and at its middle the booth, open over a sill so the floor can be watched: the desk with the measurers' screens
      and the safety officer's ECG monitors, the Lab's coffee machine on its counter at the west end, the intern's G90 at his
      place and his loop on the sill; the steel stair down to the apron (its 25 treads, its stringer and rail) and, when the
      gallery is staffed, the door in the arena's wall beside its foot (the gap is the battle's; its frame and leaf drawn) */
-  const G: any=galleryOf(F),gz=G.z,gy=G.y0,bk=G.booth,st=G.stair;
+  const G: any=galleryOf(F,D),gz=G.z,gy=G.y0,bk=G.booth,st=G.stair;
   B(x0,gy,gz-.3,x1,y1,gz,'#3a3e42',1,9);
   B(x0,gy-.05,gz,st.top-.25,gy,gz+1.1,PAL.glass,1,10);B(st.top+1.05,gy-.05,gz,x1,gy,gz+1.1,PAL.glass,1,10);
   for(let x=x0+3;x<x1;x+=6)if(x<st.x0-.4||x>st.x1+.4)B(x-.15,gy-.1,0,x+.15,gy+.2,gz-.3,'#33373b',1,11);
@@ -506,7 +583,7 @@ function shell(sim: any,F: any){
    if(i%4===0)B(xa+go*.5-.02,st.y0-.03,z,xa+go*.5+.02,st.y0+.01,z+.88,'#8b9096',1,32);}
   if(G.staffed){
    /* the door: its frame in the arena's wall, the lintel over it, its leaf open against the wall outside */
-   const dx=G.door.x,dw=G.door.w/2,wy=L,wh=3;
+   const dx=G.door.x,dw=G.door.w/2,wy=D,wh=3;
    B(dx-dw-.06,wy-.02,0,dx-dw,wy+.32,2.15,'#2c3034',1,33);B(dx+dw,wy-.02,0,dx+dw+.06,wy+.32,2.15,'#2c3034',1,33);
    B(dx-dw,wy,2.1,dx+dw,wy+.3,wh,PAL.bound,1,34);B(dx-dw-.06,wy-.02,2.1,dx+dw+.06,wy+.32,2.16,'#2c3034',1,33);
    B(dx+dw+.06,wy+.32,0,dx+dw+.1,wy+.32+G.door.w,2.06,'#4b5056',1,35);
@@ -514,7 +591,7 @@ function shell(sim: any,F: any){
   /* the lamp gantry: a square of steel 2.5 m out from the arena's walls, on masts, its lamps in a row along it; nothing
      crosses over the floor itself, so the fight is seen whole from above */
   const g=2.5,gh=H+1.5;
-  for(const [ax,ay,bx,by] of [[-g,-g,L+g,-g],[L+g,-g,L+g,L+g],[L+g,L+g,-g,L+g],[-g,L+g,-g,-g]]){
+  for(const [ax,ay,bx,by] of [[-g,-g,L+g,-g],[L+g,-g,L+g,D+g],[L+g,D+g,-g,D+g],[-g,D+g,-g,-g]]){
    B(Math.min(ax,bx)-.2,Math.min(ay,by)-.2,gh,Math.max(ax,bx)+.2,Math.max(ay,by)+.2,gh+.45,PAL.truss,1,13);
    const len=Math.hypot(bx-ax,by-ay),n=Math.max(2,Math.round(len/F.pitch));
    for(let i=0;i<=n;i++){const x=ax+(bx-ax)*i/n,y=ay+(by-ay)*i/n;lampBox(x,y,gh-.05,.9,.9);
@@ -522,21 +599,21 @@ function shell(sim: any,F: any){
   }
  }else{
   const M=F.apron;
-  frame([0,0,L,L],[-M,-M,L+M,L+M],PAL.yardApron,5);
+  frame([0,0,L,D],[-M,-M,L+M,D+M],PAL.yardApron,5);
   /* the fence round the apron: posts and a mesh drawn as a dark screen */
-  for(const [ax,ay,bx,by] of [[-M,-M,L+M,-M],[L+M,-M,L+M,L+M],[L+M,L+M,-M,L+M],[-M,L+M,-M,-M]]){
+  for(const [ax,ay,bx,by] of [[-M,-M,L+M,-M],[L+M,-M,L+M,D+M],[L+M,D+M,-M,D+M],[-M,D+M,-M,-M]]){
    const len=Math.hypot(bx-ax,by-ay),n=Math.ceil(len/3);
    for(let i=0;i<=n;i++){const x=ax+(bx-ax)*i/n,y=ay+(by-ay)*i/n;B(x-.04,y-.04,0,x+.04,y+.04,2.6,'#5b5f63',1,15);}
    B(Math.min(ax,bx)-.01,Math.min(ay,by)-.01,.05,Math.max(ax,bx)+.01,Math.max(ay,by)+.01,2.5,'#3c4044',3,16);
   }
   /* four floodlight masts at the corners, their heads turned in */
-  for(const [x,y] of [[-M*.6,-M*.6],[L+M*.6,-M*.6],[L+M*.6,L+M*.6],[-M*.6,L+M*.6]]){
+  for(const [x,y] of [[-M*.6,-M*.6],[L+M*.6,-M*.6],[L+M*.6,D+M*.6],[-M*.6,D+M*.6]]){
    B(x-.35,y-.35,0,x+.35,y+.35,26,'#7b8085',1,17);
    B(x-2,y-2,26,x+2,y+2,26.4,'#5d6166',1,18);
    for(let k=-1;k<=1;k++)lampBox(x+k*1.2,y,27.6,.9,.9);
   }
   /* the control tower on the north side, its cab glazed */
-  const tx=L*.5,ty=L+M*.55;
+  const tx=L*.5,ty=D+M*.55;
   B(tx-2.5,ty-2.5,0,tx+2.5,ty+2.5,12,'#6f757a',1,19);
   B(tx-3.4,ty-3.4,12,tx+3.4,ty+3.4,15.2,'#545a60',0,20);
   B(tx-3.8,ty-3.8,15.2,tx+3.8,ty+3.8,15.6,'#3e4246',1,21);
@@ -553,7 +630,7 @@ S.arenaMatch=matchOf;
 S.arenaFloorOf=(A: any)=>A&&A.floorRec||FLOORS[A&&A.floor]||FLOORS.cell;
 /* Each side's start where its problem gives none: a box against its own wall in the middle of it, deep enough for its men.
    (Bound 7.347) One rule for the round and for a problem that lays something by it (the gauntlet's start line). */
-const startBox=(L: number,team: number,n: number)=>{const d=Math.min(L*.18,2+Math.ceil(n/4)*1.4),h=Math.min(L*.6,4+n*1.1),y0=L/2-h/2;
+const startBox=(L: number,team: number,n: number,D=L)=>{const d=Math.min(L*.18,2+Math.ceil(n/4)*1.4),h=Math.min(D*.6,4+n*1.1),y0=D/2-h/2;
  return team?[L-1.2-d,y0,L-1.2,y0+h]:[1.2,y0,1.2+d,y0+h];};
 
 /* What a page launches a round with: the skirmish made small and bare (no district to generate, no vehicles, no guns
@@ -574,11 +651,14 @@ S.arenaLaunch=function(spec: any){
 P.arenaBuild=function(spec: any){
  const F=FLOORS[spec.floor]||FLOORS.cell,Pb=PROBLEMS[spec.problem]&&PROBLEMS[spec.problem].sizes.includes(F.key)?PROBLEMS[spec.problem]:PROBLEMS.open;
  const L=F.L;
+ /* (Quarters 7.424) how deep the floor is: its problem's proportion, or the drawn map's laid on it (map-build.ts) */
+ const D=Math.round(L*clamp(spec.deep||Pb.deep||1,.3,1));
  /* a staffed gallery (the round's arms ask for it) is in the battle: the map runs north past the floor to the gallery's
     wall, so its men, its stair and the apron they cross to the door are places of the battle */
- const G: any=galleryOf(F),staffed=!!(G&&ARMS[spec.arms]&&ARMS[spec.arms].gallery);
+ const G: any=galleryOf(F,D),staffed=!!(G&&ARMS[spec.arms]&&ARMS[spec.arms].gallery);
  this.scenario='arena';
- this.map={w:L,h:staffed?Math.ceil(G.y1+1):L};
+ this.map={w:L,h:staffed?Math.ceil(G.y1+1):D};
+ if(this.fallingCovers)this.fallingCovers=null;
  this.objects=[];this.buildings=[];this.zones=[];this.relief=[];this.roads=[];this.dressing=[];
  /* the district the skirmish grew is not wanted in a hall: its trees and their undergrowth go with its buildings */
  this.trees=[];this.foliage=[];this.standDiscs=[];
@@ -589,21 +669,22 @@ P.arenaBuild=function(spec: any){
  /* the arena's own walls: panels as high as a man cannot climb, never crossed, their strips lit in each side's colour
     behind its start and white elsewhere */
  const wh=F.indoor?3:3.6,t=.3,o=(look: string)=>({h:wh,t,look,tint:PAL.bound,noCross:true});
- A.wall(-t/2,-t/2,L+t/2,-t/2,o('panel'));A.wall(-t/2,L+t/2,L+t/2,L+t/2,{...o('panel'),gaps:staffed?[[G.door.x+t/2,G.door.w]]:[]});
- A.wall(-t/2,-t/2,-t/2,L+t/2,o('panelBlue'));A.wall(L+t/2,-t/2,L+t/2,L+t/2,o('panelRed'));
+ A.wall(-t/2,-t/2,L+t/2,-t/2,o('panel'));A.wall(-t/2,D+t/2,L+t/2,D+t/2,{...o('panel'),gaps:staffed?[[G.door.x+t/2,G.door.w]]:[]});
+ A.wall(-t/2,-t/2,-t/2,D+t/2,o('panelBlue'));A.wall(L+t/2,-t/2,L+t/2,D+t/2,o('panelRed'));
  const [nA,nB]=spec.men||matchOf(spec.match);   // (The sand table) a drawn map gives its numbers outright: a side of placed groups only has none here
  this.arena={floor:F.key,problem:Pb.key,L,match:[nA,nB],tiers:(spec.tiers||['regular','regular']).slice(0,2),
-  arms:spec.arms||'rifles',lights:spec.lights||'on',cut:!!Pb.cut,starts:null,zones:[],asks:Pb.asks,label:Pb.label,rec:null,
+  arms:spec.arms||'rifles',lights:spec.lights||'on',falls:Pb.falls?spec.falls||'waves':null,columns:Pb.columns?spec.columns||'mixed':null,cut:!!Pb.cut,starts:null,zones:[],asks:Pb.asks,label:Pb.label,rec:null,
   /* what the floor is drawn as (ground-kind.ts: 18 the courts' sealed floor, 19 the yard's concrete pad) */
   floorKind:F.indoor?'sealed':'pad',
   /* the gallery over the north side (galleryOf), and whether it is staffed this round */
   gallery:G?{...G,staffed}:null};
+ if(D!==L){this.arena.w=L;this.arena.h=D;}   // (a floor that is not square says so: the review, the seeking and the free places read it)
  /* the floor in the battle: laid hard ground over the whole arena, a road's to a boot (chassis-ground.ts sim.floors), so a
     footfall on it is heard as one on concrete (footing.ts) and nothing sinks into it */
  /* (The hall floor) the courts' floor is laid over the Lab's bonded copper grid, a substation's earth mat under a
     conductive floor: 0.5 ohm to the stroke's return from anywhere on it, and one potential from end to end (stroke.ts
     earthAt); the yard's pad is concrete on the soil */
- this.floors=[{x0:0,y0:0,x1:L,y1:L,kind:'road',label:F.indoor?'sealed floor':'concrete pad',
+ this.floors=[{x0:0,y0:0,x1:L,y1:D,kind:'road',label:F.indoor?'sealed floor':'concrete pad',
   earth:F.indoor?{R:.5,rho:0,grid:true,label:'the earthed grid'}:undefined}];
  const made=Pb.build(this,A,F,spec)||{};
  /* each building's windows into its plan: the room on whichever side of the window lies a room */
@@ -617,27 +698,39 @@ P.arenaBuild=function(spec: any){
   b.windows=win;b._win=undefined;
  }
  /* each side's start: the problem's, or a box against its own wall in the middle of it, deep enough for its men */
- const box=(team: number,n: number)=>startBox(L,team,n);
+ const box=(team: number,n: number)=>startBox(L,team,n,D);
  /* a problem may give one side its start and leave the other its wall; every box kept clear of the arena's walls */
- const inner=(b: any)=>[clamp(b[0],1.2,L-1.2),clamp(b[1],1.2,L-1.2),clamp(b[2],1.2,L-1.2),clamp(b[3],1.2,L-1.2)];
+ const inner=(b: any)=>[clamp(b[0],1.2,L-1.2),clamp(b[1],1.2,D-1.2),clamp(b[2],1.2,L-1.2),clamp(b[3],1.2,D-1.2)];
  this.arena.starts=[inner(made.starts&&made.starts[0]||box(0,nA)),inner(made.starts&&made.starts[1]||box(1,nB))];
  this.arena.zones=made.zones||[];
  /* the floor's paint: each side's start box in its colour, the centre's cross */
  const [sa,sb]=this.arena.starts;
  A.box(sa[0],sa[1],sa[2],sa[3],.1,PAL.blue);A.box(sb[0],sb[1],sb[2],sb[3],.1,PAL.red);
- A.paint(L/2-1.5,L/2,L/2+1.5,L/2,.08,PAL.white);A.paint(L/2,L/2-1.5,L/2,L/2+1.5,.08,PAL.white);
+ A.paint(L/2-1.5,D/2,L/2+1.5,D/2,.08,PAL.white);A.paint(L/2,D/2-1.5,L/2,D/2+1.5,.08,PAL.white);
  for(const z of this.arena.zones)if(z.paint)A.box(z.x0,z.y0,z.x1,z.y1,.12,z.paint);
- shell(this,F);
+ shell(this,F,D);
  this.objects.forEach((ob: any,i: number)=>ob.id=i);
  this._indoorsIx=null;
- this.sectors=(made.sectors||[{name:'FLOOR',x:L/2,y:L/2}]).map((p: any,i: number)=>({...p,id:i,control:0,owner:-1,weight:1,contested:false}));
+ this.sectors=(made.sectors||[{name:'FLOOR',x:L/2,y:D/2}]).map((p: any,i: number)=>({...p,id:i,control:0,owner:-1,weight:1,contested:false}));
  this.bases=[(sa[0]+sa[2])/2,(sb[0]+sb[2])/2];
  /* the walls into the battle's index before the men are set down among them (blocked reads it) */
  this.rebuildSpatial();
  this.arenaSides(nA,nB);
  this.rebuildSpatial();
+ /* (Quarters 7.424) the leaf of the trees laid on it hides whoever is in it or behind it: this is the ground they belong to (trees.ts) */
+ if(this.trees.length){this._treeWorld=this.objects;this.rebuildFoliage();}
+ this.arenaScatter(spec.scatter,nA+nB);
  this.operationLimit=Math.round(F.limit*(Pb.time||1));
- this.log('THE ARENA',F.label+' · '+L+' × '+L+' m · '+Pb.label+'. '+Pb.asks);
+ this.log('THE ARENA',F.label+' · '+L+' × '+D+' m · '+Pb.label+'. '+Pb.asks);
+};
+
+/* (Quarters 7.424) What lies on the floor for them to find (floor-arms.ts), once the covers and the men are where they are. In a
+   round whose magazines lie apart no gun has one in it, the ones the men came in with included. */
+P.arenaScatter=function(spec: any,men: number){
+ const FA=S.floorArmsModel;if(!FA||!FA.on||!this.scatterArms)return;
+ const T=FA.spec(spec);if(!T)return;
+ if(T.mags!=='in')for(const u of this.units)this.armsEmpty(u);
+ this.scatterArms(spec,men,(this.operationSeed||this.seed||1)>>>0);
 };
 
 /* The two sides: the men the skirmish made, as many as the match asks, each side split into squads of up to eight so a
@@ -739,6 +832,7 @@ const ARMS: any=S.arenaArms={
  kit:{key:'kit',label:'As issued',note:'What his section gave him: machine guns, marksmen\'s rifles, grenades.'}
 };
 P.arenaArm=function(u: any,arms: string){
+ if(arms==='none'&&this.armsNone)return this.armsNone(u);   // (Quarters 7.424) empty hands (floor-arms.ts)
  if(arms==='kit')return;
  u.weapon=arms==='pistols'?'PISTOL':'RIFLE';
  const gun=arms==='pistols'?(this.pistolIssue&&S.pistolsModel&&S.pistolsModel.on?this.pistolIssue(u):'m9'):(this.weaponOptions(u)||[])[0];
@@ -762,7 +856,7 @@ P.arenaArm=function(u: any,arms: string){
    /* a section broken by its losses has nowhere to reorganise in the hall (a side is one squad or a few, and no break-off):
       it stays in the round, unless it is out of rounds. The company had already sent it back to its own wall (ai-company.ts
       'Broken: back to reorganise'), where the last men of both sides sat until time ran out (the review). */
-   const have=new Set(free.map((q: any)=>q.key)),kept=(this.companySections(tm)||[]).filter((q: any)=>!have.has(q.key)&&!(q.ammo<.08)&&q.men>0);
+   const have=new Set(free.map((q: any)=>q.key)),kept=(this.companySections(tm)||[]).filter((q: any)=>!have.has(q.key)&&(!(q.ammo<.08)||this.scatter)&&q.men>0);
    planArena(this,tm,free.concat(kept),picture,tasks,why);
    /* the company keeps an order the same as the last one (ai-company.ts issueTasks), and in the hall the order does not
       change: a section whose task had failed (its assault gone to ground, its clearing given up) held in cover for the rest

@@ -54,6 +54,26 @@
    nothing to it. What limits it is its own sharpness: a man is made out at some 3.7 km through a sight that magnifies 6.5
    times (Johnson's two samples across 0.75 m, at a tenth of a milliradian a sample: EST), 570 m for each magnification.
 
+   TO THE SIDE OF WHERE HE LOOKS (Out of the corner of his eye 7.426; aside, beside). Two things hold an eye back there, and what
+   each asks of a thing's size is added as the sides of a right angle are:
+
+       a^2 = ( sharp (1 + th / E2) )^2 + light( L cos(th / 1.12) )^2
+
+       th     degrees off the way he looks
+       sharp  what a thing must be across by day, straight ahead, for its shape to show: 0.6'
+       E2     the angle at which an eye is half as sharp: 2.3 degrees for a shape (Geisler and Perry 1998), 5.6 for a thing
+              that moves (unreferenced motion, Levi, Klein and Aitsebaomo 1984, in Strasburger, Rentschler and Juttner 2011)
+       light  what more it must be only to send enough light, Adrian's law above. The rods catch it as well at 50 degrees as at
+              10 (Wilkinson, Anderson, Bradley and Thibos 2020), so it does not grow to the side, but for the pupil, which from
+              there is a narrower window (Mathur, Gehrmann and Atchison 2013), and shuts at 101 degrees
+
+   By day sharpness is the longer side by far, by starlight the light is. So at noon a man standing still 60 degrees off is made
+   out at 156 m of the battle's 500, by a full moon at 131 of 225 and by starlight at 46 of 57: by day he is sharp ahead and
+   nearly blind to the side, and by night he sees little anywhere and nearly as much out of the corner of his eye. EST: that a moving man's size is wanted by the grain an eye has for motion.
+
+   A flash or a lamp in the dark brings its own light and has no shape to make out: it is a point. What it puts on the eye falls as
+   the square of the distance, and the pupil lets in its share from the side, so it is noticed to sqrt(cos(th / 1.12)) as far.
+
    Pure: no battle state, no dice, the same in the page, in a worker and under Node (CinderDMath). */
 (function (root: any) {
   'use strict';
@@ -100,6 +120,9 @@
     const L = MAN.ground * Math.max(0, E) / PI, a = size(L + over, MAN.contrast * L);
     return a === Infinity ? 0 : MAN.across * MIN / a;
   }
+  /* the last one asked for: a look asks twice of the same light (how far, and how far to the side), and most looks are at men under one sky */
+  let KE = -1, KO = -1, KR = 0;
+  const kept = (E: number, over: number): number => { if (E !== KE || over !== KO) { KR = reach(E, over); KE = E; KO = over; } return KR; };
   const both = (r: number, find = MAN.find): number => (r > 0 ? 1 / (1 / find + 1 / r) : 0);
   const RDAY = reach(MAN.day), DAY = both(RDAY);
   /* ...and that as a share of the battle's day (1 at 2,000 lux and over) */
@@ -107,11 +130,54 @@
   for (let i = 0; i < SN; i++) SH[i] = Math.min(1, both(reach(pow10(S0 + i / TS))) / DAY);
   function share(E: number, over = 0, k = 1): number {
     if (!(E > 1e-7)) return 0;
-    if (over > 0 || k !== 1) return Math.min(1, both(reach(E, over) * k) / both(RDAY * k));
+    if (over > 0 || k !== 1) return Math.min(1, both(kept(E, over) * k) / both(RDAY * k));
     const x = clamp((log10(E) - S0) * TS, 0, SN - 1.001), i = x | 0;
     return SH[i] + (SH[i + 1] - SH[i]) * (x - i);
   }
   const SIZE = { man: 1, hull: 3.4, boat: 2.6, ship: 40 };
+
+  /* ---- to the side of where he looks ------------------------------------------------------------------------------ */
+  /* what the thing does: 0 still, 1 moving, 2 a flash or a lamp in the dark. E2 for the first two */
+  const SIDE = { half: [2.3, 5.6], pupil: 1.12 };
+  const DAYLIT = MAN.ground * MAN.day / PI, SHARP = size(DAYLIT, MAN.contrast * DAYLIT), DEG = 180 / PI;
+  /* the pupil's window, kept at every half degree and read between */
+  const WN = Float64Array.from({ length: 260 }, (_, i) => Math.max(0, DM.cos(i / 2 / DEG / SIDE.pupil)));
+  const window = (th: number): number => { const x = clamp(th * DEG * 2, 0, 258.999), i = x | 0; return WN[i] + (WN[i + 1] - WN[i]) * (x - i); };
+  /* the size wanted at th radians off: `here` what the light asks and straight ahead is all there is, and the bluntness over it */
+  const wants = (here: number, th: number, what: number): number => {
+    const s = Math.min(SHARP, here), b = 1 + th * DEG / SIDE.half[what];
+    return Math.sqrt(here * here + s * s * (b * b - 1));
+  };
+  /* how far off a man standing can be made out th radians to the side of the way he looks, as `reach` is straight ahead */
+  function reachAside(E: number, over: number, th: number, what = 0): number {
+    const L = MAN.ground * Math.max(0, E) / PI * window(th), a = size(L + over, MAN.contrast * L);
+    return a === Infinity ? 0 : MAN.across * MIN / wants(a, th, what);
+  }
+  /* ...and that as a share of straight ahead by the same light: what the battle's own range is to be multiplied by */
+  function askAside(E: number, over: number, k: number, th: number, what: number): number {
+    if (what === 2) return Math.sqrt(window(th));
+    const r = kept(E, over);
+    return r > 0 ? Math.min(1, both(reachAside(E, over, th, what) * k) / both(r * k)) : 1;
+  }
+  /* kept by light (a tenth of a power of ten) and angle (two degrees) for a man under his own light, which most looks are */
+  const A0 = -6, AL = 101, AS = 28.64788975654116, AN = 53, SA: Float64Array[] = [0, 1].map((w) => {
+    const t = new Float64Array(AL * AN);
+    for (let i = 0; i < AL; i++) for (let j = 0; j < AN; j++) t[i * AN + j] = askAside(pow10(A0 + i / 10), 0, 1, j / AS, w);
+    return t;
+  });
+  let AE = -1, AX = 0;
+  function aside(E: number, over: number, k: number, th: number, what = 0): number {
+    if (what === 2 || over > 0 || k !== 1 || !(E > 1e-5)) return askAside(E, over, k, th, what);
+    if (E !== AE) { AE = E; AX = clamp((log10(E) - A0) * 10, 0, AL - 1.001); }      /* by day, and for every man under one sky, the same light again */
+    const x = AX, y = clamp(th * AS, 0, AN - 1.001), i = x | 0, j = y | 0, f = x - i, g = y - j, T = SA[what], n = i * AN + j;
+    return (T[n] * (1 - g) + T[n + 1] * g) * (1 - f) + (T[n + AN] * (1 - g) + T[n + AN + 1] * g) * f;
+  }
+  /* the same for an eye at a lit picture, a tube's or a thermal sight's, that shows a man out to r metres: the picture is bright
+     whatever the night is, so what blunts it to the side is the eye's own sharpness, and the grain it has already */
+  function beside(r: number, k: number, th: number, what = 0): number {
+    if (what === 2) what = 1;                                  /* (a flash on the picture is a bright thing that moves) */
+    return r > 0 ? Math.min(1, both(MAN.across * MIN / wants(MAN.across * MIN / r, th, what) * k) / both(r * k)) : 1;
+  }
   /* Snow sends back eight tenths of the light on it: a man in the open on a snowy field shows as he would on grass by five times
      as much. (He stands out from it by the same four tenths: one in white by less and one in green by more, EST.) */
   const SNOW = 0.8 / MAN.ground;
@@ -180,7 +246,7 @@
   const dScreen = step(SCREEN.eye, SCREEN.size);
   const gain = (L: number): number => dScreen / step(L, SCREEN.size) / SCREEN.white;     /* screen share for a cd/m2 */
 
-  const api = { curves, at, step, size, reach, share, tread, seen, quick, tubeReach, tubeShare, heatShare, HEAT, SIZE, SNOW, TUBE, MAN, EYE, dark, eyeOver, pupil, veil, gain, SCREEN, LMIN, DAY, both, log10, pow10 };
+  const api = { curves, at, step, size, reach, share, SIDE, reachAside, aside, beside, tread, seen, quick, tubeReach, tubeShare, heatShare, HEAT, SIZE, SNOW, TUBE, MAN, EYE, dark, eyeOver, pupil, veil, gain, SCREEN, LMIN, DAY, both, log10, pow10 };
   root.CinderEyesight = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

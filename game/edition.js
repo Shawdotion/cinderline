@@ -3407,7 +3407,30 @@
 /* Shouldered 7.423: a carrier's shoulder straps, and the radio's cable and cord over them, lie on the shoulders he is drawn with
    (rig-skin.ts over, carrier-mesh.ts strapLine). They had been laid on the round top of the old figure's trunk, 7 cm over his skin.
    Each edge of a strap is a taut line from panel to panel over him. Drawing only. UPDATE-SHOULDERED-7423.md. */
-const EDITION='7.423';
+/* The quarters 7.424: an arena floor in four, as it was drawn on paper (arena.ts): slanted walls and sandbags in two corners,
+   and in the other two a grid of covers, each a tree or a lit column by an even chance, every column of its own height. Half of
+   the grid's covers go down through the floor while the round is fought (falling-covers.ts); a man behind one finds out with his
+   own ears and eyes, and weighs what to do about it. The tree is the arena's own to look at, a plain fluted timber column with an
+   olive's crown, and in the battle a tree like any other (arena-tree.ts). Weapons can lie on any arena floor or drawn map for
+   whoever finds them, with magazines or without (floor-arms.ts), and men look for them, remember them, and go for what is worth
+   the walk (seek-arms.ts). And on every map a man behind something comes up over it no higher than his eye and his gun need, and
+   what shows of him over it can be seen (come-up.ts). Marks of the mind: 'lostcover', 'seeks', 'comesup'. See
+   UPDATE-QUARTERS-7424.md and test-quarters-7424.cjs. */
+/* Borrowed light 7.425: three lamps light what they should, all through the one beam model. A searchlight laid on low cloud lights
+   the ground under it: what the cloud sends back of its lumens by two streams, as from a little over the cloud's base
+   (cloud-light.ts; sky-glow.ts decksOver says what cloud there is). Whoever leads the men by the lamp has it laid there when his
+   own side gains more by it than the other (searchlight.ts). The lamps behind a vehicle are two more rows of beams.ts, lit by its
+   driver's feet, and one who drives with no lamps goes no faster than he can stop in what he sees (traffic.ts, driver.ts). The
+   street's lamps are mirrored in a wet road, whose film is as bright as the lighting engineers' class for rain (gl-core.ts
+   streetShine, wetFace). A battle by day is the same to the last figure. S.cloudLightModel.on, S.streetShineModel={on:false} and
+   S.trafficModel.lamps.on are the switches. See UPDATE-BORROWEDLIGHT-7425.md and test-borrowedlight-7425.cjs. */
+/* Out of the corner of his eye 7.426: how far a man sees to the side of the way he looks is asked of the one law of sight (eyesight.ts
+   aside; senses.ts sideRange), where it was a share set by hand and the same by any light. Sharpness fails to the side and light does not:
+   at noon a still man 60 degrees off is found at 156 m and was at 301, by a full moon at 131 and was at 136, by starlight at 44 and was at
+   33. What moves is caught from further than what stands (262 m at noon), and a flash by night is a point of light. A hull, a crewman's
+   eye, goggles and a lamp in his face go by the same law. And a house on lamps of its own has lit rooms (strongpoints.ts). Straight ahead
+   nothing has changed. S.sideSightModel={on:false} is the switch. See UPDATE-CORNEREYE-7426.md and test-cornereye-7426.cjs. */
+const EDITION='7.426';
 window.CINDERLINE_EDITION=EDITION;
 function show(folder     ){
  /* The interface shell (ui-shell.js) draws its own brand in the header; the page's original one is

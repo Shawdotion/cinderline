@@ -72,6 +72,8 @@ declare var CinderLink: any;
 declare var W: number;
 declare var H: number;
 declare var unproject: (x: number, y: number) => { x: number; y: number };
+/* What a click is at, on the map or through a man's eyes; null for the sky (battlefield-ui.ts) */
+declare var clickPlace: (x: number, y: number) => { x: number; y: number } | null;
 
 /* The rest of the page's own state (game.js: one `let` line of them, and simRate), read by the drawing (src/gl-world.ts)
    and first person (src/pov-control.ts). Top-level lets again, so absent in a worker and under Node. */

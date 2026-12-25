@@ -477,7 +477,7 @@ function handFrame(p: any,M: any,R: any,side: any){
  return HF;
 }
 /* A gun of his that is not the renderer's own: on his back by its sling, a launcher across it, or in a hand. */
-function gunAt(it: any,R: any,put: any,hand: any){
+function gunAt(it: any,R: any,put: any,hand: any,from?: any){
  if(!put.gun)return 0;
  const len=it.kind==='pistol'?.21:it.kind==='tube'?1:.9;
  if(hand){
@@ -486,6 +486,17 @@ function gunAt(it: any,R: any,put: any,hand: any){
   let fx=R.F[0]+R.U[0],fy=R.F[1]+R.U[1];const fl=Math.hypot(fx,fy)||1;fx/=fl;fy/=fl;
   const d=[fx*.95,fy*.95,-.3],l=Math.hypot(d[0],d[1],d[2]),g=it.kind==='pistol'?.03:.22;
   const b=[hand.O[0]-d[0]/l*g,hand.O[1]-d[1]/l*g,hand.O[2]-d[2]/l*g];
+  /* (Quarters) on its way up off the ground, from.s the share of the way his hand has come: it hangs from his hand from the
+     moment he has it, at its middle where he took hold of it and at its grip by the end, and turns from how it lay to how he
+     holds it. What lay between his palm and its middle as he took it is made up in the first quarter of the way. */
+  if(from){
+   const w=from.it,T=w.thing,D=w.dir&&T?w.dir:[Math.cos(w.angle||0),Math.sin(w.angle||0),0],s=from.s,k=s<.25?(1-s/.25)**2:0,at=(T?(T.l||.9)/2:.4)*(1-s)+g*s;
+   const mid=[w.x,w.y,(w.z!=null?w.z:from.z)+(T?0:.035)];
+   for(let q=0;q<3;q++)d[q]=D[q]*(1-s)+d[q]/l*s;
+   const n=Math.hypot(d[0],d[1],d[2])||1;
+   for(let q=0;q<3;q++)b[q]=hand.O[q]+(mid[q]-hand.O[q])*k-d[q]/n*at;
+   put.gun(b,[d[0]/n,d[1]/n,d[2]/n||1e-6],it);return 1;
+  }
   put.gun(b,[d[0]/l,d[1]/l,d[2]/l],it);return 1;
  }
  const F=R.F,L=R.L,U=R.U,c=R.chest;
@@ -636,6 +647,15 @@ function actItem(u: any,H: any){
  /* (7.40.1) a pose with no act behind it (a man carrying a thing between acts, handle.ts) names its hand, or has none */
  return{item,hand:H.hand||(u.hands&&u.hands.steps?itemHand(u.hands.steps,H.i):'R')};
 }
+/* (Quarters) What he is taking up off the ground, at the moment drawn. Until his hand has closed on it it lies where it lay
+   ('on'), and from then on it is in his hand ('up') and not on the ground as well: the battle has it on the ground until the
+   lift is over, and it was drawn in both places. */
+function offGround(u: any,H: any){
+ const h=u&&u.hands,a=h&&h.arg,it=a&&a.item;
+ if(!H||!it||it.x==null||a.fromGun||h.took||!h.steps||h.act!=='pickup'&&h.act!=='mags')return null;
+ const g=h.steps.findIndex((s: any)=>s.ph===(h.act==='pickup'?'grip':'out'));
+ return g<0||H.i<g?null:H.i===g?'on':'up';
+}
 /* How far he is bent (0 standing, .5 stooped, 1 on a knee): eased from the last step's to this step's over the step. A step
    the battle made carries its own start (stoop0) and S.handsPoseAt has eased it already: that is taken as it is. */
 function stoopOf(u: any,H: any){
@@ -646,6 +666,28 @@ function stoopOf(u: any,H: any){
  const prev=h&&h.steps&&H.i>0&&h.steps[H.i-1]?h.steps[H.i-1].stoop||0:0;
  const s=H.s!=null?H.s:1,v=prev+(cur-prev)*s;
  return v>0?Math.min(1,v,kr()?capOf(u):1):0;
+}
+/* (Small things in the hand) Where the hands of an act go in the world, over the whole of it: { k: its deepest stoop, pts: [side, x, y, z] of each place }, for how far he folds over for it (ragdoll.ts
+   foldFor); null for one that stays on him. The one answer all through the act, so that he goes down once */
+function foldOf(u: any,H: any,ctx: any){
+ const h=u&&u.hands;if(!H||!h||!h.steps)return null;
+ let k=0;const pts: any[]=[],cap=kr()?capOf(u):1;
+ for(const st of h.steps)k=Math.max(k,Math.min(cap,Math.max(st.stoop||0,st.stoop0||0)));
+ if(!(k>0))return null;
+ for(const side of ['R','L']){
+  const seen=new Set();
+  for(const st of h.steps){const q=st[side];if(Array.isArray(q))for(const n of q)if(isWorld(n)&&!n.startsWith('at:'))seen.add(n);}
+  for(const n of seen){const o=worldSite(n,side,null,null,null,ctx,[0,0,0]);if(o)pts.push([side,o[0],o[1],o[2]]);}
+ }
+ return pts.length?{k,pts}:null;
+}
+/* (Small things in the hand) His own trunk, bent to what his hands are at (grips.ts leanStep), for the pose (ragdoll.ts stoopPose): { a, b: rad ahead and to his right, w: his shoulders
+   turned on his hips (rad, the right one ahead), x, y, z: how far his hips have gone, ahead, right and up (m) }, at the moment drawn; null: upright */
+const BEND: any={a:0,b:0,w:0,x:0,y:0,z:0},BL=[0,0,0,0];
+function bendOf(u: any){
+ const G=u&&u.ownHands,L=G&&G.lean,GM=CinderSim.Simulation.gripsModel;if(!L||!GM||!GM.hipsOf)return null;
+ const TW=window.CinderTween,k=TW&&TW.valid?TW.alpha:1;let n=0;for(let i=0;i<4;i++){BL[i]=G.lean0[i]+(L[i]-G.lean0[i])*k;n+=Math.abs(BL[i]);}if(n<.004)return null;
+ const h=GM.hipsOf(G,BL);BEND.a=BL[0];BEND.b=BL[1];BEND.w=BL[3];BEND.x=h[0];BEND.y=h[1];BEND.z=h[2];return BEND;
 }
 /* (Fixes 6.7.6) How low the man his hands go to is: a man standing is reached standing (0), one crouched bent to (.5),
    one lying, down or dead knelt beside (1, the battle's own). The battle knelt him for every mate it treated. */
@@ -661,7 +703,7 @@ function drawAct(u: any,p: any,M: any,put: any,ai: any,bare: any){
  if(!ai||!ai.item)return 0;
  const R=frameOf(p,M,RF),H=handFrame(p,M,R,ai.hand),k=ai.item.kind;
  stats.acts++;
- if(GUN[k]){if(!bare&&ai.item.weaponId!=null&&ai.item.weaponId===u.weaponId)return 0;return gunAt(ai.item,R,put,H);}
+ if(GUN[k]){if(!bare&&ai.item.weaponId!=null&&ai.item.weaponId===u.weaponId)return 0;return gunAt(ai.item,R,put,H,ai.from);}
  /* (Ear kit 7.284) a pair of ear protection: held by its cup on this hand's side, the band up his forearm's way */
  if(k==='ears'){const gk=earG(ai.item),sd=ai.hand==='L'?-1:1,h=EAR_HOLD[gk]||0;
   for(let q=0;q<3;q++)EO[q]=H.O[q]+H.L[q]*sd*h;return earAt(gk,EO,H.F,H.L,H.U,put);}
@@ -755,6 +797,12 @@ function worldSite(n: any,side: any,p: any,M: any,R: any,ctx: any,out: any){
   out[0]=v.x;out[1]=v.y;out[2]=ctx.hAt(v.x,v.y)+.15;return out;
  }
  if(n==='handR'||n==='handL'){const i=(n==='handL'?M.hL:M.hR)*3;out[0]=p[i];out[1]=p[i+1];out[2]=p[i+2];return out;}
+ /* (Small things in the hand) a hand at his side is where his arm hangs from the shoulder, on a man upright and on one who bends (ragdoll.ts freeHand, stoopPose). The table's place is on his hip, and
+    goes round behind him as he bends: his hand hopped there as it set off for a crate */
+ const FA=n==='side'&&(root as any).CinderRagdoll&&(root as any).CinderRagdoll.freeArm;
+ if(FA){const si=(side==='L'?M.shL:M.shR)*3,ei=(side==='L'?M.elL:M.elR)*3,hi=(side==='L'?M.hL:M.hR)*3,l=Math.hypot(p[ei]-p[si],p[ei+1]-p[si+1],p[ei+2]-p[si+2])+Math.hypot(p[hi]-p[ei],p[hi+1]-p[ei+1],p[hi+2]-p[ei+2])-.004;
+  const c=Math.cos(ctx.f),s=Math.sin(ctx.f),h=FA.hand,o=side==='L'?h[1]:-h[1];
+  out[0]=p[si]+(c*h[0]+s*o)*l;out[1]=p[si+1]+(s*h[0]-c*o)*l;out[2]=Math.max(p[si+2]+h[2]*l,ctx.hAt(p[si],p[si+1])+.05);return out;}
  return siteOn(R,n,out);
 }
 const RF2: any={},WA=[0,0,0],WB=[0,0,0],WT=[0,0,0];
@@ -821,22 +869,50 @@ function handsetAt(u: any,p: any,M: any,H: any){
  F[0]=U[1]*L[2]-U[2]*L[1];F[1]=U[2]*L[0]-U[0]*L[2];F[2]=U[0]*L[1]-U[1]*L[0];             // (L is F x U: handFrame)
  return{O:H.O,F,L,U};
 }
+/* (Small things in the hand) HIS OWN HANDS GOING BACK TO HIS GUN. The battle has each at its own place, on its way to where he himself sees his gun; the figure has the gun by
+   its own act (ragdoll.ts handsHold). So each goes from the one to the other over its reach, and is on the figure's gun from the moment it has it (hand-play.ts meets): drawn at
+   the battle's place to the end, a hand was up to 40 cm off a pistol that came out of its holster by itself.
+   And HIS GUN COMING BACK INTO HIS HOLD (hands.ts `bring`) out of his own hands, which had it held back to throw: it goes in the hand that has it, turning the shortest way from
+   how it pointed there to how he holds it. (It was at his chest, and his hands far behind it.) PG: the pose's butt, muzzle and hands, before his arms were moved */
+const PG: any={b:[0,0,0],m:[0,0,0],R:[0,0,0],L:[0,0,0]},BT=[0,0,0],BD=[0,0,0],BA=[0,0,0];
+function keepHold(p: any,M: any){for(let k=0;k<3;k++){PG.b[k]=p[M.butt*3+k];PG.m[k]=p[M.muzzle*3+k];PG.R[k]=p[M.hR*3+k];PG.L[k]=p[M.hL*3+k];}}
+function toHold(X: any,side: any,s: number){const q=PG[side];for(let k=0;k<3;k++)BT[k]=X.p[k]+(q[k]-X.p[k])*s;return BT;}
+/* how much of that way a hand has done at t: 0 as the act begins, 1 from the moment it has the gun */
+function onWay(h: any,side: any,t: number){const PM=CinderSim.Simulation.handPlayModel,m=PM&&PM.meets&&PM.meets(h);if(!m)return 0;const D=m[side]-h.T0,x=D>1e-4?Math.max(0,Math.min(1,(t-h.T0)/D)):1;return x*x*x*(10+x*(6*x-15));}
+function broughtGun(p: any,M: any,B: any,from: any,f: any){
+ const s=B.s,side=from.right||!from.left?'R':'L',h=(side==='L'?M.hL:M.hR)*3,o=PG[side],c=Math.cos(f),n=Math.sin(f),v=from.d;
+ let dx=PG.m[0]-PG.b[0],dy=PG.m[1]-PG.b[1],dz=PG.m[2]-PG.b[2];const len=Math.hypot(dx,dy,dz);if(len<1e-4)return;dx/=len;dy/=len;dz/=len;
+ const l=Math.hypot(v[0],v[1],v[2])||1,ax=(c*v[0]-n*v[1])/l,ay=(n*v[0]+c*v[1])/l,az=v[2]/l;                  // how it pointed when he thought better of it
+ /* the turn left to go: about hold x that, by (1 - s) of the angle between them */
+ let wx=dy*az-dz*ay,wy=dz*ax-dx*az,wz=dx*ay-dy*ax,w=Math.hypot(wx,wy,wz);const a=Math.atan2(w,dx*ax+dy*ay+dz*az)*(1-s);
+ if(w<1e-6){wx=0;wy=0;wz=1;w=1;}wx/=w;wy/=w;wz/=w;
+ const ca=Math.cos(a),sa=Math.sin(a),turn=(x: number,y: number,z: number,out: any)=>{const q=(wx*x+wy*y+wz*z)*(1-ca);out[0]=x*ca+(wy*z-wz*y)*sa+wx*q;out[1]=y*ca+(wz*x-wx*z)*sa+wy*q;out[2]=z*ca+(wx*y-wy*x)*sa+wz*q;return out;};
+ turn(dx*len,dy*len,dz*len,BD);turn(PG.b[0]-o[0],PG.b[1]-o[1],PG.b[2]-o[2],BA);
+ for(let k=0;k<3;k++){p[M.butt*3+k]=p[h+k]+BA[k];p[M.muzzle*3+k]=p[h+k]+BA[k]+BD[k];}
+}
+/* (Small things in the hand) As he lifts a big thing and sets it down (handle.ts) the places his hands are told, at his belly or his side, are on the thing itself: they stay where they took hold
+   of it. IDLE: where a hand is that is at nothing: for a man whose hands are his own, where the battle has them */
+const ON_IT=new Set(['carry','carryL','hangT','shoulderT']),IDLE=new Set(['side','grip','eye','compress','guard']);
 /* Each hand whose step goes to or from the ground or another man is put there on the drawn (stooped) body. */
 function reachWorld(u: any,p: any,M: any,H: any,ctx: any){
- const G=u&&u.ownHands;
+ const G=u&&u.ownHands,taken=!!(G&&H&&S.handsTaken&&S.handsTaken(u)),it=H&&(H.act==='lift'||H.act==='put')&&ctx&&ctx.item&&ctx.item.kind==='thing';
  if(!H&&!G)return 0;
  let n=0;const R=frameOf(p,M,RF);RF.G=ctx&&ctx.fit||null;
  if(H)for(const side of ['R','L']){
-  const pr=H[side];if(!Array.isArray(pr)||!(isWorld(pr[0])||isWorld(pr[1])))continue;
-  const a=worldSite(pr[0],side,p,M,R,ctx,WA),b=a&&worldSite(pr[1],side,p,M,R,ctx,WB);if(!a||!b)continue;
+  const pr=H[side];if(!Array.isArray(pr))continue;
+  const n0=it&&ON_IT.has(pr[0])?'ground':pr[0],n1=it&&ON_IT.has(pr[1])?'ground':pr[1];if(!(isWorld(n0)||isWorld(n1)))continue;
+  const X=taken?(side==='L'?G.L:G.R).p:null,rest=(n: any,o: any)=>{if(!X||!IDLE.has(n))return worldSite(n,side,p,M,R,ctx,o);o[0]=X[0];o[1]=X[1];o[2]=X[2];return o;};
+  const a=rest(n0,WA),b=a&&rest(n1,WB);if(!a||!b)continue;
   const s=H.s!=null?H.s:1,arc=.04*Math.sin(Math.PI*(H.k!=null?H.k:s));
   WT[0]=a[0]+(b[0]-a[0])*s;WT[1]=a[1]+(b[1]-a[1])*s;WT[2]=a[2]+(b[2]-a[2])*s+arc;
   if(reachArm(p,M,side,WT,R))n++;
  }
  if(H)n+=onRadio(u,p,M,H,R);
  /* (Each hand) his hands his own (grips.ts): a hand that holds, or reaches to take hold, drawn where the battle has it
-    (seen from outside him: over his shoulder, or by anyone else's eye) */
- if(G)for(const side of ['R','L']){const X=side==='L'?G.L:G.R;if(X&&X.p&&(X.t||X.want)&&reachArm(p,M,side,X.p,R))n++;}
+    (seen from outside him: over his shoulder, or by anyone else's eye). One that is still on his gun, or back on it, goes with the gun (hands.ts gunWay) */
+ const B=G&&ctx&&ctx.bring||null,from=B&&u.hands&&u.hands.arg&&u.hands.arg.from||null,way=!B&&G&&G.play&&G.play.home&&H&&u.hands?u.hands:null;if(B||way)keepHold(p,M);
+ if(G)for(const side of ['R','L']){const X=side==='L'?G.L:G.R;if(G.play&&G.play[side]&&G.play[side].mode==='gun'||taken&&Array.isArray(H[side])&&!(IDLE.has(H[side][0])&&IDLE.has(H[side][1])))continue;if(X&&X.p&&(X.t||X.want||X.goal||G.play&&!G.jug)&&reachArm(p,M,side,B?toHold(X,side,B.s):way&&H.t!=null?toHold(X,side,onWay(way,side,H.t)):X.p,R))n++;}
+ if(from&&from.d)broughtGun(p,M,B,from,ctx.f);
  stats.reaches+=n;
  return n;
 }
@@ -964,6 +1040,6 @@ function drawPov(ai: any,cam: any,lift: any,put: any,at: any){
  return 1+parts(IN[ai.item.kind],O,F,Lf,Up,put,0);
 }
 
-root.CinderKitDraw={version:1,on,SITES,siteOf,PAL,ON,IN,SIZE,stats,jointsRD,jointsMF,frameOf,siteOn,placeFrame,whipSwing,WHIP,HANG,hangPack,hangBob,hangTurn,packNow,hungState,drawMan,drawAct,gunSwitch,actItem,itemHand,
- stoopOf,reachWorld,reachArm,worldSite,bodyIds,drawGround,drawPov,fallbackKitOf,stepOf};
+root.CinderKitDraw={version:1,on,SITES,siteOf,PAL,ON,IN,SIZE,stats,jointsRD,jointsMF,frameOf,siteOn,placeFrame,whipSwing,WHIP,HANG,hangPack,hangBob,hangTurn,packNow,hungState,drawMan,drawAct,gunSwitch,actItem,offGround,itemHand,
+ stoopOf,foldOf,bendOf,reachWorld,reachArm,worldSite,bodyIds,drawGround,drawPov,fallbackKitOf,stepOf};
 })(typeof globalThis!=='undefined'?globalThis:this);

@@ -283,7 +283,7 @@ uniform vec4 uFill[2];
 uniform vec4 uFillC[2];         // rgb lux, the walls' top
 uniform float uWet;
 uniform sampler2D uOcc;         // static occluder tops, absolute metres
-uniform vec4 uOccMap;           // 1/mapW, 1/mapH, enabled, unused
+uniform vec4 uOccMap;           // 1/mapW, 1/mapH, enabled, the highest of them (m)
 uniform sampler2D uLux;         // lamps, rooms, floods: rgb lux at chest height, one texel a metre
 uniform vec4 uLuxMap;           // 1/mapW, 1/mapH, enabled, unused
 /* The Stronghold 7.0.3: inside a building with a plan, the share of the sky's light that reaches each half metre (the
@@ -391,7 +391,7 @@ float sunTap(vec3 q,int c){
    round it, each its own answer, blended by where the point falls among them. 1 where the map is off. */
 uniform highp sampler2D uLeafMap;
 uniform mat4 uLeafL;            // the world to the map's [0,1]³, its depth as the sun's lens has it
-uniform vec4 uLeafOn;           // on, texels a side, unused, unused
+uniform vec4 uLeafOn;           // on, texels a side, on when the soft one (below) is bound in its place, unused. (Never both: with one switch for the two, the compiler ran out of stack.)
 float leafT(vec3 p){
  if(uLeafOn.x<.5)return 1.;
  vec4 q=uLeafL*vec4(p,1.);
@@ -402,6 +402,12 @@ float leafT(vec3 p){
   s[k]=exp(-(m.r>0.?m.r*clamp((q.z-m.g)/max(-m.b-m.g,1e-5),0.,1.):0.));
  }
  return mix(mix(s[0],s[1],f.x),mix(s[2],s[3],f.x),f.y);
+}
+/* (Borrowed light 7.425) and what they take of a light half a mile across, whose shade has no edge: worked out from the leaf map for the whole of it
+   when that light moves (gl-world.ts leafSoftDraw: how much comes through, and between what depths the leaves hang), so that one look here does */
+float leafSoft(vec3 p){
+ vec4 q=uLeafL*vec4(p,1.),m=textureLod(uLeafMap,q.xy,0.);
+ return mix(1.,m.r,clamp((q.z-m.g)/max(m.b-m.g,1e-5),0.,1.));
 }
 float lookShadowSun(vec3 p,vec3 n){
  if(uSunTex.w<.5)return 1.;
@@ -633,10 +639,13 @@ float beamShadow(int s,vec3 p,vec3 n){
  return l/m;
 }
 /* (By their own light 7.422) WATER ON A SURFACE is a poor mirror looked straight down on and a good one looked along (Schlick's rise from
-   .02), and what it lies on breaks it up: its faces stand tilted by about a (.3 a wet road's film, .08 standing water or ice, EST). So a man's
+   .02), and what it lies on breaks it up: its faces stand tilted by about a (.2 a wet road's film, .08 standing water or ice, EST). So a man's
    own lamp goes on up a wet road and leaves it dark, and one that faces him lays a long streak down it. Trowbridge and
    Reitz's faces, Smith's shading of one by another; D's 1 / pi goes against the picture's pi (it counts light as a white face gives it back).
-   gFilm how much of the surface has a film on it, gSlick how much of it standing water: the ground's shader says (roadWater). */
+   gFilm how much of the surface has a film on it, gSlick how much of it standing water: the ground's shader says (roadWater).
+   (Borrowed light 7.425) The film's .2, .3 before, is a street's in rain by its light: a lit wet road is as bright to a driver as its class says, and
+   .2 over tar gives .21 cd/m2 for each lux and a lamp's streak 8 times the brightness under it, where the CIE's W3, the class lighting
+   engineers take for rain, has .20 and 11 (its report 47 of 1979); .3 gave .14 and 5, a road half dried. */
 float gFilm=1.,gSlick=0.;
 float wetFace(vec3 n,vec3 l,vec3 V,float a){
  float nl=dot(n,l),nv=max(dot(n,V),.02);if(nl<=0.)return 0.;
@@ -645,7 +654,7 @@ float wetFace(vec3 n,vec3 l,vec3 V,float a){
 }
 float wetShine(vec3 p,vec3 n,vec3 l){
  vec3 V=dot(uHaze.xyz,uHaze.xyz)>0.?normalize(uHaze.xyz-p):uView;
- return (gFilm>0.?gFilm*(1.-gSlick)*wetFace(n,l,V,.3):0.)+(gSlick>0.?gSlick*wetFace(n,l,V,.08):0.);
+ return (gFilm>0.?gFilm*(1.-gSlick)*wetFace(n,l,V,.2):0.)+(gSlick>0.?gSlick*wetFace(n,l,V,.08):0.);
 }
 vec3 pointLuxW(vec3 p,vec3 n,float specSurf,bool surface,float wrap){
  bool wet=specSurf>1.5&&uLookFx.x>.5&&uLook.w>0.;
@@ -703,15 +712,96 @@ vec3 fillLux(vec3 p){
  for(int k=0;k<2;k++){vec4 B=uFill[k];if(p.x>B.x&&p.y>B.y&&p.x<B.z&&p.y<B.w&&p.z<uFillC[k].w)s+=uFillC[k].rgb;}
  return s;
 }
+/* (Borrowed light 7.425) THE LIGHT OFF A CLOUD A LAMP IS LAID ON, by the battle's own law for it (cloud-light.ts): a glow half a mile across
+   that shines down evenly, I candela straight under it and as from h up, gives a face
+       E = I (h / d) (n.l) / d2
+   and what goes to and fro between the ground and the cloud comes from higher up and from every way. It is so wide that a face is not
+   dark edge on to it, and what stands before it takes it away a little at a time. */
+uniform int uLitN;
+uniform vec4 uLitP[4];          // its middle (m), its candela
+uniform vec4 uLitQ[4];          // the second's height and candela; how wide it is (half of it over its height); the cloud's base
+uniform vec4 uLitC[4];          // its colour, and how deep light goes into the cloud (m)
+/* how much of a glow half as wide as w stands clear of the tops round a: five lines, to its middle and four ways out from it, each walked
+   as far as anything can stand, and each top met takes what it covers of that fifth. (Its own square of the map is left out: a wall's covers a
+   hand's breadth of the pavement before it. The loops are as long as numbers the compiler cannot know: one it can, it writes out in full, and
+   the page waits for it.) */
+float litSeen(vec3 a,vec3 l,float w){
+ if(uOccMap.z<.5||a.z>=uOccMap.w)return 1.;
+ vec3 x=l.z>.999?vec3(1.,0.,0.):normalize(vec3(-l.y,l.x,0.)),y=cross(l,x);
+ ivec2 hi=textureSize(uOcc,0);vec2 m=uOccMap.xy*vec2(hi);ivec2 own=ivec2(floor(a.xy*m));float sum=0.;int lines=uLitN>0?5:0;
+ for(int j=0;j<lines;j++){
+  vec3 v=normalize(l+(j==0?vec3(0.):j<3?x*(float(j)*2.-3.):y*(float(j)*2.-7.))*w*.62);
+  float S=min((uOccMap.w-a.z)/max(v.z-.4*w,.05),120.),k=1.;int n=int(clamp(ceil(S*length(v.xy)*1.6),3.,12.));
+  for(int i=0;i<n;i++){
+   float s=S*(float(i)+.3+.12*float(j))/float(n);vec3 q=a+v*s;ivec2 t=ivec2(floor(q.xy*m));
+   if(t!=own&&t.x>=0&&t.y>=0&&t.x<hi.x&&t.y<hi.y)k=min(k,(q.z-texelFetch(uOcc,t,0).r)/(s*w*.5));
+  }
+  sum+=clamp(.5+.5*k,0.,1.);
+ }
+ return sum*.2;
+}
+/* way: 0, which way the face is turned is not known; 1, a face; 2, cloth, which takes light a little round its folds. After staticLux, which leaves a room's
+   share of the open light in gDF */
+vec3 litLux(vec3 p,vec3 n,int way){
+ vec3 s=vec3(0.);float leaf=1.;
+ if(gDF>=.999)leaf=uLeafOn.z>.5?leafSoft(p):leafT(p);
+ for(int i=0;i<uLitN;i++){
+  vec4 P=uLitP[i],Q=uLitQ[i];vec3 d=P.xyz-p;
+  if(d.z>1.){
+   float d2=dot(d,d),r2=d2-d.z*d.z,h2=Q.x-p.z,q2=h2*h2+r2,w=.85*Q.z;vec3 l=d/sqrt(d2);
+   float c=way==0||gDF<.999?l.z:way==2?(dot(n,l)+.3)/1.3:dot(n,l);c=.5*(c+sqrt(c*c+w*w))/(.5+.5*sqrt(1.+w*w));
+   float E=P.w*l.z*c/d2*leaf;
+   if(gDF>=.999&&E>uAmbLux*.01)E*=litSeen(p+vec3(n.xy*.55,.05+.1*n.z),l,Q.z);
+   s+=uLitC[i].rgb*(E+Q.y*h2*h2/(q2*q2)*(way==0?1.:.5+.5*n.z));
+  }
+ }
+ return s*gDF;
+}
+/* (Borrowed light 7.425) THE STREET'S LAMPS IN ITS WET ROAD. Their light on the ground is in a map (uLux), which knows how much falls on a place
+   and not whence, and a mirror must know whence. So the dozen that the water shows the eye best (gl-world.ts wetLamps) are given by name, four
+   rows each: where it hangs and its candela; the line it looks along and how narrowly; the rest of its lantern's law (power.ts candela: a lit
+   bowl, the bare lamp up to its rim's shadow, the mirror's beam; or a floodlight's, by its bearing); its colour. Mirrored by the water's own law
+   (wetFace), as a headlamp is; and where that is enough to be seen, the way to the lamp is walked for what stands in it. */
+uniform int uLanN;
+uniform vec4 uLan[48];
+float lanCd(int i,vec3 u){
+ vec4 B=uLan[i+1],C=uLan[i+2];
+ if(C.w<0.)return clamp(1.-(abs(atan(u.y*B.x-u.x*B.y,u.x*B.x+u.y*B.y))-C.x)/.35,0.,1.)*(u.z<0.?.35-.65*u.z:.35*max(0.,1.-4.*u.z));
+ float g=dot(u,B.xyz);return C.x*(1.+g)*.5+(g>C.y?C.z:0.)+(g>0.?C.w*pow(g,B.w):0.);
+}
+/* nothing between a place and a lamp: the tops round it (uOcc) looked at half a metre or so apart, as far up as anything stands. (The loop's length and the
+   look-up are such as the compiler can leave a loop: written out in full, forty of these are half a minute's work for it.) */
+float lanClear(vec3 a,vec3 b){
+ if(uOccMap.z<.5||a.z>=uOccMap.w)return 1.;
+ vec3 v=b-a;v*=min(1.,(uOccMap.w-a.z)/max(v.z,.01));
+ ivec2 hi=textureSize(uOcc,0);vec2 m=uOccMap.xy*vec2(hi);ivec2 own=ivec2(floor(a.xy*m));int n=int(clamp(ceil(length(v.xy)*1.6),3.,40.));
+ for(int i=0;i<n;i++){vec3 q=a+v*((float(i)+.5)/float(n));ivec2 t=ivec2(floor(q.xy*m));
+  if(t!=own&&t.x>=0&&t.y>=0&&t.x<hi.x&&t.y<hi.y&&texelFetch(uOcc,t,0).r-.04>q.z)return 0.;}
+ return 1.;
+}
+void streetShine(vec3 p,vec3 n){
+ for(int i=0;i<uLanN*4;i+=4){
+  vec3 d=uLan[i].xyz-p;float d2=dot(d,d);if(d.z<.3)continue;vec3 l=d/sqrt(d2);
+  vec3 s=uLan[i+3].rgb*uLookLux*(uLan[i].w*lanCd(i,-l)*wetShine(p,n,l)/d2);
+  float m=max(s.r,max(s.g,s.b));if(m<8e-4)continue;
+  gLookAdd+=s*(smoothstep(8e-4,2.4e-3,m)*lanClear(p+n*.06,uLan[i].xyz));
+ }
+}
 vec3 sceneLux(vec3 p,vec3 n,float specSurf){
  vec3 s=staticLux(p,n);
- if(specSurf>1.5)s*=1.+.5*uWet;                 // wet ground gives a lamp's pool back brighter
+ if(specSurf>1.5){
+  if(uLookFx.x<.5||uLook.w<=0.)s*=1.+.5*uWet;   // (off the one light) wet ground gives a lamp's pool back brighter
+  else if(gDF>=.999)streetShine(p,n);
+ }
+ if(uLitN>0)s+=litLux(p,n,1);
  return s+pointLux(p,n,specSurf,true)+fillLux(p);
 }
-vec3 bodyLux(vec3 p){return staticLux(p,vec3(0.))+pointLux(p,vec3(0.,0.,1.),0.,false)+fillLux(p);}
+/* (Borrowed light 7.425) every lamp's but a lit cloud's: a crown takes that through its leaves (its own shader) */
+vec3 lampLux(vec3 p){return staticLux(p,vec3(0.))+pointLux(p,vec3(0.,0.,1.),0.,false)+fillLux(p);}
+vec3 bodyLux(vec3 p){vec3 s=staticLux(p,vec3(0.));if(uLitN>0)s+=litLux(p,vec3(0.,0.,1.),0);return s+pointLux(p,vec3(0.,0.,1.),0.,false)+fillLux(p);}
 /* (In the flash) a man where the way his cloth or skin is turned is known: lit by the side he turns to each light, and
    not through a wall */
-vec3 bodyLuxN(vec3 p,vec3 n){return staticLux(p,vec3(0.))+pointLuxW(p,n,0.,true,.3)+fillLux(p);}
+vec3 bodyLuxN(vec3 p,vec3 n){vec3 s=staticLux(p,vec3(0.));if(uLitN>0)s+=litLux(p,n,2);return s+pointLuxW(p,n,0.,true,.3)+fillLux(p);}
 /* (The hall 7.192) a metal's own shine: each point light (an arc's among them) mirrored in it toward the eye. The eye is
    where this fragment is seen from (uHaze.xyz), not the frame's one view direction, so a highlight slides over a curved
    limb as it should; a metal's highlight takes the light's own colour, so an arc shows violet-white on the Lab's suit and a
@@ -987,6 +1077,19 @@ float seg7(vec2 q,int d){
 }
 vec3 arenaSurface(vec3 base,vec3 n,float kind,float seed,out vec3 glow){
  glow=vec3(0.);
+ /* (Quarters 7.424) the arena olive's stem (arena-tree.ts), by its own metres (u round it, v up it): 11 its timber, the
+    grain running up it; 12 the line of light at its neck, the strips' white; 13 the dark of the joint round its foot. 14
+    the plate over what has gone down through the floor, a dark line round it. */
+ if(kind>10.5&&kind<14.5){
+  if(kind<11.5){float q=max(fwidth(vUV.x),1e-5);
+   return base*(.93+.14*(fNoise(vec2(vUV.x*8.,vUV.y*.55))-.5)+.2*(fNoise(vec2(vUV.x*75.,vUV.y*2.1))-.5)*(1.-smoothstep(.004,.016,q)));}
+  if(kind<12.5){glow=vec3(.82,.92,1.)*1.5;return vec3(.8,.86,.9);}
+  if(kind<13.5)return vec3(.022,.024,.026);
+  return base*.62*(.96+.05*fNoise(vPos.xy*3.));
+ }
+ /* (Quarters 7.424) a hundred on its kind: it is on its way down through the floor (gl-world.ts drawSinking), and its
+    surface is laid by its own height, which it brings in v, and not by where it is over the floor */
+ float up=vPos.z;if(kind>99.5){kind-=100.;up=vUV.y;}
  if(kind>4.5&&kind<5.5){
   /* the floor, by the world's own metres: two scales of mottle and a few scuffs, then the grid */
   vec2 p=vPos.xy,fw=max(vec2(length(vec2(dFdx(p.x),dFdy(p.x))),length(vec2(dFdx(p.y),dFdy(p.y)))),vec2(1e-5));float px=max(fw.x,fw.y);
@@ -999,7 +1102,7 @@ vec3 arenaSurface(vec3 base,vec3 n,float kind,float seed,out vec3 glow){
  }
  /* along a face by its own tangent, to the right as seen from outside it (the world's x, y and up turn the other way
     round from a right hand's, so the tangent is (n.y, -n.x)), so a wall at any angle is laid true and its figures read */
- vec2 uv=n.z>.5?vPos.xy:vec2(dot(vPos.xy,normalize(vec2(n.y,-n.x)+1e-6)),vPos.z);
+ vec2 uv=n.z>.5?vPos.xy:vec2(dot(vPos.xy,normalize(vec2(n.y,-n.x)+1e-6)),up);
  float px=max(max(fwidth(uv.x),fwidth(uv.y)),1e-5),H=seed/20.;
  /* 9 a lamp: its face its own light */
  if(kind>8.5&&kind<9.5){glow=base*1.7;return base*.5+.45;}
@@ -1031,7 +1134,7 @@ vec3 arenaSurface(vec3 base,vec3 n,float kind,float seed,out vec3 glow){
  else if(uv.y<.19)c=mix(c,vec3(.3,.31,.32),.7);
  if(H>.4&&uv.y>H-.05)c=vec3(.6,.62,.64);
  /* the strip, under the cap: its own light, and a glow down the panel just under it */
- if(H>.6){
+ if(H>.55){
   vec3 led=kind>6.5?vec3(1.,.16,.1):kind>5.5?vec3(.14,.42,1.):vec3(.82,.92,1.);
   float s=lineCov(abs(uv.y-(H-.13)),.04,px);
   c=mix(c,led*.55+.35,s);glow=led*1.6*s;
@@ -1658,6 +1761,9 @@ void main(){
     zenith's overhead) or, under the horizon, a share of the ground's light (a man's own body and his cockpit are what is
     mirrored there, darker than open ground). Both by Schlick's share: f0 square on, rising to all of it at a grazing
     look. So a visor shows the sky in its upper half, a horizon across it and the dark below, as a real one does. */
+ /* cloth and a solid head take a man's light at night (bodyLux), as the limbs under them do, not a wall's. (Quarters) Asked
+    for before what the face mirrors: it finds out whether the face is under a roof (gDF). */
+ vec3 E=cloth?bodyLuxN(vPos,n):sceneLux(vPos,n,spec);
  if(cloth&&(pat>9.5&&pat<12.5||steel)){
   vec3 V=dot(uHaze.xyz,uHaze.xyz)>0.?normalize(uHaze.xyz-vPos):uView;
   float f0=steel?max(.04,vMat.y):pat<10.5?.05:pat<11.5?max(.04,vMat.y):.028,gl=steel?stG:pat<10.5?90.:pat<11.5?600.:24.;
@@ -1677,7 +1783,12 @@ void main(){
   if(uLook.w>0.){
    vec3 S=uLookSun.xyz;float vis=dot(n,S)>0.?lookShadow(vPos,n)*cloudSunT(vPos):0.;
    vec3 hor=uLookFx.x>.5?mix(uLookHorA,uLookHorS,.5+.5*dot(R.xy/max(length(R.xy),1e-4),uLookAz.xy)):uLookHor;
-   vec3 env=mix(mix(uLookDown*gk,mix(hor,uLookZen,sqrt(clamp(R.z,0.,1.))),hzs),pm.rgb,pm.a);
+   vec3 env=mix(uLookDown*gk,mix(hor,uLookZen,sqrt(clamp(R.z,0.,1.))),hzs);
+   /* (Quarters) under a roof it is the room that is mirrored: the open sky by the room's share of the daylight, as a gun's
+      sheen has it (gunSheen), and the lamps' light as the room throws it back, about three tenths of it off a grey hall's
+      walls, floor and deck (EST). A sword on a hall's floor had shone with the whole sky. */
+   if(gDF<.999&&uLookFx.x>.5)env=env*gDF+.3*E*uLookLux;
+   env=mix(env,pm.rgb,pm.a);
    vec3 add=(uLookSunCol*(F*pow(max(dot(n,normalize(S+V)),0.),gl)*(gl+8.)/8.*vis*(1.-pm.a))+env*F*ke)*glassTint;
    if(uLookFx.x>.5)gLookAdd+=add;else lit+=add;
   }else{
@@ -1685,8 +1796,6 @@ void main(){
    lit+=(vec3(.5*sun*step(0.,dot(n,S))*F*pow(max(dot(n,normalize(S+V)),0.),gl)*(gl+8.)/8.*(1.-pm.a))+mix(mix(uSky*(.25+.2*(gk-.3)/.7),uSky,hzs),pm.rgb,pm.a)*F*ke)*glassTint;
   }
  }
- /* cloth and a solid head take a man's light at night (bodyLux), as the limbs under them do, not a wall's */
- vec3 E=cloth?bodyLuxN(vPos,n):sceneLux(vPos,n,spec);
  /* (The hall floor) cloth in pattern 9 is metal (the Lab's harness: its helmet's shell, its carrier's plates): its shine, as the
     suit's limbs have it in SEG_FS */
  if(cloth&&abs(pat-9.)<.5)E+=metalLux(vPos,n,48.);
@@ -2742,7 +2851,7 @@ void main(){
   float shade=n.z>.5?1.:n.z<-.5?.5:.705+.045*n.x+.135*n.y;
   vec3 c=vLit>.5?vColor.rgb*shade:vColor.rgb;
   if(uLook.w>0.&&vLit>.5)c=lookFace(vColor.rgb,p,n);
-  body=lookLin(finish(c,lamp+pointLux(p,n,0.,true)+fillLux(p)))*pow(a,2.2);
+  body=lookLin(finish(c,lamp+(uLitN>0?litLux(p,n,1):vec3(0.))+pointLux(p,n,0.,true)+fillLux(p)))*pow(a,2.2);
  }
  vec3 r=reflect(-V,n),Lr;
  gLookE=vec3(-1.);
@@ -2921,7 +3030,7 @@ void main(){
  float along=round_?(vLocal.x<0.?vLocal.x:vLocal.x>vLen?vLocal.x-vLen:0.)/max(hl,.001):0.;
  vec3 c=vColor.rgb;
  float pat=mod(floor(f/16.),16.);
- if(pat>.5&&pat<14.5)c=camo(c,pat,vMetres,vSeed,vHalf);
+ if(pat>.5&&pat<14.5&&!glow)c=camo(c,pat,vMetres,vSeed,vHalf);
  /* in the duel's own light the limb is lit as the round thing it is, in place of the drawn shading */
  vec3 nb=vec3(0.);
  bool sunLit=cloth&&shaded&&bodySunOn();
@@ -2931,6 +3040,9 @@ void main(){
  if(glow){
   float a=vColor.a*(1.-abs(across)*.7)*hazeFade(vWorld);
   if(abs(pat-15.)<.5){outColor=vec4(c*a*uHot,min(1.,a));return;}
+  /* (Borrowed light 7.425) a lamp's face, given as the picture's own value (four at the most: twenty times white), its alpha far over any other thing's
+     where it is as bright as white: by that the last pass knows that the cones see it, whatever the rest of the eye is used to */
+  if(abs(pat-14.)<.5){outColor=vec4(c*a*4.,400.*min(1.,a*4.));return;}
   outColor=vec4(c*a,a);   // premultiplied, drawn additively
  }else{
   /* (In the flash) in the one light a limb takes the flash by the side it turns to it; (Dressed) a man's cloth in the
@@ -3198,6 +3310,14 @@ void main(){
   vec3 F=.21221*((sb-be*cb)+LTR*(sb+(3.14159265-be)*cb));
   vec3 cl=lookLin(c);
   gLookE=lookIrrOne(nb,0.)*Td+uLookSunCol*vis*(F*Tb+cl*(1.+LTR)*(1.+LTR)*vCrownK.w);
+  /* (Borrowed light 7.425) and the light off a cloud a lamp is laid on, by the same law from where it is */
+  for(int i=0;i<uLitN;i++){
+   vec3 g=uLitP[i].xyz-p;float g2=dot(g,g);g/=sqrt(g2);if(g.z<.02)continue;
+   vec2 hg=crownHit(p,g,vCrownC,vCrownK);float Lg=max(0.,hg.y-max(hg.x,0.));
+   cb=clamp(-dot(g,V),-1.,1.);be=acos(cb);sb=sqrt(max(0.,1.-cb*cb));F=.21221*((sb-be*cb)+LTR*(sb+(3.14159265-be)*cb));
+   float h2=uLitQ[i].x-p.z,q2=h2*h2+g2*(1.-g.z*g.z);
+   gLookE+=uLitC[i].rgb*uLookLux*(uLitP[i].w*g.z/g2*leafT(p+g*(Lg+.3+max(vCrownC.w,vCrownK.x)))*(F*exp(-vCrownK.y*Lg)+cl*(1.+LTR)*(1.+LTR)*vCrownK.w)+uLitQ[i].y*h2*h2/(q2*q2)*(.5+.5*nb.z)*Td);
+  }
   gLookAdd=vec3(0.);
   c*=tex;
  }
@@ -3216,7 +3336,7 @@ void main(){
   if(uSolid>.5&&leaf)al=1.;
   else if(uSolid>.5){if(d>.9)discard;al=1.;c*=.82+.3*(1.-d);}
   /* (In the flash) a head or a hand takes the flash by the side it turns to it */
-  outColor=vec4(haze(finish(c,nd.z>-2.?bodyLuxN(vWorld,nd):bodyLux(vWorld)),vWorld),al);
+  outColor=vec4(haze(finish(c,nd.z>-2.?bodyLuxN(vWorld,nd):crown&&uLook.w>0.&&uLookFx.x>.5?lampLux(vWorld):bodyLux(vWorld)),vWorld),al);
  }
 }`;
 
@@ -3538,7 +3658,8 @@ void main(){
  }
  a*=vColor.a*vParam.y;
  if(uLook.w>0.)c=lookFace(c,vWorld,vec3(0.,0.,1.));
- outColor=vec4(haze(finish(c,staticLux(vWorld,vec3(0.))+pointLux(vWorld,vec3(0.,0.,1.),0.,false)),vWorld)*a,a);
+ vec3 mark=staticLux(vWorld,vec3(0.));if(uLitN>0)mark+=litLux(vWorld,vec3(0.,0.,1.),0);
+ outColor=vec4(haze(finish(c,mark+pointLux(vWorld,vec3(0.,0.,1.),0.,false)),vWorld)*a,a);
 }`;
 
 /* Flat ground polygons with one colour each: shadows. Built per frame on the CPU. */

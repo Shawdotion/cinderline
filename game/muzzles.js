@@ -48,19 +48,33 @@
     return !!u && !u.vehicle && !u.mount && !u.mounted && !u.noFirearm && !u.carrying && !u.carriedBy && !u.thrown && u.alive !== false;
   }
 
-  const POSE = new Float32Array(RD.JOINTS * 3), ARGS      = { aiming: true, moving: false, phase: 0 };
-  const BUILDS = new WeakMap();
+  const POSE = new Float32Array(RD.JOINTS * 3), BENT      = { back: 0, side: 0, sink: 0 }, ARGS      = { aiming: true, moving: false, phase: 0, brace: null };
+  const BUILDS = new WeakMap(), HELD = new WeakMap();
+  const buildOf = (sim     , u     ) => { let b = BUILDS.get(u); if (b === undefined) { b = sim.poseBuild(u); BUILDS.set(u, b); } return b; };
+  /* (Quarters) Where his muzzle would be in a posture he may not be in, his gun up and his legs straight: metres ahead of
+     him, to his left and over the ground. The same pose, kept on him by the weapon (come-up.ts asks it, to know whether
+     his gun would clear what he is behind before he gets up). */
+  P.muzzleHeld = function (           u     , posture        )      {
+    let H = HELD.get(u);
+    if (!H || H.id !== u.weaponId) HELD.set(u, H = { id: u.weaponId, prone: null, crouch: null, stand: null });
+    if (H[posture]) return H[posture];
+    ARGS.x = ARGS.y = ARGS.g = ARGS.facing = 0; ARGS.posture = posture; ARGS.weapon = u.weapon; ARGS.weaponId = u.weaponId; ARGS.build = buildOf(this, u); ARGS.brace = null;
+    RD.livingPose(POSE, ARGS);
+    const m = J.muzzle * 3;
+    return H[posture] = { out: POSE[m], left: POSE[m + 1], up: POSE[m + 2] };
+  };
   /* Where his muzzle is, aiming along `facing` (rad), and the bore: kept on the man for the tick and the bearing it was
      asked for, as gunPoint, shoot and the line-of-fire check each ask in the same step. */
   P.manMuzzle = function (           u     , facing        )      {
     if (!MZ.on || !holds(u)) return null;
-    const K = u._muzzle || (u._muzzle = { at: -1, f: 0, posture: '', x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0 });
-    if (K.at === this.time && K.f === facing && K.posture === u.posture && K.ux === u.x && K.uy === u.y) return K;
-    let build = BUILDS.get(u);
-    if (build === undefined) { build = this.poseBuild(u); BUILDS.set(u, build); }
+    const K = u._muzzle || (u._muzzle = { at: -1, f: 0, posture: '', x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0, low: 0 });
+    const low = u.posture === 'stand' && u.stoop > 0 ? u.stoop : 0;   // (Quarters) kept down on bent knees behind something (come-up.ts)
+    if (K.at === this.time && K.f === facing && K.posture === u.posture && K.ux === u.x && K.uy === u.y && K.low === low) return K;
+    const build = buildOf(this, u);
     const g = this.heightAt ? this.heightAt(u.x, u.y) : 0;
     ARGS.x = u.x; ARGS.y = u.y; ARGS.g = g; ARGS.facing = facing; ARGS.posture = u.posture || 'stand';
     ARGS.weapon = u.weapon; ARGS.weaponId = u.weaponId; ARGS.build = build;
+    BENT.sink = low; ARGS.brace = low ? BENT : null;
     RD.livingPose(POSE, ARGS);
     const b = J.butt * 3, m = J.muzzle * 3, c = J.chest * 3;
     let ax = POSE[m] - POSE[b], ay = POSE[m + 1] - POSE[b + 1], az = POSE[m + 2] - POSE[b + 2];
@@ -76,7 +90,7 @@
         x = A.x + dx * t; y = A.y + dy * t; z = A.z + dz * t;
       }
     }
-    K.at = this.time; K.f = facing; K.posture = u.posture; K.ux = u.x; K.uy = u.y;
+    K.at = this.time; K.f = facing; K.posture = u.posture; K.ux = u.x; K.uy = u.y; K.low = low;
     K.x = x; K.y = y; K.z = z; K.ax = ax; K.ay = ay; K.az = az;
     return K;
   };

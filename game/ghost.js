@@ -56,7 +56,7 @@
     rallyUntil swimming carry inVehicle aboard lastHit holster flareKit meleeObj meleeSidearm _carryLow laneDummy prisoner
     pinned lessonKind isRow sighted pid officer station dispatcher kind extracted lifted crewDress duelCivilian gunKick vip
     incapacitated radio rkUp weaponUp unmanned nightSight rank ammoState headgear faction charges rounds reloadUntil
-    burstRemaining lean _speed fatigue aimTarget coverZ kills reserveRounds medical barrelHeat leanX leanY routine injury
+    burstRemaining lean _speed fatigue aimTarget coverZ kills reserveRounds medical barrelHeat leanX leanY stoop routine injury
     person blind kit grenadeLoad lessons armour seen wounds path magazines lessonLog z facing staggerUntil lastImpulse primaryWeapon physique intent
     _pr _body _mf vitals mbal _vx _vy _bp _ph _strideHz _stride _mmStep flinchLean commandRole _heart
     body memory fit startle _foot slot
@@ -156,7 +156,7 @@
     '_sfCache', '_sfLast', '_sfRasters', '_sightField', '_losHints', '_sightNext', '_earsDue',
     '_navGrids', '_navVersion', '_stepGrids', '_stepVersion', '_kept',
     /* (By their own light 7.422) the lamps that are lit, listed each step from the men, the machines and the posts (beams.ts): the ghost lists its own (beamsNow) */
-    '_beams', '_beamWho', '_beamLand', '_beamAir', '_beamIr', '_lampLine', '_torches', '_lamps',
+    '_beams', '_beamWho', '_beamLand', '_beamAir', '_beamIr', '_cloudLit', '_lampLine', '_torches', '_lamps', '_rears', '_darkWay',
     /* (Over the top 7.394) the parked cars on their springs as the chassis steps them (parked.ts: each a body with its
        pools and solver); the page draws them from what they have moved by (parkedSprung) */
     '_parked'];
@@ -945,10 +945,10 @@
       mounts z knockedOut _ch w d floatZ team h hp swim gunEl watch shotAt repair seatsEmptied _occupantOwner buttonedUntil
       chw gunKick _gun ddScreen droneCage droneEW towing structure weapon maxHp chk cht
       chd speedNow turretSlew gunTarget doors lamps spotLamp pitch roll pushing restartUntil derelict bogged sunk departed editorRemoved alive _seatRes`,
-    objects: 'hp h w z x y fixture material d building _wb id furniture drawnBy thing',
+    objects: 'hp h w z x y fixture material d building _wb id furniture drawnBy thing sunk',
     buildings: 'w x d y id windows doors kind material courtyards ruined roofless rooms',
-    trees: 'crownR seed felled kind x y crownZ h inLeaf id d felledAt leaf crown fellAngle',
-    foliage: 'density gone x y bush r id z1',
+    trees: 'crownR seed felled kind x y crownZ h inLeaf id d felledAt leaf crown fellAngle removed',
+    foliage: 'density gone x y bush r id z0 z1',
     things: 'px py pz item l w h R qx qy qz qw kind broken',
   };
   /* What the page reads INSIDE a listed record's field, where that is far less than the field (specOf: a name alone that
@@ -1013,7 +1013,7 @@
     leaves lifeLit lifeLitSerial blackout life duelCut waterBodies waysOn _runOn _hasMechs campaign atSea sectorScore
     withdrawn stats horizon doctrines dressing casualtyStats capture events battleLedger evacuated supplies
     operationLimit _caArmed dispatch adminUsed modeState siege trench plans vehicleStatus proving hold river
-    starCasualty reinsDefault held wordLast pristanPlace setFireMap parkedSprung lampsDown searchlights
+    starCasualty reinsDefault held wordLast pristanPlace setFireMap parkedSprung lampsDown searchlights sinking fallen
     _gr _mc descending strikes _seaBlasts`.trim().split(/\s+/);
   GH.fixed = GH.fixed || ['map'];
   /* a row's handle: what the page reads of a man (gl-world.js draws a near row with a man's parts), and its body, its

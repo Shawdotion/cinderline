@@ -81,7 +81,9 @@ P.setup=function(){
  if(levels)level=Math.max(levels[0],levels[1]);
  this.drones={level,list:[],munitions:[],serial:0,seen:[new Map(),new Map()],
   next:[0,0],spotAt:[0,0],stats:[0,1].map(()=>({launched:0,sorties:0,bombs:0,strikes:0,hits:0,kills:0,spotted:0,missions:0,
-   lost:{shot:0,jammed:0,crashed:0},shotDown:0})),
+   lost:{shot:0,jammed:0,crashed:0,struck:0},shotDown:0})),
+  /* (Small things in the hand) how many of them are loose bodies in the air just now (drone-body.ts) */
+  loose:0,
   rng:rngOf(((this.operationSeed||this.seed||1)^0x5d1d)>>>0)};
  if(levels)this.drones.levels=levels;
  if(!level)return;
@@ -134,7 +136,13 @@ P.launchDrone=function(team     ,kind     ,task     ){
   heading:home.x<0?0:Math.PI,speed:0,home,born:this.time,until:this.time+(K.stay?K.stay[0]+r()*(K.stay[1]-K.stay[0]):600),
   thermal:r()<((F&&DR.thermal[F.key])??.4),fiber:kind==='fpv'&&F&&F.drones?r()<F.drones.fiber:false,
   bombs:kind==='drop'?Math.round(K.bombs[0]+r()*(K.bombs[1]-K.bombs[0])):0,sorties:0,
-  task:task||null,watch:null,targetId:null,hp:1,jammedFor:0,seed:Math.floor(r()*1e9),kills:0};
+  task:task||null,watch:null,targetId:null,hp:1,jammedFor:0,seed:Math.floor(r()*1e9),kills:0,
+  /* (Small things in the hand) struck by a solid thing it is a loose body of the battle's until it has righted itself or
+     lies where it fell (drone-body.ts): that thing's name; how the drone lies now, and how it lay and where it was at the
+     step's start (quaternions, for the drawing); a bit for each motor whose propeller has gone, for each whose arm has, and
+     for which way that arm hangs; whether its power is out, whether it has been brought down so, how much of it is still
+     heard, and when it came to rest */
+  loose:false,thing:null,q:null,q0:null,props:0,arms:0,bent:0,dark:false,struck:false,loud:null,quiet:false,fell:0};
  if(d.state==='HUNT')d.watch=this.droneSearchPoint(d);
  D.list.push(d);
  D.stats[team].launched++;
@@ -574,7 +582,8 @@ P.step=function(dt     ){
   D.lookAt=this.time+.5;
   for(const d of D.list){
    if(d.state==='GONE'||d.state==='DOWN'||d.state==='RELOAD')continue;
-   if(d.kind!=='fpv'||d.state==='HUNT')this.droneLook(d);
+   /* (Small things in the hand) a camera that is tumbling to the ground finds nobody */
+   if(!d.struck&&(d.kind!=='fpv'||d.state==='HUNT'))this.droneLook(d);
    for(const u of this.units){
     if(!u.alive||u.team===d.team||u.zombie||u.editorRemoved||u.mounted||u.pw)continue;
     if(Math.abs(u.x-d.x)>260||Math.abs(u.y-d.y)>260)continue;
@@ -611,7 +620,7 @@ P.droneSetLevel=function(level     ){
   }
  }
  /* Off: what is up goes home. */
- if(!D.level)for(const d of D.list)if(d.state!=='DOWN'&&d.state!=='GONE')d.state=d.kind==='wing'?'GONE':'RTB';
+ if(!D.level)for(const d of D.list)if(d.state!=='DOWN'&&d.state!=='GONE'&&!d.struck)d.state=d.kind==='wing'?'GONE':'RTB';
  this.log?.('DRONES',['Drones: none.','Drones: a few, for reconnaissance.','Drones: many — reconnaissance, bombers and FPVs.','Drones: the sky is full of them.'][D.level]);
 };
 
@@ -620,7 +629,8 @@ P.dronesReport=function(){
  const D=this.drones;
  if(!D)return{level:0,up:[[],[]],stats:[null,null]};
  return{level:D.level,levels:D.levels||null,grounded:this.dronesGrounded(),
-  up:[0,1].map(team=>D.list.filter((d     )=>d.team===team&&d.state!=='GONE').map((d     )=>({id:d.id,kind:d.kind,label:DR.kinds[d.kind].label,state:d.state,
+  /* (Small things in the hand: one struck down lies where it fell for good, and is not up) */
+  up:[0,1].map(team=>D.list.filter((d     )=>d.team===team&&d.state!=='GONE'&&!(d.struck&&d.state==='DOWN')).map((d     )=>({id:d.id,kind:d.kind,label:DR.kinds[d.kind].label,state:d.state,
    x:Math.round(d.x),y:Math.round(d.y),z:Math.round(d.z),thermal:d.thermal,fiber:d.fiber,bombs:d.bombs}))),
   stats:D.stats.map((s     )=>({...s,lost:{...s.lost}})),jammers:[0,1].map(t=>this.units.filter((u     )=>u.jammer&&u.alive&&u.team===t).length)};
 };

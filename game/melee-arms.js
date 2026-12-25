@@ -42,7 +42,7 @@ for(const L of [S.meleeSwitches||(S.meleeSwitches=[]),S.livingSwitches||(S.livin
 /* The gun in his hands, if he has one up: 'long' (his long gun) or 'pistol' (the slot he has drawn). Not when his hands
    hold something else he took out (Kit 6.7.3: a knife or the spade, u.kit.hand) or his long gun is slung or hanging
    (Hands 6.7.2: u._handsHeld): then what is in them is what he strikes with. */
-const gunInHands=(u     )=>u.noFirearm||u.kit&&u.kit.hand?null:u.activeSlot==='secondary'?'pistol':u.weaponId&&(!u._handsHeld||u._handsHeld.long==='hand')?'long':null;
+const gunInHands=(u     )=>u.noFirearm||u.kit&&u.kit.hand?null:u.activeSlot==='secondary'?(u._handsHeld&&u._handsHeld.pistol==='holster'?null:'pistol'):u.weaponId&&(!u._handsHeld||u._handsHeld.long==='hand')?'long':null;
 
 if(!S.meleeObjectFields)S.meleeObjectFields={};
 Object.assign(S.meleeObjectFields,{

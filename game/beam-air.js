@@ -36,7 +36,7 @@ precision highp float;precision highp int;
 ${C.LIGHT_GLSL}
 ${RAY}
 uniform vec4 uAirK;          // the air's extinction (1/m), its forward share, how many places, the most a ray is followed (m)
-uniform vec4 uBeamE[16];     // how far behind its face a wide mirror's beam goes from (m); a small lamp's own near part
+uniform vec4 uBeamE[16];     // how far behind its face a wide mirror's beam goes from (m); a small lamp's own near part; the height of the cloud it ends on (0: none)
 in vec2 vUV;out vec4 o;
 float hg(float c,float g){float k=1.+g*g-2.*g*c;return(1.-g*g)/(12.566*k*sqrt(k));}
 /* the ray's one piece inside a cone of al about A from the lamp (Q the eye from it), past its face */
@@ -60,17 +60,29 @@ void main(){
  int bx=int(gl_FragCoord.x)&3,by=int(gl_FragCoord.y)&3;
  /* each of four by four pixels its own sixteenth (an ordered square, so neighbours are far apart) */
  int m=((bx&1)^(by&1))*8+(by&1)*4+(((bx>>1)^(by>>1))&1)*2+((by>>1)&1);float j=(float(m)+.5)/16.;
- vec3 sum=vec3(0.);float lost=0.,all=0.,hid=0.;int N=int(uAirK.z);
+ vec3 sum=vec3(0.),deck=vec3(0.);float lost=0.,all=0.,hid=0.,far=dist(at)*len;int N=int(uAirK.z);
+ /* (Borrowed light 7.425) the cloud a lamp is laid on, seen from under it: what goes in at one place comes out round it, as diffusion has it from l and 7/3 l down
+    (cloud-light.ts), its candela spread over it */
+ for(int i=0;i<4;i++){
+  if(i>=uLitN)break;
+  float zc=uLitQ[i].w-uEye0.z;if(zc<1.||V.z<1e-3)continue;float s=zc/V.z;if(s>far)continue;
+  vec2 q=uEye0.xy+V.xy*s-uLitP[i].xy;float r2=dot(q,q),a=uLitC[i].a,b=a*2.3333,p=r2+a*a,t=r2+b*b;
+  deck+=uLitC[i].rgb*(uLitP[i].w*.0795775*(a/(p*sqrt(p))+b/(t*sqrt(t))));
+ }
  for(int i=0;i<16;i++){
   if(i>=uLightCount)break;
   float kind=uLightCol[i].w;if(kind<.5||uBeamD[i].w>1.5)continue;
   bool dip=uBeamD[i].w>.995;
   vec3 P=uLightPos[i].xyz,Q=uEye0-P,A=normalize(dip?vec3(uBeamD[i].xy,tan(radians(uBeamK[i].x))-.1):uBeamD[i].xyz);
+  /* (Borrowed light 7.425) and the spot itself on it: a fortieth of the light there comes straight back to every candela's worth of eye (a drop throws a twentieth behind it, EST, half of it out again) */
+  float zc=uBeamE[i].z>0.?uBeamE[i].z-uEye0.z:0.;
+  if(zc>1.&&V.z>1e-3){float s=zc/V.z;if(s<far){vec3 X=uEye0+V*s,l=P-X;float r=length(l);l/=r;deck+=uLightCol[i].rgb*lightBeam(i,l)*(.025*exp(-uAirK.x*(r+s))/(r*r));}}
   float vq=dot(V,Q),del=-vq,D=sqrt(max(dot(Q,Q)-vq*vq,1e-4)),ap=uBeamE[i].x,ne=uBeamE[i].y;int lens=int(kind)-2;
   /* the beam, and then what spills round it: the one narrow and bright, the other wide and even, so each has places of its own */
   for(int part=0;part<2;part++){
    if(part==1&&(dip||uBeamK[i].z<=0.))break;
    vec2 w;if(part==0&&uBeamK[i].x>999.||!inCone(A,Q,V,part==1?min(uBeamK[i].w,1.5):dip?.8:pow(7.,1./uBeamK[i].y)/uBeamK[i].x,ap,uAirK.w,w))continue;
+   if(zc!=0.){if(V.z*zc>0.){if(zc>0.)w.y=min(w.y,zc/V.z);else w.x=max(w.x,zc/V.z);}else if(zc<0.)continue;if(w.y<=w.x)continue;}      // (none of it goes on through the cloud)
    /* what of it lies short of the thing the ray ends on, and what beyond */
    float a0=atan((w.x-del)/D),aw=atan((w.y-del)/D)-a0;if(S<=w.x){hid=1.;continue;}
    int n=part==1?N/2:N;float ae=min(aw,atan((S-del)/D)-a0),da=ae/float(n);vec3 got=vec3(0.);
@@ -86,7 +98,7 @@ void main(){
    vec3 L=uLightCol[i].rgb*got*(da/D);sum+=L;all+=L.g;lost+=L.g*(aw/max(ae,1e-6)-1.);
   }
  }
- o=vec4(sum*uAirK.x*3.14159*uLookLux,max(hid,smoothstep(.02,.15,lost/max(all+lost,1e-12))));
+ o=vec4((sum*uAirK.x+deck)*3.14159*uLookLux,max(hid,smoothstep(.02,.15,lost/max(all+lost,1e-12))));
 }`;
   /* the four by four averaged: where the thing it ends on has cut the light short, only with what stands as far off */
   const MEAN_FS = `#version 300 es

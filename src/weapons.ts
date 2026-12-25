@@ -162,7 +162,7 @@ const roomsFixed=(sim: any)=>{if(sim.scenario!=='house')return true;const b=sim.
    his glass (`los` below), and by day every part of that range has a top: his weapon's sight (500 m, 600 for a scout,
    800 for a marksman without kit) times the day's visibility; a hull's profile, the biggest (1.5); no grove; the light
    at a man no more than the day's (lightFactor is 1 by day); no night sight (by day it does nothing); the eye's centre
-   (senses.js: 1, its edges 0.6 and 0.35, and the dark only lowers it) or his trade optic; his glass at its strongest.
+   (senses.js: 1, its edges less, and the dark only lowers it) or his trade optic; his glass at its strongest.
    The sight batch (sight-lines.js) leaves out the pairs further apart than this, so that a battle across kilometres
    does not work out lines no look will ask for; a line asked for anyway is worked out where it is asked, as a line the
    batch has no answer for always was, so no answer changes, only where the work is done. In the dark the light at a

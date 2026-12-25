@@ -414,7 +414,8 @@
   const field = document.querySelector('#battlefield');
   if (field) field.addEventListener('pointerdown', (e     ) => {
     if (bar.classList.contains('hidden') || e.button !== 0 || typeof root.unproject !== 'function') return;
-    here = root.unproject(e.clientX, e.clientY); planAt = 0; update();
+    const p = clickPlace(e.clientX, e.clientY); if (!p) return;
+    here = p; planAt = 0; update();
   });
 
   /* Open and shut with the field tools' panel. */

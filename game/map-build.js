@@ -209,9 +209,14 @@ const MAKE     ={
 /* the stages of the ground: anything of these changes the land itself, and what stands on it must be laid again */
 S.mapGroundKinds=['hill','crater','river','trench','road','patch'];
 const LISTS=['objects','trees','foliage','zones','roads','relief','things','belts','minefields','mines','units','vehicles','buildings','squads'];
+/* (Quarters 7.424) an item that goes down through the floor: what it was laid as, all of it at once (falling-covers.ts) */
+function falls(C     ,it     ,n        ){
+ const sim=C.sim,made=sim.objects.slice(n);if(!made.length||!sim.coverFalls)return;
+ sim.coverFalls(made,it.t==='tree'?sim.trees[sim.trees.length-1]:null,it.falls);
+}
 function lay(C     ,it     ){
  const M=MAKE[it.t];if(!M)return;
- if(!C.by){M[1](C,it);return;}
+ if(!C.by){const n=C.sim.objects.length;M[1](C,it);if(it.falls>0)falls(C,it,n);return;}
  /* on the table each item's pieces are remembered, so that it can be lifted and laid again on its own */
  const s=C.sim,n     ={};for(const k of LISTS)n[k]=s[k]?s[k].length:0;const l=s.power&&s.power.lights?s.power.lights.length:0;
  M[1](C,it);
@@ -293,9 +298,12 @@ P.arenaBuild=function(spec     ){
  if(!d)return arenaBuild.call(this,spec);
  const m=S.mapClean(d),C=begin(this,m),same=m.sides[0].arms===m.sides[1].arms;
  const q={...spec,floor:m.base.how==='floor'?m.base.floor:'cell',men:[m.sides[0].men,m.sides[1].men],arms:same?m.sides[0].arms:'kit',tiers:[m.sides[0].grade,m.sides[1].grade]};
+ if(m.base.how==='floor'&&m.base.deep)q.deep=m.base.deep;
  if(m.base.how==='open')openBuild(this,C,q);else arenaBuild.call(this,q);
  if(!same)for(const u of this.units)this.arenaArm(u,m.sides[u.team].arms);
  settle(C);
+ /* (Quarters 7.424) and what lies on its floor, when everything that stands there does */
+ if(m.scatter&&this.arenaScatter)this.arenaScatter(m.scatter,this.units.filter((u     )=>!u.vehicle).length);
 };
 /* Open country of a size of its own: the arena's round with no hall round it. What the skirmish grew goes, as it does there,
    and with it whatever lay on that ground: its rivers, its snow, its fields, its wire. */
@@ -328,7 +336,7 @@ function settle(C     ){
  if(m.items.some((i     )=>MAKE[i.t]&&MAKE[i.t][0]===3)){sim.rebuildSpatial();stage(C,3,3);sim.markCrushable?.();}
  if(land||m.base.how==='open'){if(sim.layPads)sim.layPads();if(sim._sealed&&sim.sealSeats)sim.sealSeats();}
  if(m.base.how==='open'&&sim.snowLay){const B=sim.biome;if(B&&B.snowCover)while(sim.relief.length<=24)sim.relief.push({x:0,y:0,r:1,h:0});sim.snowLay();}
- sim.rebuildSpatial();if(sim.trees.length||sim.foliage.length||m.base.how==='open')sim.rebuildFoliage();
+ sim.rebuildSpatial();if(sim.trees.length||sim.foliage.length||m.base.how==='open'){sim._treeWorld=sim.objects;sim.rebuildFoliage();}
  const n0=sim.units.length+sim.vehicles.length;stage(C,4,6);
  /* (the net chosen again only where there is somebody new to be on it: who leads is picked by what each man is worth, and
     the arena picks its leaders before it has graded them) */

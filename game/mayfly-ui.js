@@ -129,8 +129,8 @@
   if (cv) cv.addEventListener('pointerdown', (e     ) => {
     if (!UI.goTo || e.button !== 0 || typeof unproject !== 'function') return;
     e.preventDefault(); e.stopImmediatePropagation();
+    const p = clickPlace(e.clientX, e.clientY); if (!p) return;
     UI.goTo = false;
-    const p = unproject(e.clientX, e.clientY);
     order('go', { x: p.x, y: p.y });
   }, true);
   /* the Laboratory's */

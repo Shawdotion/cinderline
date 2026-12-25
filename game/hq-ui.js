@@ -134,8 +134,8 @@ q('#cpPick').onclick=()=>{
 canvas.addEventListener('pointerdown',(e     )=>{
  if(!arming||e.button!==0)return;
  e.preventDefault();e.stopImmediatePropagation();
+ const p=clickPlace(e.clientX,e.clientY);if(!p){q('#cpMessage').textContent='That is the sky: choose a place on the ground.';return;}
  arming=false;q('#cpPick').classList.remove('armed');q('#cpPick').textContent='CHOOSE A NEW SITE';
- const p=unproject(e.clientX,e.clientY);
  const error=sim.hqJump?.(0,p);
  q('#cpMessage').textContent=error||'Packing up. The headquarters will set up again there.';
  refresh();

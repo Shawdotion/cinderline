@@ -51,7 +51,7 @@ ok('both hands come up in a battle with nothing loose in it', () => {
   const sim = new S(7); sim.setAutoplay(false); sim.step(1 / 30);
   const u = sim.units.find((q) => q.team === 0 && q.alive && !q.vehicle), G = sim.handsOwn(u);
   sim.things = undefined;
-  for (const s of ['L', 'R']) sim.handTo(u, s, { want: true, loc: [0.5, s === 'L' ? -0.1 : 0.1, -0.12] });
+  for (const s of ['L', 'R']) sim.handWant(u, s, { want: true, loc: [0.5, s === 'L' ? -0.1 : 0.1, -0.12] });
   for (let i = 0; i < 30; i++) { u.path = []; sim.step(1 / 30); }
   for (const X of [G.L, G.R]) assert.ok(Math.hypot(X.p[0] - X.T[0], X.p[1] - X.T[1], X.p[2] - X.T[2]) < 0.05, 'a hand short of its place');
 });

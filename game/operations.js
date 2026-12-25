@@ -1609,8 +1609,9 @@ P.sight=function(a     ,b     ){this._sightPart=null;
     vehicles the ray terminated on the target's own hull and reported the line blocked.
     Two vehicles could therefore never see each other, and no armour ever engaged armour. */
  if(this.losBlocked(source,target,a.vehicle?a:null,b)){
-  if(!b.lean||b.vehicle)return false;
-  this.leanPoint(b,target);
+  /* (Quarters 7.424) his head out past the end of what hides his chest, or over the top of it (come-up.ts headOver) */
+  if(b.vehicle||!b.lean&&!(this.headOver&&this.headOver(b)))return false;
+  if(b.lean)this.leanPoint(b,target);else this.eyeAt(b,target);
   if(this.losBlocked(source,target,a.vehicle?a:null,b))return false;
   this._sightPart=b;
  }
@@ -1837,7 +1838,9 @@ P.aimPointFor=function(u     ,target     ){
  if(area&&Math.hypot(at.x-target.x,at.y-target.y)<AIM.overReach){
   for(const up of AIM.over){const r=tryAt(g+up);if(r.ok)return{z:r.z,part:'over'};}
  }
- if(area&&Math.hypot(at.x-target.x,at.y-target.y)<AIM.coverReach)return{z:first.z,part:'cover'};
+ /* (Quarters) ...and never into what he is behind himself: a man hard against a column, with somebody thought to be on the
+    far side of it, took it for theirs and put pair after pair into it from a hand's breadth. */
+ if(area&&Math.hypot(at.x-target.x,at.y-target.y)<AIM.coverReach&&Math.hypot(at.x-muzzle.x,at.y-muzzle.y)>=AIM.muzzleClear)return{z:first.z,part:'cover'};
  return{z:null,why:Math.hypot(at.x-muzzle.x,at.y-muzzle.y)<AIM.muzzleClear?'muzzle':'covered'};
 };
 /* (7.310) A rifle that cannot hurt a vehicle is not fired at it, unless one of its crew is out of its armour where he can
@@ -1845,6 +1848,7 @@ P.aimPointFor=function(u     ,target     ){
 P.shoot=function(u     ,target     ){if(target.vehicle&&u.weapon!=='AT'&&!(this.canDefeat&&this.canDefeat(u,target))&&!(this.crewTarget&&this.crewTarget(u,target)))return;
  /* A man firing blind is not asking whether he has a shot: he cannot see (corners.js). */
  const aim=(this.blindAim&&this.blindAim(u,target))||this.aimPointFor(u,target);
+ if(aim.z==null&&(aim.why==='edge'||aim.why==='end')){u.cooldown=.08;u.intent=aim.why==='end'?'Easing out past the end of it':'Coming up over the edge of it';return;}   // (Quarters) he has a line once he is a hand's breadth higher, or further out (come-up.ts)
  if(aim.z==null){u.cooldown=.3;if(!u.vehicle)u.intent=aim.why==='muzzle'?'No line of fire from where he is':'No clear shot: nothing of him showing';
   /* (Raise 7.124) how long he has had this man in his eye and no line for a round to him (cqc.js cqbContact reads it) */
   const ns=u.noShot;if(ns&&ns.id===target.id&&this.time-ns.last<.5)ns.last=this.time;else u.noShot={id:target.id,t:this.time,last:this.time};

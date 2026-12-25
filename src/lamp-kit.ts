@@ -427,6 +427,7 @@
   function paceBy(sim: any, u: any, E: number): number {
     const F = LK.feet; return EY.tread(E, F.across) / ((u.suppression || 0) > 0.25 ? F.hurry : F.time) + (sim.indoors && sim.indoors(u) ? F.floor : F.feel);
   }
+  LK.paceBy = paceBy;      // (Borrowed light 7.425: for whoever weighs lighting his way, searchlight.ts)
   P.footPace = function (this: any, u: any): number {
     return u._tread == null || u.torch && u.lamp !== 'ir' || this.gogglesOn && this.gogglesOn(u) ? Infinity : u._tread;
   };
@@ -449,8 +450,8 @@
     if (!on() || !this._beamWho || !this._beamWho.has(v)) return 0;
     const B = S.beams, nv = !!(this.gogglesOn && !u.vehicle && this.gogglesOn(u)), gu = this.heightAt ? this.heightAt(u.x, u.y) : 0, ez = gu + (u.vehicle ? 2 : BROW[u.posture] || BROW.stand) - 0.1;
     let E = 0, D = 0;
-    for (const b of this._beams) {
-      if (b.who !== v || (b.ir && !nv)) continue;
+    for (let b = this._beamWho.get(v); b; b = b.next) {
+      if (b.ir && !nv) continue;
       const dx = u.x - b.x, dy = u.y - b.y, dz = ez - b.z, d2 = Math.max(0.25, dx * dx + dy * dy + dz * dz), d = Math.sqrt(d2), c = (dx * b.dx + dy * b.dy + dz * b.dz) / d;
       /* its beam and its spill; and its lit glass, from anywhere it can be seen at all */
       const g = b.ir || c < -0.05 ? 0 : LK.glow * b.L.lm * b.k / 6.283 * (0.3 + 0.7 * Math.max(0, c)) * DM.exp(-B.airOf(this) * d);

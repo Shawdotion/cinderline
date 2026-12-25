@@ -55,12 +55,14 @@ const TOOLS       =[
   '<label>Men <input id="sfStick" type="number" min="1" max="64" value="8"></label><label>from <input id="sfHeight" type="number" min="20" max="7600" placeholder="its own"> m up</label>'+
   '<label>Vehicle <select id="sfDropVeh">'+(AIRM&&AIRM.heavy?AIRM.heavy.classes:[]).map((c     )=>'<option value="'+c+'">'+className(c)+'</option>').join('')+'</select></label>'+
   '<label>By hand <select id="sfHandWay"><option value="line">on static lines</option><option value="halo">in free fall</option><option value="haho">opening high</option></select></label>'],
- ['LOOSE THINGS','thg',[['thing:sandbag','Sandbag'],['thing:crate','Crate'],['thing:chest','Heavy crate'],['thing:drum','Drum'],['thing:shape','A shape'],['thing:solid','A regular solid'],['thing:star','A Kepler star'],['thing:stick','A stick'],['thing:branch','A branch']],
+ ['LOOSE THINGS','thg',[['thing:sandbag','Sandbag'],['thing:crate','Crate'],['thing:chest','Heavy crate'],['thing:drum','Drum'],['thing:shape','A shape'],['thing:solid','A regular solid'],['thing:star','A Kepler star'],['thing:stick','A stick'],['thing:branch','A branch'],
+   /* (Small things in the hand) hand-props.ts: to take up, throw and juggle with, one by one or laid out on a table */
+   ['thing:ball','Juggling ball'],['thing:bottle','Beer bottle'],['thing:knife','Knife'],['thing:hatchet','Hatchet'],['thing:table:juggle','Juggling table'],['thing:table:solids','Table of solids'],['thing:table:bottles','Table of bottles'],['thing:table:knives','Table of knives'],['thing:table:mixed','Mixed table']],
   '<label>How many <input id="sfThings" type="number" min="1" max="20" value="1"></label><label>let fall from <input id="sfFall" type="number" min="0" max="500" value="0"> m</label>'],
  /* the battle's own call for fire on the point clicked (sandbox.ts adminFire): its battery, its observer, its time of flight */
  ['FIRE SUPPORT','fire',[['fire:mortar','Mortars'],['fire:gun','Guns'],['fire:air','Air strike'],['fire:illum','Illumination']],'<label><input id="sfClose" type="checkbox"> danger close</label>'],
  /* (By their own light 7.422) */
- ['LAMPS','lmp',[['searchlight','Searchlight and its man']],''],
+ ['LAMPS','lmp',[['searchlight','Searchlight and its man']],'<label>laid <select id="sfLay"><option value="">as its man sees fit</option><option value="cloud">on the cloud</option><option value="ground">along the ground</option></select></label>'],
  ['AIR DEFENCE','ad',[['rook','Rook · gun team'],['bell','Bell · missile team']],''],
  ['ON THE MAP','map',[['remove','Take off'],['gunshot','Gunshot'],['scream','Scream']],''],
  /* (Off his feet 7.78) the battle's own flight and balance, by hand */
@@ -204,7 +206,8 @@ let ours=false;
 canvas.addEventListener('pointerdown',(e     )=>{
  if(!tool||tool==='hand'||tool==='sweep'||e.button!==0||box.classList.contains('hidden'))return;
  e.preventDefault();e.stopImmediatePropagation();pointer=null;drag=null;ours=true;
- const p=unproject(e.clientX,e.clientY),team=+val('#sfTeam');
+ const p=clickPlace(e.clientX,e.clientY),team=+val('#sfTeam');
+ if(!p){note('That is the sky: click on the ground.');return;}
  let r     ;
  if(tool.indexOf('drop:')===0){
   /* (At a word 7.373) the battle's own drop, the click its drop zone: the side's airborne element, as a campaign's is
@@ -224,7 +227,7 @@ canvas.addEventListener('pointerdown',(e     )=>{
   /* said to the line, as typing it would be: its plan, its makers, its one undo */
   const where=' for '+(team?'B':'A')+' at='+p.x.toFixed(1)+','+p.y.toFixed(1);
   r=sim.spawnLineCommand(tool==='line:vehicle'?'1 '+val('#sfVeh')+where:(num('#sfMen')||8)+' '+(val('#sfGrade')?val('#sfGrade')+' ':'')+'soldiers'+where,{here:p});
- }else r=sim.adminSpawn({kind:tool,x:p.x,y:p.y,count:+val('#sfCount'),type:val('#sfKind'),car:(box.querySelector('#sfCar')       ) .checked,team});
+ }else r=sim.adminSpawn({kind:tool,x:p.x,y:p.y,count:+val('#sfCount'),type:val('#sfKind'),car:(box.querySelector('#sfCar')       ) .checked,team,lay:val('#sfLay')||undefined});
  note(r.error?'No: '+r.error:r.said+(tool.indexOf('fire:')===0?'':' Click again for another.'));
  if(r.ok&&(tool==='officer'||tool==='sergeant'||tool==='soldier'||tool==='remove'||tool==='jump'||tool.indexOf('line:')===0||tool.indexOf('drop:')===0||Simulation.airDefence?.known(tool))&&typeof rebuildRoster==='function')try{rebuildRoster();}catch(err){}
  refresh();
@@ -253,7 +256,7 @@ function holdAt(p     ){
 canvas.addEventListener('pointerdown',(e     )=>{
  if((tool!=='hand'&&tool!=='sweep')||e.button!==0||box.classList.contains('hidden')||!window.sim)return;
  e.preventDefault();e.stopImmediatePropagation();pointer=null;drag=null;ours=true;
- const p=unproject(e.clientX,e.clientY);
+ const p=clickPlace(e.clientX,e.clientY);if(!p)return;
  if(tool==='sweep'){sweepFrom=p;note('Drag across his legs, the way they are to go.');return;}
  const u=nearestMan(p,1.5)||manInAirAt(e.clientX,e.clientY);
  if(!u){note('No man within a metre and a half of that.');return;}
@@ -264,13 +267,13 @@ canvas.addEventListener('pointerdown',(e     )=>{
  handLog('took '+(u.name||'a man')+' up');
  note('Holding '+(u.name||'him')+': move to carry, the wheel lifts or lowers him, let go to drop (on the move: fling).');
 },true);
-canvas.addEventListener('pointermove',(e     )=>{if(held&&tool==='hand'){e.preventDefault();e.stopImmediatePropagation();holdAt(unproject(e.clientX,e.clientY));}},true);
+canvas.addEventListener('pointermove',(e     )=>{if(held&&tool==='hand'){e.preventDefault();e.stopImmediatePropagation();const p=clickPlace(e.clientX,e.clientY);if(p)holdAt(p);}},true);
 canvas.addEventListener('wheel',(e     )=>{if(!held||tool!=='hand')return;e.preventDefault();e.stopImmediatePropagation();
  const st=held.lift>12?Math.max(.25,held.lift*.04):.25;
  held.lift=Math.max(.3,Math.min(held.top||12,held.lift+(e.deltaY<0?st:-st)));holdAt(held.p);note('His feet '+held.lift.toFixed(2)+' m off the ground.');},{capture:true,passive:false});
 canvas.addEventListener('pointerup',(e     )=>{
  if(tool==='sweep'&&sweepFrom&&window.sim){
-  const p=unproject(e.clientX,e.clientY),dx=p.x-sweepFrom.x,dy=p.y-sweepFrom.y,mid={x:(p.x+sweepFrom.x)/2,y:(p.y+sweepFrom.y)/2};
+  const p=clickPlace(e.clientX,e.clientY)||sweepFrom,dx=p.x-sweepFrom.x,dy=p.y-sweepFrom.y,mid={x:(p.x+sweepFrom.x)/2,y:(p.y+sweepFrom.y)/2};
   const u=nearestMan(mid,1.5)||nearestMan(sweepFrom,1.5);sweepFrom=null;
   if(u&&sim.sweepLegs&&sim.sweepLegs(u,Math.hypot(dx,dy)>.2?dx:1,Math.hypot(dx,dy)>.2?dy:0)){handLog('swept '+(u.name||'a man')+"'s legs");note('Swept '+(u.name||'him')+'.');}
   else note('No man near that line to sweep.');

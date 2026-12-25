@@ -19,7 +19,8 @@ if(!SIM||!SIM.arenaLaunch||!SIM.arenaFloors)return;
 const el=(tag        ,cls         ,text         )=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
 const FL=SIM.arenaFloors,PR=SIM.arenaProblems,GR=SIM.arenaGrades,AM=SIM.arenaArms;
 const GRADE_KEYS=['untrained','recruit','regular','veteran','elite'];
-const MATCHES=['1:1','1:2','1:3','1:5','1:10','1:20','2:2','2:4','3:3','4:4','4:8','8:8','12:12'];
+const MATCHES=['1:1','1:2','1:3','1:5','1:10','1:20','2:2','2:4','3:3','4:4','5:5','4:8','8:8','12:12'];
+const FA=SIM.floorArmsModel,FM=SIM.fallModes||{};   // (Quarters 7.424: what lies on the floor, and when covers go down through it)
 const css=`
 #arScreen{position:fixed;inset:0;z-index:12000;display:none;overflow:auto;color:#e3e7ea;font:12px/1.45 var(--ui-font,system-ui);
  background-color:#15181b;background-image:linear-gradient(rgba(120,140,160,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(120,140,160,.07) 1px,transparent 1px);background-size:24px 24px}
@@ -72,6 +73,7 @@ const css=`
 #arenaTally th:nth-child(1){text-align:left}
 #arenaTally td{padding:2px 2px;border-top:1px solid var(--ui-line-soft,#dfe6e2);text-align:right;font:600 10px/1.25 var(--ui-mono,monospace)}
 #arenaTally td.nm{text-align:left;font:500 11px/1.25 var(--ui-font,system-ui);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:128px}
+#arenaTally td.nm small{display:block;margin-left:12px;font:500 9.5px/1.25 var(--ui-font,system-ui);color:var(--ui-ink-3,#71858d);overflow:hidden;text-overflow:ellipsis}
 #arenaTally tr.dn td{opacity:.42}#arenaTally tr.ht td.st{color:#b5651d}#arenaTally .ff{color:#c0392b}
 #arenaTally i.sw{display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:5px;vertical-align:middle}
 #arenaTally .ar-series{margin-top:6px;padding-top:5px;border-top:1px solid var(--ui-line-soft,#dfe6e2);font:600 10px/1.4 var(--ui-mono,monospace);color:var(--ui-ink-2,#4d626b)}
@@ -89,11 +91,15 @@ const PIECES=[
  {t:'Hold the box',l:'Two veterans hold the box in the hall; eight recruits come for it.',s:{floor:'hall',problem:'box',match:'2:8',tiers:['veteran','recruit']}},
  {t:'Run the gauntlet',l:'Four across the hall to the green line, six in the middle to stop them.',s:{floor:'hall',problem:'gauntlet',match:'4:6',tiers:['regular','regular']}},
  {t:'Section against section',l:'Eight a side in the village on the yard. Streets, windows, houses.',s:{floor:'yard',problem:'village',match:'8:8',tiers:['regular','regular']}},
- {t:'One against twenty',l:'An elite somewhere in the village on the hall; twenty recruits come looking for him.',s:{floor:'hall',problem:'village',match:'1:20',tiers:['elite','recruit']}}
+ {t:'One against twenty',l:'An elite somewhere in the village on the hall; twenty recruits come looking for him.',s:{floor:'hall',problem:'village',match:'1:20',tiers:['elite','recruit']}},
+ /* (Quarters 7.424) */
+ {t:'The quarters',l:'Trees and lit columns in two corners, sandbags and walls in the other two. Half the wood goes down through the floor while they are in it.',s:{floor:'hall',problem:'quarters',match:'8:8',tiers:['regular','regular']}},
+ {t:'The scramble',l:'Empty hands. The guns are on the floor, loaded, and there is one for each man.',s:{floor:'cell',problem:'quarters',match:'5:5',tiers:['regular','regular'],arms:'none',scatter:{per:1,mags:'in'}}},
+ {t:'Not a round in it',l:'Every man has a rifle and nothing to put in it. The magazines are somewhere on the floor, among others that will not fit it.',s:{floor:'cell',problem:'quarters',match:'5:5',tiers:['regular','regular'],arms:'rifles',scatter:{per:.5,mags:'apart'}}}
 ];
 
 let screen     =null,board     =null,rv     =null;
-const pick     ={floor:'cell',problem:'pillars',match:'1:1',tiers:['regular','regular'],arms:'rifles',lights:'on'};
+const pick     ={floor:'cell',problem:'pillars',match:'1:1',tiers:['regular','regular'],arms:'rifles',lights:'on',falls:'waves',columns:'mixed',scatter:null};
 try{Object.assign(pick,JSON.parse(localStorage.getItem('cinderline.arena')       )||{});}catch(e){}
 /* (On sight 7.395) each side's mind (mind-marks.ts): an edition of the soldiers' minds, 'new' the newest, 'before' none
    of the marks, and the marks it is fought without. So the newest mind can be put against an older one, or against
@@ -115,17 +121,20 @@ function build(){
   '<div class="ar-g">FLOOR</div><div class="ar-grid ar-floors"></div><div class="ar-g">PROBLEM, BASIC TO INTRICATE</div><div class="ar-grid ar-problems"></div>'+
   '<div class="ar-g">MATCH</div><div class="ar-chips ar-match"></div><div class="ar-g">THE SIDES</div><div class="ar-sides"></div>'+
   '<div class="ar-g">ARMS AND LIGHT</div><div class="ar-chips ar-arms"></div>'+
+  '<div class="ar-g">WEAPONS ON THE FLOOR</div><div class="ar-chips ar-lie"></div><div class="ar-more"></div>'+
+  '<div class="ar-colbox"><div class="ar-g">THE COLUMNS</div><div class="ar-chips ar-cols"></div></div>'+
+  '<div class="ar-fallbox"><div class="ar-g">COVERS GO DOWN THROUGH THE FLOOR</div><div class="ar-chips ar-falls"></div></div>'+
   '<div class="ar-foot"><div class="ar-sum"></div><button class="ar-st" title="Change it before it is fought: its walls, its doors, who is where and what they are told">ON THE SAND TABLE</button><button class="ar-go">START THE ROUND →</button></div></div>';
  document.body.append(screen);
  screen.querySelector('.ar-x').onclick=close;
  screen.querySelector('.ar-go').onclick=()=>go(Object.assign({},pick));
  /* (The sand table 7.406) this floor, problem and match laid out to be changed, or from the board the round that is on */
  const T=(window       ).CinderMaps;
- screen.querySelector('.ar-st').onclick=()=>{close();save();T.open({arena:{floor:pick.floor,problem:pick.problem,match:pick.match,tiers:pick.tiers.slice(),arms:pick.arms,lights:pick.lights},seed:1});};
+ screen.querySelector('.ar-st').onclick=()=>{close();save();T.open({arena:{floor:pick.floor,problem:pick.problem,match:pick.match,tiers:pick.tiers.slice(),arms:pick.arms,lights:pick.lights,falls:pick.falls,columns:pick.columns,scatter:pick.scatter},seed:1});};
  if(!T)screen.querySelector('.ar-st').remove();
  const pc=screen.querySelector('.ar-pieces');
  for(const p of PIECES){const b=el('button','ar-t');b.innerHTML='<i>'+FL[p.s.floor].label.toUpperCase()+' · '+PR[p.s.problem].label.toUpperCase()+' · '+vs(p.s.match)+'</i><b></b><p></p>';
-  b.querySelector('b') .textContent=p.t;b.querySelector('p') .textContent=p.l;b.onclick=()=>go(Object.assign({arms:'rifles',lights:'on'},p.s));pc.append(b);}
+  b.querySelector('b') .textContent=p.t;b.querySelector('p') .textContent=p.l;b.onclick=()=>go(Object.assign({arms:'rifles',lights:'on',falls:'waves',columns:'mixed',scatter:null},p.s));pc.append(b);}
  /* the board: clear-view.ts frames it as it frames every *Tally (one fold, one close, one drag; registering it again gave
     it a second set, the review). Its button is built once, outside the part redrawn: a button rebuilt under a press
     swallows the click */
@@ -173,14 +182,31 @@ function render(){
  const ar=screen.querySelector('.ar-arms');ar.innerHTML='';
  for(const k of Object.keys(AM)){const b=el('button','ar-c'+(pick.arms===k?' on':''),AM[k].label);b.title=AM[k].note;b.onclick=()=>{pick.arms=k;render();};ar.append(b);}
  for(const [k,l] of [['on','Lights on'],['dim','Dusk'],['off','Lights off']]){const b=el('button','ar-c'+(pick.lights===k?' on':''),l);b.onclick=()=>{pick.lights=k;render();};ar.append(b);}
- screen.querySelector('.ar-sum').textContent=F.label+' · '+PR[pick.problem].label+' · '+vs(pick.match)+' · '+GR[pick.tiers[0]].label+' against '+GR[pick.tiers[1]].label+' · '+AM[pick.arms].label+(pick.lights!=='on'?' · '+(pick.lights==='off'?'lights off':'dusk'):'');
+ /* (Quarters 7.424) weapons on the floor: how many, where their magazines are, and how much of each kind (floor-arms.ts) */
+ const li=screen.querySelector('.ar-lie'),mo=screen.querySelector('.ar-more');li.innerHTML='';mo.innerHTML='';
+ const T=FA?FA.spec(pick.scatter):null;
+ if(FA)for(const [per,l,note] of FA.steps){const b=el('button','ar-c'+((T?T.per:0)===per?' on':''),l);b.title=note;b.onclick=()=>{pick.scatter=per?{per,kinds:T?T.kinds:pick.kinds||{},mags:T?T.mags:'in'}:null;if(T)pick.kinds=T.kinds;render();};li.append(b);}
+ if(T){
+  const row=(name        )=>{const r=el('div','ar-chips');r.style.marginTop='6px';r.append(el('span','ar-mind',name));mo.append(r);return r;};
+  const mr=row('MAGAZINES');for(const k of Object.keys(FA.terms)){const b=el('button','ar-c'+(T.mags===k?' on':''),FA.terms[k].label);b.title=FA.terms[k].note;b.onclick=()=>{pick.scatter={...T,mags:k};render();};mr.append(b);}
+  const kr=row('KINDS');for(const k of FA.order){const i=Math.max(0,FA.parts.findIndex((q     )=>q[2]===T.kinds[k])),b=el('button','ar-c'+(T.kinds[k]?' on':''),FA.kinds[k].label+': '+FA.parts[i][1].toLowerCase());
+   b.title='Press for many, a few or none: '+(FA.kinds[k].guns||FA.kinds[k].things).map((id        )=>SIM.weaponProfiles[id]?SIM.weaponProfiles[id].name:SIM.meleeObjects[id]?SIM.meleeObjects[id].name:id).join(', ');
+   b.onclick=()=>{const kinds={...T.kinds,[k]:FA.parts[(i+1)%3][2]};if(FA.order.some((q        )=>kinds[q])){pick.scatter={...T,kinds};render();}};kr.append(b);}
+ }
+ /* (Quarters) how high the columns stand (arena.ts S.arenaColumns) */
+ const cb=screen.querySelector('.ar-colbox'),cc=screen.querySelector('.ar-cols'),CM=SIM.arenaColumns||{};cb.style.display=PR[pick.problem].columns&&Object.keys(CM).length?'':'none';cc.innerHTML='';
+ for(const k of Object.keys(CM)){const b=el('button','ar-c'+((pick.columns||'mixed')===k?' on':''),CM[k].label);b.title=CM[k].note;b.onclick=()=>{pick.columns=k;render();};cc.append(b);}
+ const fb=screen.querySelector('.ar-fallbox'),fc=screen.querySelector('.ar-falls');fb.style.display=PR[pick.problem].falls&&Object.keys(FM).length?'':'none';fc.innerHTML='';
+ for(const k of Object.keys(FM)){const b=el('button','ar-c'+((pick.falls||'waves')===k?' on':''),FM[k].label);b.title=FM[k].note;b.onclick=()=>{pick.falls=k;render();};fc.append(b);}
+ screen.querySelector('.ar-sum').textContent=F.label+' · '+PR[pick.problem].label+' · '+vs(pick.match)+' · '+GR[pick.tiers[0]].label+' against '+GR[pick.tiers[1]].label+' · '+AM[pick.arms].label+(T?' · '+FA.say(T):'')+(pick.lights!=='on'?' · '+(pick.lights==='off'?'lights off':'dusk'):'');
  save();
 }
 function open(){if(!screen)build();render();screen.style.display='block';}
 function close(){if(screen)screen.style.display='none';}
 function go(spec     ){
- /* copies: the screen's pick, the set piece and the launched round each keep their own grades */
- spec=Object.assign({},spec,{tiers:(spec.tiers||['regular','regular']).slice(0,2)});
+ /* copies: the screen's pick, the set piece and the launched round each keep their own grades. (Quarters 7.424) What a set piece
+    does not say is as it comes: with the last round's weapons left in the pick, the screen showed them and the round had none. */
+ spec=Object.assign({falls:'waves',columns:'mixed',scatter:null},spec,{tiers:(spec.tiers||['regular','regular']).slice(0,2)});
  close();Object.assign(pick,spec,{tiers:spec.tiers.slice()});save();
  const seed=typeof (window       ).freshSeed==='function'?(window       ).freshSeed():(Math.random()*1e9)>>>0;
  const set=SIM.arenaLaunch(spec),minds=mindsOf();if(minds)set.minds=minds;
@@ -201,7 +227,7 @@ function tick(){
  const A=s.arena,R=s.arenaRecord?s.arenaRecord():A.rec;if(!R)return;
  /* the series: every round of the same set-up the loop runs, counted once each, at its end */
  const mt=(s.minds||[]).map((m     )=>m?m.text:'new');
- const key=JSON.stringify([A.floor,A.problem,A.match,A.tiers,A.arms,A.lights,mt,A.drawn||null]);
+ const key=JSON.stringify([A.floor,A.problem,A.match,A.tiers,A.arms,A.lights,mt,A.drawn||null,s.scatter||null,A.falls||null,A.columns||null]);
  if(key!==SERIES.key){Object.assign(SERIES,{key,rounds:0,won:[0,0],drawn:0,secs:0,hits:[0,0],shots:[0,0],counted:new WeakSet()});}
  if(s.result&&!SERIES.counted.has(s)){SERIES.counted.add(s);SERIES.rounds++;
   if(A.winner===0||A.winner===1)SERIES.won[A.winner]++;else SERIES.drawn++;SERIES.secs+=A.endedAt!=null?A.endedAt:s.time;
@@ -216,7 +242,9 @@ function tick(){
   (f.hit?' · first hit: <b>'+esc(nm(f.hit.by))+'</b> at '+f.hit.t.toFixed(1)+' s':'')+'</div>';
  html+='<table><tr><th></th><th>STATE</th><th title="when he first saw one of them (s)">SAW</th><th title="his first round (s)">1ST</th><th title="rounds fired">RDS</th><th>HITS</th><th title="men he put down">DN</th></tr>';
  for(const m of men){const u=s.unitById?s.unitById(m.id):s.units[m.id],isUp=u&&up(u),hit=m.taken>0;
-  html+='<tr class="'+(isUp?(hit?'ht':''):'dn')+'"><td class="nm"><i class="sw" style="background:'+(m.team?'#d9473d':'#3d7bd9')+'"></i>'+esc(m.name)+'</td>'+
+  html+='<tr class="'+(isUp?(hit?'ht':''):'dn')+'"><td class="nm"><i class="sw" style="background:'+(m.team?'#d9473d':'#3d7bd9')+'"></i>'+esc(m.name)+
+   /* (Quarters) with weapons on the floor, what he has to fight with */
+   (s.scatter&&s.armsSay&&isUp?'<small title="what he has to fight with">'+esc(s.armsSay(u))+'</small>':'')+'</td>'+
    '<td class="st">'+(isUp?(hit?'HIT':'UP'):'DOWN')+'</td><td>'+sec(m.sightAt)+'</td><td>'+sec(m.shotAt)+'</td><td>'+m.shots+'</td><td>'+m.hits+(m.blows?'+'+m.blows+'b':'')+(m.bursts?'+'+m.bursts+'g':'')+
    /* a hit on his own side: what a test of a man's judgement should show as plainly as his hits */
    (m.ff?' <span class="ff" title="hits on his own side">'+m.ff+'ff</span>':'')+'</td><td>'+m.downs+'</td></tr>';}
@@ -380,7 +408,7 @@ if(typeof rebuildDistrict==='function'){
      hall's floors out of what it carries past the map); the district's colour is left as it was, since the kind draws the
      floor in its own colour and the picture's coarse levels carried a painted floor out to the horizon */
   /* (The hall floor) the floor's own square: with its gallery staffed the map runs on north of it, and that is apron */
-  if(GK&&GK.on){GK.rect(0,0,s.arena.L||s.map.w,s.arena.L||s.map.h,s.arena.floorKind||'sealed');GK.active=true;}
+  if(GK&&GK.on){GK.rect(0,0,s.arena.w||s.arena.L||s.map.w,s.arena.h||s.arena.L||s.map.h,s.arena.floorKind||'sealed');GK.active=true;}
  };
 }
 (window       ).CinderArena={open,close,go,pieces:PIECES,review:RV,reviewDraw,reviewTick};

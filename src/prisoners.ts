@@ -209,6 +209,8 @@ P.detailEscort=function(team: any,near: any){
   /* (From life 7.336) nor the man at the legs of a two-man carry (medical.ts: `carryingFor`): sent to search prisoners,
      he left the man at the shoulders to haul the casualty out alone, at a sixth of a walk */
   u.carryingFor==null&&
+  /* (Quarters 7.424) nor a man with empty hands, or an empty gun, whom a prisoner need not mind */
+  (!this.scatter||!this.armsOf||['gun','hand'].includes(this.armsOf(u)))&&
   (!u.downUntil||this.time>=u.downUntil)&&
   u.weapon!=='MG'&&u.weapon!=='MEDIC'&&u.weapon!=='AT'&&
   dist(u,near)<PW.escortRange);
@@ -319,7 +321,8 @@ P.resolveSurrender=function(){
   if(them-us<PW.overwhelmBy)continue;
   const over=[];
   for(const v of this.units){
-   if(v.alive&&v.team!==u.team&&!v.zombie&&!v.pw&&dist(v,u)<PW.overrunRange&&this.sight(v,u)){over.push(v);if(over.length>=PW.overrunBy)break;}
+   /* (Quarters 7.424) where men come in with nothing, only those who have found something can make him */
+   if(v.alive&&v.team!==u.team&&!v.zombie&&!v.pw&&dist(v,u)<PW.overrunRange&&(!this.scatter||!this.armsOf||this.armsOf(v))&&this.sight(v,u)){over.push(v);if(over.length>=PW.overrunBy)break;}
   }
   if(over.length<PW.overrunBy)continue;
   u.corneredDecision=true;

@@ -812,6 +812,8 @@ function menNear(cx: any,cy: any,R: any){
   const D=typeof drawnAt==='function'?drawnAt(u):u,d=Math.hypot(D.x-cx,D.y-cy);if(d>R+2)continue;
   const lying=!u.alive||u.posture==='prone'||u.incapacitated;out.push([d,D.x,D.y,lying?.95:.42,lying?1:0]);}
  for(const v of sim.vehicles||[]){if(v.editorRemoved)continue;const D=typeof drawnAt==='function'?drawnAt(v):v,d=Math.hypot(D.x-cx,D.y-cy);if(d>R+6)continue;out.push([d,D.x,D.y,Math.max(v.w||4,v.d||2)*.6,1]);}
+ /* (Small things in the hand) and under a table, a crate or a chair, and about it where men have walked: the grass stood up through the table top */
+ for(const t of sim.things||[]){if(!(t.rad>.4)||t.taken)continue;const d=Math.hypot(t.px-cx,t.py-cy);if(d>Math.min(R,30)+2)continue;if(sim.heightAt&&t.pz-sim.heightAt(t.px,t.py)>t.rad+.3)continue;out.push([d,t.px,t.py,t.rad*1.9,1]);}
  out.sort((a,b)=>a[0]-b[0]);
  let n=0;for(const m of out){if(n>=16)break;MEN.set([m[1],m[2],m[3],m[4]],n*4);n++;}
  return n;

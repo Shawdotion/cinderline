@@ -190,7 +190,7 @@ const HEADPT={x:0,y:0,z:0};
 P.headShows=function(p     ,threat     ,posture     ){
  if(!threat)return false;
  const hz=this.heightAt?(x     ,y     )=>this.heightAt(x,y):()=>0,o=this.eyeAtSpot(p,posture,threat,HEADPT),H=S.aimModel.head;
- if(posture!=='prone')o.z=hz(p.x,p.y)+(H[posture]||H.stand)*(p.id!=null&&this.bodyK?this.bodyK(p):1);
+ if(posture!=='prone')o.z=hz(p.x,p.y)+(H[posture]||H.stand)*(p.id!=null&&this.bodyK?posture!==p.posture&&this.bodyTall?this.bodyTall(p):this.bodyK(p):1);
  return !this.losBlocked({x:threat.x,y:threat.y,z:hz(threat.x,threat.y)+1.5},o,null,null);
 };
 /* The whole of him behind something: neither his chest nor his head for anybody there to shoot at. */
@@ -255,7 +255,9 @@ P.findCover=function(u     ,threat     ,want     ,opts     ){
   if(opts.forwardAtMost&&((c.x-opts.forwardAtMost.from.x)*opts.forwardAtMost.ux+(c.y-opts.forwardAtMost.from.y)*opts.forwardAtMost.uy)>opts.forwardAtMost.by)continue;
   /* `posture` asks for cover at that height: a man crawling out of a beaten zone wants anything that
      covers a man lying down. The default is a kneeling man's chest. */
-  const prot=this.protectedAt(c,threat,opts.posture);
+  let prot=this.protectedAt(c,threat,opts.posture),lying=false;
+  /* (Quarters 7.424) a low thing hides a man who lies down behind it, for less: he has to come up on his knee to shoot */
+  if(threat&&!prot&&!opts.posture&&c.o&&c.o.h<1&&u&&this.comeUpHas&&this.comeUpHas(u)&&this.protectedAt(c,threat,'prone'))prot=lying=true;
   if(threat&&!prot&&!opts.allowExposed)continue;
   const view=opts.fire?this.viewFrom(c,threat,'stand')||this.viewFrom(c,threat,'crouch')||
    !!(prot&&threat&&this.leanView&&this.leanView(c,threat,'crouch',0)):true;
@@ -266,7 +268,7 @@ P.findCover=function(u     ,threat     ,want     ,opts     ){
   let stuff=0;
   if(!byBelief)stuff=c.o&&c.o.material==='wood'?2*lever:0;
   else if(threat&&prot){if(!belief)belief=coverBelief(this,u,threat);stuff=8*lever*believedLeak(this,c,threat,opts.posture,belief);}
-  const s=dist(c,want)*.8+dist(c,u)*.25+(prot?0:8*lever)-(deep?2.5*lever:0)+(opts.fire&&!view?9/lever:0)+stuff+(this.positionCost?this.positionCost(c,u,{prot,view,deep,threat,opts}):this.lightCost?this.lightCost(c,u):0);
+  const s=dist(c,want)*.8+dist(c,u)*.25+(prot?0:8*lever)+(lying?S.comeUpModel.lyingCosts*lever:0)-(deep?2.5*lever:0)+(opts.fire&&!view?9/lever:0)+stuff+(this.positionCost?this.positionCost(c,u,{prot,view,deep,threat,opts}):this.lightCost?this.lightCost(c,u):0);
   if(s<score){score=s;best=c.fine?{x:c.x,y:c.y,prot,view,id:c.o?.id??null,fine:true}:{x:Math.round(c.x),y:Math.round(c.y),prot,view,id:c.o?.id??null};}
  }
  return best;

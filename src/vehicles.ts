@@ -208,7 +208,7 @@ P.vehicleClass=function(v: any){return CLASSES[v?.vehicleClass]||CLASSES.carrier
    vehicles; a name missing here still works, only slower. `speedCap` is left out: a tow that ends deletes it. */
 const VSHAPE=S.vehicleShape=S.vehicleShape||{on:true,later:[]};
 VSHAPE.later.push(...`
- _bkSk _bkSkT riderOff traffic civilian _tHint lamps evac flatOut weaponId reserveRounds burstRemaining aimReady reloadUntil ammo nature loadout droneEW _cc _track reportAt watchAt watch
+ _bkSk _bkSkT riderOff traffic civilian _tHint lamps rear pedalAt lampTill evac flatOut weaponId reserveRounds burstRemaining aimReady reloadUntil ammo nature loadout droneEW _cc _track reportAt watchAt watch
  threatAt nextPlan home job siteWhy siteWhyAt siteLog task siteKey siteSince upSince blindSince siteLook siteAt siteNote
  hideAt _siteRoute faceTo fireHold intent _wb _dice lastPerception gunTarget _grove _ch pitch roll chq chw chk cht chd
  _driven _dv speedNow speedSigned reversing blockedBy waitSince pushing _3pt _faceStill _facing ctl abandonAt turretSlew

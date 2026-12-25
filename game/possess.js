@@ -44,6 +44,8 @@ P.possess=function(u     ){
 };
 P.release=function(u     ){
  if(!u||!u.possessed)return;
+ /* (Small things in the hand) his hands are the battle's again: left his own, his rifle hung on its sling for good */
+ if(u.ownHands&&this.handsOwn)this.handsOwn(u,false);
  u.possessed=false;
  const w=u._was||{};
  u.manual=!!w.manual;u.roe=w.roe||'free';u.stanceOrder=w.stanceOrder||'auto';u.paceOrder=w.paceOrder||'auto';
@@ -72,6 +74,8 @@ P.playerMove=function(u     ,dx     ,dy     ,pace     ){
  if(!u||!u.possessed||!u.alive||u.incapacitated)return;
  const l=Math.hypot(dx,dy);
  u.ctrl.pace=pace||'walk';u.ctrl.moving=l>.01;
+ /* (Small things in the hand) on his way to something a hand was sent for, a step or two off (hand-play.ts wayTo): his own legs, till the player moves him */
+ {const q=u.ownHands&&u.ownHands.play,w=q&&q.way;if(w){if(l<.01){u.path=[{x:w.x,y:w.y}];return;}w.off=true;}}
  if(l<.01){u.path=[];return;}
  const ux=dx/l,uy=dy/l;
  /* Up to what is in the way, then along it. The legs are sent a step ahead, and nearer when that is in a wall, a desk or
@@ -166,6 +170,11 @@ P.playerFire=function(u     ,at     ,opts     ){
  const w=this.ensureWeapon?this.ensureWeapon(u):null;
  /* A man walking round the base has left his rifle in the rack (places.js). */
  if(!w||w.unarmed||u.routine&&u.routine.unarmed)return{fired:false,why:'nothing to fire'};
+ /* (Quarters) nor has one whose gun is on the ground, or who came in with none: there is nothing in his hands to click */
+ if(u.kit&&(u.activeSlot==='secondary'?u.kit.pistolDown:u.kit.longDown)!=null)return{fired:false,why:'nothing in his hands to fire'};
+ /* (Small things in the hand) his gun on its sling, on his back or in its holster, and his hands on something else or on nothing: it comes up
+    first, and he fires then (hands.ts handsGate) */
+ if(u._handsHeld&&!u.hands&&this.handsGate&&S.handlingModel&&S.handlingModel.on===true&&(u.activeSlot==='secondary'?u._handsHeld.pistol==='holster':u._handsHeld.long==='hang'||u._handsHeld.long==='back')&&this.handsGate(u))return{fired:false,why:'cycling'};
  if(u.stoppage)return{fired:false,why:u.stoppage.broken?'his weapon is out of action':'stoppage: '+u.stoppage.name};
  if(this.time<(u.reloadUntil||0))return{fired:false,why:'reloading'};
  if(u.rounds<=0)return{fired:false,why:'empty',click:true};

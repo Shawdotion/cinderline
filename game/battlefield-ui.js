@@ -57,6 +57,14 @@ unproject=function(x     ,y     ){
  const hit=sightHit(s,x,y,k,top,bot);
  return hit?{x:hit.x,y:hit.y}:flatUnproject(x,y);
 };
+/* (Small things in the hand) What a click is at, for whatever sets a thing or sends somebody there: the ground under it on the map (unproject), or, in
+   a man's own eyes, what he sees there (gl-world.ts POV.placeAt); with the mouse taken, what he looks at. null: the sky. Through his eyes it had been
+   the map camera's place, and a table he was to have before him was set up 190 m away */
+window.clickPlace=function(x        ,y        ){
+ const V=window.CinderGL&&CinderGL.active&&CinderGL.pov;
+ if(!V||!V.on||!V.placeAt)return unproject(x,y);
+ return document.pointerLockElement?V.placeAt(W/2,H/2):V.placeAt(x,y);
+};
 effects=function(){absoluteHeight=true;try{oldEffects();}finally{absoluteHeight=false;}};
 const reliefCanvas=document.createElement('canvas');let reliefKey='';
 function drawRelief(){// Small textured patches follow the sampled surface; contour shading makes slopes readable.

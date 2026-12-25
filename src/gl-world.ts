@@ -342,6 +342,17 @@ const TRI=new (TriBuffer as any)(),RSV: any={f:null,u:null,i:0};   // (Carriers 
    shadow: the sun's and the flash's maps are drawn from the solid triangles alone. Written in the frame's submit
    (API.veil); passes of other files draw theirs in the scene's 'veil' stage, right after these. */
 const VEIL=new (TriBuffer as any)();
+/* (Small things in the hand) THE GLASS of what can be picked up (gl-things.ts: a bottle, its pieces). Seen through, it writes its depth as the
+   solid triangles do and goes into the shadows' maps with them, but it is drawn after everything solid, the men's skins among them: drawn
+   with the others, as it was, whatever came later and stood behind a bottle, a hand's fingers first, was hidden by it as by a stone.
+   paneFor: the picture it was written for; paneSent: the one the card holds */
+const PANE=new (TriBuffer as any)();
+let paneFor=-1,paneSent=-1;
+function paneDraw(){
+ if(paneFor!==frameNo||!PANE.n)return;
+ if(paneSent!==frameNo){PANE.upload();paneSent=frameNo;}
+ gl.bindVertexArray(PANE.vao);PANE.draw();
+}
 /* (Through the blades 7.193) the battle's time this picture stands for (s): from one picture to the next as drawn; while
    the battle stands still, the last picture's (rotor-look.ts STILL until one has moved) */
 let EXPO=1/60;
@@ -747,7 +758,10 @@ const LOOK: any={tower:0,slab:1,curb:1,frame:2,grid:3,
  /* (The arena 7.189) the training hall's (arena.ts): a wall of panels with its strip white, blue or red, the floor, a barricade */
  panel:4,floor:5,panelBlue:6,panelRed:7,barrier:8,lamp:9,
  /* (The hall floor) bonded steel plate */
- steel:10};
+ steel:10,
+ /* (Quarters 7.424) the arena olive's stem (arena-tree.ts): its timber, the line of light at its neck, the dark joint round
+    its foot; and the flush plate over what has gone down through the floor */
+ timber:11,neckline:12,joint:13,plate:14};
 /* (The Old Coast 7.0, K) the fabric of a raised window's walls and banks where they are not masonry (o.fabric, EST
    colours): cob (torchis) under limewash, oak, the earth of a hedge bank under its grass */
 const FABRIC: any={cob:'#cdb98f',timber:'#6e543c',bank:'#6c6a47'};
@@ -811,7 +825,106 @@ function drawSprung(){
   }
  }
 }
+/* ---- (Quarters 7.424) a cover on its way down through the floor (falling-covers.ts) ------------------------------------
+   The battle lists what is going, with the moment it was let go (sim.sinking), and lowers its boxes ten times a second. The
+   page draws it by the battle's own law at the moment it draws, so it goes down smoothly: from its first moment to its last
+   its square is built without it, and its parts, as its square had them when it stood, are drawn x metres down, the floor
+   hiding what is under it. A tree's crown shuts first (arena-tree.ts) and its hole closes behind it as it narrows. Once it
+   is gone (o.sunk) its square is built again with a flush plate in its place.
+   SINK.ids the structures on their way, each {o, h, z: as it stood, r: the battle's record, F/U: its vertices, n}; trees the
+   trees' numbers; cap while parts are being written. */
+const SINK: any={ids:new Map(),trees:new Set(),key:'',sim:null,cap:false};
+const AT=(window as any).CinderArenaTree||null;
+function sinkFrame(){
+ const L=sim.sinking,key=L&&L.length?L.map((r: any)=>r.n).join():'';
+ if(key===SINK.key&&SINK.sim===sim)return;
+ const O=sim.objects,was=SINK.sim===sim?SINK.ids:new Map(),now=new Map(),S=SQS,mark=(o: any)=>{if(o&&S.dirty)S.dirty[sqOf(o.x,o.y)]=1;};
+ SINK.trees=new Set();
+ if(L)for(const r of L){
+  r.ids.forEach((id: any,i: number)=>{const o=O[id];if(!o)return;const e=was.get(id);now.set(id,e&&e.r.n===r.n?(e.r=r,e):{o,h:r.h[i],z:r.z[i],r,F:null,U:null,n:0});if(!e)mark(o);});
+  if(r.tree!=null)SINK.trees.add(r.tree);
+ }
+ for(const [id,e] of was)if(!now.has(id))mark(e.o);
+ SINK.ids=now;SINK.key=key;SINK.sim=sim;
+}
+/* how far down it is at the moment drawn, and how far shut its crown */
+function sinkDown(r: any){const t=dT()-r.at,S=CinderSim.Simulation;return Math.min(r.H,Math.max(0,S.coverDrop(t-(r.fold||0))));}
+/* (gore-fx.ts) how far down a structure's marks have gone with it */
+GL.sunkBy=(o: any)=>{const e=SINK.ids.size&&o?SINK.ids.get(o.id):null;return e?sinkDown(e.r):0;};
+Object.defineProperty(GL,'sinking',{get:()=>SINK.ids.size>0});
+/* its parts as its square had them when it stood, once. An arena wall's surface is laid by its height over the floor
+   (gl-core.ts arenaSurface): one on its way down is marked to be laid by its own height, so its strip goes down with it. */
+function sinkParts(e: any){
+ const o=e.o,h=o.h,z=o.z,wb=o._wb,m0=MN;
+ SINK.cap=true;o.h=e.h;o.z=e.z;o._wb=undefined;
+ try{buildObject(o,pal(),false);buildObject(o,pal(),true);}finally{SINK.cap=false;o.h=h;o.z=z;o._wb=wb;}
+ e.n=MN-m0;e.U=new Uint32Array(MU.buffer,m0*40,e.n*10).slice();e.F=new Float32Array(e.U.buffer);MN=m0;
+ for(let i=0;i<e.n;i++){const a=i*10,m=e.U[a+9],k=(m>>>16)&255;if((m&255)===7&&k>3&&k<11){e.U[a+9]=(m&0xff00ffff)|((k+100)<<16);e.F[a+7]=e.F[a+2];}}
+}
+function drawSinking(){
+ if(!SINK.ids.size)return;
+ for(const e of SINK.ids.values()){
+  if(!(e.o.hp>0)||e.o.editorRemoved)continue;
+  if(!e.F)sinkParts(e);
+  const n=e.n;if(!n)continue;
+  const x=sinkDown(e.r),b=TRI.reserve(n),TF=TRI.f,TU=TRI.u,F=e.F,U=e.U;
+  TU.set(U,b*10);
+  for(let i=0;i<n;i++)TF[(b+i)*10+2]=F[i*10+2]-x;
+ }
+ for(const id of SINK.trees){
+  const t=sim.trees&&sim.trees[id],r=sim.sinking&&sim.sinking.find((q: any)=>q.tree===id);if(!t||!r||!inView(t.x,t.y,t.crownR+2))continue;
+  const g=hAt(t.x,t.y),x=sinkDown(r),own=AT&&AT.is(t.kind),f=own&&r.fold>0?AT.fold(dT()-r.at,r.fold):0;
+  if(own){
+   /* its hole, and the plate drawn in round it as it narrows */
+   const D=AT.dims[t.kind],q=Math.max(0,(x-D.zs)/Math.max(.1,r.H-D.zs)),hole=col('#08090a'),plate=col('#9da2a7');
+   plateRing(t.x,t.y,g+.004,0,D.hole,hole,matWord(7,0,LOOK.joint));
+   if(q>0)plateRing(t.x,t.y,g+.006,D.hole*Math.pow(1-Math.min(1,q),.6),D.hole,plate,matWord(7,0,LOOK.plate));
+   arenaCrown(t,g,f,x,B.seg,B.disc);
+  }
+ }
+}
+/* a flat ring on the floor, this frame's */
+function plateRing(x: any,y: any,z: any,r0: any,r1: any,c: any,m: any){
+ const N=32;
+ for(let i=0;i<N;i++){
+  const a=i/N*6.283185,b=(i+1)/N*6.283185,ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b),P=(r: number,cc: number,ss: number)=>TRI.vertN(x+cc*r,y+ss*r,z,0,0,1,c,m,cc*r,ss*r);
+  P(r0,ca,sa);P(r1,ca,sa);P(r1,cb,sb);if(r0>1e-3){P(r0,ca,sa);P(r1,cb,sb);P(r0,cb,sb);}
+ }
+}
+/* what has gone: a plate, flush with the floor, the shape of the hole */
+function sunkPlate(o: any){
+ const g=hAt(o.x,o.y),c=col('#9da2a7'),m=matWord(7,0,LOOK.plate),t=o.fixture==='tree'&&sim.trees?sim.trees[o.treeId]:null;
+ if(t){
+  const R=AT&&AT.is(t.kind)?AT.dims[t.kind].hole:o.w*.6,N=32;
+  for(let i=0;i<N;i++){const a=i/N*6.283185,b=(i+1)/N*6.283185;mtri([o.x,o.y,g+.006,0,0],[o.x+Math.cos(a)*R,o.y+Math.sin(a)*R,g+.006,Math.cos(a)*R,Math.sin(a)*R],[o.x+Math.cos(b)*R,o.y+Math.sin(b)*R,g+.006,Math.cos(b)*R,Math.sin(b)*R],[0,0,1],c,m);}
+  return;
+ }
+ const x0=o.x-o.w/2,x1=o.x+o.w/2,y0=o.y-o.d/2,y1=o.y+o.d/2,z=g+.006;
+ mquad([x0,y0,z],[x1,y0,z],[x1,y1,z],[x0,y1,z],[0,0,1],c,m);
+}
+/* the arena olive's stem, with the structures, being one; the ordinary trees' stems go with their crowns (staticTree) */
+function arenaStem(o: any){
+ const t=sim.trees&&sim.trees[o.treeId];if(!t||!AT||!AT.is(t.kind)||!(o.hp>0))return;
+ const g=hAt(t.x,t.y),c=col(AT.timber),M=[LOOK.timber,LOOK.neckline,LOOK.joint].map((k: number)=>matWord(7,0,k));
+ AT.stem(t.kind,(x: number,y: number,z: number,nx: number,ny: number,nz: number,u: number,v: number,k: number)=>mvert(t.x+x,t.y+y,g+z,nx,ny,nz,u,v,c,M[k]));
+}
+/* its boughs and its leaf, f shut and x metres down: into the squares' batches where it stands, the frame's own where it moves */
+function arenaCrown(t: any,g: any,f: any,down: any,segs: any,discs: any){
+ const c=col(AT.timber),fl=SEG_SHADED|SEG_ROUND,D=AT.crown(t.kind,f),zc=(D.z0+D.z1)/2,hz=Math.max(.2,(D.z1-D.z0)/2),F=t.crown!=null&&sim.foliage?sim.foliage[t.crown]:null;
+ AT.limbs(t.kind,t.seed,f,(x0: number,y0: number,z0: number,x1: number,y1: number,z1: number,a: number,b: number)=>{
+  if(Math.max(z0,z1)>down)seg(t.x+x0,t.y+y0,g+z0-down,t.x+x1,t.y+y1,g+z1-down,a,.6,c,taperF(fl,a,b),segs);});
+ if(!t.inLeaf||!(t.crownR>0)||F&&F.gone)return;
+ const open=.12+Math.max(0,.6-(F?F.density:t.leaf))*.6;
+ AT.clumps(t.kind,t.seed,f,(x: number,y: number,z: number,r: number,i: number)=>{
+  if(z+r*.3<down)return;
+  const o=Math.hypot(x,y),sh=clumpShade(x,y,Math.max(-1,Math.min(1,(z-zc)/hz)),D.r,Math.max(0,1-o/D.r),tr(t,180+i));
+  leafClump(t.x+x,t.y+y,g+z-down,r,leafCol(t,sh),.85,(t.seed|0)+i*13,open,discs,false,t.crown);});
+}
 function buildObject0(o: any,P: any,tallPass: any,cutH: any){
+ /* (Quarters 7.424) going down through the floor: drawn each frame where it is (drawSinking); gone: the plate over it */
+ if(SINK.ids.size&&!SINK.cap&&SINK.ids.has(o.id))return;
+ if(o.sunk){if(!tallPass&&!(cutH>0))sunkPlate(o);return;}
+ if(o.fixture==='tree'){if(AT&&!tallPass&&!(cutH>0))arenaStem(o);return;}
  /* Trees, their stumps and the logs they leave are drawn as trees (glTrees), not as boxes (a log with no tree is a shape). */
  if(o.fixture==='tree'||o.fixture==='log'&&o.treeId!=null||o.fixture==='stump')return;
  if(o.fixture==='searchlight'&&GL.lampMounts)return;   // (By their own light 7.422) drawn as what it is (lamp-draw.ts)
@@ -2185,10 +2298,12 @@ function sqHash(s: any){
  let h=(L.length*7919)|0;
  for(let k=0;k<L.length;k++){const o=O[L[k]];
   if(o.pane)continue;   // (Glass and windows) drawn each frame, not baked: a pane broken builds nothing again
+  if(SINK.ids.size&&SINK.ids.has(o.id)){h=(Math.imul(h,31)+37)|0;continue;}   // (Quarters 7.424) nor one on its way down
   h=(Math.imul(h,31)+(o.hp>0?1:2)+(o.editorRemoved?4:0)+(o.wreck?8:0)+(o.burnt?16:0)+Math.round(o.x*10)*3+Math.round(o.y*10)*5+Math.round(o.w*10)*7+Math.round(o.d*10)*17+Math.round((o.yaw||0)*1000)*19+Math.round(o.h*10)*11+Math.round((o.z||0)*10)*13)|0;}
  const Tl=S.trees![s],T=sim.trees,F=sim.foliage;
  if(T)for(let k=0;k<Tl.length;k++){const t=T[Tl[k]];
   if(t.removed)h=(Math.imul(h,31)+29)|0;
+  if(SINK.trees.size&&SINK.trees.has(t.id))h=(Math.imul(h,31)+41)|0;
   if(t.felled&&!treeFalling(t)){
    h=(Math.imul(h,31)+17)|0;
    const c=t.crown!=null&&F?F[t.crown]:null;
@@ -2728,7 +2843,7 @@ function tilesFrame(){
  const look=(POV.on?'eye':'map')+(shown('canopy')?1:0);
  S.stats.checked=0;S.stats.runs=0;
  if(!S.ready||S.sim!==sim||ST.sig!==world||!sqSameRefs()){SPRUNG.out.clear();sqWhole(world,look);S.stats.ms=performance.now()-t0;return;}
- sprungFrame();
+ sprungFrame();sinkFrame();
  if(look!==S.look)sqLook(look);
  sqGrowth();
  S.stats.visible=sqVisible();
@@ -2853,7 +2968,7 @@ const LEAF: any={
    the eye and a man, not by drawing every wood as a haze. The canopy turned down (the display's switch) is the old haze. */
 function leafCol(t: any,shade: any){
  const key=(sim.biome&&sim.biome.key)||'winter',set=LEAF[key]||LEAF.winter;
- let base=set[t.kind]||set.broadleaf;
+ let base=AT&&AT.is(t.kind)?AT.leaf:set[t.kind]||set.broadleaf;
  /* (Living ground) the date's colour, tree by tree: in September and October a birch goes yellow, a broadleaf yellow,
     orange or russet, each in its own time (ground-life.js leafColour); otherwise the biome's green as before */
  const LV=window.CinderLiving;if(LV&&LV.leafColour)base=LV.leafColour(t,base);
@@ -2927,8 +3042,12 @@ function crownsBind(u: any){
 }
 /* Where the light comes from on the ground's plane: SUN is the way shadows are thrown, so the lit side of a crown is the
    other way. A clump's shade: lighter up the crown and on the sun's side, darker underneath and in toward the stem. */
+/* (Borrowed light 7.425) by the way to the sun, not by the length of a shadow: SUN is as long as a shadow is (one over the tangent of
+   the sun's height), and on a night with neither sun nor moon up it stood at 115, so half of every crown was painted white and half
+   black, which nobody saw until a light came on them. */
+const sunSide=(x: any,y: any)=>-(x*SUN.x+y*SUN.y)/Math.max(1,Math.hypot(SUN.x,SUN.y));
 function clumpShade(ox: any,oy: any,up: any,R: any,inner: any,jit: any){
- const side=R>0?-(ox*SUN.x+oy*SUN.y)/R:0;
+ const side=R>0?sunSide(ox,oy)/R:0;
  return Math.max(.42,(.74+.17*up+.13*side+.1*(jit-.5))*(1-.16*inner));
 }
 /* A branch and what grows from it, by recursion: from (x,y,z) along the unit (dx,dy,dz) for len metres, w wide; then two
@@ -2955,10 +3074,10 @@ function branchOut(t: any,x: any,y: any,z: any,dx: any,dy: any,dz: any,len: any,
  }
 }
 function staticTree(t: any,P: any){
- if(treeFalling(t)||t.removed)return;
+ if(treeFalling(t)||t.removed||SINK.trees.size&&SINK.trees.has(t.id))return;
  const g=hAt(t.x,t.y);
  const snow=(sim.biome&&sim.biome.key)==='winter';
- const bark=t.kind==='birch'?TREE_COL.birch:t.kind==='dead'?(t.burnt?TREE_COL.charred:TREE_COL.dead):TREE_COL.bark;
+ const own=AT&&AT.is(t.kind),bark=own?col(AT.timber):t.kind==='birch'?TREE_COL.birch:t.kind==='dead'?(t.burnt?TREE_COL.charred:TREE_COL.dead):TREE_COL.bark;
  const S_=SEG_SHADED|SEG_ROUND;
  if(t.felled){
   /* The stump, cut raw on top; the trunk along the ground; the crown at its end. */
@@ -2982,6 +3101,8 @@ function staticTree(t: any,P: any){
   }
   return;
  }
+ /* (Quarters 7.424) the arena's own olive (arena-tree.ts): its crown; its stem is drawn with the structures (arenaStem) */
+ if(own){arenaCrown(t,g,0,0,B.segStatic,B.discStatic);return;}
  const h=t.h;
  /* Shores 5.9: a coconut palm. A bare stem, leaning and bending a little as it goes up, and a head of long fronds
     arching out from the top and drooping at their ends; a cluster of nuts under them. */
@@ -3160,7 +3281,7 @@ function glFallingTree(t: any){
  if(!inView(t.x,t.y,t.h))return;
  const p=Math.min(1,(sim.time-t.felledAt)/FALL_TIME),th=Math.PI/2*p*p;   // it goes slowly, then all at once
  const a=t.fellAngle||0,c=Math.cos(a),s=Math.sin(a),g=hAt(t.x,t.y);
- const bark=t.kind==='birch'?TREE_COL.birch:t.kind==='dead'?TREE_COL.dead:TREE_COL.bark;
+ const bark=AT&&AT.is(t.kind)?col(AT.timber):t.kind==='birch'?TREE_COL.birch:t.kind==='dead'?TREE_COL.dead:TREE_COL.bark;
  const L=t.h*.95,tx=t.x+c*Math.sin(th)*L,ty=t.y+s*Math.sin(th)*L,tz=g+Math.cos(th)*L+.3*Math.sin(th);
  seg(t.x,t.y,g+.3,tx,ty,tz,Math.max(.1,t.d*.9),1.2,bark,SEG_SHADED|SEG_ROUND);
  if(t.inLeaf&&t.crownR>0){
@@ -3234,7 +3355,7 @@ function staticHedge(o: any,P: any){
  const topAt=(w: any)=>H*(.97+.05*Math.sin(w/1.3)+.04*Math.sin(w/.47+1.7))-(cropNoise(w*.31,id&7)>.8?H*.08:0);
  const step=Math.max(.4,T*.45),n=Math.max(1,Math.round(L/step));
  const rows=Math.max(1,Math.round(H/(T*.95)));
- const lightSide=-(vx*SUN.x+vy*SUN.y);   // which face the sun is on (+1: the +v face)
+ const lightSide=sunSide(vx,vy);   // which face the sun is on (+1: the +v face)
  for(let i=0;i<n;i++){
   const s=(i+.5)*L/n+(rn(10+i)-.5)*step*.4,x=x0+ux*s,y=y0+uy*s,tz=topAt(along?x:y);
   /* the faces, row on row up from the bank, dark at its foot; their clumps bulge a little past the box, as leaf does */
@@ -3658,7 +3779,7 @@ function povUnitEye(u: any){
   const c=POV.ctrl.cam;
   e.x=c.x;e.y=c.y;e.z=c.z;
   POV.hideSelf=true;
-  return{yaw:c.yaw,pitch:c.pitch,roll:c.roll||0,fovY:povMeleeOpen(u)?Math.max(1.4,c.fov||1.02):c.fov||1.02,control:true,watched:!POV.control};
+  return{yaw:c.yaw,pitch:c.pitch,roll:c.roll||0,fovY:povMeleeOpen(u)?Math.max(1.4,c.fov||1.02):c.fov||1.02,control:true,watched:!POV.control,low:c.low};
  }
  let want=dHead(u)??u.angle??0;
  let wantP=u.posture==='prone'?-.02:-.07;
@@ -4040,9 +4161,10 @@ function povCamera(){
  /* (On the boom 7.311) a camera on a boom has the drag and the wheel in its place already (povChaseBoom): it looks through
     its pivot, and its picture is not narrowed by the wheel */
  const free=(!look.control||look.watched)&&!look.orbit;
- /* A camera under a drone looks straight down; an eye does not. */
+ /* A camera under a drone looks straight down; an eye does not. (Small things in the hand) Bent over what lies at his own feet it does,
+    and on past straight down, back between them: look.low is how far (hand-page.ts camera; the picture is made of sines and cosines) */
  const lim=look.drone?1.56:1.3;
- const yaw=look.yaw+(free?POV.yawOff:0),pitch=Math.max(-lim,Math.min(lim,look.pitch+(free?POV.pitchOff:0)));
+ const yaw=look.yaw+(free?POV.yawOff:0),pitch=Math.max(-(look.low||lim),Math.min(lim,look.pitch+(free?POV.pitchOff:0)));
  const fovY=(look.fovY||1)/(free?POV.zoom:1);
  const aspect=glCanvas.width/Math.max(1,glCanvas.height);
  POV.cam={yaw,pitch,roll:look.roll||0,fovY,aspect};
@@ -4245,11 +4367,15 @@ const HANDCOL={glove:'#3d382f',gloveTan:'#7d6c50',sleeveBlue:'#55665c',sleeveRed
 /* Whose hands these are: a man's gloves, sleeves and cuffs in his side's colours, both on the gun; a frame's its own metal,
    and only the arms it still has working (machines-fx.js viewArms): a hand machines.js has taken off, or an arm hanging
    slack, is not on the gun. */
-const MAN_ARMS: any=[null,null];
+const MAN_ARMS=new WeakMap<any,any>();
 function vmArms(u: any){
  if(u.mech&&GL.mech&&GL.mech.viewArms)return GL.mech.viewArms(u);
- const t=u.team?1:0;
- return MAN_ARMS[t]||(MAN_ARMS[t]={glove:vmCol(t?HANDCOL.gloveTan:HANDCOL.glove),sleeve:vmCol(t?HANDCOL.sleeveRed:HANDCOL.sleeveBlue),cuff:vmCol(HANDCOL.cuff),l:true,r:true});
+ /* (Small things in the hand) his sleeves are his jacket's, in its own cloth and print, as everybody else sees them on him (dressOf): his arms had been one plain
+    green for a side and one plain grey for the other, whatever he wore. d: the dress they were made from */
+ const t=u.team?1:0,d=dressOf(u,false),A=MAN_ARMS.get(u);if(A&&A.d===d)return A;
+ const B={d,glove:d.glove!=null?d.glove:vmCol(t?HANDCOL.gloveTan:HANDCOL.glove),sleeve:d.jacket!=null?d.jacket:vmCol(t?HANDCOL.sleeveRed:HANDCOL.sleeveBlue),cuff:d.jacket!=null?C.shadePacked(d.jacket,.84):vmCol(HANDCOL.cuff),
+  pat:d.camoJ||0,seed:((buildOf(u).seed*37)&255)/255,l:true,r:true};
+ MAN_ARMS.set(u,B);return B;
 }
 /* How blurred a rear sight near the eye is (Living 2 FPS). An eye focused at f sees a point at d as a circle p|1/d - 1/f|
    radians across (p the pupil); in the sight's plane, at d, that is p|1 - d/f| metres, half of it the radius. In the
@@ -4278,12 +4404,19 @@ function drawPlayerWeapon(u: any){
  if(!C||!C.wf||!V){povOwnWeapon(u);return;}
  /* (Each hand) his hands his own (1): his weapon slung, his two hands where the battle has them (grips.ts), each on its
     own arm, open or closed round what it holds; a grenade (4) in his right hand */
- const OW=POV.own;
- if(OW&&(OW.slot==='hands'||OW.slot==='kit')){
+ /* (Small things in the hand) on the way from the one to the other (pov-control.ts gunParts): each hand its own until it is on the gun, and the gun with the
+    hand that is on it, or with none as it swings down on its sling */
+ const OW=POV.own,part=C.part;
+ const free=(w: any)=>w==='own'||w==='act';
+ if(part&&!part.gun&&!free(part.L)&&!free(part.R))return;
+ if(OW&&(OW.slot==='hands'||OW.slot==='kit')||part&&(free(part.L)||free(part.R))){
   VM=true;
   try{
    const arms=vmArms(u),G=u.ownHands,LH=GL.lampHand?GL.lampHand(u,C,null,null):null;   // (By their own light 7.422) a torch in the left one (lamp-draw.ts)
    for(const side of ['L','R']){
+    if(part&&OW.slot!=='kit'&&!free(part[side]))continue;
+    /* as he changes his guns: where the battle's strokes have it, the right one closing on the grip it makes for */
+    if(part&&OW.slot!=='kit'&&part[side]==='act'){const w=part.at[side],q=part.big&&part.big[side],K=q?holdOf(q.t,w,armIK(u,C,w,side==='L'?-1:1).s,side,C.bodyF||0,q.open):null;ownHand(u,C,w,side==='L'?-1:1,false,side==='R'||part.k[side]>.4,arms.glove,arms.sleeve,arms.cuff,K||(part.on&&part.on[side]?'fist':side==='R'||part.k[side]>.4?'open':'slack'));continue;}
     const X=G?(side==='L'?G.L:G.R):null,sg=side==='L'?-1:1;
     let H=X&&X.p,closed=!!(X&&X.t),open=!!(X&&X.want&&!X.t);
     if(side==='L'&&LH&&!closed){lampFist(u,C,LH,arms.glove,arms.sleeve,arms.cuff);continue;}
@@ -4293,13 +4426,15 @@ function drawPlayerWeapon(u: any){
      const f=OW.slot==='kit'&&side==='R'?.42:.3,r=sg*(OW.slot==='kit'&&side==='R'?.16:.2),up=OW.slot==='kit'&&side==='R'?-.24:-.55;
      H=[cam.x+cy*cp*f-sy*r-sp*cy*up,cam.y+sy*cp*f+cy*r-sp*sy*up,cam.z+sp*f+cp*up];closed=side==='R'&&OW.slot==='kit';open=false;
     }
-    ownHand(u,C,H,sg,closed,open,arms.glove,arms.sleeve,arms.cuff);
+    ownHand(u,C,OW.slot==='kit'&&side==='R'&&(window as any).CinderHandMesh?[H[0],H[1],H[2]+.035]:H,sg,closed,open,arms.glove,arms.sleeve,arms.cuff,OW.slot==='kit'?side==='R'?'bomb':'slack':null);
     if(OW.slot==='kit'&&side==='R'){const g=col('#3d4632');disc(H[0],H[1],H[2]+.035,.032,.6,g,1,DISC_SHADED);seg(H[0],H[1],H[2]+.05,H[0],H[1],H[2]+.08,.016,.6,col('#55594c'),SEG_ROUND|SEG_SHADED);}
    }
   }finally{VM=false;}
-  return;
+  if(!part||!part.gun||OW.slot==='kit')return;
  }
  const pv=window.CinderPOVControl&&CinderPOVControl.previewing&&CinderPOVControl.previewing();
+ /* (Quarters) his gun on the ground, or none given him: none before his eye, as none is in the hands others see */
+ if(u.kit&&KIT()&&(u.activeSlot==='secondary'?u.kit.pistolDown:u.kit.longDown)!=null)return;
  /* The weapon as the controller has it (its key carries the optic the player put on it: Living 2 Scope). */
  const key=C.key||pv||V.key(u.weaponId,u.weapon);
  /* (while his eye is blended in from where it was, pov-control.js seedBlend, the weapon is drawn where the eye is drawn) */
@@ -4342,6 +4477,13 @@ function drawPlayerWeapon(u: any){
    LENSQ.push(L);
   }
   if(S.fam==='pistolX')drawPistolHands(u,C,fr,S);else drawHands(u,C,fr,hold);
+  /* (Small things in the hand) and the sling it hangs by */
+  if(part&&part.hang&&S.fam!=='pistolX'&&S.cls!=='pistol'){
+   const g0=S.grip||[-.04,0,-.12],f0=S.fore||[.2,0,-.1],l=armIK(u,C,[C.cam.x,C.cam.y,C.cam.z-.5],-1).s,r=armIK(u,C,[C.cam.x,C.cam.y,C.cam.z-.5],1).s,mix=(k: number,z: number)=>[l[0]+(r[0]-l[0])*k,l[1]+(r[1]-l[1])*k,l[2]+(r[2]-l[2])*k+z];
+   slingStraps(frameP(fr,[f0[0]+.05,-.02,f0[2]+.035]),frameP(fr,[g0[0]-.07,.005,g0[2]+.06]),mix(.3,.05),mix(.92,-.2),vmCol('#4b4a3c'),.12*(1-part.s));
+   /* (and on round his back: none of him is drawn here to go behind) */
+   {const q=mix(.92,-.2),y=C.bodyF||0;seg(q[0],q[1],q[2],q[0]-Math.cos(y)*.5,q[1]-Math.sin(y)*.5,q[2]+.1,.026,.8,vmCol('#4b4a3c'),0);}
+  }
   /* (The range) what is on the gun besides its sight: a fore-grip, a light, a laser, a bipod (gl-range.js, from its fit) */
   if(GL.gunExtras&&!own){GL.gunLampTo=lampSeat(u);GL.gunExtras(u.fit||null,fr,S,true,C.deployed);GL.gunLampTo=null;}
   /* (Press to talk 7.415) and his radio's switch by his thumb, if his headset has one there */
@@ -4404,12 +4546,18 @@ const VC={tritium:'#c6ff8a'};
 function pistolFlash(u: any,S: any){const W=CinderSim.Simulation.weaponProfiles,w=W&&W[S.cat||S.id||u.weaponId];return w&&w.flashScale?.55*w.flashScale:.6;}
 /* The world's own axes as a weapon frame, for a box placed in the world (a hand off the gun). */
 const WORLD_FR={O:[0,0,0],F:[1,0,0],R:[0,1,0],U:[0,0,1]};
-/* An elbow between a shoulder and a wrist, from the upper arm's and the forearm's lengths, bent out to `side` and down. */
+/* An elbow between a shoulder and a wrist, from the upper arm's and the forearm's lengths, bent out to `side` and down.
+   (Small things in the hand) Which way it bends goes round with his arm: for an arm straight ahead (F) it is out and down (e0), and for one along d what e0 becomes in the shortest turn
+   from F to d,
+        e = e0 + v x e0 + v x (v x e0) / (1 + c),      v = F x d,  c = F . d
+   so the elbow of an arm hanging down is behind it, and of one held up before it, as they are. Leant out and down from the arm's own line instead, whatever that was, there was no such way
+   for an arm that itself ran out and down, to his holster or a pouch on his chest, and the elbow flew round it: 51 cm from one picture to the next. This has none only for an arm straight back */
 function elbowIK(Sh: any,W: any,L1: any,L2: any,R: any,side: any){
  const v=[W[0]-Sh[0],W[1]-Sh[1],W[2]-Sh[2]],D=Math.hypot(v[0],v[1],v[2])||1e-4,dir=[v[0]/D,v[1]/D,v[2]/D];
  if(D>=L1+L2-1e-4)return[Sh[0]+dir[0]*L1,Sh[1]+dir[1]*L1,Sh[2]+dir[2]*L1];
  const a=(L1*L1-L2*L2+D*D)/(2*D),h=Math.sqrt(Math.max(0,L1*L1-a*a));
- let p=[R[0]*side,R[1]*side,-.8];const k=p[0]*dir[0]+p[1]*dir[1]+p[2]*dir[2];p=nrm3([p[0]-dir[0]*k,p[1]-dir[1]*k,p[2]-dir[2]*k]);
+ const Fx=R[1],Fy=-R[0],e0=[R[0]*side*.781,R[1]*side*.781,-.625],c=Math.max(-.95,Fx*dir[0]+Fy*dir[1]),vx=Fy*dir[2],vy=-Fx*dir[2],vz=Fx*dir[1]-Fy*dir[0];
+ const ax=vy*e0[2]-vz*e0[1],ay=vz*e0[0]-vx*e0[2],az=vx*e0[1]-vy*e0[0],p=nrm3([e0[0]+ax+(vy*az-vz*ay)/(1+c),e0[1]+ay+(vz*ax-vx*az)/(1+c),e0[2]+az+(vx*ay-vy*ax)/(1+c)]);
  return[Sh[0]+dir[0]*a+p[0]*h,Sh[1]+dir[1]*a+p[1]*h,Sh[2]+dir[2]*a+p[2]*h];
 }
 /* (The range) His shoulder on a side (1 right, -1 left) and the elbow between it and a wrist, from his own body (physique.js:
@@ -4418,14 +4566,52 @@ function armIK(u: any,C: any,W: any,side: any){
  const b=sim.bodyOf?sim.bodyOf(u):null,sg=b&&b.seg,ua=sg&&sg.upperArm||.326,fa=sg&&sg.forearm||.256;
  const drop=sg&&sg.eye&&sg.shoulderH?Math.max(.12,sg.eye-sg.shoulderH):.207,half=Math.max(.15,(sg&&sg.shoulderW||.453)/2-.03);
  const cam=C.cam,cy=Math.cos(cam.yaw),sy=Math.sin(cam.yaw),lF=[cy,sy,0],lR=[-sy,cy,0];
- const s=[cam.x-lF[0]*.07+lR[0]*side*half,cam.y-lF[1]*.07+lR[1]*side*half,cam.z-drop];
- return{s,e:elbowIK(s,W,ua,fa,lR,side)};
+ /* (Small things in the hand) as he stands they are under his eye; bent, they are where his trunk has turned them to: folded over what lies at his feet, behind it and hardly lower
+    (kit-draw.ts bendOf). Left hanging under his eye, his upper arm was drawn across the middle of what he sees */
+ const B=u&&u.ownHands&&KIT()?KIT().bendOf(u):null,th=B?Math.hypot(B.a,B.b):0;let q0=-.07,q1=side*half,q2=-drop;
+ if(B&&B.w){const c=Math.cos(B.w),n=Math.sin(B.w),x=q0*c+q1*n;q1=q1*c-q0*n;q0=x;}
+ if(th>1e-4){const c=B.a/th,n=B.b/th,co=Math.cos(th),si=Math.sin(th),x=q0*c+q1*n,y=q1*c-q0*n,x1=x*co+q2*si;q2=q2*co-x*si;q0=x1*c-y*n;q1=x1*n+y*c;}
+ const s=[cam.x+(cam.ox||0)+lF[0]*q0+lR[0]*q1,cam.y+(cam.oy||0)+lF[1]*q0+lR[1]*q1,cam.z+q2];
+ /* (Small things in the hand) throwing, his shoulders are where the throw has turned and leant them, by as much of it as his eye goes with (throw-hands.ts eyeAt). Hung under his eye as he
+    stands, they stayed square to where he looks while his arms threw, and his elbows crossed before his face */
+ const TM=u&&u.throwing&&u.throwing.own?CinderSim.Simulation.throwHandsModel:null,TW=(window as any).CinderTween,TA=TM&&TM.armAt?TM.armAt(u,TW&&TW.valid?TW.time:sim.time||0,side):null;
+ if(TA)for(let i=0;i<3;i++)s[i]+=(TA.s[i]-s[i])*TA.w;
+ /* (Small things in the hand) AT FULL STRETCH HIS SHOULDER COMES WITH IT. An elbow stands off the line from shoulder to wrist by about the root of what the arm has to spare, and snaps
+    onto it as the last of that goes (10 cm in a picture, at his holster). Over the last .05 m his shoulder goes out toward the hand, by as much as the arm is to be short of straight:
+    of a reach D he has L - .05 exp(-(D - L + .05) / .05), and his shoulder the rest: 1.8 cm at the arm's own length L */
+ {const x=W[0]-s[0],y=W[1]-s[1],z=W[2]-s[2],D=Math.hypot(x,y,z),L=ua+fa;if(D>L-.05){const g=1-(L-.05*Math.exp(-(D-L+.05)/.05))/D;s[0]+=x*g;s[1]+=y*g;s[2]+=z*g;}}
+   // (Small things in the hand) ox, oy: from the view to his eye, when it is drawn back from him (hand-page.ts)
+ const e=elbowIK(s,W,ua,fa,lR,side);if(!TA||TA.own>=1)return{s,e};
+ /* throwing, his elbow hangs as the throw has it (throw-hands.ts armAt), taken over from the one way to the other round the line of his arm, and stays so (still: hand-mesh.ts) */
+ const k=TA.w*(1-TA.own),v=[W[0]-s[0],W[1]-s[1],W[2]-s[2]],D=Math.hypot(v[0],v[1],v[2])||1e-4,d=[v[0]/D,v[1]/D,v[2]/D],a=(e[0]-s[0])*d[0]+(e[1]-s[1])*d[1]+(e[2]-s[2])*d[2],h=[e[0]-s[0]-d[0]*a,e[1]-s[1]-d[1]*a,e[2]-s[2]-d[2]*a],r=Math.hypot(h[0],h[1],h[2]);
+ if(r<1e-3)return{s,e,still:.3+3.7*k};
+ const z=TA.e[0]*d[0]+TA.e[1]*d[1]+TA.e[2]*d[2],t=nrm3([TA.e[0]-d[0]*z,TA.e[1]-d[1]*z,TA.e[2]-d[2]*z]),c=[d[1]*h[2]-d[2]*h[1],d[2]*h[0]-d[0]*h[2],d[0]*h[1]-d[1]*h[0]],w=Math.atan2(t[0]*c[0]+t[1]*c[1]+t[2]*c[2],t[0]*h[0]+t[1]*h[1]+t[2]*h[2])*k,cw=Math.cos(w),sw=Math.sin(w);
+ return{s,e:[s[0]+d[0]*a+h[0]*cw+c[0]*sw,s[1]+d[1]*a+h[1]*cw+c[1]*sw,s[2]+d[2]*a+h[2]*cw+c[2]*sw],still:.3+3.7*k};
 }
 GL.armIK=armIK;
+/* (Small things in the hand) AN ARM BETWEEN HIS GUN AND ITS OWN WAYS. Holding a long gun his elbows are drawn under it (drawHands: these places, in his eye's axes);
+   a hand of its own has its elbow where his shoulder and the length of his arm put it. A hand on its way from the one to the other takes its elbow along,
+   by how far it is from its place on the gun as it is held (pov-control.ts gunParts: 0 there, 1 a hand's length off). */
+const elbowUnder=(C: any,side: any)=>{
+ const a=C.adsT||0,c=C.cam,cy=Math.cos(c.yaw),sy=Math.sin(c.yaw),cp=Math.cos(c.pitch),sp=Math.sin(c.pitch),q=side>0?[.02-.06*a,.2+.05*(1-a),-.33+.03*a]:[.2+.08*a,-.06-.04*(1-a),-.38+.04*a];
+ return[c.x+cy*cp*q[0]-sy*q[1]-sp*cy*q[2],c.y+sy*cp*q[0]+cy*q[1]-sp*sy*q[2],c.z+sp*q[0]+cp*q[2]];
+};
+function partElbow(u: any,C: any,W: any,side: any){
+ const A=armIK(u,C,W,side),p=C.part,k=p&&p.k?p.k[side>0?'R':'L']:1;if(k>=1||!C.spec||C.spec.cls==='pistol'||C.spec.fam==='pistolX')return A;
+ const g=elbowUnder(C,side);return{s:A.s,e:[g[0]+(A.e[0]-g[0])*k,g[1]+(A.e[1]-g[1])*k,g[2]+(A.e[2]-g[2])*k]};
+}
+/* Its sling, as a long gun hangs before him: one strap from its handguard up over his left shoulder by the neck, one from behind its grip round under his right
+   arm. a, b: where they are fast to it; n: by his neck; r: at his ribs (all the world's). loose: how much longer the front one is than the way it goes. It is as long as the gun hangs low
+   (some .12 m more than it needs with the gun up, EST), and what is not pulled out of it hangs down in a bow, (3/8 D loose)^1/2 deep over a way of D */
+function slingStraps(a: any,b: any,n: any,r: any,c: any,loose=0){   // (webbing: flat, so not shaded round)
+ seg(b[0],b[1],b[2],r[0],r[1],r[2],.026,.8,c,0);
+ const d=Math.sqrt(.375*Math.hypot(n[0]-a[0],n[1]-a[1],n[2]-a[2])*Math.max(0,loose)),N=d>.01?8:1;
+ for(let i=0,p=a;i<N;i++){const k=(i+1)/N,q=[a[0]+(n[0]-a[0])*k,a[1]+(n[1]-a[1])*k,a[2]+(n[2]-a[2])*k-4*d*k*(1-k)];seg(p[0],p[1],p[2],q[0],q[1],q[2],.026,.8,c,0);p=q;}
+}
 /* (Each hand) One of his own hands (grips.ts) at H, on the end of his own arm (first person): along the line from his
    elbow, the palm turned in; closed round what it holds (a fist: the fingers curled over, the thumb across), open and
    spread reaching for what it would take, slack at rest. */
-function ownHand(u: any,C: any,H: any,side: any,closed: boolean,open: boolean,glove: any,sleeve: any,cuff: any){
+function ownHand(u: any,C: any,H: any,side: any,closed: boolean,open: boolean,glove: any,sleeve: any,cuff: any,as?: any){
  const A=armIK(u,C,H,side),E0=A.e,d=nrm3([H[0]-E0[0],H[1]-E0[1],H[2]-E0[2]]);
  /* the back of his hand up, as near as the line allows */
  let up=[-d[0]*d[2],-d[1]*d[2],1-d[2]*d[2]];const ul=Math.hypot(up[0],up[1],up[2]);
@@ -4433,6 +4619,16 @@ function ownHand(u: any,C: any,H: any,side: any,closed: boolean,open: boolean,gl
  const tx=(d[1]*up[2]-d[2]*up[1])*side,ty=(d[2]*up[0]-d[0]*up[2])*side,tz=(d[0]*up[1]-d[1]*up[0])*side;
  const P=(f: any,t: any,v: any)=>[H[0]+d[0]*f+tx*t+up[0]*v,H[1]+d[1]*f+ty*t+up[1]*v,H[2]+d[2]*f+tz*t+up[2]*v];
  const line=(A: any,B: any,w: any,c: any)=>seg(A[0],A[1],A[2],B[0],B[1],B[2],w,.6,c,SEG_ROUND|SEG_SHADED);
+ /* (Small things in the hand) and his arm goes on up to his shoulder: ended at the elbow, it was a loose sleeve whenever he looked down past it */
+ const upper=(e: any)=>{const s=A.s,k=[e[0]+(s[0]-e[0])*.6,e[1]+(s[1]-e[1])*.6,e[2]+(s[2]-e[2])*.6];line(e,k,.092,sleeve);line(k,s,.106,sleeve);};
+ /* (Small things in the hand) as a hand (hand-mesh.ts), where the battle says how its fingers stand; without that, and until it is made, by the lines below.
+    A grenade's slot has the hands where the page puts them, and not the battle: the lines */
+ const HM=(window as any).CinderHandMesh,HP=HM&&GL.handPose&&!as&&!(POV.own&&POV.own.slot==='kit')?GL.handPose(u,side<0?'L':'R'):null;
+ if(!HP&&HM&&gloveAt(u,C,H,side,as||(closed?'fist':open?'open':'slack')))return;
+ if(HP)HP.src=handSrc(u,C,side);
+ const W=HM?HM.draw(HP,sleeve===vmArms(u).sleeve?vmArms(u):{glove,sleeve,cuff},(w: any)=>partElbow(u,C,w,side),u):null;
+ if(W&&W.sleeve)return;
+ if(W){const m=[W.e[0]+(W.w[0]-W.e[0])*.55,W.e[1]+(W.w[1]-W.e[1])*.55,W.e[2]+(W.w[2]-W.e[2])*.55];line(W.e,m,.078,sleeve);line(m,W.w,.062,sleeve);upper(W.e);return;}
  /* the palm's middle is H: the back of the hand behind it, a little narrower at the wrist */
  for(const t of[.0285,.0095,-.0095,-.027])line(P(-.064,t*.62,.011),P(.012,t,.0145),t<-.02?.0235:.0258,glove);   // (Openings) the bones of it, not a block
  line(P(-.06,.012,.004),P(-.018,.004,-.002),.027,glove);
@@ -4450,13 +4646,14 @@ function ownHand(u: any,C: any,H: any,side: any,closed: boolean,open: boolean,gl
  const T0=P(-.03,.035,-.004);
  if(closed){const a=P(.0,.05,-.016);line(T0,a,.021,glove);line(a,P(.03,.022,-.03),.018,glove);}
  else{const a=P(.0,.058,-.012);line(T0,a,.021,glove);line(a,P(open?.034:.026,open?.07:.05,open?-.014:-.024),.018,glove);}
- const Wr=P(-.068,0,.008),E=armIK(u,C,Wr,side).e,m=[E[0]+(Wr[0]-E[0])*.55,E[1]+(Wr[1]-E[1])*.55,E[2]+(Wr[2]-E[2])*.55];
+ const Wr=P(-.068,0,.008),E=partElbow(u,C,Wr,side).e,m=[E[0]+(Wr[0]-E[0])*.55,E[1]+(Wr[1]-E[1])*.55,E[2]+(Wr[2]-E[2])*.55];
  line(E,m,.078,sleeve);line(m,Wr,.062,sleeve);
  line(Wr,[Wr[0]+(E[0]-Wr[0])*.12,Wr[1]+(E[1]-Wr[1])*.12,Wr[2]+(E[2]-Wr[2])*.12],.064,cuff);
 }
 /* (By their own light 7.422) His left hand with a torch in it and no long gun under it (lamp-draw.ts lampHand: fr the torch's own frame,
    at the middle of its underside): the torch along his palm, his fingers up its right side and his thumb along its left. */
-function lampFist(u: any,C: any,H: any,glove: any,sleeve: any,cuff: any){
+function lampFist(u: any,C: any,H: any,glove: any,sleeve: any,cuff: any,elbow?: any){
+ if(gloveOn(u,C,H.fr,-1,{as:'lamp',p:[H.at[0],H.at[1],H.at[2]+.0135],axis:[1,0,0],f:[.3,1,.12],n:[0,0,1],r:.0135},elbow||((w: any)=>armIK(u,C,w,-1))))return;
  supportHand(H.fr,H.at,.0135,.026,glove);
  const W=frameP(H.fr,[H.at[0]-.058,H.at[1]-.02,H.at[2]-.036]),E=armIK(u,C,W,-1).e,m=[E[0]+(W[0]-E[0])*.55,E[1]+(W[1]-E[1])*.55,E[2]+(W[2]-E[2])*.55];
  const line=(A: any,B: any,w: any,c: any)=>seg(A[0],A[1],A[2],B[0],B[1],B[2],w,.6,c,SEG_ROUND|SEG_SHADED);
@@ -4474,6 +4671,8 @@ function pointHand(u: any,C: any,H: any,side: any,glove: any,sleeve: any,cuff: a
  /* the thumb's side: palm down, a left hand's thumb is to his right and a right hand's to his left (d x up is his left) */
  const tx=(d[1]*up[2]-d[2]*up[1])*side,ty=(d[2]*up[0]-d[0]*up[2])*side,tz=(d[0]*up[1]-d[1]*up[0])*side;
  const P=(f: any,t: any,v: any)=>[H[0]+d[0]*f+tx*t+up[0]*v,H[1]+d[1]*f+ty*t+up[1]*v,H[2]+d[2]*f+tz*t+up[2]*v];
+ /* (the one hand of his, hand-mesh.ts) */
+ if(gloveAt(u,C,P(.012,0,-.030),side,{as:'point',F:d,N:[-up[0],-up[1],-up[2]],grip:'point'},(w: any)=>armIK(u,C,w,side)))return;
  const line=(A: any,B: any,w: any,c: any)=>seg(A[0],A[1],A[2],B[0],B[1],B[2],w,.6,c,SEG_ROUND|SEG_SHADED);
  for(const t of[.0285,.0095,-.0095,-.027])line(P(-.05,t*.62,-.002),P(.034,t,.003),t<-.02?.0235:.0258,glove);   // the back of the hand, from its bones
  line(P(-.046,.014,-.008),P(.0,.004,-.012),.028,glove);
@@ -4527,6 +4726,48 @@ function supportHand(fr: any,at: any,w: any,tall: any,glove: any){
  const B0=[x-.05,y-.024,z-.028],B1=[x-.03,y-b-.001,z-.0145],B2=[x-.013,y-w-.0108,z+.004],B3=[x+.006,y-w-.0102,z+.003+tall*.3];
  S(B0,B1,.0275);S(B1,B2,.0235);S(B2,B3,.0198);S(B3,[x+.024,y-w-.009,z+.003+tall*.52],.018);
 }
+/* (Small things in the hand) HIS HAND ON A GUN BY THE SAME HAND that holds everything else (hand-mesh.ts), so that it does not turn into another hand as he lets the
+   gun go: its fingers open and its wrist turns from the one hold to the next. A hold is told as any is (fingers.ts pose): the middle of what fills his hand, the way
+   it runs, how thick it is, the way his fingers go and his palm looks; and his forefinger's own place, on the trigger. All in the gun's frame fr. elbow: his shoulder and
+   his elbow for a wrist. -> false where that hand cannot be drawn (not made yet, a machine's): then it is drawn by its lines */
+const frameWay=(fr: any,d: any)=>[fr.F[0]*d[0]+fr.R[0]*d[1]+fr.U[0]*d[2],fr.F[1]*d[0]+fr.R[1]*d[1]+fr.U[1]*d[2],fr.F[2]*d[0]+fr.R[2]*d[1]+fr.U[2]*d[2]];
+/* What moves each of his hands this picture: his own will, an act of the battle's (itself), his gun, or a magazine change on it. A hand with another mover than it had goes on from where it
+   was (hand-mesh.ts hand) */
+function handSrc(u: any,C: any,side: any): any{
+ const p=C.part,k=p?p[side>0?'R':'L']:POV.own&&POV.own.slot==='hands'?'own':'gun';return k==='act'?u.hands||u.carry||k:k==='gun'&&side<0&&C.reload>0?'mag':k;
+}
+function gloveOn(u: any,C: any,fr: any,side: any,h: any,elbow: any){
+ const HM=(window as any).CinderHandMesh;if(!HM||u.mech)return false;
+ const P: any={src:handSrc(u,C,side),side,p:frameP(fr,h.p),f:frameWay(fr,h.f),n:frameWay(fr,h.n),grip:'wrap',close:h.close??1,tips:[null,null,null,null,null],r:h.r,axis:frameWay(fr,h.axis),t:null,tuck:null,as:h.as};
+ if(h.trig)P.tips[1]={p:frameP(fr,h.trig),n:fr.F.slice()};
+ if(h.thumb)P.tips[0]={p:frameP(fr,h.thumb),n:[-fr.R[0],-fr.R[1],-fr.R[2]]};   // (along the gun's left side)
+ const from=elbow||((w: any)=>partElbow(u,C,w,side)),W=HM.draw(P,vmArms(u),(w: any)=>{const A=from(w);A.still=4;return A;},u);return !!(W&&W.sleeve);
+}
+/* HIS HAND ON NO GUN AND NOT HIS OWN EITHER (hand-play.ts): on a stroke the battle has it on, at a pouch, a magazine or a grenade in it. at: the middle of its grip, or of what
+   it holds (the world's); as: how it stands, by name, or a stance of its own {as, f, n, axis, r, grip, close}. A stance is told as fingers.ts tells one: ahead by his look, to that
+   hand's own side, up: the way its fingers go, and the way its palm looks (EST, by eye) */
+const HAND_WAYS: any={open:{f:[.88,-.12,-.25],n:[.15,-.55,-.8],grip:'open',close:.35},slack:{f:[.9,-.08,-.28],n:[-.1,-.8,-.55],grip:'slack'},fist:{f:[.94,-.12,.05],n:[-.2,-.95,0],grip:'wrap',r:.0125,axis:[.1,0,.99]},
+ bomb:{f:[.86,-.3,.12],n:[-.3,-.92,.1],grip:'wrap',r:.031,axis:[.12,0,.99]}};
+function gloveAt(u: any,C: any,at: any,side: any,as: any,elbow?: any){
+ const HM=(window as any).CinderHandMesh;if(!HM||u.mech||!HM.ready())return false;
+ const K=typeof as==='string'?HAND_WAYS[as]:as,cy=Math.cos(C.cam.yaw),sy=Math.sin(C.cam.yaw),w=(a: any)=>{const r=a[1]*side;return[cy*a[0]-sy*r,sy*a[0]+cy*r,a[2]];};
+ const P: any={src:handSrc(u,C,side),side,p:[at[0],at[1],at[2]],f:K.F||w(K.f),n:K.N||w(K.n),grip:K.grip||'wrap',close:K.close??1,tips:K.tips||[null,null,null,null,null],r:K.r||0,axis:K.A||(K.axis?w(K.axis):null),t:null,tuck:null,as:typeof as==='string'?as:K.as};
+ const W=HM.draw(P,vmArms(u),elbow||((q: any)=>partElbow(u,C,q,side)),u);return !!(W&&W.sleeve);
+}
+/* HIS LEFT HAND IN A MAGAZINE CHANGE. By the stroke it is on (ph, hands.ts): a magazine in a fist, thumb uppermost, his palm on its left side; over the top of the slide or the
+   handle, palm down, to draw it back; empty between the two, opening over the first tenth of a second of a stroke and closed again over its last (HP: the stroke). M: the way
+   the magazine goes out of the gun, r half its thickness; F: ahead along the gun (all the world's). */
+function magHand(HP: any,ph: any,item: any,F: any,R: any,M: any,r: any){
+ const rack=ph==='rack',ax=rack?F:M,n0=rack?[M[0],M[1],M[2]]:[R[0]-F[0]*.25,R[1]-F[1]*.25,R[2]-F[2]*.25],k=n0[0]*ax[0]+n0[1]*ax[1]+n0[2]*ax[2],N=nrm3([n0[0]-ax[0]*k,n0[1]-ax[1]*k,n0[2]-ax[2]*k]);
+ const f0=rack?[R[0]-F[0]*.15,R[1]-F[1]*.15,R[2]-F[2]*.15]:[F[0]+R[0]*.12,F[1]+R[1]*.12,F[2]+R[2]*.12],j=f0[0]*N[0]+f0[1]*N[1]+f0[2]*N[2],g=!HP||item||ph==='out'||ph==='seat'?0:Math.max(0,Math.min(1,(HP.t-HP.t0)/.1))*Math.max(0,Math.min(1,(HP.t1-HP.t)/.11));
+ return{as:rack?'over':'mag',F:nrm3([f0[0]-N[0]*j,f0[1]-N[1]*j,f0[2]-N[2]*j]),N,A:ax,r,close:1-.8*g*g*(3-2*g)};
+}
+/* the hold of a grip told as firingHand tells it: g(f, y, t) a place on it, w and d the halves of its width and depth, T the trigger's face (this gun's frame) or none. The web
+   of his thumb is behind it and his palm on its side, turned a little to the front; over: how much thicker it is for a hand that goes round another's fingers */
+function gripHold(g: any,w: any,d: any,T: any,over=0){
+ const o=g(0,0,.037),a=g(0,0,-.013),f=g(.05,0,.037),y=g(0,.05,.037),ax=[(a[0]-o[0])*20,(a[1]-o[1])*20,(a[2]-o[2])*20],F=[(f[0]-o[0])*20,(f[1]-o[1])*20,(f[2]-o[2])*20],Y=[(y[0]-o[0])*20,(y[1]-o[1])*20,(y[2]-o[2])*20];
+ return{p:o,axis:ax,f:F,n:[F[0]*.35-Y[0],F[1]*.35-Y[1],F[2]*.35-Y[2]],r:(w+d)/2+over,trig:T||null};
+}
 /* A pistol in both hands (Living 2 FPS). His arms come from his own shoulders — a head's drop under his eye and half his
    shoulders' breadth either side (physique.js) — to his hands on the grip, the elbows found from his own upper arm and
    forearm, bent out and down: the isosceles, seen from behind the sights. The shooting hand is round the grip with its
@@ -4534,7 +4775,7 @@ function supportHand(fr: any,at: any,w: any,tall: any,glove: any){
    forward along the frame. In a reload the support hand goes where pov-control.js sends it (C.pv.hand): to his belt,
    to the magazine's base, to the cylinder, to the toggle — with what it is carrying (C.pv.item). */
 function drawPistolHands(u: any,C: any,fr: any,S: any){
- const glove=vmCol(u.team?HANDCOL.gloveTan:HANDCOL.glove),sleeve=vmCol(u.team?HANDCOL.sleeveRed:HANDCOL.sleeveBlue),cuff=vmCol(HANDCOL.cuff);
+ const {glove,sleeve,cuff}=vmArms(u);
  const b=sim.bodyOf?sim.bodyOf(u):null,sg=b&&b.seg;
  const ua=sg&&sg.upperArm||.326,fa=sg&&sg.forearm||.256,drop=sg&&sg.eye&&sg.shoulderH?Math.max(.12,sg.eye-sg.shoulderH):.207,half=Math.max(.15,(sg&&sg.shoulderW||.453)/2-.03);
  const cam=C.cam,cy=Math.cos(cam.yaw),sy=Math.sin(cam.yaw),cp=Math.cos(cam.pitch),sp=Math.sin(cam.pitch);
@@ -4549,35 +4790,45 @@ function drawPistolHands(u: any,C: any,fr: any,S: any){
  /* A forearm narrows from the elbow to the wrist (about 8 cm in a sleeve to 5.5 at the cuff, EST). */
  const forearm=(E: any,W: any)=>{const m=lerpW(E,W,.55);limb(E,m,.078,sleeve);limb(m,W,.062,sleeve);};
  // The shooting hand, its web high under the tang, its finger on the trigger as far back as the trigger is.
- const gw=S.gripW||.0145,gd=S.gripD||.02,T0=S.trigAt,pull=(C.pv&&C.pv.trig)||0;
- firingHand(fr,(f_: any,y: any,t: any)=>G(t+.003,f_,y),ax,az,gw,gd,fist,T0?[T0[0]-pull,T0[1],T0[2]]:null,glove);
+ const gw=S.gripW||.0145,gd=S.gripD||.02,T0=S.trigAt,pull=(C.pv&&C.pv.trig)||0,part=C.part;   // (part: on its way to his holster or out of it, either hand may be off it)
+ const g0=(f_: any,y: any,t: any)=>G(t+.003,f_,y),TR=T0?[T0[0]-pull,T0[1],T0[2]]:null;
+ /* (both thumbs forward along the frame's left side, the support hand's under and ahead of the other) */
+ if((!part||part.R==='gun')&&!gloveOn(u,C,fr,1,Object.assign(gripHold(g0,gw,gd,TR),{thumb:G(.002,.024,-gw-.0015)}),null)){firingHand(fr,g0,ax,az,gw,gd,fist,TR,glove);
  /* The wrist behind and below the web of the hand, so that the back of the hand and the thumbs show over it; the forearm
     lies along the bore whatever the grip's rake (a Luger's hand bends more at the wrist, not higher on the gun). */
  const web=S.web,wR=frameP(fr,[web[0]-.05,-.004,web[2]-.032]),sR=shoulder(1),eR=elbowIK(sR,wR,ua,fa,lR,1);
  limb(sR,eR,.095,sleeve);forearm(eR,wR);
- limb(wR,lerpW(wR,eR,.12),.064,cuff);
+ limb(wR,lerpW(wR,eR,.12),.064,cuff);}
+ if(part&&part.L!=='gun')return;
  /* (Each hand) the support hand out at a place (the order's 'point' act), once it is clear of the pistol */
  const pw=C.hp&&C.hp.act==='point'&&POV.handAt?POV.handAt(u,C.hp,'L',null):null;
  if(pw){const g0=frameP(fr,[S.gx,0,S.gz]);if(Math.hypot(pw[0]-g0[0],pw[1]-g0[1],pw[2]-g0[2])>.22){pointHand(u,C,pw,-1,glove,sleeve,cuff);return;}}
  if(C.lampHand&&!(C.pv&&C.pv.hand)){lampFist(u,C,C.lampHand,glove,sleeve,cuff);return;}   // (By their own light 7.422) or with a torch in it, clear of the pistol
+ /* (Small things in the hand) gone to his pocket for a torch, or to his chest for the handset, on the battle's strokes */
+ const go=C.hp&&(C.hp.act==='lamp'||C.hp.act==='radio')&&!(C.pv&&C.pv.hand)&&POV.handAt?C.hp:null;
+ if(go){const g0=frameP(fr,[S.gx,0,S.gz]),q=POV.handAt(u,go,'L',{grip:g0,guard:g0,side:g0,sideL:g0});if(q&&Math.hypot(q[0]-g0[0],q[1]-g0[1],q[2]-g0[2])>.06){ownHand(u,C,q,-1,false,false,glove,sleeve,cuff,'slack');return;}}
  // The support hand: on the gun, or where the reload has sent it.
  const pv=C.pv||{},sL=shoulder(-1);
- let hand,wL: any;
+ let hand: any=null,wL: any;
  if(pv.hand){
   /* On the gun (`frame`), at his belt (`cam`), or on the way between them (`t`, 1 on the gun). */
   const H=pv.hand,hc=H.cam?camP(H.cam[0],H.cam[1],H.cam[2]):null,hf=H.frame?frameP(fr,H.frame):null,t=hc&&hf?Math.max(0,Math.min(1,H.t??1)):hf?1:0;
   /* (By hand 7.37.9) or in the world, where the battle's strokes have it (pov-control.js magReload) */
   hand=H.world?H.world:hc&&hf?[hc[0]+(hf[0]-hc[0])*t,hc[1]+(hf[1]-hc[1])*t,hc[2]+(hf[2]-hc[2])*t]:hf||hc;
-  wL=[hand[0]-cy*.055+sy*.012,hand[1]-sy*.055-cy*.012,hand[2]-.035];
  }
  if(hand){
   /* A gloved hand, closed on what it carries, on the end of his own arm (ownHand: as his hands are when he has nothing in them) */
-  ownHand(u,C,hand,-1,true,false,glove,sleeve,cuff);
-  const it=pv.item;
-  if(it==='mag'){const m=[hand[0],hand[1],hand[2]+.035];seg(hand[0],hand[1],hand[2]-.01,m[0],m[1],m[2]+.04,.024,.6,vmCol('#2a2d2f'),SEG_SHADED);}
+  const it=pv.item,MD=frameWay(fr,S.magDir||[0,0,-1]),HP=C.hp&&C.hp.act==='reload'?C.hp:null,ph=HP&&HP.ph||(it?'index':'seat');
+  /* (Small things in the hand) the hand of his that does everything else: a magazine in his fist, over the slide to draw it back, his fingertips on a loader or a round */
+  if(it==='speedloader'||it==='round'){const q=it==='round'?[cy*.024,sy*.024,.017]:[cy*.03,sy*.03,.025];if(!gloveAt(u,C,[hand[0]+q[0],hand[1]+q[1],hand[2]+q[2]],-1,{as:'load',f:[.86,-.2,.25],n:[.2,-.7,.6],grip:'pinch'}))ownHand(u,C,hand,-1,true,false,glove,sleeve,cuff);}
+  else{const K=magHand(HP,ph,it,fr.F,fr.R,MD,ph==='rack'?.0125:.0128),q=ph==='rack'?[hand[0]+fr.R[0]*.016,hand[1]+fr.R[1]*.016,hand[2]+fr.R[2]*.016]:hand;
+   if(!gloveAt(u,C,q,-1,K))ownHand(u,C,hand,-1,true,false,glove,sleeve,cuff);}
+  if(it==='mag')seg(hand[0]+MD[0]*.03,hand[1]+MD[1]*.03,hand[2]+MD[2]*.03,hand[0]-MD[0]*.075,hand[1]-MD[1]*.075,hand[2]-MD[2]*.075,.024,.6,vmCol('#2a2d2f'),SEG_SHADED);
   else if(it==='speedloader'){const m=[hand[0]+cy*.03,hand[1]+sy*.03,hand[2]+.025];disc(m[0],m[1],m[2],.022,1,vmCol('#202224'),1,DISC_SHADED);for(let k=0;k<6;k++){const a=k*Math.PI/3;disc(m[0]-sy*Math.cos(a)*.012,m[1]+cy*Math.cos(a)*.012,m[2]+Math.sin(a)*.012,.0048,.6,vmCol('#b4914a'),1,DISC_SHADED);}}
   else if(it==='round'){seg(hand[0],hand[1],hand[2]+.012,hand[0]+cy*.03,hand[1]+sy*.03,hand[2]+.022,.009,.6,vmCol('#b4914a'),SEG_SHADED);}
- }else{
+  return;   // (its arm is drawn with it)
+ }else if(gloveOn(u,C,fr,-1,Object.assign(gripHold((f_: any,y: any,t: any)=>G(t+.012,f_+.006,-y),gw,gd,null,.017),{thumb:G(.006,.046,-gw-.0015)}),null))return;
+ else{
   /* the support hand's palm on what the other leaves bare of the grip's left side, its fingers round the front over his, its thumb
      ahead under his other thumb along the frame */
   const L=(a: any,b: any,r: any)=>{const A=frameP(fr,a),B=frameP(fr,b);seg(A[0],A[1],A[2],B[0],B[1],B[2],r,.6,glove,SEG_ROUND|SEG_SHADED);};
@@ -4597,7 +4848,7 @@ function drawPistolHands(u: any,C: any,fr: any,S: any){
 /* Gloved hands on the weapon, and the sleeves going back out of the view (a frame's: its own metal, and only the arms it
    still has on the gun, vmArms). */
 function drawHands(u: any,C: any,fr: any,S: any){
- const arms=vmArms(u),glove=arms.glove,sleeve=arms.sleeve,cuff=arms.cuff;
+ const part=C.part,A0=vmArms(u),arms=part?{glove:A0.glove,sleeve:A0.sleeve,cuff:A0.cuff,l:A0.l&&part.L==='gun',r:A0.r&&part.R==='gun'}:A0,glove=arms.glove,sleeve=arms.sleeve,cuff=arms.cuff;
  const cam=C.cam,cy=Math.cos(cam.yaw),sy=Math.sin(cam.yaw),cp=Math.cos(cam.pitch),sp=Math.sin(cam.pitch);
  const cF=[cy*cp,sy*cp,sp],cR=[-sy,cy,0],cU=[-sp*cy,-sp*sy,cp];
  const E=[cam.x,cam.y,cam.z];
@@ -4616,22 +4867,25 @@ function drawHands(u: any,C: any,fr: any,S: any){
  const gripAng=pistol?-.32:-.34;
  const gax=[Math.cos(gripAng),0,Math.sin(gripAng)],gaz=[Math.sin(-gripAng),0,Math.cos(-gripAng)];
  const a=C.adsT||0;
+ /* his elbows with the gun held to him are under it (elbowUnder); held away from him, or a hand on its way, by his own arm's length */
+ const onLong=(side: any)=>(w: any)=>{if(C.armIK||part)return C.armIK?armIK(u,C,w,side):partElbow(u,C,w,side);return{s:armIK(u,C,w,side).s,e:pistol?camP(.1+.06*a,.15*side,-.34):elbowUnder(C,side)};};
  if(arms.r){
   /* round this gun's grip; gone to a bolt's handle, round that, with no finger on the trigger */
   const away=AS&&AS.kind==='bolt'&&S.bolt&&AP.hand>0?AP.hand:0,T0=S.trigAt,back=AP&&AS?AP.trigger*AS.trig:0;
-  const mx=g[0]+.005,my=g[1],mz=g[2]+.035;
-  firingHand(fr,(q: any,y: any,t: any)=>[mx+gax[0]*q-gaz[0]*(t-.0375),my+y,mz+gax[2]*q-gaz[2]*(t-.0375)],gax,gaz,
-   away>.3?.009:S.gripW||.015,away>.3?.01:S.gripD||.02,.075,T0&&away<.12?[T0[0]-back,T0[1],T0[2]]:null,glove);
+  const mx=g[0]+.005,my=g[1],mz=g[2]+.035,gq=(q: any,y: any,t: any)=>[mx+gax[0]*q-gaz[0]*(t-.0375),my+y,mz+gax[2]*q-gaz[2]*(t-.0375)],gW=away>.3?.009:S.gripW||.015,gD=away>.3?.01:S.gripD||.02,TR=T0&&away<.12?[T0[0]-back,T0[1],T0[2]]:null;
+  if(!gloveOn(u,C,fr,1,gripHold(gq,gW,gD,TR),onLong(1))){
+  firingHand(fr,gq,gax,gaz,gW,gD,.075,TR,glove);
   const wristR=frameP(fr,[g[0]-.04,g[1]+.01,g[2]+.01]);
   /* A pistol is held out at arm's length: the elbows are well forward and under it. */
   let elbowR=pistol?camP(.1+.06*a,.15,-.34):camP(.02-.06*a,.2+.05*(1-a),-.33+.03*a);
   /* (The range) the gun away from where it is held at the ready (coming up off a bench, held up to be looked over): the
      elbow from his own shoulder and arm, as the support hand's is when it leaves the gun (the upper arm, behind and under
      his eye, is not seen) */
-  if(C.armIK){const ik=armIK(u,C,wristR,1);elbowR=ik.e;}
+  if(C.armIK||part){const ik=C.armIK?armIK(u,C,wristR,1):partElbow(u,C,wristR,1);elbowR=ik.e;}
   seg(wristR[0],wristR[1],wristR[2],elbowR[0],elbowR[1],elbowR[2],.075,1,sleeve,SEG_ROUND|SEG_SHADED);
   const cuffR=frameP(fr,[g[0]-.065,g[1]+.012,g[2]+.006]);
   seg(wristR[0],wristR[1],wristR[2],cuffR[0],cuffR[1],cuffR[2],.07,1,cuff,SEG_ROUND|SEG_SHADED);
+  }
  }
  /* The left hand: on the fore-end, or reaching for a magazine, or on the charging handle. */
  if(!arms.l)return;
@@ -4643,7 +4897,7 @@ function drawHands(u: any,C: any,fr: any,S: any){
     On the radio (hands.js's radio act) the hand leaves the fore-end for the handset on his chest and goes up to his head. */
  let tracked=false,pointW: any=null;
  if(p&&C.sup){reach=C.sup.local;tracked=true;}
- else if(!p&&C.hp&&C.hp.act==='radio'&&POV.handAt){const w=POV.handAt(u,C.hp,'L',{grip:frameP(fr,f)});if(w){reach=POV.toLocal(fr,w);tracked=true;}}
+ else if(!p&&C.hp&&(C.hp.act==='radio'||C.hp.act==='lamp'&&!C.lampHand)&&POV.handAt){const w=POV.handAt(u,C.hp,'L',{grip:frameP(fr,f)});if(w){reach=POV.toLocal(fr,w);tracked=true;}}
  /* (Each hand) his arm out at a place (the order's 'point' act, word-of-command.ts): the hand leaves the fore-end for the
     line from his left shoulder to the place, at his arm's length, and comes back to it (pov-control.ts handAt) */
  else if(!p&&C.hp&&C.hp.act==='point'&&POV.handAt){const w=POV.handAt(u,C.hp,'L',{grip:frameP(fr,f)});if(w){reach=POV.toLocal(fr,w);tracked=true;pointW=w;}}
@@ -4669,12 +4923,23 @@ function drawHands(u: any,C: any,fr: any,S: any){
  const at=reach||f;
  /* off the guard, what it is going for is a magazine's thickness or a handle's, and it closes to that on the way */
  {const off=reach?Math.max(0,Math.min(1,Math.hypot(at[0]-f[0],at[1]-f[1],at[2]-f[2])/.1)):0,w0=S.foreW||.022;
-  if(!S.grip2||off>.5)supportHand(fr,[at[0],at[1],at[2]+.027],w0+(.0125-w0)*off,.026+.006*off,glove);}
+  const w=w0+(.0125-w0)*off;
+  /* (Small things in the hand) gone from the fore-end he takes the magazine in his fist, or the handle from over it; his elbow comes in from under the gun as the hand leaves it (below) */
+  const HP=C.hp,ph=p?HP&&HP.act==='reload'&&HP.ph||(p<.2?'reach':p<.45?'pouch':p<.78?'index':p<.95?'rack':'ready'):null,k=reach&&tracked?Math.min(1,Math.hypot(at[0]-f[0],at[1]-f[1],at[2]-f[2])/.12):0,ow=onLong(-1);
+  const from=k>0?(q: any)=>{const A=armIK(u,C,q,-1),B=ow(q);return{s:A.s,e:[B.e[0]+(A.e[0]-B.e[0])*k,B.e[1]+(A.e[1]-B.e[1])*k,B.e[2]+(A.e[2]-B.e[2])*k]};}:ow;
+  if(ph&&off>.3&&ph!=='ready'){
+   const q=frameP(fr,[at[0],at[1],at[2]+.027]),K=magHand(HP&&HP.act==='reload'?HP:null,ph,C.sup&&C.sup.item,fr.F,fr.R,[-fr.U[0],-fr.U[1],-fr.U[2]],ph==='rack'?.012:.0155);
+   if(gloveAt(u,C,q,-1,K,from))return;
+  }
+  /* a torch in that hand, and not under the gun: a fist round it, as with a pistol (it had been the open hand of the fore-end) */
+  if(!p&&C.lampHand&&off>.6){lampFist(u,C,C.lampHand,glove,sleeve,cuff,from);return;}
+  if(!S.grip2||off>.5){if(gloveOn(u,C,fr,-1,{as:'fore',p:[at[0],at[1],at[2]+.027+w],axis:[1,0,0],f:[.3,1,.12],n:[0,0,1],r:w,close:1-.7*off*off*(3-2*off)},from))return;supportHand(fr,[at[0],at[1],at[2]+.027],w,.026+.006*off,glove);}}
  let wq=[at[0]-.05,at[1]-.02,at[2]-.012];
  /* a tube's other grip: his left hand closed round it, as his right is round the first (S.grip2) */
  const G2=S.grip2;
  if(G2&&!(reach&&Math.hypot(at[0]-f[0],at[1]-f[1],at[2]-f[2])>.05)){
   const c=Math.cos(G2.a),s=Math.sin(G2.a),q=(f_: any,y: any,t: any)=>[G2.o[0]+c*f_-s*t,G2.o[1]-y,G2.o[2]-s*f_-c*t];
+  if(gloveOn(u,C,fr,-1,gripHold(q,G2.w,G2.d,null),onLong(-1)))return;
   firingHand(fr,q,[c,0,-s],[s,0,c],G2.w,G2.d,.078,false,glove);wq=q(-.066,.012,.026);
  }
  const wristL=frameP(fr,wq);
@@ -4687,7 +4952,7 @@ function drawHands(u: any,C: any,fr: any,S: any){
   const lF=[cy,sy,0],lR=[-sy,cy,0],sL=[E[0]-lF[0]*.07-lR[0]*half,E[1]-lF[1]*.07-lR[1]*half,E[2]-drop];
   const eIK=elbowIK(sL,wristL,ua,fa,lR,-1),fw=Math.max(0,Math.min(1,Math.hypot(reach[0]-f[0],reach[1]-f[1],reach[2]-f[2])/.12));
   elbowL=[elbowL[0]+(eIK[0]-elbowL[0])*fw,elbowL[1]+(eIK[1]-elbowL[1])*fw,elbowL[2]+(eIK[2]-elbowL[2])*fw];
- }else if(C.armIK){const ik=armIK(u,C,wristL,-1);elbowL=ik.e;}
+ }else if(C.armIK||part){const ik=C.armIK?armIK(u,C,wristL,-1):partElbow(u,C,wristL,-1);elbowL=ik.e;}
  seg(wristL[0],wristL[1],wristL[2],elbowL[0],elbowL[1],elbowL[2],.07,1,sleeve,SEG_ROUND|SEG_SHADED);
 }
 /* By hand 7.37.9: his support hand in a rifle's magazine change where the battle's strokes have it, as {local (this gun's
@@ -5029,6 +5294,24 @@ POV.project=function(x: any,y: any,z: any){
  const cx=m[0]*x+m[4]*y+m[8]*z+m[12],cy=m[1]*x+m[5]*y+m[9]*z+m[13];
  return{x:(cx/cw*.5+.5)*W,y:(1-(cy/cw*.5+.5))*H,d:cw};
 };
+/* (Small things in the hand) The way from the eye through a point of the screen, a unit vector: project, read backwards. A column of the picture is a
+   plane through the eye, m0.p = nx m3.p, and a row of it another, m1.p = ny m3.p: the way through the point is the line they meet in, their
+   normals' cross product */
+POV.through=function(px: number,py: number){
+ const m=MVP,nx=px/W*2-1,ny=1-py/H*2,ax=m[0]-nx*m[3],ay=m[4]-nx*m[7],az=m[8]-nx*m[11],bx=m[1]-ny*m[3],by=m[5]-ny*m[7],bz=m[9]-ny*m[11];
+ const x=ay*bz-az*by,y=az*bx-ax*bz,z=ax*by-ay*bx,k=(m[3]*x+m[7]*y+m[11]*z<0?-1:1)/(Math.hypot(x,y,z)||1);
+ return[x*k,y*k,z*k];
+};
+/* ... and what is seen there, { x, y }: the ground, or the foot of the first solid thing in the way, to as far as far (900 m). null: the sky */
+POV.placeAt=function(px: number,py: number,far?: number){
+ const e=POV.eye,d=POV.through(px,py),R=far||900;let t=R,hit: any=null;
+ try{hit=sim.ray({x:e.x,y:e.y,z:e.z},{x:e.x+d[0]*R,y:e.y+d[1]*R,z:e.z+d[2]*R},null,true);}catch(_){}
+ if(hit)t=hit.t*R;
+ const under=(s: number)=>e.z+d[2]*s<=sim.heightAt(e.x+d[0]*s,e.y+d[1]*s);
+ let met=!!hit,a=0;
+ for(let s=.3;a<t;s*=1.03){const b=Math.min(s,t);if(under(b)){let lo=a,hi=b;for(let j=0;j<14;j++){const q=(lo+hi)/2;if(under(q))hi=q;else lo=q;}t=hi;met=true;break;}a=b;}
+ return met?{x:e.x+d[0]*t,y:e.y+d[1]*t}:null;
+};
 POV.ground=hAt;
 /* the view first taken of a man or a vehicle: a vehicle's commander's hatch, a motorcycle's rider's eye (it has no hatch) */
 function povFirstMode(t: any){return t&&t.vehicle?(((sim.vehicleClass&&sim.vehicleClass(t))||{}).bike?'driver':'commander'):'eyes';}
@@ -5146,7 +5429,7 @@ function pushLight(x: any,y: any,z: any,I: any,r: any,g: any,b: any,prio: any,fl
    lamp is drawn, along its line (a unit vector). D and K are its row of the shader's uBeamD and uBeamK. Its candela are the
    eye's, so its colour is scaled to give them. With it, what the place it lands on gives back (a quarter of its light, every
    way out from that face), which lights the wall beside, and the man who holds the lamp. */
-const BD=new Float32Array(MAXL*4),BK=new Float32Array(MAXL*4),BE=new Float32Array(MAXL*4);   // (BE: beam-air.ts: how far behind its face a beam goes from; a small lamp's own near part)
+const BD=new Float32Array(MAXL*4),BK=new Float32Array(MAXL*4),BE=new Float32Array(MAXL*4);   // (BE: beam-air.ts: how far behind its face a beam goes from; a small lamp's own near part, or half the way between a pair's two: there is no lamp in the middle for the air to shine round)
 const colourOf=(c: any)=>{const l=.2126*c[0]+.7152*c[1]+.0722*c[2]||1;return[c[0]/l,c[1]/l,c[2]/l];};
 /* A MACHINE'S HEADLAMPS are two (`head`: -1 its left, 1 its right, with the line and tilt of its hull, pairDrawn), each at its own glass with half the pair's
    light and shadows of its own; past 45 m from the eye they light the road as one, from between them (0). */
@@ -5156,9 +5439,10 @@ function pushLamp(b: any,x: any,y: any,z: any,ax: any,ay: any,az: any,head?: any
  const S: any=CinderSim.Simulation,L=b.L,c=colourOf(b.rgb),half=head?.5:1;
  /* (a wide mirror's beam goes as from a point behind its face, beams.ts ap, and what spills straight from its lamp from the lamp) */
  const ap=L.ap,l: any={x:x-ax*ap,y:y-ay*ap,z:z-az*ap,fx:x,fy:y,fz:z,ap,head,I:b.I0*half,r:c[0],g:c[1],b:c[2],prio:0,reach:ap+Math.max(4,Math.min(4000,b.reach)),flash:true,beam:b,flux:L.lm*b.k*half,dx:ax,dy:ay,dz:az,tile:-1,
-  D:L.dip?[q[6],q[7],0,1]:[ax,ay,az,Math.min(.9,L.ring||0)],E:[ap,L.dip?.35:L.near,0,0],
+  D:L.dip?[q[6],q[7],0,1]:[ax,ay,az,Math.min(.9,L.ring||0)],E:[ap,L.dip?.35:L.rear?.6:L.near,b.cloud?b.cloud.base:0,0],
   K:L.dip?[q[8],q[9],0,0]:[1/L.al,L.n,ap?0:L.Is/L.I0,!ap&&L.Is>0?L.rim*1.07:0]};
  lightList.push(l);
+ if(L.rear){l.d=6;l.many=true;return l;}   // (Borrowed light 7.425: its own light on the road and no more, as the battle has it)
  if(ap&&L.Is>1)lightList.push(l.spill={x,y,z,I:L.Is*b.k,r:c[0],g:c[1],b:c[2],prio:0,reach:Math.min(240,Math.sqrt(L.Is*b.k/.01)),flash:false,beam:null,pool:true,flux:Math.PI*L.Is*b.k,D:[ax,ay,az,0],K:[1e4,8,1,L.rim*1.07],E:[0,0,0,0]} as any);
  /* its pool: where the drawn line lands (the battle's own ray, from where the lamp is drawn), a hand off what it is on, out from that */
  const w=S.beams.trace(sim,x,y,z,ax,ay,az,Math.min(b.reach,400),b.who&&b.who.id!=null?b.who:null),d=l.d=w.d;
@@ -5175,12 +5459,34 @@ function lampFaces(){
  if(!(POV.on&&LIGHT.on&&LIGHT.one)||RT)return;
  const e=POV.eye,SB=CinderSim.Simulation.beams;
  for(const l of lightList){
-  const b=l.beam;if(!b)continue;
+  const b=l.beam;if(!b||b.L.rear)continue;
   FACE.L=b.L;FACE.k=b.k;FACE.dx=l.dx;FACE.dy=l.dy;FACE.dz=l.dz;
   if(b.L.dip){FACE.ca=l.D[0];FACE.sa=l.D[1];FACE.tp=l.K[0]*Math.PI/180;FACE.tr=l.K[1]*Math.PI/180;
    if(l.head!=null){FACE.k*=.5;for(const s of l.head?[l.head]:[-1,1]){const q=pairDrawn(b,s,PAIRAT);lampFace(l,b,SB,e,q[0],q[1],q[2]);}continue;}}
   lampFace(l,b,SB,e,l.fx,l.fy,l.fz);
  }
+ rearFaces(e,SB);
+}
+/* (Borrowed light 7.425) THE LAMPS BEHIND A MACHINE, each at its own glass, whether or not its light is among the picture's sixteen; and by day,
+   when they light nothing, for a pressed pedal is seen in the sun. A tail lamp's glass is some 700 cd/m2, a stop lamp's 8,000. By night that is
+   thousands of times what the eye is used to: the red it sends about is red (its halo, the road), but at the glass itself the cones that see
+   green answer it too, a twentieth as strongly (EST: the 65 of 255 of lampFace, its root), and its heart is seen towards orange. */
+const REARL: any={dx:1,dy:0,dz:0,c:null},REARB: any={L:null,k:1};
+function rearFaces(e: any,SB: any){
+ const T=CinderSim.Simulation.traffic;if(!T||!T.rearOf)return;
+ for(const v of sim.vehicles||[]){
+  if(!v.rear||!(v.hp>0)||(v.x-e.x)**2+(v.y-e.y)**2>1.2e7)continue;
+  const L=SB.LAMPS[v.rear>1?'stop':'tail'];if(!L)continue;const c=colourOf(L.rgb);
+  FACE.L=REARB.L=L;FACE.k=REARB.k=.5;REARL.c=c;
+  for(const s of v._ch&&v._ch.bike?[0]:[-1,1]){const q=rearDrawn(v,s,PAIRAT);FACE.dx=REARL.dx=q[3];FACE.dy=REARL.dy=q[4];FACE.dz=REARL.dz=q[5];lampFace(REARL,REARB,SB,e,q[0],q[1],q[2]);}
+ }
+}
+/* its lamp behind on that side (0: between the two) as it was last drawn, else where the battle has it: its place, and the way it looks */
+function rearDrawn(v: any,s: any,o: any){
+ const h=GL.tailAt?GL.tailAt(v):null;
+ if(h){for(let i=0;i<3;i++)o[i]=(h.L[i]*(1-s)+h.R[i]*(1+s))/2;const e=-h.p*Math.PI/180,c=Math.cos(e);o[3]=-h.ca*c;o[4]=-h.sa*c;o[5]=Math.sin(e);return o;}
+ const q=CinderSim.Simulation.traffic.rearOf(v),x=q.x+dX(v)-v.x,y=q.y+dY(v)-v.y,w=s*(v.d||1.8)*.38,ca=Math.cos(q.a),sa=Math.sin(q.a),c=Math.cos(q.e);
+ o[0]=x+sa*w;o[1]=y-ca*w;o[2]=hAt(x,y)+q.z;o[3]=ca*c;o[4]=sa*c;o[5]=Math.sin(q.e);return o;
 }
 function lampFace(l: any,b: any,SB: any,e: any,fx: any,fy: any,fz: any){
  {
@@ -5189,8 +5495,15 @@ function lampFace(l: any,b: any,SB: any,e: any,fx: any,fy: any,fz: any){
   const R=(b.L.R||60)/1000,px=R*(POV.focalPx||800)/d,Lf=Math.min(I/(Math.PI*R*R*Math.max(c,.2)),(b.L.lum||30)*1e6)*Math.min(1,px*px/1.2),x=fx+l.dx*.003,y=fy+l.dy*.003,z=fz+l.dz*.003;
   /* the round of it as it is turned to the eye: narrowed one way by the slant, its full width the other */
   let mx=dy*l.dz-dz*l.dy,my=dz*l.dx-dx*l.dz,mz=dx*l.dy-dy*l.dx;const ml=Math.hypot(mx,my,mz),h=ml>1e-6?Math.max(.0005,R*(1-c))/ml:0;mx*=h;my*=h;mz*=h;if(!h)mz=.0005;
-  seg(x-mx,y-my,z-mz,x+mx,y+my,z+mz,R*2*Math.max(.05,c),2.2,C.rgba(...([l.r,l.g,l.b].map((v: any)=>Math.round(255*Math.pow(Math.min(1,v/Math.max(l.r,l.g,l.b)),1/2.2))) as [number,number,number]),Math.min(1,Lf/1e5)),SEG_GLOW|SEG_ROUND|240);
-  ONE.glare.push({x,y,z,I,c:[l.r,l.g,l.b]});
+  if(!b.L.rear){
+   seg(x-mx,y-my,z-mz,x+mx,y+my,z+mz,R*2*Math.max(.05,c),2.2,C.rgba(...([l.r,l.g,l.b].map((v: any)=>Math.round(255*Math.pow(Math.min(1,v/Math.max(l.r,l.g,l.b)),1/2.2))) as [number,number,number]),Math.min(1,Lf/1e5)),SEG_GLOW|SEG_ROUND|240);
+   ONE.glare.push({x,y,z,I,c:[l.r,l.g,l.b]});return;}
+  /* (Borrowed light 7.425) a lamp behind has a dim face, and the picture holds the roots of light (gl-core.ts lookEnc): it is laid on as its own root, by
+     day a fraction of white's, by night no more than four (twenty times white, where a screen has long been full), and seen by the cones
+     (pattern 14). Its halo is the law's alone, wherever that is half a degree wide */
+  let v=Math.pow(Lf/1e5*hotGain(),.4545);if(v>1)v=Math.min(4,v*v);   // (over white it is soon all a screen has: the eye's gain round it, which it is drawn without, is most by night)
+  seg(x-mx,y-my,z-mz,x+mx,y+my,z+mz,R*2*Math.max(.05,c),2.2,C.rgba(255,65,31,v/4),SEG_GLOW|SEG_ROUND|224);
+  if(I*LIGHT.lux[0]>1e-6*d*d)ONE.glare.push({x,y,z,I,c:l.c});
  }
 }
 const FACE: any={L:null,k:1,ca:0,sa:0,tp:0,tr:0,dx:1,dy:0,dz:0};
@@ -5208,6 +5521,7 @@ GL.beamList=()=>lightList.slice(0,MAXL);
 const lampSeat=(u: any)=>{let r=MUZZLE.get(u.id);if(!r){r={};MUZZLE.set(u.id,r);}return r.lamps||(r.lamps={});};   // (gl-range.ts hung writes them there)
 const LAMPSIDE={x:0,y:0,z:0};
 function lampDrawn(b: any,o: any){
+ if(b.L.rear)return rearDrawn(b.who,0,o);
  lampSeen(b,o);
  /* (and on his own side of a wall he stands against: lamp-kit.ts, the battle's own rule) */
  const u=b.who,S: any=CinderSim.Simulation;if(u&&u.id!=null&&u.posture&&!u.vehicle&&S.lampThisSide){LAMPSIDE.x=o[0];LAMPSIDE.y=o[1];LAMPSIDE.z=o[2];if(S.lampThisSide(sim,u,LAMPSIDE)){o[0]=LAMPSIDE.x;o[1]=LAMPSIDE.y;}}
@@ -5295,6 +5609,8 @@ function lights(){
    pushLight(o.x0,o.y0,o.z0,160000*Math.pow(N.charge/8.1,2/3)*(1-a/.12),1,.8,.55,0,true);}}
  /* (By their own light 7.422) and every other lamp that throws a beam: the battle's own list of what is lit (beams.ts sim._beams), a
     car's pair, a launch's, a post's and an aircraft's among them. An infrared one is light only through goggles. */
+ litClouds();wetLamps();
+ const ex=POV.on?POV.eye.x:(view.x0+view.x1)/2,ey=POV.on?POV.eye.y:(view.y0+view.y1)/2;
  if(sim._beams)for(const b of sim._beams){
   if(b.ir&&!(POV.on&&POV.nvg))continue;
   if(b.L.dip){
@@ -5302,6 +5618,7 @@ function lights(){
    for(const s of two?[-1,1]:[0]){const q=pairDrawn(b,s,PAIRAT);pushLamp(b,q[0],q[1],q[2],q[3],q[4],q[5],s,q);}
    continue;
   }
+  if(b.L.rear&&(b.x-ex)**2+(b.y-ey)**2>22500)continue;         // (Borrowed light 7.425: red on the road behind a car, too faint to see from further than 150 m)
   const q=lampDrawn(b,LAMPAT);pushLamp(b,q[0],q[1],q[2],q[3],q[4],q[5]);
  }
  /* (What sets it off 7.318) the lamps of what is sounding an alarm (beeps.ts alarmLamps: a car's indicators, a bell box's
@@ -5331,7 +5648,7 @@ function lights(){
   const i=lightCount*4;
   LP[i]=l.x;LP[i+1]=l.y;LP[i+2]=l.z;LP[i+3]=l.reach;
   LC[i]=l.I*l.r;LC[i+1]=l.I*l.g;LC[i+2]=l.I*l.b;LC[i+3]=l.D?1:0;
-  if(l.D){BD.set(l.D,i);BK.set(l.K,i);BE.set(l.E,i);l.at=i;if(l.beam){if(BEAMS.list.length<4&&POV.on)BEAMS.list.push(l);else if(l.wall)LP[i+3]=Math.min(l.reach,l.ap+l.d*1.02+.4);}}   // (with no lens of its own, no further than the wall it lands on)
+  if(l.D){BD.set(l.D,i);BK.set(l.K,i);BE.set(l.E,i);l.at=i;if(l.beam){if(BEAMS.list.length<4&&POV.on&&!l.many)BEAMS.list.push(l);else if(l.wall)LP[i+3]=Math.min(l.reach,l.ap+l.d*1.02+.4);}}   // (with no lens of its own, no further than the wall it lands on)
   if(POV.on&&l.flash&&!l.beam&&fe&&!(l.many&&l.I<100)){const d2=(l.x-fe.x)**2+(l.y-fe.y)**2+(l.z-fe.z)**2;if(d2<625){const v=l.flux/(d2+1);if(v>fbest){fbest=v;FLASHMAP.want=lightCount;FLASHMAP.l=l;}}}
   lightCount++;
  }
@@ -5452,7 +5769,51 @@ function eyeOf(m: any){
    a clear day, what the weather leaves of it, half at dusk and a quarter under the moon (EST), none in a heat sight's picture */
 function bodySunW(){const tod=sim.timeOfDay,wx=LIGHT_WEATHER[sim.weather];return GL.shot&&GL.shot.thermal?0:(wx?wx[0]:1)*(tod==='night'?.25:tod==='dusk'?.5:1);}
 /* the lamps and flares as the shaders have them (gl-core.ts LIGHT_GLSL): for every lit thing, and for the air (beam-air.ts) */
+/* (Borrowed light 7.425) the clouds that lamps are laid on (cloud-light.ts sim._cloudLit), the four that give most: their rows of the shader's uLit (gl-core.ts litLux) */
+const DECKS={n:0,P:new Float32Array(16),Q:new Float32Array(16),C:new Float32Array(16),list:[] as any[]};
+function litClouds(){
+ DECKS.n=0;DECKS.list.length=0;if(!sim._cloudLit)return;
+ DECKS.list.push(...sim._cloudLit);DECKS.list.sort((a: any,b: any)=>b.E-a.E);if(DECKS.list.length>4)DECKS.list.length=4;
+ for(const c of DECKS.list){const k=DECKS.n++,g=hAt(clamp(c.x,0,sim.map.w),clamp(c.y,0,sim.map.h));DECKS.P.set([c.x,c.y,c.z,c.I],k*4);DECKS.Q.set([c.z2,c.I2,c.half/Math.max(1,c.z-g),c.base],k*4);DECKS.C.set(colourOf(c.b.rgb),k*4);DECKS.C[k*4+3]=c.deep;}
+}
+function litUniforms(u: any,n: number){
+ if(!u.uLitP)return;gl.uniform1i(u.uLitN,n);
+ if(n){gl.uniform4fv(u.uLitP,DECKS.P);gl.uniform4fv(u.uLitQ,DECKS.Q);gl.uniform4fv(u.uLitC,DECKS.C);}
+}
+/* (Borrowed light 7.425) THE STREET'S LAMPS IN A WET ROAD (gl-core.ts streetShine): the dozen whose light the water sends the eye most of. The
+   water shows a lamp best where it lies as far below the road as it hangs over it, seen through the road: h of the way from under the eye to under
+   the lamp, h the eye's height over the two heights together. What the film gives back there, by the shader's own law at that point (every facet
+   square between the two), times the lamp's candela toward it (power.ts candela) over the square of the way, is what a lamp is weighed by. Four rows
+   to a lamp: where it hangs and its candela; the line its lantern looks along and how narrowly; the rest of its law; its colour. */
+const LANS=12,LAN={n:0,F:new Float32Array(LANS*16),near:[] as any[],top:[] as any[],x:0,y:0,at:-1e9,sim:null as any};
+const flickOf=(l: any)=>l.flicker?(.55+.45*Math.max(0,Math.sin(sim.time*(7+l.id%5)+l.id)*Math.sin(sim.time*2.3+l.id*1.7))):1;
+function wetLamps(){
+ LAN.n=0;const Pw=sim.power,S: any=CinderSim.Simulation,M=S.streetShineModel;
+ if(!(POV.on&&Pw&&Pw.lights&&S.lampCandela)||ambLux>50||M&&M.on===false)return;   // (whether this picture has the one light is not known yet: the shader asks)
+ const e=POV.eye,now=performance.now();
+ if(LAN.sim!==sim||now-LAN.at>500||(e.x-LAN.x)**2+(e.y-LAN.y)**2>64){
+  LAN.sim=sim;LAN.at=now;LAN.x=e.x;LAN.y=e.y;LAN.near.length=0;
+  for(const l of Pw.lights)if(l.lit&&l.kind!=='room'&&(l.x-e.x)**2+(l.y-e.y)**2<9e4)LAN.near.push(l);
+ }
+ const h=Math.max(.3,e.z-hAt(e.x,e.y)),T=LAN.top,F=POV.look&&LIGHT.camF;T.length=0;
+ for(const l of LAN.near){
+  if(!l.lit)continue;
+  const H=Math.max(.5,l.z-hAt(l.x,l.y)),k=h/(h+H),dx=(e.x-l.x)*(1-k),dy=(e.y-l.y)*(1-k),d2=dx*dx+dy*dy+H*H,d=Math.sqrt(d2),s=H/d;
+  const w=S.lampCandela(l,dx/d,dy/d,-s)/d2*(.02+.98*Math.pow(1-s,5))/Math.sqrt(s*s*.96+.04)*(F&&(l.x-e.x)*F[0]+(l.y-e.y)*F[1]<0?.02:1);
+  if(w>1e-6)T.push({l,w});
+ }
+ T.sort((a: any,b: any)=>b.w-a.w);if(T.length>LANS)T.length=LANS;
+ for(const q of T){const l=q.l,o=LAN.n++*16,A=LAN.F,B=S.lanternOf&&l.lan&&(l.kind==='street'||l.kind==='column')?S.lanternOf(l.lan):null,c=l.colour||[1,1,1];
+  A[o]=l.x;A[o+1]=l.y;A[o+2]=l.z;A[o+3]=l.I*flickOf(l);
+  if(B)A.set([l.ox*B.st,l.oy*B.st,-B.ct,B.p,B.sc,B.cc,B.dir,B.beam],o+4);
+  else if(l.kind==='flood'||l.kind==='genset')A.set([Math.cos(l.yaw),Math.sin(l.yaw),0,0,l.half,0,0,-1],o+4);
+  else if(l.kind==='sign')A.set([Math.cos(l.yaw),Math.sin(l.yaw),0,1,0,2,0,1],o+4);
+  else A.set([0,0,-1,1.6,0,2,0,1],o+4);
+  A[o+12]=c[0];A[o+13]=c[1];A[o+14]=c[2];A[o+15]=0;}
+}
 function lampUniforms(u: any){
+ litUniforms(u,DECKS.n);
+ if(u.uLan){gl.uniform1i(u.uLanN,LAN.n);if(LAN.n)gl.uniform4fv(u.uLan,LAN.F);}
  gl.uniform1i(u.uLightCount,lightCount);
  if(lightCount){gl.uniform4fv(u.uLightPos,LP);gl.uniform4fv(u.uLightCol,LC);}
  if(lightCount&&u.uBeamD){gl.uniform4fv(u.uBeamD,BD);gl.uniform4fv(u.uBeamK,BK);if(BEAMS.on){gl.uniformMatrix4fv(u.uBeamM,false,BEAMS.M);gl.uniform4fv(u.uBeamT,BEAMS.T);}}
@@ -5508,7 +5869,7 @@ function setCommon(p: any,lit: any){
   gl.uniform3f(u.uView,vx/vl,vy/vl,vz/vl);
   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,ST.occ);
   gl.uniform1i(u.uOcc,1);
-  gl.uniform4f(u.uOccMap,1/sim.map.w,1/sim.map.h,ST.occ&&lightCount?1:0,0);
+  gl.uniform4f(u.uOccMap,1/sim.map.w,1/sim.map.h,ST.occ&&(lightCount||DECKS.n)?1:0,ST.occTop||0);
   gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,ST.luxOn?ST.luxTex:ST.occ);
   gl.uniform1i(u.uLux,2);
   gl.uniform4f(u.uLuxMap,1/(ST.luxW||1),1/(ST.luxH||1),ST.luxOn?1:0,0);
@@ -5620,6 +5981,8 @@ function craftCommon(p: any,c: any){
  if(u.uLuxMap)gl.uniform4f(u.uLuxMap,0,0,0,0);
  if(u.uIntMap)gl.uniform4f(u.uIntMap,0,0,0,0);
  if(u.uBeamQ)gl.uniform4i(u.uBeamQ,0,0,0,0);   // (By their own light 7.422) the beams' lenses are the world's, not this frame's
+ if(u.uLitP)gl.uniform1i(u.uLitN,0);
+ if(u.uLan)gl.uniform1i(u.uLanN,0);
  if(u.uLightCount){const n=c.out?0:Math.min(16,L.n|0);gl.uniform1i(u.uLightCount,n);if(n){gl.uniform4fv(u.uLightPos,L.pos);gl.uniform4fv(u.uLightCol,L.col);}}
  if(u.uFill)gl.uniform4fv(u.uFill,CRAFT_Z8);
  if(u.uFillC)gl.uniform4fv(u.uFillC,CRAFT_Z8);
@@ -6259,9 +6622,10 @@ function lookUniforms(p: any){
     is put on the leaf map's own unit whether the map is on or not, so it never lies on a unit another pass fills with
     another kind of texture (UNIT_LEAF) */
  if(u.uLeafOn){
-  const on=LIGHT.on&&LEAFMAP.on;gl.uniform4f(u.uLeafOn,on?1:0,LEAFMAP.N||1,0,0);
+  const on=LIGHT.on&&LEAFMAP.on,soft=on&&LEAFMAP.softOn&&!u.uCrowns;   // (the crowns' own program shades leaf by leaf)
+  gl.uniform4f(u.uLeafOn,on&&!soft?1:0,LEAFMAP.N||1,soft?1:0,0);
   if(u.uLeafMap)gl.uniform1i(u.uLeafMap,UNIT_LEAF);
-  if(on){gl.activeTexture(gl.TEXTURE0+UNIT_LEAF);gl.bindTexture(gl.TEXTURE_2D,LEAFMAP.tex);gl.activeTexture(gl.TEXTURE0);gl.uniformMatrix4fv(u.uLeafL,false,LEAFMAP.L);}
+  if(on){gl.activeTexture(gl.TEXTURE0+UNIT_LEAF);gl.bindTexture(gl.TEXTURE_2D,soft?LEAFMAP.soft:LEAFMAP.tex);gl.activeTexture(gl.TEXTURE0);gl.uniformMatrix4fv(u.uLeafL,false,LEAFMAP.L);}
  }
  if(!u.uLook&&!u.uLookSun)return;
  if(!LIGHT.on){if(p.looked&&u.uLook)gl.uniform4f(u.uLook,0,0,0,0);p.looked=false;return;}
@@ -6335,8 +6699,8 @@ function sunMapInit(){
    place toward it. Out: the matrix it is drawn with (to clip space) and the one the shaders look it up with (to [0,1]³,
    the depth less a bias of a few centimetres), and its texel in metres. Snapped to its own texels, so the fine square
    following the fight does not crawl. */
-function sunLens(box: any,clip: any,look: any,snap: any){
- const L=LIGHT.sun,f=[-L[0],-L[1],-L[2]];
+function sunLens(box: any,clip: any,look: any,snap: any,way?: any){
+ const L=way||LIGHT.sun,f=[-L[0],-L[1],-L[2]];
  let r=[f[1],-f[0],0];const rl=Math.hypot(r[0],r[1]);r=rl>1e-3?[r[0]/rl,r[1]/rl,0]:[1,0,0];
  const u=[r[1]*f[2]-r[2]*f[1],r[2]*f[0]-r[0]*f[2],r[0]*f[1]-r[1]*f[0]];
  const dot=(a: any,p: any)=>a[0]*p[0]+a[1]*p[1]+a[2]*p[2];
@@ -6380,6 +6744,7 @@ function sunMapDraw(){
   else{const m: any=ST.mesh;gl.bindVertexArray(m.vao);gl.drawArrays(gl.TRIANGLES,0,m.opaque+m.tall);if(m.decor)gl.drawArrays(gl.TRIANGLES,m.decorStart,m.decor);}
   if(!men)return;
   if(TRI.n){gl.bindVertexArray(TRI.vao);TRI.draw();}
+  paneDraw();
   for(const [p,vao,b] of [[P.seg,VAO.seg,B.seg],[P.disc,VAO.disc,B.disc]]){
    if(!b.count)continue;
    const u=p.u;gl.useProgram(p.p);gl.uniformMatrix4fv(u.uMVP,false,M);
@@ -6487,6 +6852,7 @@ function flashMapDraw(){
    else{const m: any=ST.mesh;gl.bindVertexArray(m.vao);gl.drawArrays(gl.TRIANGLES,0,m.opaque+m.tall);if(m.decor)gl.drawArrays(gl.TRIANGLES,m.decorStart,m.decor);}
   }
   if(TRI.n){gl.bindVertexArray(TRI.vao);TRI.draw();}
+  paneDraw();
   for(const [p,vao,b] of [[Q.seg,VAO.seg,B.seg],[Q.disc,VAO.disc,B.disc]]){
    if(!b.count)continue;
    const u=p.u;gl.useProgram(p.p);gl.uniformMatrix4fv(u.uMVP,false,M);
@@ -6558,7 +6924,7 @@ function beamMapsDraw(){
   }else{const M: any=ST.mesh;gl.bindVertexArray(ST.terrain!.vao);terrainAll();gl.bindVertexArray(M.vao);gl.drawArrays(gl.TRIANGLES,0,M.opaque+M.tall);if(M.decor)gl.drawArrays(gl.TRIANGLES,M.decorStart,M.decor);
    if(B.segStatic.count)inst(Q.seg,null,VAO.segStatic,B.segStatic.count);if(B.discStatic.count)inst(Q.disc,null,VAO.discStatic,B.discStatic.count);}
   if(BEAMS.box.p&&B.box.count){gl.useProgram(BEAMS.box.p);gl.uniformMatrix4fv(BEAMS.box.u.uMVP,false,m);gl.bindVertexArray(VAO.box);gl.drawElementsInstanced(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0,B.box.count);}
-  if(TRI.n){gl.useProgram(dp.p);gl.uniformMatrix4fv(dp.u.uMVP,false,m);gl.bindVertexArray(TRI.vao);TRI.draw();}
+  if(TRI.n||PANE.n){gl.useProgram(dp.p);gl.uniformMatrix4fv(dp.u.uMVP,false,m);gl.bindVertexArray(TRI.vao);if(TRI.n)TRI.draw();paneDraw();}
   if(B.seg.count)inst(Q.seg,null,VAO.seg,B.seg.count);
   if(B.disc.count)inst(Q.disc,null,VAO.disc,B.disc.count);
   if(GL.rig)GL.rig.depth(m);
@@ -6653,7 +7019,7 @@ function probeDraw(spec: any){
    crown shades the next. Two passes over a float texture: the leaves added up, then the nearest start and the furthest end
    kept (a MIN blend: the end is kept as its negative). Drawn again only when the sun or the crowns change, so it costs a
    frame nothing else. In the one light only: the battle's own light keeps its crowns' shadows on the ground (glTreesLive). */
-const LEAFMAP={tex:null,fb:null,pr:null,vao:null,buf:null,key:'',on:false,N:0,L:new Float32Array(16),M:new Float32Array(16),failed:false};
+const LEAFMAP={tex:null,fb:null,pr:null,vao:null,buf:null,key:'',on:false,N:0,soft:null,softFb:null,softPr:null,softKey:'',softOn:false,L:new Float32Array(16),M:new Float32Array(16),failed:false};
 const LEAF_VS=`#version 300 es
 layout(location=0)in vec2 aCorner;
 layout(location=1)in vec4 iA;            // a crown's middle and radius (crownsTex's first texel)
@@ -6675,16 +7041,60 @@ void main(){
  float zf=(uL*vec4(org+dir*t.x,1.)).z,zb=(uL*vec4(org+dir*t.y,1.)).z;
  o=uPass<.5?vec4(vB.y*(t.y-t.x),0.,0.,0.):vec4(1e4,zf,-zb,0.);
 }`;
+/* (Borrowed light 7.425) on a night with no beam in it, a cloud lit by a lamp is what the crowns stand before: from the middle of the map toward it, to a degree or two */
+const LEAFWAY=[0,0,1];
+function leafWay(){
+ const c=DECKS.n?DECKS.list[0]:null,s=LIGHT.sunCol;if(!c||Math.max(s[0],s[1],s[2])>1e-7)return null;
+ const mx=sim.map.w/2,my=sim.map.h/2,q=(v: number)=>Math.round(v*40)/40,x=q((c.x-mx)/(c.z-hAt(mx,my))),y=q((c.y-my)/(c.z-hAt(mx,my))),l=Math.hypot(x,y,1);
+ LEAFWAY[0]=x/l;LEAFWAY[1]=y/l;LEAFWAY[2]=1/l;return LEAFWAY;
+}
+/* (Borrowed light 7.425) and the shade of so wide a light, soft: for each place on the map, the mean of what comes through the leaves over a disc as
+   wide as that light's own spread makes it at a crown some five metres up, and the depths those leaves hang between. Half as fine as the leaf map,
+   for it has no edges. Worked out at every pixel and every blade of grass, as it first was, it was two milliseconds of a frame. */
+const LEAF_SOFT_VS=`#version 300 es
+layout(location=0)in vec2 aCorner;out vec2 vT;
+void main(){vT=aCorner*.5+.5;gl_Position=vec4(aCorner,0.,1.);}`;
+const LEAF_SOFT_FS=`#version 300 es
+precision highp float;
+uniform highp sampler2D uLeafMap;uniform float uWide;   // texels of the leaf map to the disc's edge
+in vec2 vT;out vec4 o;
+void main(){
+ ivec2 N=textureSize(uLeafMap,0);vec2 c=vT*vec2(N);float T=0.,w=0.,a=0.,b=0.;
+ for(int i=0;i<16;i++){   // (a sunflower's seeds: even over the disc)
+  float r=sqrt((float(i)+.5)/16.)*uWide,t=2.39996*float(i);
+  vec4 m=texelFetch(uLeafMap,clamp(ivec2(c+r*vec2(cos(t),sin(t))),ivec2(0),N-1),0);
+  float k=1.-exp(-m.r);T+=1.-k;if(m.r>0.){w+=k;a+=k*m.g;b-=k*m.b;}
+ }
+ o=w>1e-4?vec4(T/16.,a/w,b/w,1.):vec4(1.,-2.,-1.,1.);   // (no leaves: all of it, whatever the depth)
+}`;
+function leafSoftDraw(){
+ LEAFMAP.softOn=false;if(!DECKS.n||!LEAFMAP.softPr)return;const N=LEAFMAP.N>>1,key=LEAFMAP.key+'|'+DECKS.Q[2].toFixed(2);
+ if(!LEAFMAP.soft){
+  const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,N,N,0,gl.RGBA,gl.HALF_FLOAT,null);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  LEAFMAP.softFb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,LEAFMAP.softFb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);gl.bindFramebuffer(gl.FRAMEBUFFER,null);LEAFMAP.soft=t;
+ }
+ if(LEAFMAP.softKey!==key){
+  const P: any=LEAFMAP.softPr,L=LEAFMAP.L;gl.useProgram(P.p);gl.bindFramebuffer(gl.FRAMEBUFFER,LEAFMAP.softFb);gl.viewport(0,0,N,N);
+  gl.disable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.disable(gl.SCISSOR_TEST);gl.disable(gl.STENCIL_TEST);gl.disable(gl.BLEND);
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,LEAFMAP.tex);gl.uniform1i(P.u.uLeafMap,0);
+  gl.uniform1f(P.u.uWide,3.9*DECKS.Q[2]*LEAFMAP.N*Math.hypot(L[0],L[4],L[8]));   // (metres to texels: the lens's own scale)
+  gl.bindVertexArray(LEAFMAP.vao);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+  gl.bindVertexArray(null);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.enable(gl.DEPTH_TEST);LEAFMAP.softKey=key;
+ }
+ LEAFMAP.softOn=true;
+}
 function leafMapDraw(){
- LEAFMAP.on=false;
- const S0=window.CinderSim&&CinderSim.Simulation,Mo=S0&&S0.crownLightModel;
- if(!LIGHT.on||!LIGHT.one||LIGHT.sun[2]<.02||LEAFMAP.failed||Mo&&Mo.on===false||!sim||!sim.foliage||!sim.foliage.length)return;
+ LEAFMAP.on=LEAFMAP.softOn=false;
+ const S0=window.CinderSim&&CinderSim.Simulation,Mo=S0&&S0.crownLightModel,way=LIGHT.on&&LIGHT.one&&sim?leafWay():null,LW=way||LIGHT.sun;
+ if(!LIGHT.on||!LIGHT.one||LW[2]<.02||LEAFMAP.failed||Mo&&Mo.on===false||!sim||!sim.foliage||!sim.foliage.length)return;
  if(!crownsTex()||!CROWNS.d)return;
  if(!LEAFMAP.fb){
   try{
    if(!gl.getExtension('EXT_color_buffer_float'))throw new Error('no float targets');
    const N=Math.min(2048,(gl.getParameter(gl.MAX_TEXTURE_SIZE)||4096)>>1);
-   LEAFMAP.pr=C.program(gl,LEAF_VS,LEAF_FS,'leafmap');
+   LEAFMAP.pr=C.program(gl,LEAF_VS,LEAF_FS,'leafmap');LEAFMAP.softPr=C.program(gl,LEAF_SOFT_VS,LEAF_SOFT_FS,'leafsoft');
    const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);
    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,N,N,0,gl.RGBA,gl.HALF_FLOAT,null);
    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
@@ -6703,12 +7113,12 @@ function leafMapDraw(){
    LEAFMAP.tex=t;LEAFMAP.fb=fb;LEAFMAP.N=N;
   }catch(e){console.warn('Cinderline GL: no leaf map; the crowns throw no shade on the ground in the one light.',e);LEAFMAP.failed=true;return;}
  }
- const key=LIGHT.key+'|'+CROWNS.key+'|'+sim.map.w+'x'+sim.map.h;
+ const key=(way?'lit'+way.join(','):LIGHT.key)+'|'+CROWNS.key+'|'+sim.map.w+'x'+sim.map.h;
  if(LEAFMAP.key!==key){
-  const N=LEAFMAP.N,L=LIGHT.sun,f=[-L[0],-L[1],-L[2]];
+  const N=LEAFMAP.N,L=LW,f=[-L[0],-L[1],-L[2]];
   let r=[f[1],-f[0],0];const rl=Math.hypot(r[0],r[1]);r=rl>1e-3?[r[0]/rl,r[1]/rl,0]:[1,0,0];
   const up=[r[1]*f[2]-r[2]*f[1],r[2]*f[0]-r[0]*f[2],r[0]*f[1]-r[1]*f[0]];
-  sunLens([-4,-4,-2,sim.map.w+4,sim.map.h+4,Math.max((ST.occTop||20)+2,CROWNS.top+1)],LEAFMAP.M,LEAFMAP.L,false);
+  sunLens([-4,-4,-2,sim.map.w+4,sim.map.h+4,Math.max((ST.occTop||20)+2,CROWNS.top+1)],LEAFMAP.M,LEAFMAP.L,false,LW);
   gl.bindBuffer(gl.ARRAY_BUFFER,LEAFMAP.buf);gl.bufferData(gl.ARRAY_BUFFER,CROWNS.d,gl.DYNAMIC_DRAW);
   const cc=gl.getParameter(gl.COLOR_CLEAR_VALUE);
   gl.bindFramebuffer(gl.FRAMEBUFFER,LEAFMAP.fb);gl.viewport(0,0,N,N);
@@ -6724,7 +7134,7 @@ function leafMapDraw(){
   gl.bindVertexArray(null);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.enable(gl.DEPTH_TEST);
   LEAFMAP.key=key;
  }
- LEAFMAP.on=true;
+ LEAFMAP.on=true;if(way)leafSoftDraw();
 }
 
 /* ---- the sky and the picture ---------------------------------------------------------------------------------- */
@@ -7029,6 +7439,9 @@ void main(){
  vec4 im=texture(uImg,vUv);
  /* (Sparks) a spark and the ground it lights: from the one to the other by degrees */
  float dim=0.,own=clamp((im.a-.02)/.23,0.,1.);
+ /* (Borrowed light 7.425) and a lamp's own face, which an alpha far over one tells (gl-core.ts, pattern 14): so much over that a pixel its edge crosses, an
+    eighth of it the lamp's, is told as well, and the face has no rim of another brightness */
+ own*=1.-clamp((im.a-16.)/32.,0.,1.);
  if(uOne.x>.5){
   vec3 lin=pow(max(im.rgb,0.),vec3(2.2)),veil=texture(uBloom,vUv).rgb*uOne.y;
   if(uTube.x>.5){
@@ -7391,6 +7804,19 @@ function bodyStance(u: any): number|null {
  const P=L.post.h,h=u._ph;
  return h>=P.crouch?Math.max(0,(P.stand-h)/(P.stand-P.crouch)):Math.min(2,1+(P.crouch-h)/(P.crouch-P.prone));
 }
+/* (Small things in the hand) HOW FAR DOWN HE IS FOR WHAT HIS HANDS ARE AT (0 upright, .5 bent to the ground, 1 on his knee), as a body gets there. Each step of an act says how far down it has him, and where one
+   left him on his knee and the next began upright he stood in one picture, his head up 90 cm, after every dressing. He follows it on a spring, folding by no more than BEND.down of the way a second and
+   getting up by no more than BEND.up: 0.8 s off his knee, a man in his kit who is in a hurry (EST) */
+const BEND={w:13,down:2.4,up:1.35};
+function bendOn(m: any,k: number,now: number): number {
+ const dt=now-m.stoopT;m.stoopT=now;
+ if(!(dt>=0&&dt<.25)){m.stoop=k;m.stoopV=0;return k;}
+ if(k===m.stoop&&m.stoopV===0||!(dt>0))return m.stoop;
+ const n=Math.ceil(dt*120),h=dt/n;
+ for(let i=0;i<n;i++){m.stoopV=Math.max(-BEND.up,Math.min(BEND.down,m.stoopV+(BEND.w*BEND.w*(k-m.stoop)-2*BEND.w*m.stoopV)*h));m.stoop+=m.stoopV*h;}
+ if(k===0&&m.stoop<.003){m.stoop=0;m.stoopV=0;}
+ return m.stoop=Math.max(0,Math.min(1,m.stoop));
+}
 function motionOf(u: any,stance: any,aim: any,moving: any,x: any,y: any,trunk: any,now: any,carry: any){
  let m=MOTION.get(u);
  const b=buildOf(u);
@@ -7402,6 +7828,9 @@ function motionOf(u: any,stance: any,aim: any,moving: any,x: any,y: any,trunk: a
    hurry:u._pq!=null?u._pq:1,   // how hurried the change of posture he is making is (locomotion.ts u._pq), followed
    heelL:0,heelR:0,             // how far up each heel is, rad (ragdoll.ts plantFeet), for his boots
    sd:null as number[]|null,across:0,rec:false,   // (Square hips 7.398) the way he steps in his legs' frame, its sideways share; drawn from the recording
+   look:0,   // (Small things in the hand) how far his eyes are down on his hands: up and down in a sixth of a second (his head had gone 14 cm between two pictures)
+   fold:1.45,foldTo:null,   // (Small things in the hand) how far his trunk goes over at the bottom of the act he is at (rad), and how far his hands need it to (ragdoll.ts foldFor)
+   stoop:0,stoopV:0,stoopT:-9,   // (Small things in the hand) how far down he is for what his hands are at, and how fast he goes (bendOn)
    dl:0,   // (Already fought 7.407) how much ground a whole stride of his covers as he goes now (farMan)
    far:false,farT:0,farS:1e9,farAt:null as number|null,   // (Steps across 7.401) his way further across his chest than the recorded steps go (draw-tween.ts farStep)
    xf:{rec:false,at:-1,t0:0,T:0,P:new Float32Array(RD.JOINTS*3),D:new Float32Array(RD.JOINTS*3),F:new Float64Array(6),Z:new Float64Array(2)},   // (Steps across 7.401) his body let go from where it was drawn at a hand-over (ragdoll.ts handOverPose)
@@ -7594,11 +8023,11 @@ const SIDE_DIR=[0,0];
    and his knees let down by how hard it is for him (u.strainNow, past brace.from of his best: brace.sink metres at it) */
 const BRACE: any={back:0,side:0,sink:0};
 function braceOf(u: any){
- const HBm=CinderSim.Simulation.handleModel,BR=HBm&&HBm.brace;
+ const HBm=CinderSim.Simulation.handleModel,BR=HBm&&HBm.brace,low=u.posture==='stand'&&u.stoop>0?u.stoop:0;   // (Quarters 7.424) his knees bent to keep him down behind something
  if(!BR)return null;
  const b=u.braceBack||0,s=u.braceSide||0,st=u.strainNow||0;
- if(Math.abs(b)<.003&&Math.abs(s)<.003&&st<=BR.from)return null;
- BRACE.back=b;BRACE.side=s;BRACE.sink=BR.sink*Math.max(0,Math.min(1,(st-BR.from)/(1-BR.from)));
+ if(Math.abs(b)<.003&&Math.abs(s)<.003&&st<=BR.from&&low<.005)return null;
+ BRACE.back=b;BRACE.side=s;BRACE.sink=low+BR.sink*Math.max(0,Math.min(1,(st-BR.from)/(1-BR.from)));
  return BRACE;
 }
 /* (Footing 7.282) HIS HANDS ON THE SLOPE (steep.ts S.footHands), for ragdoll.ts scramblePose. Going up or across steep
@@ -7801,34 +8230,50 @@ function fitOf(u: any,d: any,p: any){
 function kitScene(){if(KIT_SIM!==sim){KIT_SIM=sim;KIT_WANT.clear();KIT_POSE.clear();}}
 /* (a body's joints can grow after it is first kept: a limb severed by a blast adds joints to the ragdoll, gore-fx.js) */
 function kitKeep(u: any,p: any){if(!KIT_WANT.has(u.id))return;let r=KIT_POSE.get(u.id);if(!r||r.p.length!==p.length){r={p:new Float32Array(p.length),M:kitJ(),G:null};KIT_POSE.set(u.id,r);}r.p.set(p);r.G=KIT_O.fit;}
-const KIT_CTX: any={x:0,y:0,f:0,item:null,fit:null,hAt:(x: any,y: any)=>hAt(x,y),pose:(id: any)=>KIT_POSE.get(id)||null,unit:(id: any)=>sim.unitById(id),
+/* (Heave) WHERE HIS HAND IS ON A BIG THING (things.ts, handle.ts), for a man at (x, y) facing f: a crate by its two ends (the end on his right to his right hand), a can, a box or a
+   sack by its top. On the thing as it is drawn this moment, between two steps (throwing.ts drawnOf), and the same whoever looks: from outside him, or out of his own eyes
+   (pov-control.ts actHands) */
+function thingHold(T: any,side: any,x: any,y: any,f: any){
+ const TS=CinderSim.Simulation as any,D=TS.throwModel&&TS.throwModel.drawnOf?TS.throwModel.drawnOf(T):null,R=D?D.R:T.R,px=D?D.p[0]:T.px,py=D?D.p[1]:T.py,pz=D?D.p[2]:T.pz,H=window.CinderHandle,two=H&&H.modeOf(T).two,rx=-Math.sin(f),ry=Math.cos(f);
+ /* (Heavy things) two men to it: each man's hands at his own end, a hand either side of it (his right to the side on his
+    right) */
+ if(T.pair){
+  const hx=T.l/2-.04,hy=T.w/2-.06,e1={x:px+R[0]*hx,y:py+R[3]*hx,z:pz+R[6]*hx},e2={x:px-R[0]*hx,y:py-R[3]*hx,z:pz-R[6]*hx};
+  const mine=Math.hypot(e1.x-x,e1.y-y)<=Math.hypot(e2.x-x,e2.y-y)?e1:e2;
+  const a={x:mine.x+R[1]*hy,y:mine.y+R[4]*hy,z:mine.z+R[7]*hy},b={x:mine.x-R[1]*hy,y:mine.y-R[4]*hy,z:mine.z-R[7]*hy};
+  const da=(a.x-x)*rx+(a.y-y)*ry,db=(b.x-x)*rx+(b.y-y)*ry;
+  return side==='L'?(da>=db?b:a):(da>=db?a:b);
+ }
+ /* (In both hands 7.206) on its own grips: a sack's ears, a crate's handles, a can's handle, a rifle's grip and handguard
+    (throwing.ts S.thingGripAt) */
+ if(TS.thingGripAt&&TS.throwModel&&TS.throwModel.grips[T.kind]){const gp=TS.thingGripAt(T,side,x,y,f,D||undefined);if(gp||side==='L')return gp;}
+ if(!two){if(side==='L')return null;return{x:px+R[2]*(T.h/2),y:py+R[5]*(T.h/2),z:pz+R[8]*(T.h/2)};}
+ const hx=T.l/2,e1={x:px+R[0]*hx,y:py+R[3]*hx,z:pz+R[6]*hx},e2={x:px-R[0]*hx,y:py-R[3]*hx,z:pz-R[6]*hx},d1=(e1.x-x)*rx+(e1.y-y)*ry,d2=(e2.x-x)*rx+(e2.y-y)*ry;
+ const right=d1>=d2?e1:e2,left=d1>=d2?e2:e1;return side==='L'?left:right;
+}
+GL.thingHold=thingHold;
+/* (Small things in the hand) AND HOW IT LIES THERE, w that place and s his shoulder on that side (the world's). Round a handle: his fingers go over it the way his arm comes, as near as square
+   to it goes, and his palm looks in toward the thing, or back at him over one that lies across his way. Flat against a side that has none, his fingers along it, on the way his arm comes.
+   HANDLED: the kinds that have one, how it runs (0 along the thing, 1 across it) and how thick it is, m (as gl-things.ts draws them) */
+const HANDLED: any={crate:[1,.015],stores:[1,.015],chest:[1,.015],table:[1,.016],chair:[1,.017],ammo:[0,.012],jerrycan:[0,.013],sandbag:[0,.022]};
+function holdOf(T: any,w: any,s: any,side: any,f: any,open: any){
+ const TS=CinderSim.Simulation as any,D=TS.throwModel&&TS.throwModel.drawnOf?TS.throwModel.drawnOf(T):null,R=D?D.R:T.R,p=D?D.p:[T.px,T.py,T.pz],d=[w[0]-p[0],w[1]-p[1],w[2]-p[2]],q=[R[0]*d[0]+R[3]*d[1]+R[6]*d[2],R[1]*d[0]+R[4]*d[1]+R[7]*d[2],R[2]*d[0]+R[5]*d[1]+R[8]*d[2]];
+ const b=T.box||[T.l/2,T.w/2,T.h/2,0,0,0];let k=0,m=-1;for(let i=0;i<3;i++){const v=Math.abs(q[i]-(b[3+i]||0))/Math.max(.01,b[i]);if(v>m){m=v;k=i;}}
+ const g=q[k]>=(b[3+k]||0)?1:-1,n=[R[k]*g,R[3+k]*g,R[6+k]*g],h=HANDLED[T.kind],a=nrm3([w[0]-s[0],w[1]-s[1],w[2]-s[2]]),sq=(v: any,x: any)=>{const c=v[0]*x[0]+v[1]*x[1]+v[2]*x[2],r=[v[0]-x[0]*c,v[1]-x[1]*c,v[2]-x[2]*c],l=Math.hypot(r[0],r[1],r[2]);return l>.08?[r[0]/l,r[1]/l,r[2]/l]:null;};
+ const cy=Math.cos(f),sy=Math.sin(f),sg=side==='L'?-1:1;
+ if(h&&!(T.kind==='ammo'&&k===2&&g<0)&&!(T.kind==='jerrycan'&&k!==2)){
+  const A=[R[h[0]],R[3+h[0]],R[6+h[0]]],F=sq(a,A)||sq([0,0,-1],A)||sq([cy,sy,0],A)!,N=[A[1]*F[2]-A[2]*F[1],A[2]*F[0]-A[0]*F[2],A[0]*F[1]-A[1]*F[0]],v=N[0]*(sy*sg-cy*.7)+N[1]*(-cy*sg-sy*.7);
+  return{as:'handle',F,N:v<0?[-N[0],-N[1],-N[2]]:N,A,r:h[1],grip:open?'open':'wrap',close:open?.45:1};
+ }
+ return{as:'flat',F:sq(a,n)||sq([cy,sy,0],n)||sq([0,0,1],n),N:[-n[0],-n[1],-n[2]],A:null,r:0,grip:open?'open':'palm',close:open?.2:1};
+}
+const KIT_CTX: any={x:0,y:0,f:0,item:null,fit:null,bring:null,hAt:(x: any,y: any)=>hAt(x,y),pose:(id: any)=>KIT_POSE.get(id)||null,unit:(id: any)=>sim.unitById(id),
  /* (By hand 7.37.9) a door's handle where its leaf has it now */
  door:(id: any)=>sim.leafHandle?sim.leafHandle(id,sim.time):null,
  /* the lying item his hand is after: the same one by id, else the same kind and gun, within his reach */
  groundAt(side: any){
   const it: any=this.item;if(!it)return null;
-  /* (Heave) a thing (things.ts) is taken where its hands go on it: a crate by its two ends (the end on his right to his
-     right hand), a can, a box or a sack by its top */
-  if(it.kind==='thing'){
-   const T=(sim.things||[]).find((q: any)=>q.id===it.id);if(!T)return null;
-   const R=T.R,H=window.CinderHandle,two=H&&H.modeOf(T).two;
-   /* (Heavy things) two men to it: each man's hands at his own end, a hand either side of it (his right to the side on his
-      right) */
-   if(T.pair){
-    const hx=T.l/2-.04,hy=T.w/2-.06,e1={x:T.px+R[0]*hx,y:T.py+R[3]*hx,z:T.pz+R[6]*hx},e2={x:T.px-R[0]*hx,y:T.py-R[3]*hx,z:T.pz-R[6]*hx};
-    const mine=Math.hypot(e1.x-this.x,e1.y-this.y)<=Math.hypot(e2.x-this.x,e2.y-this.y)?e1:e2;
-    const a={x:mine.x+R[1]*hy,y:mine.y+R[4]*hy,z:mine.z+R[7]*hy},b={x:mine.x-R[1]*hy,y:mine.y-R[4]*hy,z:mine.z-R[7]*hy};
-    const rx=-Math.sin(this.f),ry=Math.cos(this.f),da=(a.x-this.x)*rx+(a.y-this.y)*ry,db=(b.x-this.x)*rx+(b.y-this.y)*ry;
-    return side==='L'?(da>=db?b:a):(da>=db?a:b);
-   }
-   /* (In both hands 7.206) on its own grips: a sack's ears, a crate's handles, a can's handle, a rifle's grip and handguard
-      (throwing.ts S.thingGripAt) */
-   {const TS=CinderSim.Simulation;if(TS.thingGripAt&&TS.throwModel&&TS.throwModel.grips[T.kind]){const gp=TS.thingGripAt(T,side,this.x,this.y,this.f);if(gp||side==='L')return gp;}}
-   if(!two){if(side==='L')return null;return{x:T.px+R[2]*(T.h/2),y:T.py+R[5]*(T.h/2),z:T.pz+R[8]*(T.h/2)};}
-   const hx=T.l/2,e1={x:T.px+R[0]*hx,y:T.py+R[3]*hx,z:T.pz+R[6]*hx},e2={x:T.px-R[0]*hx,y:T.py-R[3]*hx,z:T.pz-R[6]*hx};
-   const rx=-Math.sin(this.f),ry=Math.cos(this.f),d1=(e1.x-this.x)*rx+(e1.y-this.y)*ry,d2=(e2.x-this.x)*rx+(e2.y-this.y)*ry;
-   const right=d1>=d2?e1:e2,left=d1>=d2?e2:e1;return side==='L'?left:right;
-  }
+  if(it.kind==='thing'){const T=(sim.things||[]).find((q: any)=>q.id===it.id);return T?thingHold(T,side,this.x,this.y,this.f):null;}
   const G=CinderSim.Simulation.groundItemsOf(sim);if(!G||!G.length)return null;
   let best=null,bd=1.6*1.6;
   for(const g of G){
@@ -7837,11 +8282,27 @@ const KIT_CTX: any={x:0,y:0,f:0,item:null,fit:null,hAt:(x: any,y: any)=>hAt(x,y)
   }
   return best;
  }};
+/* (Small things in the hand) the same places for the player's own view of his hands: the ground before him, another man or what he carries, a door's handle (world), or null. H: his act,
+   for the item it is about, and so that the other man's joints are kept */
+GL.handSite=function(n: any,side: any,x: any,y: any,f: any,H: any){
+ const K=KIT();if(!K)return null;kitScene();K.bodyIds(H,KIT_WANT);KIT_CTX.x=x;KIT_CTX.y=y;KIT_CTX.f=f;KIT_CTX.item=H&&H.item||null;KIT_CTX.fit=null;return K.worldSite(n,side,null,null,null,KIT_CTX,[0,0,0]);
+};
+const OFF_HAND: any={hang:1,back:1,none:1};   // the carries with his gun out of his hands (hands.ts carryOf)
+const UP_NOW=new Set<any>();   // (Quarters) what men have in their hands on its way up off the ground, this picture
+/* (Small things in the hand) the places in the world the hands of his act go to (kit-draw.ts foldOf) */
+function foldAt(u: any,H: any,x: any,y: any,f: any){
+ const K=KIT();if(!K||!K.foldOf||!H||!u.hands)return null;
+ kitScene();K.bodyIds(H,KIT_WANT);const ar=u.hands.arg,tg=ar&&(ar.thing||ar.was);
+ KIT_CTX.x=x;KIT_CTX.y=y;KIT_CTX.f=f;KIT_CTX.fit=null;KIT_CTX.item=H.item||(tg&&tg.id!=null?{kind:'thing',id:tg.id}:null);
+ return K.foldOf(u,H,KIT_CTX);
+}
 function kitReach(u: any,p: any,H: any,x: any,y: any,f: any){
  const K=KIT();if(!K)return;
  kitScene();K.bodyIds(H,KIT_WANT);
  const ai=K.actItem(u,H);
- KIT_CTX.x=x;KIT_CTX.y=y;KIT_CTX.f=f;KIT_CTX.item=ai&&ai.item;KIT_CTX.fit=fitOf(u,dressOf(u,!u.alive),p);
+ /* (Small things in the hand) the thing an act is about, on the steps of it too that hold nothing yet, or no more: his hands go to it, and come off it */
+ const ar=u.hands&&u.hands.arg,tg=ar&&(ar.thing||ar.was);
+ KIT_CTX.x=x;KIT_CTX.y=y;KIT_CTX.f=f;KIT_CTX.item=ai&&ai.item||(tg&&tg.id!=null&&H?{kind:'thing',id:tg.id}:null);KIT_CTX.fit=fitOf(u,dressOf(u,!u.alive),p);
  K.reachWorld(u,p,kitJ(),H,KIT_CTX);
 }
 /* (Ear kit 7.284) A man at his desk has his kit put away (kitItems is not called for him), but what is in his hands at an
@@ -7867,7 +8328,11 @@ function kitItems(u: any,p: any,H: any){
   /* (Where it hangs 7.208) his outfit's places: everything on him where it is worn */
   KIT_O.fit=fitOf(u,d,p);KIT_O.skin=!!(d&&d.inSkin);}
  K.drawMan(u,p,M,KIT_PUT,KIT_O);
- if(ai)K.drawAct(u,p,M,KIT_PUT,ai,HANDS_NOW.u===u&&HANDS_NOW.gone);
+ /* (Quarters) a gun or a magazine he is taking up: the ground's to draw until his hand has closed on it, then his, on its way
+    from how it lay */
+ const og=ai&&K.offGround?K.offGround(u,H):null;
+ if(og==='up'&&u.hands.steps[H.i].ph==='lift'){const w=u.hands.arg.item;ai.from={it:w,s:H.s!=null?H.s:1,z:hAt(w.x,w.y)};}
+ if(ai&&og!=='on')K.drawAct(u,p,M,KIT_PUT,ai,HANDS_NOW.u===u&&HANDS_NOW.gone);
  if(GL.lampsOn)GL.lampsOn(u,p,M,KIT_O.fit,HANDS_NOW.u===u?HANDS_NOW.carry:null);   // (By their own light 7.422) his lamps
  kitKeep(u,p);
  KIT_T.ms+=performance.now()-t0;KIT_T.men++;
@@ -7877,8 +8342,9 @@ GL.kitTime=KIT_T;
    or put down and the act cut short): it is the ground's item until he lifts it, and the one he lifts is the act's
    item in his hand. Going down in the let-go it is still in his hand; on his pistol, the figure's gun is the pistol. */
 function kitGunGone(u: any,H: any,carry: any){
- if(!KIT()||u.activeSlot==='secondary')return false;
- if(carry==='none')return true;
+ if(!KIT())return false;
+ if(carry==='none')return true;   // (Small things in the hand: a pistol put away with no other gun out is in its holster)
+ if(u.activeSlot==='secondary')return false;
  const G=H&&H.gun;
  return !!G&&(G[0]==='ground'||G[0]==='none'||G[1]==='none');
 }
@@ -8441,7 +8907,9 @@ function poseLiving(u: any,out: any): any{
  /* ...or clearing a building, where the weapon is up before there is anything to aim it at (cqc.js). With Hands 6.7.2
     (hands.js, S.handlingPoseModel) the carry is the battle's (S.carryOf): on the sights or at the high ready, never
     mid-act (no more aiming while he changes a magazine). */
- const HS=HANDS_S(),H=HS?HS.handsPoseAt(sim,u,now):null,carry=HS?HS.carryOf(sim,u,now):null;
+ const HS=HANDS_S(),H0=HS?HS.handsPoseAt(sim,u,now):null,carry=HS?HS.carryOf(sim,u,now):null;
+ /* (Small things in the hand) his own hands bringing his gun back up is no act of the figure's: his gun is coming up (raise.ts), in the hand that has it (kit-draw.ts broughtGun) */
+ const H=H0&&H0.act==='bring'?null:H0;KIT_CTX.bring=H?null:H0;
  HANDS_NOW.u=u;HANDS_NOW.H=H;HANDS_NOW.gone=kitGunGone(u,H,carry);HANDS_NOW.carry=carry;
  const aiming=carry?carry==='aim'||carry==='high':since<1.4||!!u.aimTarget||!!u.weaponUp;
  const m=motionOf(u,STANCE[SPD.on?pst:u.posture]??0,aiming?1:0,moving,x,y,trunk,now,carry);
@@ -8491,10 +8959,18 @@ function poseLiving(u: any,out: any): any{
  /* (Kick and port 7.125) the carry he had before his weapon came up: on its way up, drawn rising from there (a rifle at the
     port, from upright; at the low ready, from the low ready), not from a patrol carry it was never in */
  if(carry&&carry!=='aim'&&carry!=='high'&&carry!=='act')m.down=carry;
+ /* (Small things in the hand) ...as long as it is in his hands: a carry it had on its sling, on his back or in its holster is over once he has taken it, and it comes up from his
+    hold (it rose out of the pose of a man with his arms at his sides, in front of hands that caught it up half a second later) */
+ if(carry==='aim'||carry==='high'||H){if(OFF_HAND[m.down])m.down=null;if(OFF_HAND[m.low])m.low=null;}
  A.hcDown=carry==='aim'||carry==='high'?m.down||null:null;
  A.work=workOf(u);   // Working parts 7.7.1: a bolt or a pump being worked
  /* Kit 6.7.3: bent down for the act (0 with the kit drawing off: the pose is 6.7.2's) */
- const KD=H?KIT():null;A.stoop=KD?KD.stoopOf(u,H):0;
+ const KD=H||u.ownHands?KIT():null;{const dt=now-m.stoopT,on=dt>=0&&dt<.25;m.look=on?easeTo(m.look,H&&H.look?1:0,6,dt):H&&H.look?1:0;
+  /* how far he folds over for it, by the places his hands go to: at once while he is hardly bent, and then no faster than a trunk goes */
+  if(m.foldTo!=null)m.fold=on&&m.stoop>.03?easeTo(m.fold,m.foldTo,1.2,dt):m.foldTo;
+  A.foldAt=KD?foldAt(u,H,x,y,trunk):null;A.foldNow=null;A.fold=m.fold;}
+ A.stoop=bendOn(m,KD?KD.stoopOf(u,H):0,now);A.fall=HS&&HS.gunFall?HS.gunFall(u,now):1;A.look=m.look*m.look*(3-2*m.look);
+ A.bend=u.ownHands&&KD?KD.bendOf(u):null;   // (Small things in the hand) his trunk bent to what his own hands are at
  /* (Braced 7.254) under a load: the battle's lean (handle.ts leanStep) and his knees let down by his strain */
  A.brace=braceOf(u);
  /* (Marching order 7.386) leaned at his hips under what rides on his back and chest (loads.ts) */
@@ -8546,6 +9022,7 @@ function poseLiving(u: any,out: any): any{
   clearLiving(u,out,m,carry,r>=RM.high,trunk,x,y,now);   // (Clearance 7.127) nothing through anything
   handLiving(out,m,trunk,g);   // (Rush 7.132) a hand to the ground
   if(m.stance>1)drapeOnGround(out,g,Math.min(1,m.stance-1));
+  if(KD)kitReach(u,out,H,x,y,trunk);   // (Small things in the hand) his hands his own, and no act: where the battle has them (what he held hung in the air before him, and his arms at his sides)
   const torch=!!(u.lampHeld&&GL.lampArm&&GL.lampArm(u,out,kitJ(),trunk,carry));   // (By their own light 7.422) a torch held out in his left hand (lamp-draw.ts)
   handsLiving(u,out,m,trunk,now,torch?carry+' torch':carry,false,x,y,g,r>=RM.high);   // (From life 7.336) a change of hold is a reach
   feetDrawn(out,m,now);
@@ -8567,6 +9044,7 @@ function poseLiving(u: any,out: any): any{
  else if(fs<=.001||s0===s1){blended=posed(out,s0);stanceRest(out,m,s0,x,y,trunk,b,A);}
  else{posed(POSE_0,s0);posed(POSE_1,s1);stanceBetween(out,m,s0,fs,x,y,g,trunk,b,A);blended=true;}
  if(blended)fixGun(out,u);
+ if(A.foldNow!=null)m.foldTo=A.foldNow;
  cornerPose(u,out,m);
  reflexPose(u,out,trunk,now,m);
  holdLiving(out,m,A,now);   // (Planted 7.400) the gait's feet held where they came down
@@ -8665,6 +9143,12 @@ function clearSeen(x: any,y: any){
  const ppm=POV.on?POV.focalPx/Math.max(.5,Math.hypot(x-POV.eye.x,y-POV.eye.y)):view.k*dprNow;
  return 1.8*ppm>=CLR.minPx;
 }
+/* (Small things in the hand) whether his gun hangs on its sling while his hands are at an act, or is nearer to that than to his hands: it lies against him there, as it does on a man who only stands so.
+   Cleared as if he held it, it was pushed 25 cm about between two pictures as he bent over it, and with it whichever hand went past */
+function onSling(u: any){
+ const H=HANDS_NOW.u===u?HANDS_NOW.H:null,G=H&&H.gun;if(!Array.isArray(G))return false;
+ const a=G[0]==='hang',b=G[1]==='hang';return a&&b||(b?H.s>.4:a&&H.s<.6);
+}
 function clearLiving(u: any,out: any,m: any,carry: any,aiming: any,trunk: any,x: any,y: any,now: any){
  if(!RD.clearPose||!RD.CLEAR.on||GL.clearance===false)return;
  if(!clearSeen(x,y))return;
@@ -8675,7 +9159,7 @@ function clearLiving(u: any,out: any,m: any,carry: any,aiming: any,trunk: any,x:
     carry asks: sprinting, the gun is across his chest or the launcher tilted up on his shoulder, and cleared as if
     shouldered it was turned about its butt with the cheek's 0.35 m (a launcher's 0.52) left out of his head */
  A.aiming=!!aiming&&u.pace!=='sprint';A.tube=g.cls==='tube';A.sh=g.sh||0;A.facing=trunk;
- A.held=!!(u.weapon||u.weaponId)&&!u.noFirearm&&carry!=='hang'&&carry!=='back'&&carry!=='none'&&!HANDS_NOW.gone;
+ A.held=!!(u.weapon||u.weaponId)&&!u.noFirearm&&carry!=='hang'&&carry!=='back'&&carry!=='none'&&!HANDS_NOW.gone&&!onSling(u);
  const K=dressOf(u,false);A.pack=!!(K&&K.pack);
  /* (Dressed) his limbs as thick as they are drawn (drawSkeleton's limbsFor), for his legs and arms in the clearance */
  A.limbs=limbsFor(u,K,null);
@@ -8761,15 +9245,17 @@ function handsLiving(u: any,out: any,m: any,trunk: any,now: any,carry: any,act: 
  /* ...and whether his weapon is in his shoulder (inShoulder: from the high ready up), as the clearance takes it
     (ragdoll.ts clearPose): there it turns about its butt to clear him, below it is moved bodily, so a kneeling man's
     weapon passing the high ready on its way down went 25 to 30 cm at the muzzle in a step, his elbow 45 */
- HANDS_ARG.switched=st.t>=0&&(st.kc!==carry||st.kl!==low||st.ks!==scr||st.kg!==hand||st.ka!==an||st.kt!==at||st.kp!==gait||st.kb!==inShoulder);
- st.kp=gait;st.kb=inShoulder;
+ /* (Small things in the hand) ...and which of his hands are the battle's own just now, and which go with his gun (kit-draw.ts reachWorld) */
+ const OP=u.ownHands&&u.ownHands.play,own=OP?4+(OP.L.mode==='gun'?1:0)+(OP.R.mode==='gun'?2:0):0;
+ HANDS_ARG.switched=st.t>=0&&(st.kc!==carry||st.kl!==low||st.ks!==scr||st.kg!==hand||st.ka!==an||st.kt!==at||st.kp!==gait||st.kb!==inShoulder||st.kw!==own);
+ st.kp=gait;st.kb=inShoulder;st.kw=own;
  const up=u.raise!=null?u.raise:m.aim||0;
  /* a blow and a throw move all of him and are let through whole; a shot's kick moves his weapon and the hands on it, as
     the raise does, and no more: a man who fired and went down flat within the quarter second had his left hand go from
     his rifle to the ground, 80 cm, in one picture */
  HANDS_ARG.quiet=hit!==st.kh||!!u.throwing;
  HANDS_ARG.raising=now-(u.shotAt??-99)<.25||Math.abs(up-(st.ku??up))>.002;
- HANDS_ARG.moving=!!act||reflexLive(u,now);
+ HANDS_ARG.moving=!!act||!!(u.ownHands&&(u.ownHands.play||u.ownHands.jug))||reflexLive(u,now);   // (his own hands move as the battle has them, and are eased from nowhere)
  st.kc=carry;st.kl=low;st.ks=scr;st.kg=hand;st.ka=an;st.kt=at;st.kh=hit;st.ku=up;
  HANDS_U=u;HANDS_ARG.time=handsTime;HANDS_ARG.x=x;HANDS_ARG.y=y;HANDS_ARG.g=g;
  FL.hands(out,st,now,trunk,HANDS_ARG);
@@ -10775,18 +11261,24 @@ function holsterOn(u: any,p: any,Lx: any,Ly: any,hl: any){
 function kitHands(u: any,p: any,HS: any,f: any,Fx: any,Fy: any,Lx: any,Ly: any,cx: any,cy: any,cz: any){
  const held=HS.handsHeld(u),H: any=HANDS_NOW.u===u?HANDS_NOW.H:null,sec=u.activeSlot==='secondary';
  const pw=sec?u.primaryWeapon:null;
+ /* (Small things in the hand) the sling a long gun hangs before him by: b its butt, d along it to its muzzle */
+ const hungBy=(b: any,d: any)=>slingStraps([b[0]+d[0]*.6,b[1]+d[1]*.6,b[2]+d[2]*.6],[b[0]+d[0]*.14,b[1]+d[1]*.14,b[2]+d[2]*.14],
+  [cx+Fx*.03+Lx*.075,cy+Fy*.03+Ly*.075,cz+.1],[cx-Fx*.01-Lx*.17,cy-Fy*.01-Ly*.17,cz-.14],GC.black);
+ if(!sec&&held.long==='hang'&&!(H&&H.act)){const b=J.butt*3,m=J.muzzle*3;hungBy([p[b],p[b+1],p[b+2]],[p[m]-p[b],p[m+1]-p[b+1],p[m+2]-p[b+2]]);}
  /* (put down on the ground for another, Kit 6.7.3, it is not on him at all) */
  if(pw&&pw.weapon&&held.long!=='none'){
   const g=RD.gunOf?RD.gunOf(pw.weapon,pw.weaponId):{len:.9,grip:.22};
   if(held.long==='hang'&&g.cls!=='tube'){
    /* on a two-point sling it hangs in front, muzzle down and to his left, the grip at his belly */
    let dF=.25,dL=.35,dU=-.9;
-   const l=H&&H.letAt!=null?dT()-H.letAt:-1;
-   if(l>0){const th=.5*Math.exp(-l/.4)*Math.cos(5.3*l),c=Math.cos(th),s=Math.sin(th);const nf=dF*c-dU*s,nu=dF*s+dU*c;dF=nf;dU=nu;}
+   /* (Small things in the hand) still swinging from where he held it, a radian and a half from there (hands.ts letFall) */
+   const l=HS.gunFall?1-HS.gunFall(u,dT()):0;
+   if(l){const th=1.5*l,c=Math.cos(th),s=Math.sin(th);const nf=dF*c-dU*s,nu=dF*s+dU*c;dF=nf;dU=nu;}
    const dl=Math.hypot(dF,dL,dU),dx=(Fx*dF+Lx*dL)/dl,dy=(Fy*dF+Ly*dL)/dl,dz=dU/dl;
    const hx=cx+Fx*.16-Lx*.04,hy=cy+Fy*.16-Ly*.04,hz=cz-.38,gr=g.grip||.22;
    const bx=hx-dx*gr,by=hy-dy*gr,bz=hz-dz*gr;
    drawWeapon(bx,by,bz,bx+dx*g.len,by+dy*g.len,bz+dz*g.len,pw.weapon,pw.weaponId,f,false,false);
+   hungBy([bx,by,bz],[dx*g.len,dy*g.len,dz*g.len]);
   }else if(held.long!=='hand'||g.cls==='tube'){
    if(g.cls==='tube'){
     const ox=cx-Fx*.18+Lx*.22,oy=cy-Fy*.18+Ly*.22,oz=cz-.5,dx=-Lx*.56-Fx*.04,dy=-Ly*.56-Fy*.04,dz=.83,l=Math.hypot(dx,dy,dz);
@@ -13394,9 +13886,15 @@ function glCivilCar(t: any,cls: any,T: any,g: any,yaw: any,q: any,live: any,w: a
   part(tail+.02,s*d*.38,cls.van?.9:.7,.05,.22,.16,col(live?'#9c1f1c':'#3a2a2a'));
   if(hz){for(const e of [nose,tail]){const [x,y]=toWorld(T,e,s*d*.44,yaw);glowParticle(x,y,g+(cls.van?.86:.72),.45,C.packColour('#ffb12e',.85),1);}}
   /* (The ride 7.86) lit (traffic.ts lamps): the head lamps' glow and the tail lamps' red */
-  if(live&&t.lamps){const [hx,hy]=toWorld(T,nose+.02,s*d*.36,yaw),[tx,ty]=toWorld(T,tail-.02,s*d*.38,yaw);
-   if(!GL.lampsLit||!GL.lampsLit())glowParticle(hx,hy,g+(cls.van?.82:.7),.32,C.packColour('#fff4dc',.9),1);glowParticle(tx,ty,g+(cls.van?.9:.7),.24,C.packColour('#ff2a1c',.8),1);}
+  if(live&&t.lamps&&(!GL.lampsLit||!GL.lampsLit())){const [hx,hy]=toWorld(T,nose+.02,s*d*.36,yaw);glowParticle(hx,hy,g+(cls.van?.82:.7),.32,C.packColour('#fff4dc',.9),1);}
+  if(live)tailLamp(t,T,yaw,g,tail-.008,s,d*.38,(cls.van?.9:.7)+.08);
  }
+}
+/* (Borrowed light 7.425) the lamp behind on that side (s): where its glass is, for its light and its face (lamp-draw.ts, rearFaces);
+   on the map a red glow, wider with the brake */
+function tailLamp(t: any,T: any,yaw: any,g: any,x: any,s: any,y: any,z: any){
+ if(s>0&&GL.tailGlass)GL.tailGlass(T,yaw,g,x,y,z);
+ const k=GL.tailPaint?GL.tailPaint(t):0;if(k){const [tx,ty]=toWorld(T,x-.012,s*y,yaw);glowParticle(tx,ty,g+z-.08,k>1?.36:.24,C.packColour('#ff2a1c',k>1?1:.8),1);}
 }
 function glPatrolCar(t: any,cls: any,T: any,g: any,yaw: any,q: any,live: any,w: any,d: any,h: any){
  const white=col(live?cls.hullColor||'#e8e8e6':'#5a5f5d'),black=col(live?cls.turretColor||'#16191f':'#2b2f2e');
@@ -13423,7 +13921,7 @@ function glPatrolCar(t: any,cls: any,T: any,g: any,yaw: any,q: any,live: any,w: 
  /* the pillars between the doors' windows, white */
  for(const x of [-.15,-1.1])part(x,0,belt+.02,.1,d*.905,.62,white);}
  /* lamps: head lamps either side of the grille, tail lamps */
- if(GL.headGlass)GL.headGlass(T,yaw,g,nose+.01,d*.37,.8);for(const s of [-1,1]){part(nose-.03,s*d*.37,.74,.06,.3,.12,col('#e9ecee'));part(tail+.02,s*d*.4,.72,.05,.22,.16,col(live?'#9c1f1c':'#3a2a2a'));}
+ if(GL.headGlass)GL.headGlass(T,yaw,g,nose+.01,d*.37,.8);for(const s of [-1,1]){part(nose-.03,s*d*.37,.74,.06,.3,.12,col('#e9ecee'));part(tail+.02,s*d*.4,.72,.05,.22,.16,col(live?'#9c1f1c':'#3a2a2a'));if(live)tailLamp(t,T,yaw,g,tail-.008,s,d*.4,.8);}
  /* the light bar across the roof's front, its lenses red on the left and blue on the right */
  const lz=belt+.71,lx=-.62+(w-2.35)/2-.35;
  part(lx,0,lz,.32,d*.66,.1,black);
@@ -14166,7 +14664,7 @@ function glBoothECG(){
  const A=sim.arena,AF=(CinderSim.Simulation as any).arenaFloors,GO=(CinderSim.Simulation as any).arenaGalleryOf;
  if(!A||!AF||!GO||A.lights==='off')return;
  const F=AF[A.floor];if(!F||!F.indoor)return;
- const G=GO(F);if(!G||!G.booth)return;
+ const G=GO(F,A.h);if(!G||!G.booth)return;
  const cx=(G.booth.x0+G.booth.x1)/2,px=cx+.55,gz=G.z+hAt(cx,G.y0),y=G.y0+.635;
  const e=POV.on?POV.eye:null;if(e&&Math.hypot(e.x-px,e.y-y)>30)return;
  if(!ECG_COL){ECG_COL=C.packColour('#7dffa3',1);ECG_ALARM=C.packColour('#ff6a52',1);ECG_FACE=C.packColour('#06120c',1);}
@@ -14457,7 +14955,7 @@ function glPower(){
    if(l.kind==='genset')seg(l.x,l.y,g,l.x,l.y,l.z,.09,1,PWC.arm,SEG_SHADED);
   }
   if(!l.lit)continue;
-  const flick=l.flicker?(.55+.45*Math.max(0,Math.sin(sim.time*(7+l.id%5)+l.id)*Math.sin(sim.time*2.3+l.id*1.7))):1;
+  const flick=flickOf(l);
   const warm=l.colour||[1,.8,.6],rgb=(a: any)=>C.rgba(255*warm[0],255*warm[1],255*warm[2],a);
   /* (Town lights 7.332) the lamp as the eye has it, by the candela its own law (power.ts lampCandela) sends toward the
      eye: a cut-off lantern seen from its level or above shows its dark hood and no more, and one that spills is a
@@ -14822,12 +15320,36 @@ function glDecals(){
  /* Kit 6.7.3: what is lying on the ground (a dead man's rifle, a dropped empty, a gun let go), until it is picked up */
  {const K=KIT();if(K){let G=CinderSim.Simulation.groundItemsOf(sim);
   /* (a hound's gun is its turret's, drawn on the hull or on the turret thrown off it, never lying beside it as well) */
+  /* (Quarters) one in a man's hand on its way up is drawn there (kitItems), and not here as well */
+  UP_NOW.clear();
+  if(G&&G.length&&K.offGround){const HS=HANDS_S();if(HS)for(const u of sim.units)if(u.hands&&u.alive&&u.hands.arg&&u.hands.arg.item&&K.offGround(u,HS.handsPoseAt(sim,u,dT()))==='up')UP_NOW.add(u.hands.arg.item);
+   if(UP_NOW.size)G=G.filter((it: any)=>!UP_NOW.has(it));}
   if(G&&G.length&&sim._hasMechs)G=G.filter((it: any)=>{const o=it.from!=null&&sim.unitById?sim.unitById(it.from):null;return!(o&&o.form==='hound');});
   if(G&&G.length){GUN_DOWN=true;try{K.drawGround(G,KIT_PUT,hAt,(x: any,y: any,z: any)=>inView(x,y)?kitPx(x,y,z):0);}finally{GUN_DOWN=false;}}}}
  /* Harness 6.8: a piece of harness off a man (its straps cut), lying where it fell until it is taken up (harness.js) */
  {const HG=CinderSim.Simulation.harnessGroundOf?CinderSim.Simulation.harnessGroundOf(sim):null;if(HG&&HG.length)for(const it of HG)if(!it.taken&&inView(it.x,it.y))drawHarnessPiece(it);}
  /* (On his head 7.379) a helmet off a man's head, lying where it went until he takes it up (headgear.ts) */
  {const L=sim.groundItems;if(L&&L.length&&CinderSim.Simulation.headgearModel)for(const it of L)if(it&&it.drawnBy==='headgear'&&!it.taken&&inView(it.x,it.y))helmetDown(it);}
+ /* (Quarters 7.424) a blade or a bar lying where it was put, or where a man let it fall, until somebody takes it up: flat, its
+    edge along the floor. One lost in a fight that is still on is that fight's to draw (melee-figure.ts drawDrop). */
+ {const L=sim.scatter&&sim.meleeDropped?sim.meleeDropped():null,MF=(window as any).CinderMeleeFigure,OB=CinderSim.Simulation.meleeObjects;
+  if(L&&L.length&&MF&&MF.drawObjectAt&&OB)for(const it of L){
+   const o=OB[it.key];if(!o||it.in!=null||!inView(it.x,it.y))continue;
+   const by=it.owner!=null&&sim.unitById?sim.unitById(it.owner):null;if(by&&by.cqc)continue;
+   const z=hAt(it.x,it.y)+.02,l=o.phys.L;if(l*kitPx(it.x,it.y,z)<3)continue;
+   const a=it.angle||0,c=Math.cos(a),s=Math.sin(a),g=o.phys.grip>=0&&o.phys.grip<l?o.phys.grip:.1;
+   MF.drawObjectAt(GL.api,it.key,[it.x+c*(g-l/2),it.y+s*(g-l/2),z],[it.x+c*l/2,it.y+s*l/2,z],[-s,c,0]);}
+  /* For the player and not for them: from the map's height a dark gun on a dark floor is a speck, so a pale line lies on the
+     floor under each thing nobody has taken up, as long as the thing is. It fades as the eye comes down to where the gun can
+     be seen for itself, and it is not there through a man's own eyes. Nothing in the battle reads it. */
+  if(sim.scatter&&(!POV.on||POV.free.on)&&shown('floorarms')){
+   const under=(x: any,y: any,a: any,l: any,k: any)=>{
+    if(!inView(x,y))return;
+    const z=hAt(x,y)+.014,q=k*Math.max(0,Math.min(1,(130-kitPx(x,y,z)/dprNow)/70));if(q<.04)return;
+    const c=Math.cos(a)*l/2,s=Math.sin(a)*l/2;seg(x-c,y-s,z,x+c,y+s,z,.1,2.2*dprNow,C.packColour('#dfe8ec',q),SEG_GLOW);};
+   for(const it of CinderSim.Simulation.groundItemsOf(sim)||[])if(it&&it.x!=null&&(it.kind==='long'||it.kind==='pistol'||it.kind==='mag')&&!UP_NOW.has(it))
+    under(it.x,it.y,it.angle||0,it.kind==='long'?.9:it.kind==='pistol'?.32:.2,it.kind==='mag'?.5:.8);
+   if(L&&OB)for(const it of L)if(OB[it.key]&&it.in==null)under(it.x,it.y,it.angle||0,OB[it.key].phys.L,.8);}}
  /* Heave: the loose things, each where its body is (gl-things.js) */
  if(GL.thingsLook&&sim.things&&sim.things.length)GL.thingsLook(sim);
  /* (The range) its benches, house, berms, targets and the guns lying on its tables (gl-range.js) */
@@ -15140,6 +15662,13 @@ const API: any={seg,disc,particle,glowParticle,boxI,groundDecal,ring,quatYaw,hAt
  /* (Close heads for less 7.378) room for nv distinct corners of a mesh, written as reserve's, and its triangles drawn by
     the ni indices ix into them (TriBuffer.mesh): a solid head writes a quarter of the corners it wrote whole */
  mesh:(nv: any,ix: any,ni: any)=>{const i=TRI.mesh(nv,ix,ni);RSV.f=TRI.f;RSV.u=TRI.u;RSV.i=i;return RSV;},shade:C.shadePacked,
+ /* (Small things in the hand) the same for glass that is seen through (PANE); paneAt: how many indices the picture's glass has so far; and some of
+    it once more, n indices from `at` on, by the camera now set and with whatever depth and stencil the caller has: over a player's own
+    fingers, which are drawn after the world with a near plane of their own (hand-mesh.ts) */
+ glassMesh:(nv: any,ix: any,ni: any)=>{if(paneFor!==frameNo){PANE.clear();paneFor=frameNo;paneSent=-1;}const i=PANE.mesh(nv,ix,ni);RSV.f=PANE.f;RSV.u=PANE.u;RSV.i=i;return RSV;},
+ get paneAt(){return paneFor===frameNo?PANE.ni:0;},
+ glassAgain:(L: any)=>{if(paneFor!==frameNo||!PANE.nd)return;const mp=PR.mesh;gl.useProgram(mp.p);setCommon(mp,true);gl.uniform1f(mp.u.uAlpha,1);gl.bindVertexArray(PANE.vao);
+  for(const r of L)gl.drawElements(gl.TRIANGLES,r[1],gl.UNSIGNED_INT,r[0]*4);gl.bindVertexArray(null);},
  /* the material words tri() takes: cloth (both sides lit, a soft wrap of light: Motion 6.4.9); (The face 7.365) and any
     word (mat: its id, two numbers of its own, its flags: gl-core.ts MESH_FS has what each means) */
  MAT_CLOTH:matWord(8),mat:(id: any,u?: any,v?: any,flags?: any)=>matWord(id,u,v,flags),
@@ -15279,7 +15808,7 @@ function glRender(){
  if(POV.on&&POV.nvg)glLasers();
  // Bodies that are off screen still fall on schedule, so they are where they should be when the
  // camera arrives; they are simply not drawn.
- drawSprung();drawPanes();
+ drawSprung();drawSinking();drawPanes();
  for(const v of sim.vehicles)if(!v.editorRemoved&&!(POV.on&&v===POV.target&&POV.hideSelf))districtVehicle(v);
  glFlags();
  glCrews();
@@ -15783,6 +16312,7 @@ function drawScene(scope: any){
  /* Passes other files add (Hunters 4.2): aircraft and anything else solid, then water, which is translucent
     and has to go over everything under it — a man wading is drawn whole and the surface covers his legs. */
  runScene('opaque',scope);
+ if(paneFor===frameNo&&PANE.n){gl.useProgram(mp.p);setCommon(mp,true);gl.uniform1f(mp.u.uAlpha,1);paneDraw();gl.bindVertexArray(null);}   // (Small things in the hand) bottles
  runScene('water',scope);
  /* Smoke as a body of air (smoke-look.js): after the canopies wherever they write depth, so the smoke's rays stop at a
     leaf as at a wall; before them only where they write none (the map's canopy turned down to a haze), which would
@@ -15938,7 +16468,7 @@ GL.eyeShot=function(u: any,out: any){
     soldier(m);
    }
    if(sim.Z&&window.CinderZDraw)CinderZDraw.world(sim,ZKIT);
-   drawSprung();drawPanes();
+   drawSprung();drawSinking();drawPanes();
  for(const v of sim.vehicles)if(!v.editorRemoved&&!(v===u&&POV.hideSelf))districtVehicle(v);
    glFlags();glCrews();
    if(typeof appendTacticalEntries==='function'){const en: any[]=[];appendTacticalEntries(en);en.sort((a,b)=>a.depth-b.depth);for(const x of en)x.draw();}
@@ -16041,7 +16571,7 @@ GL.camShot=function(cam: any,out: any){
   if(cand.length>SHOT_MEN){const lx=L.x,ly=L.y,ds=cand.map(m=>[Math.hypot(m.x-lx,m.y-ly),m]);ds.sort((a,b)=>a[0]-b[0]);for(let i=0;i<SHOT_MEN;i++)cand[i]=ds[i][1];cand.length=SHOT_MEN;}
   for(const m of cand)soldier(m);
   if(sim.Z&&window.CinderZDraw)CinderZDraw.world(sim,ZKIT);
-  drawSprung();drawPanes();
+  drawSprung();drawSinking();drawPanes();
  for(const v of sim.vehicles)if(!v.editorRemoved)districtVehicle(v);
   glFlags();glCrews();
   if(typeof appendTacticalEntries==='function'){const en: any[]=[];appendTacticalEntries(en);en.sort((a,b)=>a.depth-b.depth);for(const x of en)x.draw();}

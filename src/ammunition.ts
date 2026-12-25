@@ -113,7 +113,7 @@ P.reloadWeapon=function(u: any){
   u.magazines=u.magazines.filter((m: any)=>m.rounds>0);
   this.syncReserve(u);
   u.cooldown=1.2;
-  u.intent='Out of ammunition';
+  if(!(this.scatter&&u.armsLook))u.intent='Out of ammunition';   // (Quarters 7.424: he is looking for a magazine, and says that)
   this.reportAmmunition(u);
   return;
  }
@@ -273,6 +273,8 @@ P.seekAmmunition=function(u: any){
  if(!u.magazines||u.ammoState==='GREEN'||u.manual)return false;
  if(u.treating!=null||u.dragging!=null||u.buildSite)return false;
  if(this.time<(u.ammoSeekAt||0))return false;
+ /* (Quarters 7.424) only for a gun he has: one who came in with nothing went to his mate, and to the dead, for magazines */
+ if(this.scatter&&this.armsOf&&this.armsOf(u)!=='gun'&&this.armsOf(u)!=='empty')return false;
  /* Kit 6.7.3: his hands on it already (a casualty's magazines, a hand-across, the boxes) finish it first. Asked mid-strip,
     the tree fell through to the walk and took him off with the act still at the body. */
  if(u.hands&&this.kitOn&&this.kitOn())return false;

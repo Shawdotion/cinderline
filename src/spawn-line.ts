@@ -103,6 +103,17 @@
   add('star|stars|kepler star|kepler stars|stellated dodecahedron|stellated dodecahedra', { kind: 'stars', cls: 'thing', thing: 'star' });
   add('stick|sticks', { kind: 'sticks', cls: 'thing', thing: 'stick' });
   add('branch|branches|bough|boughs', { kind: 'branches', cls: 'thing', thing: 'branch' });
+  /* (Small things in the hand) what a man takes in one hand and juggles with, and tables with a set of it laid out (hand-props.ts) */
+  add('ball|balls|juggling ball|juggling balls', { kind: 'balls', cls: 'thing', thing: 'ball' });
+  add('bottle|bottles|beer bottle|beer bottles|glass bottle|glass bottles|empty bottle|empty bottles', { kind: 'beer bottles', cls: 'thing', thing: 'bottle' });
+  add('knife|knives|combat knife|combat knives', { kind: 'knives', cls: 'thing', thing: 'knife' });
+  add('hatchet|hatchets', { kind: 'hatchets', cls: 'thing', thing: 'hatchet' });
+  add('table|tables', { kind: 'tables', cls: 'thing', thing: 'table' });
+  add('juggling table|juggling tables|juggler s table|table for juggling', { kind: 'juggling tables', cls: 'thing', thing: 'table:juggle' });
+  add('table of solids|tables of solids|table with solids|table of regular solids|table of shapes', { kind: 'tables of solids', cls: 'thing', thing: 'table:solids' });
+  add('table of bottles|tables of bottles|table with bottles|table of beer bottles|tables of beer bottles', { kind: 'tables of bottles', cls: 'thing', thing: 'table:bottles' });
+  add('table of knives|tables of knives|table with knives', { kind: 'tables of knives', cls: 'thing', thing: 'table:knives' });
+  add('mixed table|mixed tables|table of things|table with things', { kind: 'mixed tables', cls: 'thing', thing: 'table:mixed' });
   /* The air: read, so the line can say plainly why not yet. */
   add('spitfire|spitfires|fighter plane|fighter planes', { kind: 'spitfire', cls: 'air', type: 'spitfire' });
   add('jet|jets|strike jet|strike jets|bomber|bombers', { kind: 'jet', cls: 'air', type: 'jet' });
@@ -437,7 +448,8 @@
        its height, and is not a drop. */
     const soft = !!spec.dropSoft; delete spec.dropSoft;
     if (spec.cls === 'load') spec.drop = 'bundle';
-    else if (spec.cls === 'thing') { delete spec.drop; delete spec.hand; }
+    /* ((Small things in the hand) and it is put somewhere, never sent: "a juggling table on the road" stands at the road) */
+    else if (spec.cls === 'thing') { delete spec.drop; delete spec.hand; delete spec.doing; if (spec.to) { spec.at = spec.at || spec.to; delete spec.to; } }
     /* ("10 walkers dropped here": of what cannot come by air, a soft word is only a word for putting) */
     else if (soft && spec.kind && spec.cls !== 'men' && spec.cls !== 'vehicle' && !spec.hand && spec.height == null) delete spec.drop;
     else if (spec.kind && (spec.drop || spec.hand || spec.height != null)) spec.drop = spec.cls === 'vehicle' ? 'vehicle' : spec.drop === 'halo' || spec.drop === 'haho' ? spec.drop : 'line';
@@ -513,6 +525,10 @@
     spitfire: ['spitfire', 'spitfires'], jet: ['jet', 'jets'], gunship: ['gunship', 'gunships'],
     paratroopers: ['paratrooper', 'paratroopers'], 'free fallers': ['free faller', 'free fallers'], 'supply drops': ['supply drop', 'supply drops'],
     crates: ['crate', 'crates'], sandbags: ['sandbag', 'sandbags'], drums: ['drum', 'drums'], 'heavy crates': ['heavy crate', 'heavy crates'], shapes: ['shape', 'shapes'],
+    tetrahedra: ['tetrahedron', 'tetrahedra'], cubes: ['cube', 'cubes'], octahedra: ['octahedron', 'octahedra'], dodecahedra: ['dodecahedron', 'dodecahedra'], icosahedra: ['icosahedron', 'icosahedra'],
+    solids: ['solid', 'solids'], stars: ['star', 'stars'], sticks: ['stick', 'sticks'], branches: ['branch', 'branches'],
+    balls: ['ball', 'balls'], 'beer bottles': ['beer bottle', 'beer bottles'], knives: ['knife', 'knives'], hatchets: ['hatchet', 'hatchets'], tables: ['table', 'tables'], 'juggling tables': ['juggling table', 'juggling tables'],
+    'tables of solids': ['table of solids', 'tables of solids'], 'tables of bottles': ['table of bottles', 'tables of bottles'], 'tables of knives': ['table of knives', 'tables of knives'], 'mixed tables': ['mixed table', 'mixed tables'],
   };
   /* (At a word 7.373) A kind that says its own way by air, and the kind each way is said by: the sentence said back
      never names a kind against its way ("free fallers" on static lines are said "paratroopers"; paratroopers put on
@@ -931,8 +947,7 @@
       }
       /* (At a word 7.373) loose things: a row across the way they face, as the maker lays them (sandbox.ts adminThing) */
       else if (spec.cls === 'thing') {
-        const m = Math.min(n, MAKE.things), gap = spec.thing === 'shape' ? 2.5 : 1;
-        out.spots = Array.from({ length: m }, (_v, i) => ({ x: at.x, y: at.y + (i - (m - 1) / 2) * gap }));
+        out.spots = this.thingRow(spec.thing, Math.min(n, MAKE.things), at.x, at.y);
       }
       if (!out.spots || !out.spots.length) out.error = 'No room for them there.';
       return out;

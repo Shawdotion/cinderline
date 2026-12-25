@@ -107,7 +107,9 @@ P.sightBatch=function(dt: any){
    else{if(tv.has(v))dup=true;tv.set(v,c);}}
   if(s===one&&one>=0)continue;
   body(this,v,p);bodies[o]=p.x;bodies[o+1]=p.y;bodies[o+2]=p.z;
-  if(v.lean&&!v.vehicle){leaning(this,v,p);leans[o]=p.x;leans[o+1]=p.y;leans[o+2]=p.z;hasLean[c]=1;}}
+  if(v.lean&&!v.vehicle){leaning(this,v,p);leans[o]=p.x;leans[o+1]=p.y;leans[o+2]=p.z;hasLean[c]=1;}
+  /* (Quarters 7.424) ...or over the top of something, where his eye is (operations.ts sight) */
+  else if(c<firstRow&&!v.vehicle&&this.headOver&&this.headOver(v)){this.eyeAt(v,p);leans[o]=p.x;leans[o+1]=p.y;leans[o+2]=p.z;hasLean[c]=1;}}
  const L={tick:this.tick,nL,nT,L:lookers,T:targets,eyes,ign,lt,self,lid,reach,bodies,leans,hasLean,tt,dup,li,colU,tv,colZ,zid0,answers:null};
  for(let r=0;r<nL;r++){const u=lookers[r],o=r*3;
   const own=u.vpOf||u;   // (a vehicle's place it sees from is the vehicle's: its own hull left out, its own column, its reach)

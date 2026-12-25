@@ -481,6 +481,8 @@ function addItem(sim: any,o: any){
  if(L.length>KM.maxItems){const i=L.findIndex((x: any)=>x.kind==='mag'&&!(x.n>0));L.splice(i>=0?i:Math.max(0,L.findIndex((x: any)=>!x.keep)),1);}
  return o;
 }
+/* (Quarters 7.424) one laid on the floor by whoever sets a round out (floor-arms.ts) */
+P.kitLay=function(o: any){return addItem(this,o);};
 function takeItem(sim: any,it: any){const L=sim.groundItems,i=L?L.indexOf(it):-1;if(i<0)return false;L.splice(i,1);return true;}
 /* beside him, to his right, turned a little from the way he faced (no dice: where a slung rifle lands as he goes down) */
 function beside(u: any,r: any,turn: any){const a=(u.angle||0)-Math.PI/2;return{x:u.x+CinderDMath.cos(a)*r,y:u.y+CinderDMath.sin(a)*r,angle:(u.angle||0)+turn};}
@@ -622,6 +624,7 @@ function knowOf(sim: any,u: any,id: any){
  const k=sim.skill?sim.skill(u,'handling'):.5;
  return clamp(.25+.55*k,0,.85);
 }
+P.kitKnows=function(u: any,id: any){return knowOf(this,u,id);};
 const fits=(a: any,b: any)=>!!(a&&b&&a.magazine===b.magazine&&a.caliber===b.caliber);
 /* Kit 6.7.3: a man takes only magazines of his own round (a pistol's seventeen is not a rifle's thirty). */
 P.kitFits=function(a: any,b: any){
@@ -710,7 +713,7 @@ P.kitStepEnd=function(u: any,h: any,s: any){
    /* a magazine out of a weapon left lying, or one lying loose */
    const it=a.item&&this.groundItems&&this.groundItems.includes(a.item)&&dist(u,a.item)<KM.pass*2?a.item:null;
    const pouch=u.activeSlot==='secondary'&&u.primaryWeapon?(u.primaryWeapon.magazines||(u.primaryWeapon.magazines=[])):u.magazines;
-   if(it&&it.n>0&&pouch){pouch.push({rounds:it.n,size:it.size||this.magazineSize(u)});it.n=0;if(it.kind==='mag')takeItem(this,it);this.syncReserve&&this.syncReserve(u);h.moved=(h.moved||0)+1;}
+   if(it&&it.n>0&&pouch){if(!(this.armsPocket&&this.armsPocket(u,it)))pouch.push({rounds:it.n,size:it.size||this.magazineSize(u)});it.n=0;if(it.kind==='mag')takeItem(this,it);this.syncReserve&&this.syncReserve(u);h.moved=(h.moved||0)+1;}
    break;
   }
   case 'crate':{
@@ -728,7 +731,10 @@ P.kitStepEnd=function(u: any,h: any,s: any){
 /* The weapon off the ground is now his: its rounds, its magazines (his own if they fit, else put by), its list. */
 function takeUp(sim: any,u: any,h: any){
  const a=h.arg||{},it=a.item;
- if(!it||!takeItem(sim,it)){h.failed=true;return;}
+ /* (Quarters) somebody has had it from under his hand: that step's end wrote a gun into it all the same (hands.ts
+    endStep), and he was drawn, and struck, with one he had not got */
+ if(!it||!takeItem(sim,it)){h.failed=true;const H=u._handsHeld;if(H&&u.kit&&u.kit.longDown!=null&&u.activeSlot!=='secondary')H.long='none';return;}
+ if(sim.armsTaking)sim.armsTaking(u,it);   // (Quarters 7.424) a pistol in his hand goes to its holster first (floor-arms.ts)
  const K=sim.kitInit(u),w=W[it.weaponId],sec=u.activeSlot==='secondary';
  if(K.own==null)K.own=sec&&u.primaryWeapon?u.primaryWeapon.weaponId:u.weaponId;
  const before=!usable(sim,u)||u.primaryBroken||K.longDown!=null;
@@ -760,6 +766,7 @@ function takeUp(sim: any,u: any,h: any){
  u.reloadUntil=0;u.burstRemaining=0;u.aimTarget=null;u.aimReady=0;u.barrelHeat=0;u.fouling=0;
  if(sim.barrelTaken)sim.barrelTaken(u,it.weaponId,it.hot);
  u.switchUntil=Math.max(u.switchUntil||0,h.T1);u.cooldown=Math.max(u.cooldown||0,h.T1-sim.time);
+ if(sim.armsTaken)sim.armsTaken(u,it);
  sim.syncReserve&&sim.syncReserve(u);u.ammoReported=null;
  KM.stats.pickups++;const why=a.why||'other';KM.stats.pickWhy[why]=(KM.stats.pickWhy[why]||0)+1;
  const b=bandOf(sim,u);KM.stats.pickBand[b]=(KM.stats.pickBand[b]||0)+1;
@@ -922,6 +929,7 @@ function reachFor(u: any){
    the dead owner's beside it if they fit; nearer is better, and every magazine's worth is worth KM.worth metres. */
 P.kitSeekGun=function(u: any,why: any){
  if(!on()||busy(u)||!soldier(u))return false;
+ if(this.scatter)return false;   // (Quarters 7.424) where arms are scattered he goes by what he has seen lying (seek-arms.ts)
  const L=this.groundItems;if(!L||!L.length)return false;
  const role=roleOf(u),R=reachFor(u),sec=u.activeSlot==='secondary';
  if(sec&&!u.primaryBroken&&!(u.kit&&u.kit.longDown!=null)&&!priDry(u))return false;   // on his pistol by choice: not now
@@ -1215,7 +1223,7 @@ P.kitGate=function(u: any){
  if(K.hand){if(!held&&!this.kitCloseFight(u))this.handsStart(u,'stow',{what:K.hand});return true;}
  if(!H)return false;
  if(sec?H.pistol==='hand':H.long==='hand')return false;
- if(sec)return false;
+ if(sec){if(H.pistol!=='holster')return false;if(!held)this.handsStart(u,'draw');return true;}   // (Small things in the hand) in its holster: drawn
  /* Fixes 6.7.6 (launcherKeepModel): off his back only for a shot he would fire */
  if(!held&&H.long==='back'&&LK.on===true&&isTubeW(u.weapon,u.weaponId)){if(!tubeShotWanted(this,u))return true;lkOf(this,u).need=this.time;}
  if(!held)this.handsStart(u,H.long==='back'?(isTubeW(u.weapon,u.weaponId)?'tube':'unsling'):'regrip');

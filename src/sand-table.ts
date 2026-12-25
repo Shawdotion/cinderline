@@ -100,7 +100,7 @@ T.corners=(s: any,m?: number)=>{const c=Math.cos(s.yaw||0),n=Math.sin(s.yaw||0),
 T.bounds=(list: any[])=>{let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;const f=(x: number,y: number,r: number)=>{x0=Math.min(x0,x-r);y0=Math.min(y0,y-r);x1=Math.max(x1,x+r);y1=Math.max(y1,y+r);};
  for(const i of list){const s=T.shape(i);if(s.k==='line')for(const q of s.p)f(q[0],q[1],s.w/2);else if(s.k==='box')for(const q of T.corners(s))f(q[0],q[1],0);else f(s.x,s.y,s.r);}
  return x1<x0?null:{x0,y0,x1,y1,x:(x0+x1)/2,y:(y0+y1)/2,w:x1-x0,d:y1-y0};};
-T.size=()=>{const b=T.doc.base;return b.how==='open'?[b.w,b.h]:b.how==='floor'?(()=>{const L=S.arenaFloors[b.floor].L;return[L,L];})():[sim.map.w,sim.map.h];};
+T.size=()=>{const b=T.doc.base;return b.how==='open'?[b.w,b.h]:b.how==='floor'?(()=>{const L=S.arenaFloors[b.floor].L;return[L,Math.round(L*(b.deep||1))];})():[sim.map.w,sim.map.h];};
 /* a thing moved, turned or turned over, whatever kind it is */
 const roomsBy=(i: any,f: (x: number,y: number)=>number[])=>{const o: any={};
  if(i.rooms)o.rooms=i.rooms.map((r: any)=>{const a=f(r.x0,r.y0),b=f(r.x1,r.y1);return{...r,x0:Math.min(a[0],b[0]),y0:Math.min(a[1],b[1]),x1:Math.max(a[0],b[0]),y1:Math.max(a[1],b[1])};});
@@ -145,7 +145,7 @@ function raise(d: any){
 }
 /* what is not the same as it was, lifted and laid again; false where only the whole will do */
 function mend(a: any,b: any){
- if(!a||!sim.onTable||a.base!==b.base||a.look!==b.look||a.ground!==b.ground)return false;
+ if(!a||!sim.onTable||a.base!==b.base||a.look!==b.look||a.ground!==b.ground||a.scatter!==b.scatter)return false;
  if(a.sides!==b.sides)for(let t=0;t<2;t++){const p=a.sides[t],q=b.sides[t];if(p!==q&&(p.men!==q.men||p.grade!==q.grade||p.arms!==q.arms||p.army!==q.army))return false;}
  const A=new Map<string,any>(a.items.map((i: any)=>[i.id,i])),off: any[]=[],on: any[]=[];
  for(const i of b.items){const o=A.get(i.id);A.delete(i.id);if(o===i)continue;if(o)off.push(o);on.push(i);}
@@ -542,7 +542,7 @@ T.make=(what: any)=>{
  /* (a floor of the arena's comes with its walls joined up, to be pulled about whole: the same walls, and the same fight) */
  if(what.arena)return S.mapTidy(S.mapFromArena(what.arena,what.seed||1));
  if(what.battle){const st=S.settings||{};if(st.map&&st.map.items)return S.mapClean(st.map);const {map,loopSame,...rest}=st;
-  if(sim.scenario==='arena'&&sim.arena)return S.mapTidy(S.mapFromArena({floor:sim.arena.floor,problem:sim.arena.problem,match:sim.arena.match.join(':'),tiers:sim.arena.tiers,arms:sim.arena.arms,lights:sim.arena.lights},sim.operationSeed));
+  if(sim.scenario==='arena'&&sim.arena)return S.mapTidy(S.mapFromArena({floor:sim.arena.floor,problem:sim.arena.problem,match:sim.arena.match.join(':'),tiers:sim.arena.tiers,arms:sim.arena.arms,lights:sim.arena.lights,falls:sim.arena.falls,columns:sim.arena.columns,scatter:sim.scatter},sim.operationSeed));
   return S.mapBlank({how:'battle',settings:rest,seed:sim.operationSeed>>>0,label:String(sim.scenarioLabel||st.scenario&&st.scenario!=='none'&&st.scenario||st.mode||'battle'),men:'theirs'},'A changed battle');}
  return S.mapBlank(null,'A new map');};
 T.start=async(what?: any)=>{

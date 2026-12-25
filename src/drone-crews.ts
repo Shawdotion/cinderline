@@ -424,6 +424,7 @@ P.crewHomeSeen=function(c: any){
  if(c.kind==='fpv'||this.droneCover&&this.droneCover(c.launch)>=.7)return;
  for(const d of D.list){
   if(d.team===c.team||c.fixedBy[d.team]||(d.kind!=='isr'&&d.kind!=='wing')||(d.state!=='STATION'&&d.kind!=='wing'))continue;
+  if(d.state==='DOWN'||d.state==='GONE'||d.struck)continue;   // (Small things in the hand) one that is down, or knocked out of the air and falling, watches nobody
   const K=DR.kinds[d.kind];
   if(Math.hypot(d.x-c.launch.x,d.y-c.launch.y)>K.see*CREW.home.reach)continue;
   if(D.crewRng()<CREW.home.chance)this.crewFix(c,d.team,'home');

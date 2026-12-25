@@ -67,7 +67,7 @@
      from the rest (his velocity from his places, his stride's rate from its phase: Reader). (What the page
      never reads at all is GH.unread, and is left out with them. A battle taken up from here works each out again.) */
   FO.LEAVE = `_vx _vy _strideHz _foot think _lcap _carrierC _gbT _gbId _gbWay _ax _ay cqbt _ears wasPosture coverAt slotPace _lookKind spotted _helmetC _strapC _hatC
-    bpmWork _solid contactAt contactWith _handsHeld _brim _hgFall _vs _mf _gr _vCap brain _angle`.trim().split(/\s+/);
+    bpmWork _solid contactAt contactWith _handsHeld _brim _hgFall _vs _mf _gr _vCap brain _angle armsLook stoop stoopTo stoopAt stoopMost stoopMostTill comeUpPlan overIt footOut`.trim().split(/\s+/);
   /* How often each of a man's records is looked at (s). A record drawn on him every frame keeps the pace it has on a
      battle's ghost, or near it; the rest go as often as a card is read. */
   FO.SLOW = {
@@ -114,7 +114,7 @@
     _cqbCallN _covertCache _towerRunways _sightTo _sightFrom _bloodSeed _treeWorld _bodyActive _kitShotAt _soundB _towerFrame _startled _earsNext
     _radioWait _towerBins hullCrewStats _bodyDelta _mbActive _civRulesAt loudAt _regLook corpseCheckAt _rideAt _wordHand _oathN _soundAir
     forceRatio airGuards _injurySeed _bodySeed _chatN _towerLog postureAt stanceSince _stanceAt _coldLand _brandLand _vpIn _bodyDt _lastDt
-    crewFireAt _hlDt _wsDt _civRules _gridDue _sightLines _sightPart _txLast _woundCtx _ilTorchAt _stepCheckAt reorgAt _losHintRow
+    fallingCovers crewFireAt _hlDt _wsDt _civRules _gridDue _sightLines _sightPart _txLast _woundCtx _ilTorchAt _stepCheckAt reorgAt _losHintRow
     deadCoverCount _zlist _handsAway _mishapMinute _hlRounds _wsRounds _afRounds _giN _itemBodies _seal
     smokeField`.trim().split(/\s+/);
   /* (The reader passes over one of these in a file written before it was put here. `_seatDug`, an index over the ground's relief,

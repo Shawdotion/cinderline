@@ -279,11 +279,14 @@ const KIND     ={
  gone(i     ){const k=['object','tree','building','man','vehicle','bush'].includes(i.k)?i.k:null;return k?{t:'gone',k,...at(i),...(i.w!=null?{w:num(i.w,0,2000,1),d:num(i.d,0,2000,1)}:null)}:null;}
 };
 S.mapKinds=Object.keys(KIND);
+const FALLS=new Set(['wall','block','prop','tree']);
 /* one item made good, with what every kind may carry: its name, the group it is of, how often it is there, its lock */
 const whole=(i     ,id        )=>{
  if(!isO(i)||!has(KIND,i.t))return null;const q=KIND[i.t](i);if(!q)return null;
  const r     ={id,...q};put(r,'g',idOf(i.g));if(typeof i.n==='string'&&q.t!=='men'&&q.t!=='mines')put(r,'n',str(i.n,40)||null);if((q.t==='men'||q.t==='mines')&&typeof i.name==='string')put(r,'name',str(i.name,40)||null);
- if(typeof i.odds==='number'&&i.odds<1&&i.odds>=0)r.odds=i.odds;if(i.lock===true)r.lock=true;return r;};
+ if(typeof i.odds==='number'&&i.odds<1&&i.odds>=0)r.odds=i.odds;if(i.lock===true)r.lock=true;
+ if(FALLS.has(q.t)&&typeof i.falls==='number'&&i.falls>0)r.falls=num(i.falls,.1,14400,0);   // (falling-covers.ts: when it goes down through the floor, s)
+ return r;};
 S.mapItem=(i     )=>whole(i,idOf(i&&i.id)||'i0');
 
 /* heights: 16-bit centimetres, base64. Read once a map; the same bytes on every side of the battle. */
@@ -302,7 +305,7 @@ const cleanBase=(b     )=>{
   /* the settings as the setup screen makes them: plain values one or two deep, and never a map inside a map */
   for(const k of Object.keys(b.settings).slice(0,120)){const v=b.settings[k];if(k==='map'||k==='__proto__'||typeof v==='function')continue;try{const j=JSON.stringify(v);if(j!==undefined&&j.length<20000)st[k]=JSON.parse(j);}catch(e){}}
   return{how:'battle',settings:st,seed:int(b.seed,0,4294967295,1),label:str(b.label,60),men:b.men==='mine'?'mine':'theirs'};}
- const F=S.arenaFloors;return{how:'floor',floor:isO(b)&&has(F,b.floor)?b.floor:'cell'};};
+ const F=S.arenaFloors,o     ={how:'floor',floor:isO(b)&&has(F,b.floor)?b.floor:'cell'},dp=isO(b)?num(b.deep,.3,1,1):1;if(dp!==1)o.deep=dp;return o;};   // (deep: how deep it is as a part of its width, arena.ts)
 const sideOf=(q     ,t        )=>{q=isO(q)?q:{};const o     ={name:str(q.name,24)||(t?'Red':'Blue'),army:S.factions&&has(S.factions,q.army)?q.army:'baseline',men:int(q.men,0,40,3),
  grade:has(S.arenaGrades,q.grade)?q.grade:'regular',arms:has(S.arenaArms,q.arms)?q.arms:'rifles',job:jobOf(q.job)||{how:'seek'}};return o;};
 
@@ -335,6 +338,7 @@ S.mapClean=function(d     ){
  const R=isO(d.rule)?d.rule:{};
  o.rule={how:has(RULES,R.how)?R.how:'last',side:side(R.side),need:num(R.need,.05,1,.5),secs:num(R.secs,0,3600,10),limit:int(R.limit,0,14400,0)};put(o.rule,'at',idOf(R.at));
  o.style=d.style==='battle'?'battle':'arena';
+ const FA=S.floorArmsModel,sc=FA&&isO(d.scatter)?FA.spec({per:+d.scatter.per,kinds:isO(d.scatter.kinds)?d.scatter.kinds:{},mags:d.scatter.mags}):null;if(sc)o.scatter=sc;   // (Quarters 7.424: weapons on the floor, floor-arms.ts)
  if(lost)o.lost=lost;
  return o;
 };
@@ -483,12 +487,15 @@ S.mapFromArena=function(spec     ,seed         ){
  const [nA,nB]=S.arenaMatch(spec&&spec.match),items       =[],bs       =[];let k=0;
  const plan=(b     )=>b==null?undefined:'b'+b;
  const stuff=(o     )=>o.material==='steel'||o.look==='steel'?'steel':o.look==='barrier'?'barrier':'panel';
- const wall=(x0        ,y0        ,x1        ,y1        ,o     ,open        )=>{const st=stuff(o),D=STUFF[st],h=o.h??2.6,th=o.t??.2;
-  const it     ={id:'w'+(k++),t:'wall',p:[[x0,y0],[x1,y1]],stuff:st,h,th};if(o.tint&&o.tint!==D.tint)it.tint=o.tint;if(o.building!=null)it.b=plan(o.building);if(o.noCross)it.nc=true;if(open&&open.length)it.open=open;items.push(it);return[];};
+ const wall=(x0        ,y0        ,x1        ,y1        ,o     ,open        )=>{const st=o.stuff||stuff(o),D=STUFF[st],h=o.h??2.6,th=o.t??.2;
+  const it     ={id:'w'+(k++),t:'wall',p:[[x0,y0],[x1,y1]],stuff:st,h,th};if(o.falls>0)it.falls=o.falls;if(o.tint&&o.tint!==D.tint)it.tint=o.tint;if(o.building!=null)it.b=plan(o.building);if(o.noCross)it.nc=true;if(open&&open.length)it.open=open;items.push(it);return[];};
  const A     ={
   wall:(x0        ,y0        ,x1        ,y1        ,o      )=>{o=o||{};if(Math.hypot(x1-x0,y1-y0)<.05)return[];return wall(x0,y0,x1,y1,o,(o.gaps||[]).map((g     )=>({s:g[0],w:g[1],how:'door'})));},
   window:(x0        ,y0        ,x1        ,y1        ,o      )=>{o=o||{};const L=Math.hypot(x1-x0,y1-y0),sill=o.sill??.95,head=o.head??2.05;return wall(x0,y0,x1,y1,o,[{s:L/2,w:L,how:head-sill<.6?'port':'window',sill,head}]);},
-  block:(x        ,y        ,w        ,d        ,h        ,o      )=>{o={look:'barrier',tint:PAL.barrier,...(o||{})};const st=stuff(o),it     ={id:'k'+(k++),t:'block',x,y,w,d,h,yaw:o.yaw||0,stuff:st};if(o.tint!==STUFF[st].tint)it.tint=o.tint;if(o.building!=null)it.b=plan(o.building);items.push(it);return it;},
+  block:(x        ,y        ,w        ,d        ,h        ,o      )=>{o={look:'barrier',tint:PAL.barrier,...(o||{})};const st=stuff(o),it     ={id:'k'+(k++),t:'block',x,y,w,d,h,yaw:o.yaw||0,stuff:st};if(o.tint!==STUFF[st].tint)it.tint=o.tint;if(o.building!=null)it.b=plan(o.building);if(o.falls>0)it.falls=o.falls;items.push(it);return it;},
+  /* (Quarters 7.424) */
+  bags:(x0        ,y0        ,x1        ,y1        ,o      )=>wall(x0,y0,x1,y1,{h:STUFF.sandbags.h,t:STUFF.sandbags.th,...(o||{}),stuff:'sandbags'}),
+  tree:(x        ,y        ,kind        ,seed        ,o      )=>{const it     ={id:'t'+(k++),t:'tree',x,y,k:kind,seed};if(o&&o.falls>0)it.falls=o.falls;items.push(it);return it;},
   building:(x        ,y        ,w        ,d        ,kind         ,roofed          )=>{const b     ={id:bs.length,x,y,w,d,arenaRoom:true,roofless:!roofed,kind};bs.push(b);const it     ={id:'b'+b.id,t:'plan',x,y,w,d,kind:kind||'house',raw:true};if(roofed)it.roof=true;items.push(it);b.item=it;return b;},
   room:(id        ,x0        ,y0        ,x1        ,y1        ,kind         )=>({id,x0,y0,x1,y1,kind}),
   paint(){},box(){}
@@ -497,8 +504,8 @@ S.mapFromArena=function(spec     ,seed         ){
  const made=Pb.build(sim,A,F,spec||{})||{};
  for(const b of bs){if(b.rooms)b.item.rooms=b.rooms.map((r     )=>({x0:r.x0,y0:r.y0,x1:r.x1,y1:r.y1,...(r.kind?{kind:r.kind}:null)}));if(b.doors)b.item.doors=b.doors;}
  (made.starts||[]).forEach((b     ,t        )=>{if(b)items.push({id:'s'+t,t:'start',side:t,x:(b[0]+b[2])/2,y:(b[1]+b[3])/2,w:b[2]-b[0],d:b[3]-b[1]});});
- const tiers=spec&&spec.tiers||[],arms=spec&&spec.arms,d     ={format:'cinderline-map',v:1,name:Pb.label+', '+F.label.toLowerCase(),note:Pb.asks,base:{how:'floor',floor:F.key},look:{biome:'summer',time:spec&&spec.lights==='off'?'night':spec&&spec.lights==='dim'?'dusk':'day',lights:spec&&spec.lights},
-  ground:{},items,sides:[{men:nA,grade:tiers[0],arms},{men:nB,grade:tiers[1],arms}],rule:{how:'last',limit:Math.round(F.limit*(Pb.time||1))}};
+ const tiers=spec&&spec.tiers||[],arms=spec&&spec.arms,d     ={format:'cinderline-map',v:1,name:Pb.label+', '+F.label.toLowerCase(),note:Pb.asks,base:{how:'floor',floor:F.key,deep:Pb.deep},look:{biome:'summer',time:spec&&spec.lights==='off'?'night':spec&&spec.lights==='dim'?'dusk':'day',lights:spec&&spec.lights},
+  ground:{},items,sides:[{men:nA,grade:tiers[0],arms},{men:nB,grade:tiers[1],arms}],rule:{how:'last',limit:Math.round(F.limit*(Pb.time||1))},scatter:spec&&spec.scatter};
  const z=(made.zones||[])[0];
  if(z){items.push({id:'z0',t:'goal',n:z.exit?'The green line':z.house!=null?'The house':'The box',x:(z.x0+z.x1)/2,y:(z.y0+z.y1)/2,w:z.x1-z.x0,d:z.y1-z.y0,tint:z.paint});
   if(z.exit){d.rule={...d.rule,how:'cross',side:0,at:'z0'};d.sides[0].job={how:'cross',at:'z0'};d.sides[1].job={how:'hold'};}

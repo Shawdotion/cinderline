@@ -92,6 +92,13 @@
     heli: { name: 'Helicopter searchlight', says: '1,600 watts of xenon under the nose', lum: 600, a: 1.6, f: 40, R: 140, in: 20, eff: 0.75, tex: 0.25, rim: 40, rgb: [0.94, 0.97, 1], sp: 2.2, kg: 25, h: Infinity, off: 1.8 },
     arc: { name: 'Carbon-arc searchlight', says: 'a yard of mirror and a burning arc, on a lorry or a trailer', lum: 650, a: 5, f: 400, R: 440, in: 60, eff: 0.55, tex: 0.12, rim: 30, back: true, rgb: [0.92, 0.96, 1], sp: 2.3, kg: 900, h: Infinity, off: 5 },
     land: { name: 'Landing light', says: 'a 600 watt sealed beam under a helicopter\'s nose', lum: 30, a: 4.2, f: 40, R: 92, in: 12, eff: 0.75, tex: 1.5, rim: 40, rgb: [1, 0.87, 0.64], sp: 1.5, kg: 4, h: Infinity, off: 1.8 },
+    /* (Borrowed light 7.425) A MACHINE'S LAMPS BEHIND, each pair as one: figures in the middle of what the approval asks of every
+       one sold in Europe (UN R7, series 02: a tail lamp 4 to 12 cd, a stop lamp 60 to 185; 35 hundredths of it at least ten
+       degrees to the side and a tenth at twenty; and from anywhere behind, 80 degrees off, .05 cd and .3). `side` is what the lens
+       throws all about (cd): seen from there, and lighting next to nothing. rear: they light a road and not a wall, and their pool is not reckoned.
+       A signal's red (y .31 to .33 of the colour chart, next to no blue) is redder than a screen can show: a screen's own red is the nearest */
+    tail: { name: 'Tail lamps', says: 'a pair of red lamps behind: to be seen by', rear: true, I0: 14, tc: 9, tm: 26, tex: 4, rim: 80, side: 1.2, rgb: [1, 0, 0], sp: 0.06, kg: 0, h: Infinity },
+    stop: { name: 'Stop lamps', says: 'the red pair the brake pedal lights', rear: true, I0: 180, tc: 9, tm: 26, tex: 4, rim: 80, side: 8, rgb: [1, 0, 0], sp: 0.06, kg: 0, h: Infinity },
     dip: { name: 'Dipped headlamps', says: 'a pair of dipped headlamps, cut off above', dip: true, I0: 30000, tc: 6, tm: 26, rim: 0, rgb: [1, 0.95, 0.86], sp: 1.6, kg: 0, h: Infinity },
   };
   /* A mirror's beam blurred by its face, th off its line, as a share of the bare mirror's middle: M averaged over a bell s wide
@@ -121,7 +128,7 @@
       const r = (rho        ) => L.f + rho * rho / (4 * L.f); tc = L.a / r(L.R); tm = L.a / r(L.in || 0);
       I0 = L.lum * Math.PI * (L.R * L.R - (L.in || 0) * (L.in || 0)) * L.eff;
       L.Is = L.back ? 0 : L.lum * Math.PI * L.a * L.a * 0.9;   // (back: the arc's bright crater faces the mirror: nothing leaves by the front but what the mirror sends)
-    } else L.Is = 0;
+    } else L.Is = L.side || 0;
     L.bare = I0; L.core = Math.PI * I0 * tc * tm;
     const s = Math.max(0.05, L.tex || 0) * RAD, mid = blurred(tc, tm, s, 0);
     let a = 0, b = tm + 3 * s; for (let i = 0; i < 18; i++) { const m = (a + b) / 2; if (blurred(tc, tm, s, m) > mid / 2) a = m; else b = m; }
@@ -184,7 +191,7 @@
   /* one lit lamp: where, which way (a unit line), which lamp, how much of its light it gives (a filter, a flat cell) */
   function put(sim     , out       , id     , who     , key        , x        , y        , z        , a        , e        , k        , extra      )      {
     const L = LAMPS[key]; if (!L || !(k > 0)) return null;
-    const ce = DM.cos(e), b      = { id, who, key, L, x, y, z, dx: ce * DM.cos(a), dy: ce * DM.sin(a), dz: DM.sin(e), k, ir: !!L.ir, rgb: L.rgb, sp: L.sp, I0: L.I0 * k, reach: 0, pool: null, room: null, fill: 0, off: L.off || 0.3, next: null };
+    const ce = DM.cos(e), b      = { id, who, key, L, x, y, z, dx: ce * DM.cos(a), dy: ce * DM.sin(a), dz: DM.sin(e), k, ir: !!L.ir, rgb: L.rgb, sp: L.sp, I0: L.I0 * k, reach: 0, pool: null, room: null, fill: 0, off: L.off || 0.3, next: null, cloud: null };
     if (extra) Object.assign(b, extra);
     b.reach = Math.min(4000, Math.sqrt(b.I0 / BM.least));
     out.push(b); return b;
@@ -215,7 +222,7 @@
   /* where a beam lands: kept a tenth of a second */
   function land(sim     , b     )       {
     const M = sim._beamLand || (sim._beamLand = new Map()), id = b.key + b.id, K = sim._beamWalls || (sim._beamWalls = new Map());
-    let w = K.get(id); if (!w) K.set(id, w = { at: 0, by: [new Map(), new Map(), new Map()] }); w.at = sim.time; b.walls = w.by;
+    let w = K.get(id); if (!w) K.set(id, w = { at: 0, by: [new Map(), new Map(), new Map()] }); w.at = sim.time; b.walls = w.by; if (b.L.rear) return;
     let q = M.get(id);
     if (!q || sim.time - q.t >= BM.every || sim.time < q.t || q.dx * b.dx + q.dy * b.dy + q.dz * b.dz < 0.9998) {
       /* (its room, looked up while it is at it: the same tenth of a second) */
@@ -225,6 +232,7 @@
     }
     b.d = q.d;
     if (q.d < Infinity) { const s = Math.max(0.05, q.d - 0.25); b.pool = { x: b.x + b.dx * s, y: b.y + b.dy * s, z: b.z + b.dz * s, n: q.n, wall: q.wall, I: BM.rho * b.L.core * b.k / Math.PI * DM.exp(-airOf(sim) * q.d) }; }
+    else if (b.dz > 0.03 && BM.sky) BM.sky(sim, b, q);      // (Borrowed light 7.425) up on the cloud, if there is any: cloud-light.ts
     if (q.R) {
       const r = q.R.room, l = Math.max(0.5, r.x1 - r.x0), w = Math.max(0.5, r.y1 - r.y0), h = q.R.b.ceiling || 2.6, A = 2 * (l * w + l * h + w * h);
       b.room = r; b.fill = b.L.lm * b.k * BM.rhoRoom / (A * (1 - BM.rhoRoom));
@@ -258,6 +266,12 @@
   BM.sources.push((sim     , lamp     ) => {
     const TR = S.traffic; if (!TR || !sim._lamps || !sim._lamps.length) return;
     for (const v of sim._lamps) { const q = TR.lampOf(v), g = sim.heightAt ? sim.heightAt(q.x, q.y) : 0; lamp('v' + v.id, v, 'dip', q.x, q.y, g + q.z, v.angle || 0, q.tp - 0.087, q.I / LAMPS.dip.I0, { ca: q.ca, sa: q.sa, tp: q.tp, tr: q.tr }); }   // (its line: the middle of its light, on the road some eight metres ahead)
+  });
+
+  /* (Borrowed light 7.425) and the lamps behind */
+  BM.sources.push((sim     , lamp     ) => {
+    const TR = S.traffic; if (!TR || !sim._rears || !sim._rears.length) return;
+    for (const v of sim._rears) { const q = TR.rearOf(v); lamp('v' + v.id, v, v.rear > 1 ? 'stop' : 'tail', q.x, q.y, (sim.heightAt ? sim.heightAt(q.x, q.y) : 0) + q.z, q.a, q.e, q.k); }
   });
 
   /* ---- the light on a thing --------------------------------------------------------------------------------------------- */
@@ -309,7 +323,7 @@
     for (const b of B) {
       if (b.ir !== ir || (BM.skip && b.who === BM.skip)) continue;
       const own = b.who === p || p.of && b.who === p.of;      // (`of`: whose eye it is, asked of as a bare place)
-      if (!own) {
+      if (!own && !(b.cloud && lo > b.cloud.base)) {          // (Borrowed light 7.425: none of it goes up through the cloud it is laid on)
         const dx = p.x - b.x, dy = p.y - b.y, h2 = dx * dx + dy * dy;
         if (h2 < b.reach * b.reach) {
           const h = Math.sqrt(h2), flat = Math.sqrt(b.dx * b.dx + b.dy * b.dy) || 1e-6, zb = b.z + (b.L.dip ? S.traffic.beamRise(b.ca, b.sa, dx, dy, b.tp, b.tr) : b.dz / flat) * h, z = zb < lo ? lo : zb > hi ? hi : zb, dz = z - b.z, d = Math.max(0.15, Math.sqrt(h2 + dz * dz));
@@ -344,8 +358,8 @@
     const G        = u._gl = [], I = sim.eyeAt(u, EYE), ex = I.x, ey = I.y, ez = I.z, beta = airOf(sim);   // (his eye: operations.ts eyeAt)
     for (const b of sim._beams) {
       if (b.ir || b.who === u) continue;
-      const dx = ex - b.x, dy = ey - b.y, dz = ez - b.z, d2 = dx * dx + dy * dy + dz * dz, d = Math.max(0.3, Math.sqrt(d2));
-      const e = toward(sim, b, dx, dy, dz, d, beta) / (d * d);
+      const dx = ex - b.x, dy = ey - b.y, dz = ez - b.z, d2 = dx * dx + dy * dy + dz * dz; if (d2 * BM.glareLeast > b.I0 + b.L.Is * b.k) continue;      // (too far for all it has)
+      const d = Math.max(0.3, Math.sqrt(d2)), e = toward(sim, b, dx, dy, dz, d, beta) / (d * d);
       if (e < BM.glareLeast || walled(sim, b, 2, u, b.x, b.y, b.z, ex, ey, ez, b.who && b.who.id != null ? b.who : null)) continue;
       G.push({ E: e, x: -dx / d, y: -dy / d, z: -dz / d, sp: b.sp, b });
     }
@@ -408,6 +422,7 @@
   function step(sim     )       {
     const B = BM.on ? gather(sim) : null;
     sim._beams = B && B.length ? B : null;
+    let up               = null; if (B) for (const b of B) if (b.cloud) (up || (up = [])).push(b.cloud); sim._cloudLit = up;
     let ir = false; if (B) for (const b of B) if (b.ir) { ir = true; break; }
     sim._beamIr = ir;
     /* whose they are, for an eye that asks whether a man has one lit (lamp-kit.ts lampSeen) */
@@ -418,9 +433,9 @@
   }
   /* the same for a battle that is not stepped here (ghost.ts: one fought on another core, or read from its file), from its men and machines as they were just laid */
   P.beamsNow = function (         )       {
-    const T        = this._torches = [], V        = this._lamps || (this._lamps = []); V.length = 0;
+    const T        = this._torches = [], V        = this._lamps || (this._lamps = []), R        = this._rears || (this._rears = []); V.length = 0; R.length = 0;
     for (const u of this.units) if (u && u.torch && u.alive) T.push(u);
-    for (const v of this.vehicles || []) if (v.lamps) V.push(v);
+    for (const v of this.vehicles || []) { if (v.lamps) V.push(v); if (v.rear && this.ambientLux && (v.lamps || this.ambientLux() < S.trafficModel.lamps.below)) R.push(v); }
     step(this);
   };
   if (root.CinderEngine) root.CinderEngine.system({ name: 'beams', reads: ['units', 'vehicles', 'light', 'weather'], writes: ['beams'], phase: 'end', after: ['vehicle lamps'], when: () => BM.on, run: step });

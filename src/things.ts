@@ -68,6 +68,9 @@
     touch: { v: 0.15, f: 0.05 },
     /* a contact's spring bears on no more than this depth (m), and stops pushing a point leaving faster than this (m/s) */
     deep: 0.04, out: 2,
+    /* (Small things in the hand) a ball gives by no more than about half of what it is thick, and then it is solid: past 0.4 of its radius its damper stiffens by this much
+       for each further radius. On its soft spring alone one thrown at 33 m/s went 20 cm into a table, and out at the other side */
+    full: 400,
     /* (The mayfly 7.348) window glass under a thing: what it bears steadily (Pa, annealed float), how much more for a
        blow, its stiffness (Pa) and Poisson's ratio, the plate's figure for a push at its middle, the patch's figure */
     pane: { sigma: 40e6, blow: 2, E: 70e9, nu: 0.22, plate: 0.0116, patch: 5 },
@@ -78,6 +81,18 @@
     tell: 0.1,
     /* s: how often a sleeper's footing is looked at (the ground dug out under it, what it stood on broken) */
     footing: 0.5,
+    /* (Small things in the hand) m: a thing no further than this from its middle to its end is a slight one: a hand goes round it, it
+       stands in nobody's way, and the ground under it is read every 0.4 of that, not every 25 cm (a ball in a dip was held up by the
+       slope a stride off, and rocked there for good) */
+    slight: 0.15,
+    /* (Small things in the hand) the most two slight things may close by in a substep, as a share of how thick they are together
+       through their thinnest, and the most substeps a step is cut into for it: at 30 m/s and 1/240 s they went 12 cm at a time,
+       and a thrown bottle went through a thrown pistol */
+    meet: { share: 0.6, most: 40 },
+    /* (Small things in the hand) and how many substeps a second solids in a pile are given while they move */
+    pile: 960,
+    /* what holds a round thing back as it rolls, of its weight at its radius: on a road, a floor, a table; on earth and grass */
+    rolls: { hard: 0.015, earth: 0.15 },
     stats: { things: 0, awake: 0, substeps: 0, contacts: 0, pairs: 0, slept: 0, woke: 0, told: 0, blasts: 0, rode: 0, capped: 0, lost: 0, struck: 0, hurt: 0, strikeE: 0, ko: 0, headAlpha: 0 },
   };
   S.thingsModel = TH;
@@ -86,6 +101,9 @@
   const TB: any = S.turnedBoxModel = { on: true, upright: 0.99 };
   /* forces other files add to every awake thing's substeps: fn(sim, t, h), adding to t.fx.. and t.tx.. (world) */
   TH.forces = [] as any[];
+  /* (Small things in the hand) what else moves in the things' own substeps: fn(sim, h), once a substep after the forces and
+     before anything touches (his empty hands, which push things and are stopped by them: fingers.ts) */
+  TH.subs = [] as any[];
 
   /* ---- the kinds ------------------------------------------------------------------------------------------------------
 
@@ -138,12 +156,21 @@
      metal 0.2 to 0.6, steel on steel 0.5 to 0.8 clean and dry and nearer 0.4 painted, woven polypropylene on itself 0.5
      to 0.6, an interface friction angle of 27 to 31 degrees). The day's snow and ice take it down (groundState). */
   const MU: Record<string, Record<string, number>> = {
-    wood: { earth: 0.55, road: 0.6, gravel: 0.55, sand: 0.5, mud: 0.4, stone: 0.6, wood: 0.4, steel: 0.4, bag: 0.5, card: 0.45 },
-    steel: { earth: 0.5, road: 0.5, gravel: 0.5, sand: 0.45, mud: 0.35, stone: 0.45, wood: 0.4, steel: 0.45, bag: 0.45, card: 0.4 },
-    bag: { earth: 0.65, road: 0.6, gravel: 0.6, sand: 0.6, mud: 0.45, stone: 0.6, wood: 0.5, steel: 0.4, bag: 0.6, card: 0.5 },
-    card: { earth: 0.5, road: 0.55, gravel: 0.5, sand: 0.5, mud: 0.35, stone: 0.55, wood: 0.45, steel: 0.4, bag: 0.5, card: 0.5 },
+    wood: { earth: 0.55, road: 0.6, gravel: 0.55, sand: 0.5, mud: 0.4, stone: 0.6, wood: 0.4, steel: 0.4, bag: 0.5, card: 0.45, glass: 0.3, hide: 0.5 },
+    steel: { earth: 0.5, road: 0.5, gravel: 0.5, sand: 0.45, mud: 0.35, stone: 0.45, wood: 0.4, steel: 0.45, bag: 0.45, card: 0.4, glass: 0.3, hide: 0.45 },
+    bag: { earth: 0.65, road: 0.6, gravel: 0.6, sand: 0.6, mud: 0.45, stone: 0.6, wood: 0.5, steel: 0.4, bag: 0.6, card: 0.5, glass: 0.4, hide: 0.6 },
+    card: { earth: 0.5, road: 0.55, gravel: 0.5, sand: 0.5, mud: 0.35, stone: 0.55, wood: 0.45, steel: 0.4, bag: 0.5, card: 0.5, glass: 0.35, hide: 0.5 },
+    /* (Small things in the hand) a bottle's glass, dry and handled, and a stitched ball's hide (EST: glass on wood 0.2 to 0.4,
+       leather on wood 0.3 to 0.6) */
+    glass: { earth: 0.45, road: 0.45, gravel: 0.45, sand: 0.45, mud: 0.3, stone: 0.4, wood: 0.3, steel: 0.3, bag: 0.4, card: 0.35, glass: 0.4, hide: 0.45 },
+    hide: { earth: 0.6, road: 0.6, gravel: 0.6, sand: 0.55, mud: 0.45, stone: 0.6, wood: 0.5, steel: 0.45, bag: 0.6, card: 0.5, glass: 0.45, hide: 0.6 },
   };
   TH.mu = MU;
+  /* what a thing grips with: a thing of its own geometry by what it is itself made of (a steel cube is steel, a bottle
+     glass), any other by its kind */
+  const stuff = (t: any): string => t.geo && MU[t.mat] ? t.mat : t.K.mat;
+  const gripOf = (t: any): Record<string, number> => MU[stuff(t)] || MU.wood;
+  TH.gripOf = gripOf;
   /* snow and ice, of the dry figure (EST: packed snow under a box about a third, ice a seventh) */
   const SNOW = 0.4, ICE = 0.15;
   /* the ground's kinds (chassis-ground.ts groundKindAt) as surfaces */
@@ -372,6 +399,13 @@
       mat: o.mat || K.mat,               // (How to carry anything 7.220) what it is made of (a hull's own: wood, steel, stone)
       parts: HU ? HU.parts : null,       // (How to carry anything 7.220) a hull's parts, in its own frame from its middle
       geo: GB ? GB.geo : null,           // (Each hand) its own geometry, in its own axes from its middle: faces or lengths (solids.ts)
+      ball: GB && GB.geo && GB.geo.kind === 'ball' ? GB.geo.r : 0,   // (Small things in the hand) a ball's radius, else 0: it touches by its nearest point (poles)
+      bs: null as any,                   // a ball's bristles' stretch, by point (m)
+      col: o.col || null, roll: 0,       // its own colour, if it has one; a ball's own drag as it rolls (a bean bag's), of its weight at its radius
+      gripped: false, grips: null as any,   // (Each hand) the hands that hold it (grips.ts)
+      hilt: null as any, blade: null as any,   // (Small things in the hand) where a hand goes on it { a, b, r }, and its edge { a, b, e }, in its own axes (hand-props.ts)
+      pr: null as any,                   // (Small things in the hand) the patches it shares with other flat-sided shapes (pairPatch)
+      thrownBy: null as any, thrownUntil: 0,   // who has just let it go, and until when it is on its way out of his hands
       plan: null as any, team: null as any, teamJob: null as any, holds: null as any,   // (How to carry anything 7.220) grasp.ts
       leftBy: null as any, leftUntil: 0,   // (How to carry anything 7.220) the hands just off it (handle.ts leftFor)
       /* (The mayfly 7.348) a thing that flies on thrusters (thrusters.ts): its jets, and whether it is in the air, where it
@@ -379,6 +413,7 @@
       jets: null as any, aloft: false,
     };
     /* where it is */
+    if (th.ball) { th.pts = pts.slice(); th.bs = new Float64Array(3 * n); th.roll = o.roll != null ? o.roll : K.roll || 0; }   // (its points are its own to move)
     const yaw = at.yaw || 0, pitch = at.pitch || 0, roll = at.roll || 0;
     fromEuler(th, yaw, pitch, roll);
     matrix(th);
@@ -404,6 +439,16 @@
     R[0] = 1 - 2 * (y * y + z * z); R[1] = 2 * (x * y - w * z); R[2] = 2 * (x * z + w * y);
     R[3] = 2 * (x * y + w * z); R[4] = 1 - 2 * (x * x + z * z); R[5] = 2 * (y * z - w * x);
     R[6] = 2 * (x * z - w * y); R[7] = 2 * (y * z + w * x); R[8] = 1 - 2 * (x * x + y * y);
+    if (t.ball > 0) poles(t);
+  }
+  /* (Small things in the hand) A ball touches with no corner of its own: its points are the ends of its middle's radii
+     toward the ground's plane under it, straight down and up, and to the four sides, whatever way it has rolled (the way
+     back into its own axes each time it turns). What it meets among other things is met at its true nearest point
+     (solids.ts ballPair). */
+  function poles(t: any): void {
+    const R = t.R, r = t.ball, P7 = t.pts;
+    const put = (i: number, x: number, y: number, z: number) => { P7[3 * i] = r * (R[0] * x + R[3] * y + R[6] * z); P7[3 * i + 1] = r * (R[1] * x + R[4] * y + R[7] * z); P7[3 * i + 2] = r * (R[2] * x + R[5] * y + R[8] * z); };
+    put(0, -(t.gnx || 0), -(t.gny || 0), -(t.gnz != null ? t.gnz : 1)); put(1, 0, 0, -1); put(2, 0, 0, 1); put(3, 1, 0, 0); put(4, -1, 0, 0); put(5, 0, 1, 0); put(6, 0, -1, 0);
   }
   /* yaw about z, then pitch about the new y (nose down for pitch > 0, the battle's left-handed axes as the chassis's),
      then roll about the new x */
@@ -440,13 +485,14 @@
      the height and its slope, the gentler side at a lip); its kind and the day's grip. A thing is smaller than the ground's
      bends, so one plane serves all its points. */
   function groundOf(sim: any, t: any, st: any): void {
-    if (abs(t.px - t.gpx) < 0.25 && abs(t.py - t.gpy) < 0.25) return;
+    const near = t.rad < TH.slight || t.geo ? 0.4 * t.rad : 0.25;
+    if (abs(t.px - t.gpx) < near && abs(t.py - t.gpy) < near) return;
     t.gpx = t.px; t.gpy = t.py;
     const CH = S.chassisModel, G = CH && CH.api && CH.api.groundAt ? CH.api.groundAt(sim, t.px, t.py) : { z: sim.heightAt ? sim.heightAt(t.px, t.py) : 0, nx: 0, ny: 0, nz: 1 };
     t.gz = G.z; t.gnx = G.nx; t.gny = G.ny; t.gnz = G.nz;
     const kind = sim.groundKindAt ? sim.groundKindAt(t.px, t.py) : 'loam';
     const surf = GROUND_SURF[kind] || 'earth';
-    let mu = (MU[t.K.mat] || MU.wood)[surf] || 0.5;
+    let mu = gripOf(t)[surf] || 0.5;
     if (st) { if (st.snow > 0.02 && surf !== 'road') mu *= SNOW; else if (st.ice && surf === 'road') mu *= ICE; else if (st.snow > 0.02) mu *= SNOW; }
     t.gmu = mu; t.gsurf = surf;
   }
@@ -619,6 +665,9 @@
       /* along the face: the bristle's spring, anchored on what the point first touched */
       const a = t.anc, j = 3 * i;
       if (t.ah[i] !== kind || t.ao[i] !== host) { a[j] = x; a[j + 1] = y; a[j + 2] = z; t.ah[i] = kind; t.ao[i] = host; }
+      /* (Small things in the hand) a ball's touching point runs round it as it rolls: its bristle is stretched by the slip at the
+         point, not by where the point has gone (or a ball could not roll) */
+      else if (t.ball > 0) { const b = t.bs; a[j] = x - b[j] - (vq[0] - ux) * h; a[j + 1] = y - b[j + 1] - (vq[1] - uy) * h; a[j + 2] = z - b[j + 2] - (vq[2] - uz) * h; }
       if (kind === 4) t.tk[i] = SUB;
       let sx = x - a[j], sy = y - a[j + 1], sz = z - a[j + 2];
       const sn = sx * nx + sy * ny + sz * nz; sx -= sn * nx; sy -= sn * ny; sz -= sn * nz;
@@ -630,6 +679,7 @@
         const ss = sqrt(sx * sx + sy * sy + sz * sz), keep = ss > 0 ? Math.min(1, lim / (kt * ss)) : 1;
         a[j] = x - sx * keep; a[j + 1] = y - sy * keep; a[j + 2] = z - sz * keep;
       }
+      if (t.ball > 0) { const b = t.bs; b[j] = x - a[j]; b[j + 1] = y - a[j + 1]; b[j + 2] = z - a[j + 2]; }
     } else {
       /* a second face the same point is against (a corner in the angle of a wall and the ground): it slides on it, its
          friction against the slip, eased in over the first 2 cm/s so it never turns the point back */
@@ -646,7 +696,7 @@
     NCT++;
     C.t = t; C.o = other; C.H = H; C.u = null; C.rec = null; C.x = x; C.y = y; C.z = z; C.nx = nx; C.ny = ny; C.nz = nz; C.N = N;
     C.ft = sqrt(fx * fx + fy * fy + fz * fz); C.mu = mu;
-    C.cn = 2 * K.zeta * share * w; C.ct = first ? 2 * TH.bristle.zeta * sqrt(kt * share) : 0;
+    C.cn = 2 * K.zeta * share * w; if (t.ball > 0 && d > 0.4 * t.ball) C.cn *= 1 + TH.full * (d / t.ball - 0.4); C.ct = first ? 2 * TH.bristle.zeta * sqrt(kt * share) : 0;
     t.nc++;
     TH.stats.contacts++;
     return CF;
@@ -822,8 +872,9 @@
       let touched = false;
       /* the ground: the plane under the thing (its height where it was read, carried along its slope to the point); a
          long thing (a rifle, a table) reads the height under each point, with the plane's slope: a metre of rifle across a
-         crater's side lay 5 cm into it on one plane */
-      const zg = t.rad > 0.3 && sim.heightAt ? sim.heightAt(x, y) : t.gz - ((x - t.gpx) * t.gnx + (y - t.gpy) * t.gny) / t.gnz;
+         crater's side lay 5 cm into it on one plane. (Small things in the hand) And so does a small one a hand long: a knife came to rest up to 5 cm in the
+         ground of a bank, a hatchet out of sight in it */
+      const zg = (t.rad > 0.3 || t.rad >= 0.1 && (t.geo || t.rad < TH.slight)) && sim.heightAt ? sim.heightAt(x, y) : t.gz - ((x - t.gpx) * t.gnx + (y - t.gpy) * t.gny) / t.gnz;
       const d = (zg - z) * t.gnz;
       if (d > 0) { contact(t, i, x, y, z, t.gnx, t.gny, t.gnz, d, 0, 0, 0, t.gmu, t.m, 1, null, h, true, null, null); touched = true; }
       /* the battle's standing boxes */
@@ -835,7 +886,7 @@
         if (!inBox(axesOf(b), b.x, b.y, b.z + b.h / 2, b.w / 2, b.d / 2, b.h / 2, x, y, z, lx, ly, lz, pf) &&
           !(o.pane && paneHit(axesOf(b), b.x, b.y, b.z + b.h / 2, b.w / 2, b.d / 2, b.h / 2, x, y, z, lx, ly, lz, pf))) continue;
         keepFace(t, i, o, -1);
-        const mu = (MU[t.K.mat] || MU.wood)[surfOf(o.material)] || 0.5;
+        const mu = gripOf(t)[surfOf(o.material)] || 0.5;
         const n0 = NCT;
         contact(t, i, x, y, z, IN.nx, IN.ny, IN.nz, IN.d, 0, 0, 0, mu, t.m, 2, o, h, !touched, null, null);
         /* (The mayfly 7.348) a pane struck. It breaks under a steady push (every point of the thing on it this substep
@@ -872,7 +923,7 @@
           if (!inBox(R, cx, cy, cz, (pt[1] - pt[0]) / 2, (pt[3] - pt[2]) / 2, (pt[5] - pt[4]) / 2, x, y, z, mx, my, mz, prefOf(t, i, H.v, q))) continue;
           keepFace(t, i, H.v, q);
           const u = hullVel(H, x, y, z), ux = u[0], uy = u[1], uz = u[2];
-          const mu = (MU[t.K.mat] || MU.wood)[pt[6]] || 0.45;
+          const mu = gripOf(t)[pt[6]] || 0.45;
           if (!touched && t.ah[i] === 3 && t.ao[i] === H.v) carryAnchor(t, i, HV, h);
           const ms = H.m < Infinity ? t.m * H.m / (t.m + H.m) : t.m;
           const F = contact(t, i, x, y, z, IN.nx, IN.ny, IN.nz, IN.d, ux, uy, uz, mu, ms, 3, H.v, h, !touched, null, H);
@@ -938,10 +989,24 @@
     Sp.push(bx, by, bz, x, y, z, gx, gy, gz, d, k * w);
   }
 
+  /* (Small things in the hand) whether ball t, going as it goes, comes to u's box within dt: its way in the box's own axes between each pair of faces, the box as much larger as the ball is */
+  function comesTo(u: any, t: any, dt: number): boolean {
+    const R = u.R, b = u.box, dx = t.px - u.px, dy = t.py - u.py, dz = t.pz - u.pz, wx = t.vx - u.vx, wy = t.vy - u.vy, wz = t.vz - u.vz; let a = 0, e = dt;
+    for (let k = 0; k < 3; k++) {
+      const p = R[k] * dx + R[3 + k] * dy + R[6 + k] * dz - b[3 + k], v = R[k] * wx + R[3 + k] * wy + R[6 + k] * wz, h = b[k === 1 && u.K.shape === 'drum' ? 0 : k] + t.ball + 0.02;
+      if (abs(v) < 1e-9) { if (abs(p) > h) return false; continue; }
+      const s = (-h - p) / v, q = (h - p) / v; a = Math.max(a, Math.min(s, q)); e = Math.min(e, Math.max(s, q)); if (a > e) return false;
+    }
+    return true;
+  }
+
   /* ---- two things --------------------------------------------------------------------------------------------------- */
 
   /* t's points against u's box (or drum), u pushed back at the same point. */
   function touchPair(t: any, u: any, h: number): number {
+    /* (Small things in the hand) a ball and another thing meet at the ball's nearest point to it, once, from the ball's side */
+    if (t.ball > 0) return S.ballPair && !(u.ball > 0 && t.id > u.id) ? S.ballPair(t, u, h, contact, addAt, velAt, gripOf(t)[stuff(u)] || 0.5) : 0;
+    if (u.ball > 0) return 0;
     const R = u.R, bo = u.box, cx = u.px + R[0] * bo[3] + R[1] * bo[4] + R[2] * bo[5], cy = u.py + R[3] * bo[3] + R[4] * bo[4] + R[5] * bo[5],
       cz = u.pz + R[6] * bo[3] + R[7] * bo[4] + R[8] * bo[5];
     /* the pair rings on the lighter of the two (stiffer than their reduced mass, so a stack does not sink into itself; the
@@ -958,7 +1023,7 @@
       const ht = tb[0] * abs(ax * Rt[0] + ay * Rt[3] + az * Rt[6]) + tb[1] * abs(ax * Rt[1] + ay * Rt[4] + az * Rt[7]) + tb[2] * abs(ax * Rt[2] + ay * Rt[5] + az * Rt[8]);
       if (abs(qx * ax + qy * ay + qz * az) > hu + ht) return 0;
     }
-    const mu = (MU[t.K.mat] || MU.wood)[u.K.mat === 'bag' ? 'bag' : u.K.mat] || 0.5;
+    const mu = gripOf(t)[stuff(u)] || 0.5;
     let hits = 0;
     for (let i = 0; i < t.n; i++) {
       const p = world(t, i), x = p[0], y = p[1], z = p[2], j = 3 * i;
@@ -998,6 +1063,60 @@
       hits++;
     }
     return hits;
+  }
+
+  /* (Small things in the hand) TWO FLAT-SIDED SHAPES, by the patch they press on each other over (solids.ts polyMeet: its
+     places, how deep each is, the way across it). Its places come and go as the one turns on the other, so what keeps them
+     from sliding is kept for the patch and not for each place: how far it is stretched along the face (z, m) and how far it
+     is twisted about the way across it (a, rad), both let out when together they ask for more than its grip gives,
+         (F / mu N)^2 + (T / (mu N r))^2 <= 1        F along the face (N), T the twist (N m), r how far from its middle it
+     presses, on average (m): why a cube on a cube is easier turned while it is pushed. */
+  const PV = Array.from({ length: 24 }, () => 0);
+  function pairPatch(t: any, u: any, h: number): number {
+    let q: any = null;
+    if (t.pr) for (const e of t.pr) if (e.a === u || e.b === u) { q = e; break; }
+    if (q && q.a === u) { const s = t; t = u; u = s; }        // (z is a's slip on b)
+    const M = S.polyMeet(t, u, SUB, h, velAt, q && q.sub >= SUB - 1 ? q.key : -1);
+    if (!M) return 0;
+    if (!q) {
+      q = { a: t, b: u, sub: -9, key: -1, z: [0, 0, 0], tw: 0 };
+      for (const s of [t, u]) { if (!s.pr) s.pr = []; for (let i = s.pr.length - 1; i >= 0; i--) if (s.pr[i].sub < SUB - 1) s.pr.splice(i, 1); s.pr.push(q); }
+    }
+    if (q.sub < SUB - 1) { q.z[0] = q.z[1] = q.z[2] = 0; q.tw = 0; }
+    q.sub = SUB; q.key = M.key;
+    const K = t.K, w = 2 * Math.PI * Math.min(K.f, u.K.f), zeta = Math.min(K.zeta, u.K.zeta), ms = Math.min(t.m, u.m), mu = gripOf(t)[stuff(u)] || 0.5;
+    /* as stiff over all its places as one of them standing on six of its own points */
+    const c = M.c, share = 1.5 * ms / c, k = share * w * w, n = M.n, nx = n[0], ny = n[1], nz = n[2];
+    let N = 0, X = 0, Y = 0, Z = 0, into = 0;
+    for (let i = 0; i < c; i++) {
+      const p = M.P[i], v = velAt(t, p[0], p[1], p[2]), a = v[0], b = v[1], d = v[2], o = velAt(u, p[0], p[1], p[2]), out = (a - o[0]) * nx + (b - o[1]) * ny + (d - o[2]) * nz;
+      const f = k * Math.min(M.D[i], TH.deep) * (out > TH.out ? Math.max(0, 1 - (out - TH.out) / 0.5) : 1);
+      PV[i] = f; N += f; X += f * p[0]; Y += f * p[1]; Z += f * p[2]; if (-out > into) into = -out;
+    }
+    if (!(N > 0)) return 0;
+    X /= N; Y /= N; Z /= N;
+    let r1 = 0, r2 = 0; for (let i = 0; i < c; i++) { const p = M.P[i], e = (p[0] - X) ** 2 + (p[1] - Y) ** 2 + (p[2] - Z) ** 2; r1 += PV[i] * sqrt(e); r2 += PV[i] * e; } r1 /= N; r2 /= N;
+    /* its slip and its twist since the last substep */
+    const v = velAt(t, X, Y, Z), v0 = v[0], v1 = v[1], v2 = v[2], o = velAt(u, X, Y, Z), sx = v0 - o[0], sy = v1 - o[1], sz = v2 - o[2], z = q.z;
+    const W = (s: any) => { const R = s.R; return nx * (R[0] * s.wx + R[1] * s.wy + R[2] * s.wz) + ny * (R[3] * s.wx + R[4] * s.wy + R[5] * s.wz) + nz * (R[6] * s.wx + R[7] * s.wy + R[8] * s.wz); };
+    z[0] += sx * h; z[1] += sy * h; z[2] += sz * h; const e = z[0] * nx + z[1] * ny + z[2] * nz; z[0] -= e * nx; z[1] -= e * ny; z[2] -= e * nz; q.tw += (W(t) - W(u)) * h;
+    const kt = TH.bristle.k * k * c, lim = mu * N; let fx = -kt * z[0], fy = -kt * z[1], fz = -kt * z[2], T = r2 > 1e-10 ? -kt * r2 * q.tw : 0;
+    const ask = sqrt((fx * fx + fy * fy + fz * fz) / (lim * lim) + (r1 > 1e-5 ? (T / (lim * r1)) ** 2 : 0));
+    if (ask > 1) { const s = 1 / ask; fx *= s; fy *= s; fz *= s; T *= s; z[0] *= s; z[1] *= s; z[2] *= s; q.tw *= s; }
+    for (let i = 0; i < c; i++) {
+      const p = M.P[i], s = PV[i] / N, g = r2 > 1e-10 ? T / r2 * s : 0, x = p[0], y = p[1], zz = p[2], rx = x - X, ry = y - Y, rz = zz - Z;
+      const ax = fx * s + g * (ny * rz - nz * ry), ay = fy * s + g * (nz * rx - nx * rz), az = fz * s + g * (nx * ry - ny * rx), f = PV[i];
+      if (!(f > 0)) continue;
+      addAt(t, x, y, zz, f * nx + ax, f * ny + ay, f * nz + az); addAt(u, x, y, zz, -f * nx - ax, -f * ny - ay, -f * nz - az);
+      let C = CT[NCT]; if (!C) C = CT[NCT] = { t: null, o: null, H: null, u: null, rec: null, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, N: 0, ft: 0, mu: 0, cn: 0, ct: 0 }; NCT++;
+      C.t = t; C.o = u; C.H = null; C.u = null; C.rec = null; C.x = x; C.y = y; C.z = zz; C.nx = nx; C.ny = ny; C.nz = nz; C.N = f; C.ft = sqrt(ax * ax + ay * ay + az * az); C.mu = mu;
+      C.cn = 2 * zeta * share * w; C.ct = 2 * TH.bristle.zeta * sqrt(TH.bristle.k * k * share);
+      t.nc++; u.nc++; TH.stats.contacts++;
+    }
+    /* a sleeper struck, or pushed harder than its presser's weight by one that is moving, wakes; one pressed from above does not (as touchPair) */
+    const s = u.asleep ? u : t.asleep ? t : null;
+    if (s) { const b = s === u ? t : u, up = s === u ? nz : -nz, rv = sx * sx + sy * sy + sz * sz; if (into > TH.touch.v || N > TH.touch.f * s.m * TH.g + b.m * TH.g && rv > TH.sleep.v * TH.sleep.v && !(up > 0.7)) s.wakeNow = true; }
+    return c;
   }
 
   /* ---- (piece D) things that strike men ---------------------------------------------------------------------------------
@@ -1081,9 +1200,16 @@
         if (d > 1e-6) { dx /= d; dy /= d; dz /= d; } else { const a = u.angle || 0; dx = DM.cos(a); dy = DM.sin(a); dz = 0; }
         /* the speed it closes on him at, the first substep of a strike: what it brings */
         const pv = velAt(t, x, y, z), vn = (pv[0] - vx) * dx + (pv[1] - vy) * dy + pv[2] * dz;
-        if (z < feet && vx * dx + vy * dy > pv[0] * dx + pv[1] * dy) continue;
+        /* (Small things in the hand) ...where it is he that comes at it, and faster than it at him: what comes in low at a man who stands
+           there strikes his shins (it went through them) */
         const S0 = t.struck || (t.struck = new Map());
         let rec = S0.get(u);
+        if (z < feet) {
+          const own = pv[0] * dx + pv[1] * dy; if (vx * dx + vy * dy > abs(own)) continue;
+          /* ...and a slight thing that does not come in at him lies between his feet, not in the one column his body is here: he stepped back to take a cube
+             he stood over, and it shot out from under him like a pip, 1.8 m ahead */
+          if (t.rad < TH.slight && own > -STRIKE.nudge && !(rec && !rec.rest && sim.time - rec.t < 0.05)) continue;
+        }
         /* (The trial) What a strike brings is the speed it closes on him at in the substep it first touches him (as said
            above): from then on its points are inside him and the contact is pushing them out, and the speed that gives it is
            his body's give, not the blow. A thing lying still when he comes into it (his body falling or rolling onto it)
@@ -1285,8 +1411,10 @@
   /* The battle told where a thing on the ground is: its box round its body (the battle's boxes stand level), its
      material, what is left of it. Made the first time; while it is held or aboard it stands for nothing. */
   function tell(sim: any, t: any): void {
-    /* a gun or a magazine lying is too small to stand in anyone's way or hide anything: it is no box of the battle's */
-    if (t.broken || t.K.box === false || t.slot || t.aloft) return;
+    /* a gun or a magazine lying is too small to stand in anyone's way or hide anything: it is no box of the battle's; (Small things in
+       the hand) nor is a solid a hand goes round. One that was, taken up off a table, was a wall of the battle's gone: its wreck and
+       its dust were drawn there, and every way round it worked out again */
+    if (t.broken || t.K.box === false || t.geo && t.rad < TH.slight || t.slot || t.aloft) return;
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (let i = 0; i < t.n; i++) {
       const p = world(t, i);
@@ -1354,6 +1482,7 @@
     if (!L || !L.length) return;
     const st = sim.groundState ? sim.groundState() : null;
     const awake: any[] = [];
+    let cuts = 1;   // (Small things in the hand) how many substeps this step needs for what is about to meet in it
     /* a thing's battle box broken by the battle (rounds, a blast) breaks the thing */
     for (const t of L) {
       const o = t.obj;
@@ -1436,29 +1565,60 @@
         return H.parts.filter((p: any) => lx > p[0] - m && lx < p[1] + m && ly > p[2] - m && ly < p[3] + m && lz > p[4] - m && lz < p[5] + m);
       });
       neighbours(hash, t, t.rad + reach + 1.2, nb);
-      t.pairs = nb.filter((u: any) => !u.held && sqrt((u.px - t.px) ** 2 + (u.py - t.py) ** 2 + (u.pz - t.pz) ** 2) < t.rad + u.rad + reach &&
+      /* (Small things in the hand) and two things in two hands meet as any two do: a cube set on a cube, a knock of one on the other */
+      const slight = t.rad < TH.slight;
+      t.pairs = nb.filter((u: any) => (!u.held || t.gripped && u.gripped && u !== t) && sqrt((u.px - t.px) ** 2 + (u.py - t.py) ** 2 + (u.pz - t.pz) ** 2) < t.rad + u.rad + reach + (slight && !u.asleep && u.rad < TH.slight ? sqrt(u.vx * u.vx + u.vy * u.vy + u.vz * u.vz) * dt : 0) &&
         /* (Fill and lay 7.43.6) a sack being laid into a wall squashes in beside that wall's laid sacks; as rigid boxes 2 cm
            of overlap pressed a laid one out of its place (over 1 kN) */
         !(t.layInto && u.slot && u.work === t.layInto));
+      /* (Small things in the hand) a small thing asleep in the way of one coming at it is woken before it is struck. Woken by the
+         blow itself it stood like a wall for that whole step: a ball at 2 m/s moved a cube of its own weight 8 mm. */
+      for (const u of t.pairs) {
+        if (!u.asleep || u.host || u.slot || !(u.geo || u.K.box === false)) continue;
+        const dx = u.px - t.px, dy = u.py - t.py, dz = u.pz - t.pz, d = sqrt(dx * dx + dy * dy + dz * dz) || 1e-6;
+        const near = (t.vx * dx + t.vy * dy + t.vz * dz) / d;
+        if (near > 2 * TH.touch.v && d - t.rad - u.rad < near * dt + 0.02) { wake(sim, u); awake.push(u); }
+      }
+      /* (Small things in the hand) and how finely this step is cut, for two slight things that come at each other fast, or one at a thin wall */
+      if (slight && !t.held) for (let k = 0; k < t.near.length; k += 2) {
+        const b = t.near[k + 1], thick = Math.min(b.w, b.d, b.h) + Math.min(t.l, t.w, t.h) / 2, v = sqrt(t.vx * t.vx + t.vy * t.vy + t.vz * t.vz);
+        if (v > 6) cuts = Math.max(cuts, v * dt / (TH.meet.share * thick));
+      }
+      if (slight) for (const u of t.pairs) {
+        if (t.held && u.held) continue;
+        /* a ball coming at something large (a table, a crate) has one point of its own there, the nearest: it goes in no deeper at a time than that can tell */
+        if (u.rad >= TH.slight) {
+          const v = t.ball > 0 && !t.held ? sqrt((t.vx - u.vx) ** 2 + (t.vy - u.vy) ** 2 + (t.vz - u.vz) ** 2) : 0;
+          if (v > 6 && comesTo(u, t, dt)) cuts = Math.max(cuts, v * dt / (TH.meet.share * t.ball));
+          continue;
+        }
+        const dx = u.px - t.px, dy = u.py - t.py, dz = u.pz - t.pz, d = sqrt(dx * dx + dy * dy + dz * dz) || 1e-6, wx = t.vx - u.vx, wy = t.vy - u.vy, wz = t.vz - u.vz;
+        const near = (wx * dx + wy * dy + wz * dz) / d;
+        /* two solids one upon the other, both awake: six cubes in a tower gave each other a little more at every quarter of a hundredth than they took, and shook themselves down */
+        if (near < 1 && !t.held && !u.held && !u.asleep && t.geo && u.geo && t.geo.hull && u.geo.hull && d < t.rad + u.rad) cuts = Math.max(cuts, dt * TH.pile);
+        if (near < 6 || d - t.rad - u.rad > near * dt + 0.02) continue;
+        const thick = (Math.min(t.l, t.w, t.h) + Math.min(u.l, u.w, u.h)) / 2; cuts = Math.max(cuts, near * dt / (TH.meet.share * Math.max(0.01, thick)));
+      }
     }
     /* the substeps */
-    const n = Math.max(1, Math.ceil(dt / TH.hmax - 1e-9)), h = dt / n;
+    const n = Math.max(1, Math.ceil(dt / TH.hmax - 1e-9), Math.min(TH.meet.most, Math.ceil(cuts))), h = dt / n;
     const pairsDone = new Set<any>();
     for (let s = 0; s < n; s++) {
       const f = (s + 1) / n;
       SUB++;
       for (const H of usedHulls) hullAt(H, f);
       for (const t of awake) { t.fx = t.fy = t.fz = t.tx = t.ty = t.tz = 0; t.fz -= t.m * TH.g; t.nc = 0; }
-      /* the air (a tumbling thing's drag, of its mean face) */
+      /* the air (a tumbling thing's drag, of its mean face; a ball's of its own round one, at Cd 0.47: 2.8 times less than a box about it) */
       for (const t of awake) {
         const sp = sqrt(t.vx * t.vx + t.vy * t.vy + t.vz * t.vz);
-        if (sp > 2) { const A = Math.pow(t.l * t.w * t.h, 2 / 3), d = 0.5 * TH.rho * 1.05 * A * sp; t.fx -= d * t.vx; t.fy -= d * t.vy; t.fz -= d * t.vz; }
+        if (sp > 2) { const A = t.geo && t.geo.kind === 'ball' ? Math.PI * t.geo.r * t.geo.r * 0.47 : 1.05 * Math.pow(t.l * t.w * t.h, 2 / 3), d = 0.5 * TH.rho * A * sp; t.fx -= d * t.vx; t.fy -= d * t.vy; t.fz -= d * t.vz; }
       }
       /* what else pushes it: a man's hands (handle.ts), and whatever else registers (TH.forces); (The throw 7.205) the
          substep's own time, for a hand that moves faster than a step (a throw's hand goes 0.6 m in a thirtieth) */
       TH.subT = (sim.time || 0) - dt + (s + 1) * h; TH.subStep = sim.tick;
       const FS = TH.forces;
       if (FS && FS.length) for (const t of awake) for (let k = 0; k < FS.length; k++) FS[k](sim, t, h);
+      for (let k = 0; k < TH.subs.length; k++) TH.subs[k](sim, h);
       for (const t of awake) touchWorld(sim, t, h, f);
       for (const t of awake) touchMen(sim, t, h, caps);
       /* pairs: each awake thing's points into the others, and the others' (asleep ones too) into it, once a pair */
@@ -1466,14 +1626,26 @@
       for (const t of awake) {
         for (const u of t.pairs) {
           if (!u.asleep) { const key = t.id < u.id ? t.id + '|' + u.id : u.id + '|' + t.id; if (pairsDone.has(key)) continue; pairsDone.add(key); }
-          touchPair(t, u, h);
-          touchPair(u, t, h);
+          if (t.geo && u.geo && t.geo.hull && u.geo.hull) pairPatch(t, u, h);
+          else { touchPair(t, u, h); touchPair(u, t, h); }
           TH.stats.pairs++;
         }
       }
       for (const t of awake) keepLast(t);
       for (const t of awake) integrateV(t, h);
       damp(h);
+      /* a ball rolling is held back by what it presses into, and by its own give (a bean bag hardly rolls at all): a torque
+         of its weight at a share of its radius against its turn, never more than stops it */
+      for (const t of awake) if (t.ball > 0 && t.roll > 0 && t.nc > 0) {
+        const w = sqrt(t.wx * t.wx + t.wy * t.wy + t.wz * t.wz);
+        if (w > 1e-6) { const k = Math.max(0, 1 - h * t.roll * t.m * TH.g * t.ball / (t.Ix * w)); t.wx *= k; t.wy *= k; t.wz *= k; }
+      }
+      /* (Small things in the hand) and so is a bottle on its side, about its own length: by a hundredth or two of its weight at its radius on a road or a table, by a seventh on earth
+         and grass (EST). With none it rolled 20 m down a field */
+      for (const t of awake) if (t.nc > 0 && t.geo && t.geo.kind === 'round' && !t.held && abs(t.wx) > 1e-6) {
+        let on = false; if (t.gsurf !== 'road') for (let i = 0; i < t.n && !on; i++) on = t.ah[i] === 1;
+        t.wx *= Math.max(0, 1 - h * (on ? TH.rolls.earth : TH.rolls.hard) * t.m * TH.g * t.w * 0.5 / (t.Ix * abs(t.wx)));
+      }
       for (const t of awake) guard(t);
       for (const t of awake) { integrateP(t, h); t.nc0 = Math.max(1, t.nc); }
       TH.stats.substeps++;
@@ -1496,7 +1668,9 @@
     /* rest, and the battle told */
     for (const t of awake) {
       const sp = sqrt(t.vx * t.vx + t.vy * t.vy + t.vz * t.vz), w = sqrt(t.wx * t.wx + t.wy * t.wy + t.wz * t.wz);
-      const touching = t.nc0 >= 2 && t.nc > 0, held = touching ? inPlace(t) : (t.restX = NaN, false);
+      /* (Small things in the hand) or it is truly still, whatever holds it: gravity would have it at 16 cm/s a step after nothing did. A pistol or a hatchet leaning in a heap, held up
+         by its neighbours' points and one or none of its own, never slept */
+      const touching = (t.nc0 >= 2 || t.ball > 0) && t.nc > 0 || sp < 0.2 * TH.sleep.v && w < 0.3 * TH.sleep.w, held = touching ? inPlace(t) : (t.restX = NaN, false);
       if (touching && (sp < TH.sleep.v && w < TH.sleep.w || held)) t.still += dt; else t.still = 0;
       if (t.still >= TH.sleep.after && !t.held) sleep(sim, t);
       else if (!t.onHull && t.obj && !t.held && (t.px - t.ox) ** 2 + (t.py - t.oy) ** 2 > TH.tell * TH.tell) tell(sim, t);
@@ -1532,13 +1706,14 @@
     /* what it rests on: the things and boxes its points touch */
     const sup: any[] = [];
     for (let i = 0; i < t.n; i++) { const k = t.ah[i]; if ((k === 2 || k === 4 || k === 3) && t.ao[i] && sup.indexOf(t.ao[i]) < 0) sup.push(t.ao[i]); }
+    if (t.pr) for (const q of t.pr) if (q.sub >= SUB - 1) sup.push(q.a === t ? q.b : q.a);
     t.sup = sup;
     /* aboard: the hull it touches, or the hull a thing under it rides */
     let H = t.onHull;
     if (!H) for (const s of sup) if (s && s.host) { H = HULLS.get(s.host); break; }
     if (H && H.v && H.v._ch !== undefined) {
       keepAboard(t, H);
-      t.rmu = (MU[t.K.mat] || MU.wood).steel;
+      t.rmu = gripOf(t).steel;
       setAside(sim, t);
     } else {
       t.host = null; t.footZ = sim.heightAt ? sim.heightAt(t.px, t.py) : 0;
@@ -1789,7 +1964,7 @@
     const k = -lo + 0.0005;
     t.px += nx * k; t.py += ny * k; t.pz += nz * k;
     for (let i = 0; i < t.n; i++) { const p = world(t, i); t.last[3 * i] = p[0]; t.last[3 * i + 1] = p[1]; t.last[3 * i + 2] = p[2]; }
-    return s <= ((MU[t.K.mat] || MU.wood).earth || 0.5);
+    return s <= (gripOf(t).earth || 0.5);
   }
   /* ...put aboard a hull at rest (x, y, z in the hull's own frame: the datum's, a lorry's sheet's), asleep there */
   P.thingAboard = function (this: any, kind: string, v: any, at: any, o?: any): any {
@@ -1808,7 +1983,7 @@
     (this.things || (this.things = [])).push(t);
     t.asleep = true; t.sup = [];
     keepAboard(t, H);
-    t.rmu = (MU[t.K.mat] || MU.wood).wood;
+    t.rmu = gripOf(t).wood;
     keepPose(t);
     return t;
   };
@@ -1819,6 +1994,9 @@
     if (i >= 0) L.splice(i, 1);
     setAside(this, t);
     if (t.obj) t.obj.gone = true;
+    /* (Small things in the hand) and out of the arms of whoever had it: a bottle shot out of a hand drawn back to throw stayed in them, unseen, and they were full */
+    const HB = S.handleModel;
+    if (HB && HB.letGo) for (const u of [t.held, t.held2]) if (u && (u.carry && u.carry.t === t || u.carry2 && u.carry2.t === t)) HB.letGo(this, u, t, null);
     wake(this, t);
   };
   /* The things within r of (x, y). */
@@ -1838,7 +2016,7 @@
     for (let i = 0; i < t.n; i++) { const p = world(t, i); const g = this.heightAt ? this.heightAt(p[0], p[1]) : 0; lo = Math.min(lo, p[2] - g); }
     return { clear: lo, tilt: Math.acos(clamp(t.R[8], -1, 1)), asleep: t.asleep, host: t.host };
   };
-  TH.api = { make, matrix, world, velAt, addAt, wake, hullOf, hullAt, contact, inBox, inDrum, thingImpulse, keepAboard, sleep, tell, setAside };
+  TH.api = { make, matrix, world, velAt, addAt, wake, hullOf, hullAt, contact, inBox, inDrum, thingImpulse, keepAboard, sleep, tell, setAside, nearBoxes, axesOf, stuff };
 
   if (root.CinderEngine) root.CinderEngine.system({
     name: 'things',

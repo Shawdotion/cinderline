@@ -692,6 +692,7 @@ function paneFalls(o: any,sim: any){
 }
 function collapse(o: any,sim: any){
  if(o.pane){paneFalls(o,sim);return;}
+ if(o.sunk)return;   // (Quarters 7.424) gone down through the floor, not broken
  reseed(o.x,o.y,sim.time);
  const M=material(o.material);
  const g=sim.heightAt?sim.heightAt(o.x,o.y):0,base=(o.z||0)+g;
@@ -775,10 +776,12 @@ function update(sim: any,dt: any,api: any){
  if(fell){
   if(lastObjects.size)lastObjects=new Map();
   /* (By hand 7.37.9: a door opened has not failed; it swings, breach.js and gl-world.js's door-swing layer) */
-  for(const f of fell){const o=f.o;if(!(o.hp>0)&&!o.editorRemoved&&!(o.leaf&&o.leafOpen))collapse(o,sim);}
+  /* (Small things in the hand) and not what a man has only picked up (things.ts setAside: its box stands for nothing while he has it): a
+     crate taken in his arms left the wreck of a crate where it had been */
+  for(const f of fell){const o=f.o;if(!(o.hp>0)&&!o.editorRemoved&&!(o.leaf&&o.leafOpen)&&!o.away)collapse(o,sim);}
  }else for(const o of sim.objects){
   const was=lastObjects.get(o),alive=o.hp>0&&!o.editorRemoved;
-  if(was===true&&!alive&&!o.editorRemoved&&!(o.leaf&&o.leafOpen))collapse(o,sim);
+  if(was===true&&!alive&&!o.editorRemoved&&!(o.leaf&&o.leafOpen)&&!o.away)collapse(o,sim);
   /* (Speed 7.3, S.speedDraw: setting a key to the value it has leaves the map as it was) */
   if(!SPD.on||was!==alive)lastObjects.set(o,alive);
  }
@@ -934,11 +937,14 @@ function submit(api: any){
  if(wallDirty){
   wallDirty=false;
   const b=api.wallBatch;b.reset();
+  /* (Quarters 7.424) a mark on a cover going down through the floor goes with it, and is gone with it */
+  const GLs=window.CinderGL,sinks=!!(GLs&&GLs.sinking);if(sinks)wallDirty=true;
   for(const w of wallMarks){
+   if(w.o&&w.o.sunk)continue;
    if(w.born>seenTo){wallDirty=true;continue;}   // not struck yet, in the picture: with the next
-   const o=b.alloc(),f=b.f;
+   const o=b.alloc(),f=b.f,dz=sinks&&w.o?GLs.sunkBy(w.o):0;
    if(w.ux!==undefined){
-    f[o]=w.x;f[o+1]=w.y;f[o+2]=w.z;f[o+3]=w.size;f[o+4]=w.ux;f[o+5]=w.uy;f[o+6]=w.uz;f[o+7]=w.sv;
+    f[o]=w.x;f[o+1]=w.y;f[o+2]=w.z-dz;f[o+3]=w.size;f[o+4]=w.ux;f[o+5]=w.uy;f[o+6]=w.uz;f[o+7]=w.sv;
     f[o+8]=w.nx3;f[o+9]=w.ny3;f[o+10]=w.nz3;f[o+11]=9;
     b.u[o+12]=C.rgba(w.rgb[0],w.rgb[1],w.rgb[2],w.alpha);f[o+13]=w.seed;f[o+14]=1;f[o+15]=w.p3;f[o+16]=w.p4;
     /* (Clean edges) where its face ends, or 0: not cut */
@@ -953,7 +959,7 @@ function submit(api: any){
    const v=[n[1]*u[2]-n[2]*u[1],n[2]*u[0]-n[0]*u[2],n[0]*u[1]-n[1]*u[0]];
    const c=Math.cos(w.rot),s=Math.sin(w.rot);
    const uu=[u[0]*c+v[0]*s,u[1]*c+v[1]*s,u[2]*c+v[2]*s];
-   f[o]=w.x;f[o+1]=w.y;f[o+2]=w.z;f[o+3]=w.size;
+   f[o]=w.x;f[o+1]=w.y;f[o+2]=w.z-dz;f[o+3]=w.size;
    f[o+4]=uu[0];f[o+5]=uu[1];f[o+6]=uu[2];f[o+7]=w.size*(w.kind===0?.8:1);
    f[o+8]=n[0];f[o+9]=n[1];f[o+10]=n[2];f[o+11]=w.kind;
    b.u[o+12]=C.rgba(w.rgb[0],w.rgb[1],w.rgb[2],w.alpha);

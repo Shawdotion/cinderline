@@ -652,7 +652,7 @@ function holdWeapon(P     ,g     ,k     ){
   /* (Openings: a second grip behind the first, the RPG-7's; a pump's fore-end worked from where his hand is on it) */
   arm(J.lEl,J.lHa,shL,lHand||gh||at(along(at(0),at(1),shL,g.fore,Math.min(g.fore,g.grip+.12),most)-worked),gh?GH_POLE:poleL);
  }
- if(head&&k.head)put(J.head,head);
+ if(head&&k.head)put(J.head,HEADW<1&&k.neck?lerp(loc(k.neck.head),head,HEADW):head);
 }
 /* Where his right hand holds a turn-bolt's handle (Working parts 7.7.1): `p` the bolt's point on the gun's line, the knob
    five centimetres out from it on the bolt's axis at W.lift radians up from the right (the gun's right and up, `d` its
@@ -755,6 +755,8 @@ function gunnerHand(g     ,b     ,d     ,site     ,out      ){
    little down, no cheek on the stock), hanging, on his back, or today's patrol. */
 const SITES=()=>{const S=typeof CinderSim!=='undefined'&&CinderSim.Simulation;return S&&S.handlingModel?S.handlingModel.sites:null;};
 const lerp=(a     ,b     ,s     )=>[a[0]+(b[0]-a[0])*s,a[1]+(b[1]-a[1])*s,a[2]+(b[2]-a[2])*s];
+let LOOKW=-1,HEADW=1;   // (Small things in the hand) how far his eyes are down on his hands (livingPose s.look; -1: as the step of his act says, at once), and how much of the head's place that is
+let FALL=1;   // (Small things in the hand) how far of its way onto its sling the rifle of the man being posed has fallen (hands.ts gunFall), set by livingPose
 function handsHold(g     ,k     ,o     ){
  const H=k.hands,ST=SITES();let {b,d,rHand,lHand,drop,head}=o;const r     ={b,d,rHand,lHand,drop,head,hd:null};
  const shR=k.shR,shL=k.shL,cx=(shR[0]+shL[0])/2+.01,cy=(shR[1]+shL[1])/2,cz=(shR[2]+shL[2])/2+.03,pz=k.pz;
@@ -771,13 +773,12 @@ function handsHold(g     ,k     ,o     ){
   if(!s&&KD){s=KD.siteOf(n);if(!s){if(n==='ground')return o.loc([.42,0,.08]);if(typeof n==='string'&&n.startsWith('body:'))return o.loc([.55,0,.2]);if(n==='handR'||n==='handL')s=ST&&ST.compress;}}
   if(!s)return o.loc([cx,cy,cz]);const j=J0[s[0]]||J0.chest;return o.loc([j[0]+s[1],j[1]+s[2],j[2]+s[3]]);};
  const hangD=norm([.25,.35,-.9]);
- const place=(p     ,tt     )=>{
+ const place=(p     ,tt     ,gg     =g)=>{
   if(p==='hold')return[o.b,o.d];
-  if(p==='hang'){let dd=hangD;
-   /* the sling's pendulum once it is let go (0.35 m of sling: ω = √(g/0.35) = 5.3 rad/s), dying away in about a second */
-   const l=H&&H.letAt!=null?tt-H.letAt:-1;
-   if(l>0){const th=.5*Math.exp(-l/.4)*Math.cos(5.3*l),c=Math.cos(th),s2=Math.sin(th);dd=norm([dd[0]*c-dd[2]*s2,dd[1],dd[0]*s2+dd[2]*c]);}
-   return[add(site('hang'),dd,-g.grip),dd];}
+  if(p==='hang'){const q=[add(site('hang'),hangD,-gg.grip),hangD];
+   /* let go, it falls from where he held it and swings about where it hangs (0.35 m of sling: ω = √(g/0.35) = 5.3 rad/s), dying away in about a second. (Small things in the hand) By the one law he sees it
+      fall by himself (hands.ts letFall), and on after the act that let it go: his hand's stroke had taken it there, and from there it swung out half a radian in one picture as the next step began */
+   return FALL===1||gg!==g?q:[lerp(o.b,q[0],FALL),norm(lerp(o.d,q[1],FALL))];}
   if(p==='back'){const bb=o.loc([cx-.17,cy+.14,cz+.05]),mm=o.loc([cx-.2,cy-.12,cz+.05-g.len*.9]);return[bb,norm([mm[0]-bb[0],mm[1]-bb[1],mm[2]-bb[2]])];}
   if(p==='over'){const dd=norm([-.1,-1,-.25]);return[add(site('over'),dd,-g.grip),dd];}
   if(p==='holster'){const hs=site(H&&H.hs||'holsterLeg'),dd=norm([.15,-.05,-1]);return[[hs[0],hs[1],hs[2]+.07],dd];}
@@ -790,7 +791,7 @@ function handsHold(g     ,k     ,o     ){
      right hand was put on the site 'side', on his hip, and he walked with it there, the elbow bent a right angle */
   if(c==='hang'||c==='back'){[r.b,r.d]=place(c,k.t||0);r.rHand=null;r.rFree=true;r.lHand=null;return r;}
   /* Kit 6.7.3: his gun on the ground (put down, the pick-up cut short): empty hands at his sides (gl-world.js draws no gun) */
-  if(c==='none'){r.rHand=null;r.rFree=true;r.lHand=null;return r;}
+  if(c==='none'){r.rHand=null;r.rFree=true;r.lHand=null;if(g.cls==='pistol')[r.b,r.d]=place('holster',0);return r;}   // (Small things in the hand: a pistol put away is in its holster, and comes out of there)
   /* (The base 7.92) the trail: a man running for his life with nothing to shoot at, the rifle in his right hand at the grip,
      hanging at his side, muzzle forward and down, swung with his stride; the other arm free to pump (EST, as men run for the
      vehicles in film of bases under attack; hands.js carryOf says when) */
@@ -832,9 +833,37 @@ function handsHold(g     ,k     ,o     ){
     line with its small arc only where the battle gave no strokes */
  const SIM=typeof CinderSim!=='undefined'&&CinderSim.Simulation,TAt=H.mo&&SIM&&SIM.handsTrackAt||null;
  const s=H.s,arc=TAt?0:.04*Math.sin(Math.PI*H.k);
+ /* (Small things in the hand) a hand let go to his side hangs there as a free arm hangs (freeHand), and one that comes from there comes from that: it was sent to a place on
+    his hip, and hopped from it to his side, 47 cm in one picture, at every change from rifle to pistol */
+ const hangs=(X     )=>{const q=[0,0,0];freeHand(X==='L'?0:1,X==='L'?o.shL:o.shR,o.most,0,null,q,FA_P);return q;};
+ /* HIS GUN'S OWN PLACES: a hand that comes to his gun or leaves it does so where the gun is drawn, his right at its grip, his left on its fore-end, as it hangs or as he holds it
+    (and of the long gun he is changing to, while he has not got it yet: H.next). Both hands went to one place before his chest, and hopped from it onto the gun as the next step
+    began: the left 29 cm every time a rifle was taken back up */
+ const onGun=(X     ,gg     ,gp     ,bb     ,dd     ,dr        )=>{
+  if(X==='R')return gp?gripHand(gp,gg,bb,dd):[bb[0]+dd[0]*gg.grip,bb[1]+dd[1]*gg.grip,bb[2]+dd[2]*gg.grip-dr];
+  const gh=gunnerHand(gg,bb,dd,gunnerSite(false,o.aim,k.hc));if(gh)return gh;   // (a machine gun's: where its gunner has that hand)
+  const a=[bb[0],bb[1],bb[2]-dr];return add(a,dd,along(a,add(a,dd,1),o.shL,gg.fore,Math.min(gg.fore,gg.grip+.12),o.most));};
+ const own1=H.act==='let'||H.act==='regrip'||H.act==='sling'||H.act==='switch',nx=H.next?gunOf(H.next.weapon,H.next.weaponId):null,lgN=!!nx&&nx.cls!=='pistol';
+ const at=(n     ,X     )=>{
+  if(n==='side'&&o.most)return hangs(X);
+  /* 'eye', of a pistol: his own hold is where one out of its holster comes to (o: low before his chest, for his raise, raise.ts, takes it up from there), and where one on its
+     way back sets out from: it went out to his eye, was at his chest in the next picture with his hands left behind, and came up a second time */
+  if(n==='eye'&&o.rHand&&H.gun&&(H.gun[0]==='hand'||H.gun[1]==='hand'))return X==='L'&&o.lHand||o.rHand;
+  if(own1&&o.most&&(n==='grip'||n==='hang')){
+   const hg=n==='hang',gg=hg&&lgN?nx:g;
+   if(gg.cls!=='pistol'&&gg.cls!=='tube'){const q=place(hg?'hang':'hold',k.t||0,gg);return onGun(X,gg,hg&&lgN?gripOf(H.next.weapon,H.next.weaponId):k.gripPart,q[0],q[1],hg?0:drop);}
+  }
+  return site(n);};
  const path=(sp     ,side     ,X     )=>{if(!sp||sp==='gun')return null;
-  if(TAt){const q=TAt(H.mo,X,H.t,site,null);if(q)return q;}
-  const p=lerp(site(sp[0]),site(sp[1]),s);return[p[0],p[1]+side*arc,p[2]+arc];};
+  /* (Small things in the hand) a stroke longer than its step runs on into the next, and one from the ground or from another man was drawn there by the drawing's own places
+     (kit-draw.ts reachWorld), done as its step was done. Here, by a stand-in for the ground, the rest of it put both hands 15 cm off as he came up from a crate: it is over */
+  const far=(n     )=>typeof n==='string'&&(n==='ground'||/^(body|at|door):/.test(n)),mine=far(sp[0])||far(sp[1]),to=(n     )=>at(!mine&&far(n)?sp[0]:n,X);
+  if(TAt){const q=TAt(H.mo,X,H.t,to,null);if(q)return q;}
+  const p=lerp(to(sp[0]),to(sp[1]),s);return[p[0],p[1]+side*arc,p[2]+arc];};
+ /* at his side; or still on its way there, from the step before (its stroke is longer than that step) */
+ const rest=(sp     ,side     ,X     )=>{const q=o.most?path(sp,side,X):null,f=q&&hangs(X);return q&&Math.hypot(q[0]-f[0],q[1]-f[1],q[2]-f[2])>.004?q:null;};
+ /* a hand that takes hold as this step begins comes from where the step before left it, over its first two fifths */
+ const join=(X     ,was     ,dr        )=>{if(!Array.isArray(was)||!(H.k<.4)||!o.most)return null;const x=H.k/.4;return lerp(at(was[1],X),onGun(X,g,k.gripPart,r.b,r.d,dr),x*x*x*(10-15*x+6*x*x));};
  const gunAt=(tt     )=>{
   if(!TAt)return null;
   const b=TAt(H.mo,'G',H.t,(n     )=>place(n,tt)[0],null),dd=b&&TAt(H.mo,'G',H.t,(n     )=>place(n,tt)[1],null);
@@ -871,9 +900,9 @@ function handsHold(g     ,k     ,o     ){
     /* a pistol in the moving right hand: muzzle down out of the holster, up onto the line of his aim over the present */
     const R=path(H.R,-1,'R')||site('compress');r.rHand=R;r.b=[R[0],R[1],R[2]+.035];
     const lo=norm([.3,0,-1]),mid=norm([.8,.05,-.6]),hi=[1,0,0];
-    r.d=H.ph==='draw'?norm(lerp(lo,mid,s)):H.ph==='present'?norm(lerp(mid,hi,s)):H.ph==='retract'?norm(lerp(hi,lo,s)):mid;
+    const up=o.rHand?o.d:hi;r.d=H.ph==='draw'?norm(lerp(lo,mid,s)):H.ph==='present'?norm(lerp(mid,up,s)):H.ph==='retract'?norm(lerp(up,lo,s)):mid;
    }else{
-    const gq=gunAt(tt);
+    const gq=G[0]==='hold'&&G[1]==='hang'?place('hang',tt):gunAt(tt);
     if(gq){r.b=gq[0];r.d=gq[1];}
     else{const A=place(G[0],tt),B=place(G[1],tt);r.b=lerp(A[0],B[0],s);r.d=norm(lerp(A[1],B[1],s));}
     if(H.R==='gun'){r.rHand=null;r.lHand=undefined;}
@@ -881,14 +910,17 @@ function handsHold(g     ,k     ,o     ){
   }
   /* (Even keel 7.397) a right hand at rest (from his side to his side) hangs free, as the left one does */
   if(H.R&&H.R!=='gun'&&!(G&&(G[0]==='hand'||G[1]==='hand'))){
-   if(H.R[0]==='side'&&H.R[1]==='side'){r.rHand=null;r.rFree=true;}else r.rHand=path(H.R,-1,'R');
+   if(H.R[0]==='side'&&H.R[1]==='side'){r.rHand=rest(H.R,-1,'R');r.rFree=!r.rHand;}else r.rHand=path(H.R,-1,'R');
   }
-  if(H.L&&H.L!=='gun')r.lHand=H.L[1]==='side'&&H.L[0]==='side'?null:path(H.L,1,'L');
+  if(H.L&&H.L!=='gun')r.lHand=H.L[1]==='side'&&H.L[0]==='side'?rest(H.L,1,'L'):path(H.L,1,'L');
   else if(!H.L)r.lHand=null;
-  if(H.L==='gun')r.lHand=undefined;
+  const dr=G&&(G[0]==='hang'||G[0]==='back'||G[0]==='over')?0:r.drop;
+  if(H.R==='gun')r.rHand=join('R',H.Rp,dr);
+  if(H.L==='gun')r.lHand=join('L',H.Lp,dr)||undefined;
  }
  /* eyes down onto his hands while he corrects */
- if(H.look){const c=o.loc([cx,cy,cz]);r.head=[c[0]+.17,c[1]-.02,c[2]+.15];}
+ const lw=LOOKW<0?H.look?1:0:LOOKW;HEADW=1;
+ if(lw>.001){const c=o.loc([cx,cy,cz]);r.head=[c[0]+.17,c[1]-.02,c[2]+.15];HEADW=lw;}
  else r.head=null;
  r.drop=G&&(G[0]==='hang'||G[0]==='back'||G[0]==='over')?0:r.drop;
  return r;
@@ -997,25 +1029,78 @@ const LOWER=[0,9,10,11,12,13,14];
    reaching for (a dead man's pouches are at the ground). Everything above the hips turns with the trunk, the gun and the
    hands with it; the legs are solved again to the hips with his own thigh and shin. Crouched, only the trunk bends. */
 const UP_J=[J.chest,J.head,J.lSh,J.rSh,J.lEl,J.rEl,J.lHa,J.rHa,J.butt,J.muzzle];
+/* (Small things in the hand) his arms that are at nothing: [shoulder, elbow, hand, how far (0 to 1), [the elbow and the hand from the shoulder]]. All the while his act has the hand at his side, and less as
+   the hand leaves it or comes to it; with no act, those of a man whose gun hangs, is on his back or is not in his hands */
+function atNothing(s     ,lc     )       {
+ const H=s.hands,sh=H&&H.s!=null?H.s:1,l       =[];if(!H&&s.hc!=='hang'&&s.hc!=='back'&&s.hc!=='none')return l;
+ for(const X of ['L','R']){
+  const q=H?H[X]:null,w=!H?1:!Array.isArray(q)?0:(q[0]==='side'?1-sh:0)+(q[1]==='side'?sh:0);if(!(w>0))continue;
+  const L=X==='L',S0=L?J.lSh:J.rSh,El=L?J.lEl:J.rEl,Ha=L?J.lHa:J.rHa,a=lc(S0);
+  l.push([S0,El,Ha,w,[lc(El),lc(Ha)].map(v=>v.map((n        ,i        )=>n-a[i]))]);
+ }
+ return l;
+}
 const KNEEL={l:[[.34,.14,.42],[.3,.16,.05]],r:[[-.02,-.15,.07],[-.46,-.16,.06]]};
-function stoopPose(out     ,s     ,k     ){
- k=Math.max(0,Math.min(1,k));if(!(k>0))return out;
+/* (Small things in the hand) B: bent instead by the battle's own numbers for a man's own hands (grips.ts bent; kit-draw.ts bendOf): so far ahead and to his right about his
+   hips, which have gone so far back and down, both feet where they stand. He goes down on his heels, and not to the knee. */
+/* (Small things in the hand) AS FAR AS HIS HANDS NEED. His trunk went over to 83 degrees for whatever he did down there, and a man on his knee over a crate lay along the ground behind it, his face in the
+   grass. How far it folds at the bottom of the act (F.k its deepest stoop): the least, from 34 degrees, at which each hand is within its arm of the places it goes to (F.pts, kit-draw.ts foldOf) */
+const FOLD={least:.6,most:1.45,arm:.96};
+function foldFor(F     ,s     ,lc     ,Fx        ,Fy        )        {
+ const P0=lc(J.pelvis),k=F.k,b=k>.5?Math.min(1,(k-.5)/.5):0,b1=b*b*(3-2*b),a=Math.min(1,2*k),drop=KNEE.a*a+KNEE.b*b1,back=.12*a*(1-b1)+.08*b1;
+ const arm=(S0        ,El        ,Ha        )=>{const p=lc(S0),q=lc(El),r=lc(Ha);return{v:[p[0]-P0[0],p[1]-P0[1],p[2]-P0[2]],l:(Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2])+Math.hypot(r[0]-q[0],r[1]-q[1],r[2]-q[2]))*FOLD.arm};};
+ const A     ={L:arm(J.lSh,J.lEl,J.lHa),R:arm(J.rSh,J.rEl,J.rHa)},T=F.pts.map((q     )=>{const dx=q[1]-s.x,dy=q[2]-s.y;return[A[q[0]],dx*Fx+dy*Fy,dx*Fy-dy*Fx,q[3]-(s.g||0)];});
+ for(let th=FOLD.least;th<FOLD.most;th+=.05){
+  const c=Math.cos(th),n=Math.sin(th);
+  if(T.every(([X,x,y,z]     )=>Math.hypot(P0[0]-back+X.v[0]*c+X.v[2]*n-x,P0[1]+X.v[1]-y,P0[2]-drop-X.v[0]*n+X.v[2]*c-z)<=X.l))return th;
+ }
+ return FOLD.most;
+}
+/* how far his hips go down (m): bent, and more with a knee on the ground, where they are as high as his thigh is long (KNEEL's knee; they had stopped 8 cm over it, on a thigh drawn out) */
+const KNEE={a:.28,b:.15};
+function stoopPose(out     ,s     ,k     ,B      ){
+ k=Math.max(0,Math.min(1,k));if(!(k>0||B))return out;
  const f=s.facing||0,Fx=Math.cos(f),Fy=Math.sin(f),x=s.x||0,y=s.y||0,g=s.g||0,crouch=s.posture==='crouch';
  /* (Right-handed) his frame as livingPoseTrunk lays it: his left (Fy, -Fx), in a world whose y runs south */
  const lc=(j     )=>{const dx=out[j*3]-x,dy=out[j*3+1]-y;return[dx*Fx+dy*Fy,dx*Fy-dy*Fx,out[j*3+2]-g];};
  const wr=(j     ,v     )=>{out[j*3]=x+Fx*v[0]+Fy*v[1];out[j*3+1]=y+Fy*v[0]-Fx*v[1];out[j*3+2]=g+v[2];};
- const a=Math.min(1,k/.5),b=Math.max(0,(k-.5)/.5);
- const th=a*1.45*(crouch?.7:1),drop=crouch?0:.28*a+.07*b,back=crouch?0:.12*a*(1-b)+.08*b;
- const P0=lc(J.pelvis),piv=[P0[0]-back,P0[1],P0[2]-drop],c=Math.cos(th),sn=Math.sin(th);
- for(const j of UP_J){const v=lc(j),df=v[0]-P0[0],dz=v[2]-P0[2];wr(j,[piv[0]+df*c+dz*sn,v[1],piv[2]-df*sn+dz*c]);}
+ if(s.foldAt&&!B&&!crouch)s.foldNow=foldFor(s.foldAt,s,lc,Fx,Fy);   // (for the next picture: gl-world.ts eases it in, m.fold)
+ /* his trunk folds over the first half of the way down, and his knee goes to the ground over the second. (Small things in the hand) The one eased into the other: his head had stopped, or set off, in one
+    picture where they met */
+ const q0=(k-.3)/.2,q1=1-q0,q2=Math.max(0,(k-.5)/.5),a=k<=.3?2*k:k>=.5?1:.6*q1*q1*(1+2*q0)+.4*q0*q1*q1+q0*q0*(3-2*q0),b=B?0:q2*q2*(3-2*q2);
+ const th=B?Math.hypot(B.a,B.b):a*(s.fold||FOLD.most)*(crouch?.7:1),drop=crouch?0:B?-B.z:KNEE.a*a+KNEE.b*b,back=crouch?0:B?-B.x:.12*a*(1-b)+.08*b,aside=B&&!crouch?-B.y:0;
+ const P0=lc(J.pelvis),piv=[P0[0]-back,P0[1]+aside,P0[2]-drop],c=Math.cos(th),sn=Math.sin(th),e=B&&th>1e-6?[B.a/th,-B.b/th]:[1,0];   // (e: the way he leans, ahead and to his left)
+ const hung=s.hands?s.hands.gun==='hang':s.hc==='hang',b0=hung?lc(J.butt):null,m0=hung?lc(J.muzzle):null;
+ const tw=B&&B.w||0,up=tw?Math.max(.2,lc(J.lSh)[2]-P0[2]):1;   // (his shoulders turned on his hips for a reach, the right one ahead; his head as it was)
+ /* (Small things in the hand) AN ARM AT NOTHING HANGS from his shoulder, straight down, however far he bends. It had lain along his trunk as it does on a man upright, and one on his knee over a
+    crate had both hands out behind him in the air. How far it is at nothing, 0 to 1: all the while his act has the hand at his side, and less as the hand leaves it or comes to it */
+ const hangs=atNothing(s,lc);
+ for(const j of UP_J){
+  const v=lc(j);if(tw&&j!==J.head){const t=tw*Math.max(0,Math.min(1,(v[2]-P0[2])/up)),ct=Math.cos(t),st=Math.sin(t),ax=v[0]-P0[0],ay=v[1]-P0[1];v[0]=P0[0]+ax*ct-ay*st;v[1]=P0[1]+ay*ct+ax*st;}
+  const dx=v[0]-P0[0],dy=v[1]-P0[1],dz=v[2]-P0[2],df=dx*e[0]+dy*e[1],ds=dy*e[0]-dx*e[1],x1=df*c+dz*sn;
+  wr(j,[piv[0]+x1*e[0]-ds*e[1],piv[1]+x1*e[1]+ds*e[0],piv[2]-df*sn+dz*c]);
+ }
+ for(const [S0,El,Ha,w,V] of hangs){
+  const S1=lc(S0),c1=Math.cos(th*(1-w)),s1=Math.sin(th*(1-w)),at=V.map((v          )=>{const df=v[0]*e[0]+v[1]*e[1],ds=v[1]*e[0]-v[0]*e[1],x1=df*c1+v[2]*s1;return[S1[0]+x1*e[0]-ds*e[1],S1[1]+x1*e[1]+ds*e[0],S1[2]-df*s1+v[2]*c1];});
+  /* no room under it: his knuckles on the ground, the elbow back */
+  if(at[1][2]<.05){at[1][2]=.05;const up=Math.hypot(V[0][0],V[0][1],V[0][2]),fo=Math.hypot(V[1][0]-V[0][0],V[1][1]-V[0][1],V[1][2]-V[0][2]);[at[0],at[1]]=solve2(S1,at[1],[-1,S0===J.lSh?.5:-.5,0],up,fo);}
+  wr(El,at[0]);wr(Ha,at[1]);
+ }
+ /* (Small things in the hand) a rifle on its sling hangs as it hung, however far he bends (it had turned with his trunk, its muzzle back between his legs), and lies
+    over, its muzzle on the ground, when there is no more room under it */
+ if(hung){
+  const b1=lc(J.butt),m1=lc(J.muzzle),len=Math.hypot(m0 [0]-b0 [0],m0 [1]-b0 [1],m0 [2]-b0 [2])||1,q=.26,G=[0,1,2].map(i=>b1[i]+(m1[i]-b1[i])*q),d=[0,1,2].map(i=>(m0 [i]-b0 [i])/len),low=Math.max(0,(G[2]-.03)/((1-q)*len));
+  if(-d[2]>low){const w=Math.sqrt(Math.max(0,1-low*low))/(Math.hypot(d[0],d[1])||1e-6);d[0]*=w;d[1]*=w;d[2]=-low;}
+  wr(J.butt,G.map((v,i)=>v-d[i]*q*len));wr(J.muzzle,G.map((v,i)=>v+d[i]*(1-q)*len));
+ }
  wr(J.pelvis,piv);
  if(crouch)return out;
  for(const [hi,kn,fo,K] of [[J.lHi,J.lKn,J.lFo,KNEEL.l],[J.rHi,J.rKn,J.rFo,KNEEL.r]]       ){
   const H=lc(hi),Kn=lc(kn),Fo=lc(fo);
   const th1=Math.hypot(Kn[0]-H[0],Kn[1]-H[1],Kn[2]-H[2]),sh=Math.hypot(Fo[0]-Kn[0],Fo[1]-Kn[1],Fo[2]-Kn[2]);
-  const H2=[H[0]-back,H[1],H[2]-drop];wr(hi,H2);
-  /* the knee forward over the planted foot */
-  const [E]=solve2(H2,Fo,[1,0,0],th1,sh);
+  const H2=[H[0]-back,H[1]+aside,H[2]-drop];wr(hi,H2);
+  /* the knee forward over the planted foot (and out from between his arms, down on his heels) */
+  const [E]=solve2(H2,Fo,B?[1,(hi===J.lHi?1:-1)*Math.min(.45,.8*drop),0]:[1,0,0],th1,sh);
   const kk=[E[0]+(K[0][0]-E[0])*b,E[1]+(K[0][1]-E[1])*b,E[2]+(K[0][2]-E[2])*b],ff=[Fo[0]+(K[1][0]-Fo[0])*b,Fo[1]+(K[1][1]-Fo[1])*b,Fo[2]+(K[1][2]-Fo[2])*b];
   wr(kn,kk);wr(fo,ff);
  }
@@ -1030,8 +1115,13 @@ function leanPose(out     ,s     ,phi        ){
  /* (Right-handed) his frame as livingPoseTrunk lays it: forward, his left (Fy, -Fx), up */
  const lc=(j     )=>{const dx=out[j*3]-x,dy=out[j*3+1]-y;return[dx*Fx+dy*Fy,dx*Fy-dy*Fx,out[j*3+2]-g];};
  const wr=(j     ,v     )=>{out[j*3]=x+Fx*v[0]+Fy*v[1];out[j*3+1]=y+Fy*v[0]-Fx*v[1];out[j*3+2]=g+v[2];};
- const P0=lc(J.pelvis),c=Math.cos(phi),sn=Math.sin(phi);
+ const P0=lc(J.pelvis),c=Math.cos(phi),sn=Math.sin(phi),hangs=atNothing(s,lc);
  for(const j of UP_J){const v=lc(j),df=v[0]-P0[0],dz=v[2]-P0[2];wr(j,[P0[0]+df*c+dz*sn,v[1],P0[2]-df*sn+dz*c]);}
+ /* (Small things in the hand) an arm at nothing hangs straight down from him however he leans (it had gone back with his trunk, 13 cm at the hand under a full pack) */
+ for(const [S0,El,Ha,w,V] of hangs){
+  const S1=lc(S0),c1=Math.cos(phi*(1-w)),s1=Math.sin(phi*(1-w));
+  V.forEach((v          ,i        )=>wr(i?Ha:El,[S1[0]+v[0]*c1+v[2]*s1,S1[1]+v[1],S1[2]-v[0]*s1+v[2]*c1]));
+ }
  return out;
 }
 /* (Braced 7.254) A man under a load, leaned away from it over his feet (the battle's lean, handle.ts leanStep: B.back
@@ -1110,7 +1200,7 @@ function standFigure(B     ,out     ){
 }
 function livingPose(out     ,s     ){
  /* Speed 7.3 (draw): the same pose, made without the garbage (livingPoseTrunkFast, below), where it can be */
- SHOULDERED.turret=false;SHOULDERED.weld=false;
+ SHOULDERED.turret=false;SHOULDERED.weld=false;FALL=s.fall!=null?s.fall:1;LOOKW=s.look!=null?s.look:-1;HEADW=1;
  if(!(SPD.on&&livingPoseTrunkFast(out,s)))livingPoseTrunk(out,s);
  /* (In the shoulder 7.243) a gun in his shoulder: its weight's yaw against his trunk (gunY) is his upper body's, a turret */
  if(SHOULDERED.turret&&s.gunY)turnUpper(out,s.gunY,SHOULDERED.weld);
@@ -1119,7 +1209,8 @@ function livingPose(out     ,s     ){
     the rifle comes up) */
  if(s.packLean&&!s.aiming&&s.posture!=='prone'&&!s.carry)leanPose(out,s,s.packLean);
  /* Kit 6.7.3: bent down to the ground or over a body for the act in his hands (s.stoop, gl-world.js from hands.js) */
- if(s.stoop>0&&s.posture!=='prone'&&!s.carry)stoopPose(out,s,s.stoop);
+ if(s.bend&&!(s.stoop>0)&&s.posture!=='prone'&&!s.carry)stoopPose(out,s,0,s.bend);
+ else if(s.stoop>0&&s.posture!=='prone'&&!s.carry)stoopPose(out,s,s.stoop);
  /* (Braced 7.254) under a load: leaned over his feet as the battle leans him, his knees let down by how hard it is */
  if(s.brace&&s.posture!=='prone'&&!s.carry)bracePose(out,s,s.brace);
  /* (Footing 7.282) scrambling: leaned into the slope and his hands on it, or his axe's head in his right hand */
@@ -1697,7 +1788,7 @@ function holdWeaponFast(g     ){
  set3(qS,shL[0],shL[1],shL[2]);
  qSolve2(true);
  set3(M[J.lEl],qE[0],qE[1],qE[2]);set3(M[J.lHa],qT[0],qT[1],qT[2]);
- if(hasHead&&kHead){set3(M[J.head],hHead[0],hHead[1],hHead[2]);qHeadM=true;}
+ if(hasHead&&kHead){const F       =FPJ,h=HEADW<1?lerp(qToIn(set3(hNH,F[J.head][0],F[J.head][1],F[J.head][2])),hHead,HEADW):hHead;set3(M[J.head],h[0],h[1],h[2]);qHeadM=true;}
 }
 /* ---- the dead that walk --------------------------------------------------------------------------
 
@@ -3767,7 +3858,7 @@ function hfReach(out     ,k        ,h        ,most        ,ft     ){
 }
 function holdFeet(out     ,s     ,H     ,crouch         ,now        ){
  const GP=s.gait?s.gait.p:null;
- if(!HOLD.on||GP==null||!(GP>=0)||s.rec||s.feet||s.carry||s.stoop>0||s.scramble||s.posture==='prone'){H.on=false;H.dip=0;return false;}
+ if(!HOLD.on||GP==null||!(GP>=0)||s.rec||s.feet||s.carry||s.stoop>0||s.bend||s.scramble||s.posture==='prone'){H.on=false;H.dip=0;return false;}
  const G=crouch?GAIT.crouch:gaitOf(s.pace,false,null),duty=G.duty,B=s.build,hs=B&&B.h||1,ball=FEET.ball;
  const yaw=s.legs!=null?s.legs:s.facing||0,Fx=Math.cos(yaw),Fy=Math.sin(yaw),Lx=Fy,Ly=-Fx;
  const cx=s.x||0,cy=s.y||0,from=!H.on&&now-H.at>=0&&now-H.at<.1;

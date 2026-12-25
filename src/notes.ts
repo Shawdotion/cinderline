@@ -12,6 +12,28 @@
 (function(root){
 'use strict';
 const NOTES=root.CinderNotes=[
+ {edition:'7.426',title:'Out of the corner of his eye',date:'2026-12-24',lines:[
+  'A man sees less to the side than he did by day, and more on a dark night. At noon somebody standing still well off to one side is found at about 155 metres. It used to be 300, in any light the same share of what he sees ahead.',
+  'That is how an eye works. It is sharp only where it points, and by day sharpness is what finds a man. In the dark the trouble is too little light, and the edge of the eye catches that as well as the middle.',
+  'Movement gives you away. Walk, and the corner of an eye has you at about 260 metres by day. Stand still when a head comes round, and it may pass over you.',
+  'So a flank is worth more in daylight, for both sides. Watch yours: a post that looks one way needs somebody who looks the other.',
+  'In the Stronghold, a man in a lamplit room at night now shows as one. He used to be taken for a man in the dark.',
+  'Try it: a daylight skirmish on open ground. Send one section straight in to hold their eyes and take another wide, stopping when they look your way.']},
+ {edition:'7.425',title:'Borrowed light',date:'2026-12-24',lines:[
+  'A searchlight laid on low cloud lights the ground under it, about as brightly as a half moon. Armies did it on purpose in 1944 and called it artificial moonlight. On a black night your men see six times as far by it, and so does the enemy.',
+  'Leaders use it. Whoever has a searchlight and men without goggles may have it swung up: "Get that light on the cloud!" A side that sees better in the dark than the other leaves it alone. Under a clear sky there is nothing for it to shine on, and fog swallows it.',
+  'Cars, trucks and motorcycles have real tail and brake lamps. They light the road close behind in red, and they give a vehicle away from a long way off.',
+  'A driver who is shot at puts his lamps out, and so does a police car coming quietly. Driving dark has a price now: he goes no faster than he can stop in what he can see. That is flat out by a full moon and about 20 miles an hour under cloud.',
+  'Street lamps shine in a wet road, and so does everybody\'s headlamp, a little brighter and longer than before.',
+  'Try it: choose night, and under NIGHT SKY "Cloud, no moon". In the SANDBOX tools, under LAMPS, put down a searchlight with "laid" set to "on the cloud". For the road, pick a motorway with traffic. For the street, set WEATHER to rain and leave the power on.']},
+ {edition:'7.424',title:'The quarters',date:'2026-12-24',lines:[
+  'A new arena floor in four corners. Two have slanted walls and sandbags. The other two have a grid of covers, each a tree or a lit column by an even chance, and every column has a height of its own, from 60 cm to 3 m.',
+  'Half of the covers in the grid go down through the floor while the round is fought, and you can hear it. A man behind one has to hear or see it himself. Then he goes flat, runs for another, shoots it out, stays where he is, or freezes.',
+  'The trees are the arena\'s own: a plain timber column with an olive\'s crown. To a bullet, a grenade and a man\'s eye each is a tree like any other.',
+  'Weapons can lie on the floor of any arena round. You set how many, which kinds, and whether they are loaded. With the magazines lying apart everybody has to look for those too, and thirty rounds for a Kalashnikov are nothing to a man with an M4.',
+  'Men find things with their own eyes, remember where they lie, and weigh whether one is worth the walk. Your own man can take them up as well: stand over one, look at it and press E.',
+  'On every map, a man behind something comes up over it only as far as his eye and his gun need. Before, he stood right up behind a low wall, and fired into the top of one that was just too high for his gun. What shows of him over it can now be seen, and hit.',
+  'Try it: PLAY, THE ARENA. Among the set pieces are The quarters, The scramble (empty hands, and loaded guns on the floor) and Not a round in it (a rifle each, and the magazines somewhere on the floor). The settings are on the same screen.']},
  {edition:'7.423',title:'Shouldered',date:'2026-12-24',lines:[
   'The shoulder straps of plate carriers and soft vests lie on the shoulders. They used to stand up over them like the handles of a bag, about 7 centimetres clear.',
   'Each strap is pulled tight from the front panel to the back one, as the weight of the plates pulls it, and leans outward with the slope of the shoulder.',

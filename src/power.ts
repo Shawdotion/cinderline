@@ -1448,7 +1448,7 @@ function torchLux(sim: any,p: any){
 P.luxAt=function(p: any,skipFlares: any){
  /* (As dark as it is 7.421) by night the sky's light where he stands, not on open ground: the moon behind a house or through
     a tree (night-light.ts skyLuxAt); indoors the rooms' own factor asks for the open sky's (interior-light.ts) */
- let E=this.skyLuxAt&&this._skyOpen!==true?this.skyLuxAt(p):this.ambientLux();
+ let E=this.skyLuxAt&&this._skyOpen!==true?this.skyLuxAt(p):this._cloudLit?this.skyOver(p):this.ambientLux();   // (Borrowed light 7.425: with the cloud a lamp has lit, cloud-light.ts)
  if(this.power&&this.power.lux)E+=this.staticLux(p);
  if(!skipFlares&&this.flareLux)E+=this.flareLux(p);
  if(this.fires&&this.fires.length)E+=fireLux(this,p);

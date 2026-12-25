@@ -118,6 +118,7 @@ function chassis(D: any){
  /* the rear crossmember, its towing jaw, the lamps and their reflectors */
  const tail=D.sh.B.tail,rz=B.railZ;
  box(D,tail+.12,0,rz-.12,.12,2*B.frameY+.3,.24,C0.black);
+ if(GL.tailGlass)GL.tailGlass(D.T,D.a,D.g,tail-.01,D.sh.Bw/2-.24,rz+.01);
  if(lod>=1){box(D,tail+.04,0,rz-.2,.12,.18,.18,C0.steel);rod(D,[tail+.02,0,rz-.11],[tail-.08,0,rz-.11],.05,C0.steel);
   for(const s of [-1,1]){const y=s*(D.sh.Bw/2-.2);box(D,tail+.06,y,rz-.05,.08,.22,.12,C0.black);
    const [lx,ly]=K.toWorld(D.T,tail+.01,y-s*.04,D.a);K.glow(lx,ly,D.g+rz+.01,.04,C0.red,1);
@@ -469,6 +470,7 @@ function trailerGear(D: any){
  /* the rear underrun bar and the tail lamps along it */
  const tail=sh.B.tail;box(D,tail+.15,0,.45,.12,sh.Bw-.25,.14,C0.black);
  for(const s of [-1,1])rod(D,[tail+.2,s*.8,.52],[tail+.2,s*.8,sh.B.railZ-.15],.06,C0.black);
+ if(GL.tailGlass)GL.tailGlass(D.T,D.a,D.g,tail+.06,half-.25,.62);
  if(lod>=1)for(const s of [-1,1]){const y=s*(half-.25);const [lx,ly]=K.toWorld(D.T,tail+.08,y,D.a);K.glow(lx,ly,D.g+.62,.05,C0.red,1);
   const [ax2,ay2]=K.toWorld(D.T,tail+.08,y-s*.18,D.a);K.glow(ax2,ay2,D.g+.62,.04,C0.amber,1);}
 }

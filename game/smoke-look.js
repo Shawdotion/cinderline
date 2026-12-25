@@ -572,7 +572,7 @@ vec4 walk(vec2 px,ivec2 fp){
      factor (staticLux leaves it in gDF), with the flashes in the room left as they are. It was lit as if it stood in the
      open: in the training hall, two parts in a hundred of the day, a screen was fifty times too bright, and an eye set
      for the lamps saw it as a lamp. */
-  if(oneL){vec3 E=staticLux(P,vec3(0.))+fillLux(P);c-=Ls/max(1.-T,1e-4)*(1.-cloudSunT(P));if(gDF<.999){vec3 f=Lf/max(1.-T,1e-4);c=(c-f)*gDF+f;}c+=tw/ws*E*1.2*uLookLux;c=lookEnc(max(c,vec3(0.)));}else c=finish(c,bodyLux(P)*1.2);
+  if(oneL){vec3 E=staticLux(P,vec3(0.))+fillLux(P);if(uLitN>0)E+=litLux(P,vec3(0.,0.,1.),0);c-=Ls/max(1.-T,1e-4)*(1.-cloudSunT(P));if(gDF<.999){vec3 f=Lf/max(1.-T,1e-4);c=(c-f)*gDF+f;}c+=tw/ws*E*1.2*uLookLux;c=lookEnc(max(c,vec3(0.)));}else c=finish(c,bodyLux(P)*1.2);
   c=haze(c,P);
   L=c*(1.-T);
  }

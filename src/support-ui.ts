@@ -140,8 +140,8 @@ aim.onclick=()=>{
 canvas.addEventListener('pointerdown',(e: any)=>{
  if(!arming||e.button!==0)return;
  e.preventDefault();e.stopImmediatePropagation();
+ const p=clickPlace(e.clientX,e.clientY);if(!p){message.textContent='That is the sky: choose a place on the ground.';return;}
  arming=false;aim.classList.remove('armed');aim.textContent='SELECT TARGET';
- const p=unproject(e.clientX,e.clientY);
  const kind=assetSelect.value;
  if(!kind){message.textContent='This operation has no supporting arms.';return;}
  const error=sim.callForFire(0,kind,p,null,{player:true});

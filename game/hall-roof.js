@@ -37,7 +37,7 @@ function hallOf(sim     ){
  let H=sim._hallRoof;
  if(!H||H.floor!==F.key||H.lights!==(sim.arena.lights!=='off')){
   const L=F.L,M=F.apron||0,hH=F.hallH||8;
-  H=sim._hallRoof={floor:F.key,x0:-M,y0:-M,x1:L+M,y1:L+M,h:hH,lights:sim.arena.lights!=='off',grid:null};
+  H=sim._hallRoof={floor:F.key,x0:-M,y0:-M,x1:L+M,y1:(sim.arena.h||L)+M,h:hH,lights:sim.arena.lights!=='off',grid:null};
   if(H.lights)H.grid=lampGrid(H);
  }
  return H;

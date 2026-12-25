@@ -318,7 +318,7 @@ if(baseLux)P.luxAt=function(p     ,skipFlares     ){
  const I=this.interiorAt(p.x,p.y,p.z);
  if(!I)return baseLux.call(this,p,skipFlares);
  /* the sky (and a flare's light, which comes in the same windows) times the factor, the lamps, and the rest as they were */
- this._skyOpen=true;const sky=this.ambientLux(),all=baseLux.call(this,p,skipFlares);this._skyOpen=false;const flare=!skipFlares&&this.flareLux?this.flareLux(p):0;
+ this._skyOpen=true;const sky=this._cloudLit?this.skyOver(p):this.ambientLux(),all=baseLux.call(this,p,skipFlares);this._skyOpen=false;const flare=!skipFlares&&this.flareLux?this.flareLux(p):0;
  /* (Glass and windows) upstairs, the street's map of the light (power.ts staticLux: lamps and floods at a man's chest
     over the ground) is the ground floor's, not this storey's; its own rooms' bulbs are in I.lamp */
  const st=I.s>0&&this.staticLux?this.staticLux(p):0;

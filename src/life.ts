@@ -1029,8 +1029,9 @@ function steadySources(sim: any,L: any){
  for(const v of sim.vehicles||[])if(v&&v.hp>0&&v.x>0&&(v.speedNow>1||v.path&&v.path.length)&&!v.departed)out.push({key:'v'+v.id,kind:v.team===L.team?'lorry':'engine',x:v.x,y:v.y,L1:L1.engine,lf:true,team:v.team,steady:true});
  const W=L.work;if(W&&W.on&&W.lifting&&W.crane)out.push({key:'crane',kind:'crane',x:W.crane.x,y:W.crane.y,L1:L1.crane,lf:true,team:L.team,steady:true});
  if(sim.power)for(const n of sim.power.nodes)if((n.kind==='genset'||n.kind==='teamgen')&&n.live&&!n.dead)out.push({key:'g'+n.id,kind:'generator',x:n.x,y:n.y,L1:n.kind==='teamgen'?96:90,lf:true,team:n.team??1,steady:true});
- if(sim.drones)for(const d of sim.drones.list){if(d.state==='GONE'||d.state==='DOWN'||d.state==='RELOAD')continue;const K=S.droneModel&&S.droneModel.kinds[d.kind];if(!K||!K.noise)continue;
-  out.push({key:'dr'+d.id,kind:'drone',x:d.x,y:d.y,L1:K.noise+12,team:d.team,steady:true});}
+ if(sim.drones)for(const d of sim.drones.list){if(d.state==='GONE'||d.state==='DOWN'||d.state==='RELOAD'||d.quiet)continue;const K=S.droneModel&&S.droneModel.kinds[d.kind];if(!K||!K.noise)continue;
+  /* (Small things in the hand) struck, it is as loud as the propellers it has left (d.loud, their share; d.quiet, none: drone-body.ts) */
+  out.push({key:'dr'+d.id,kind:'drone',x:d.x,y:d.y,L1:K.noise+12+(d.loud>0?10*log10(d.loud):0),team:d.team,steady:true});}
  /* and any other part's: S.lifeModel.sources, functions (sim) => [{key, kind, x, y, L1, lf, water, team}] */
  for(const f of LM.sources)for(const q of f(sim)||[])out.push({steady:true,...q});
  return out;

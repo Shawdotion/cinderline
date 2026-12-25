@@ -303,7 +303,9 @@ P.updateMelee=function(dt     ){
   if(result){
    m.lastHit=this.time;
    enemy.melee.lastHit=this.time;
-   u.intent=arm.label+': '+result.outcome;
+   /* (Quarters 7.424) by the name of what is in his hand: a hatchet was an entrenching tool here, whose way of fighting it has */
+   const held=u.meleeObj&&S.meleeObjects?S.meleeObjects[u.meleeObj]:null;
+   u.intent=(held?held.name.replace(/ *\(.*\)$/,''):arm.label)+': '+result.outcome;
    if(result.outcome==='hit'||result.outcome==='knocked down'||result.outcome==='grappled')
     this.sound('melee',{x:u.x,y:u.y,volume:.7,material:arm.edge>.5?'flesh':'blunt'});
   }

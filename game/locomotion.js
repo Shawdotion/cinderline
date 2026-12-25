@@ -602,7 +602,10 @@ P.moveMan=function(u     ,dt     ){
     speed: lateral acceleration v·ω) separately, all of it within the grip of the ground; a turn of more than a right
     angle cannot be run round, and he brakes into it. Nearly still, he just steps off the way he wants. */
  const aD=(hurry?c.a0:Math.min(c.a0,LOCO.easy.drive))*gk;
- const brakeNow=going?Math.max(aB,c.brake):aB,grip=c.mu*9.81;
+ const brakeNow=going?Math.max(aB,c.brake):aB;let grip=c.mu*9.81;
+ /* (Small things in the hand) with something of his in the air he steps off, turns and pulls up no harder than his hands can follow it (hand-play.ts): what is up
+    keeps the way he had as he threw it. Sprinting he lets it fall. */
+ {const o=u.ownHands,q=o&&o.play;if(q&&q.air.length&&u.pace!=='sprint'){const m=S.handPlayModel.steady(q,this.time||0);if(m<grip)grip=m;}}
  if(sp>.3){
   /* his heading as a unit vector; the turn he wants, from the cross and dot products with the way he wants to go */
   const ux=vx/sp,uy=vy/sp;

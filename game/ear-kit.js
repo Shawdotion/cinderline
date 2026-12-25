@@ -520,6 +520,9 @@
       if (!rangeDrill(sim) && (u.seen && u.seen.length || quiet < EK.quiet * T)) return true;
       sim.earMoves(u, moves); return true;
     }
+    /* (Quarters 7.424) a man who has just taken up a loud gun off the floor does not stop for his ears with one of theirs in
+       sight: everywhere else his ears were seen to before the fight */
+    if (sim.scatter && u.seen && u.seen.length) return true;
     if (from === 'kept' || from === 'hand') sim.earMoves(u, [{ kind: w, from: 'kept', to: 'ears' }]);
     return true;
   };

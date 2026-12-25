@@ -14,6 +14,8 @@ const ITEMS=[
  {key:'support',label:'Fire support',note:'Where missions are aimed, rounds in the air and the dashed line down to where they will land, aircraft on their run.'},
  {key:'plans',label:'Plans and orders',note:'Routes of selected men, the marks where orders were given, the command overlay’s lines and report rings.'},
  {key:'labels',label:'Labels',note:'Names over buildings, sites being built and facilities.'},
+ /* (Quarters) a gun on the floor is a speck from the map's height (gl-world.ts) */
+ {key:'floorarms',label:'Weapons on the floor',note:'In a round with weapons lying about, a pale line under each one and under each magazine, so that they show from above. The men do not see the lines.'},
  {key:'medical',label:'Aid posts and triage',note:'The collection point’s marker and the coloured tags on the wounded in its rows.'},
  {key:'recovery',label:'Recovery and airborne',note:'The recovery team’s threads, landing sites, and the drop lines under parachutes.'},
  {key:'minefields',label:'Known mines',note:'Mines and lanes your side knows of, and ground it suspects.'},

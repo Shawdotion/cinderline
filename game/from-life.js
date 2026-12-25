@@ -447,9 +447,9 @@ function handsState(){
   Tp:new Float32Array(H3),Vp:new Float32Array(H3),    // where the pose had each last time, and how fast that was moving
   /* the caller's own, kept here with the rest: what he was doing with his hands last time (gl-world.ts handsLiving: his
      carry, the carry his weapon comes up from, his hands on a slope, a hand to the ground, the act in them and when
-     it began, the hold his pace gives him, his weapon in his shoulder or not), when he was last hit, how far up his
+     it began, the hold his pace gives him, his weapon in his shoulder or not, which hands are his own), when he was last hit, how far up his
      weapon was */
-  kc:null       ,kl:null       ,ks:false,kg:false,ka:null       ,kt:-1,kp:0,kb:false,kh:-2,ku:null       };
+  kc:null       ,kl:null       ,ks:false,kg:false,ka:null       ,kt:-1,kp:0,kb:false,kw:0,kh:-2,ku:null       };
 }
 /* how long a reach of so many metres takes: the caller's, or the battle's brisk reach; within K.hands.span */
 function reachTime(far        ,opt     ){

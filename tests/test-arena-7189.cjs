@@ -41,7 +41,8 @@ test('Every problem on every floor: battle structures, nobody inside one, everyb
  for(const p of Object.values(S.arenaProblems))for(const floor of p.sizes){
   const s=round({floor,problem:p.key,match:'3:3'},11),L=s.arena.L,tag=p.key+' on the '+floor;
   assert.equal(s.map.w,L,tag);assert.equal(s.arena.problem,p.key,tag);
-  assert(s.objects.length>=4&&s.objects.every(o=>o.look),tag+': every structure is the arena\'s, with its look');
+  /* (Quarters 7.424) or a thing of the battle's own set down on the floor: a run of sandbags, a tree's stem */
+  assert(s.objects.length>=4&&s.objects.every(o=>o.look||o.fixture==='sandbags'||o.fixture==='tree'),tag+': every structure is the arena\'s, with its look');
   assert.equal(s.units.length,6,tag);
   for(const u of s.units){assert(u.x>0&&u.y>0&&u.x<L&&u.y<L,tag+': on the floor');assert(!s.blocked(u.x,u.y,.3),tag+': '+u.id+' set down in a structure');}
   for(const [x,y] of [[L*.3,L*.7],[L*.5,L*.5],[L*.9,L*.1]])assert.equal(s.heightAt(x,y),0,tag+': flat');

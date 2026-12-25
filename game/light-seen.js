@@ -91,7 +91,10 @@
   /* the weather's extinction near the ground (per km): battle-air.ts's air for an aircraft against the sky (EST there:
      Koschmieder's 3.912 / V for 25 km on a clear day, 5 in rain, 3 in snow, 2.5 in a storm, about 200 m in fog) */
   const WX                         = { CLEAR: 0.16, RAIN: 0.8, SNOWFALL: 1.3, STORM: 1.6, FOG: 18 };
-  const WX_TOP = 1500;                 /* m over the ground the rain fills where the sky gives no cloud base (EST) */
+  /* (Borrowed light 7.425) m over the ground the rain fills where the sky gives no cloud base: up to the cloud it falls from, which
+     stands where the game's own sky puts such a day's (sky.ts: a wet day's deck 600 m up, 400 in snow, a storm's 700). It was 1,500
+     for them all, and nothing stood there */
+  const WX_TOP                         = { RAIN: 600, SNOWFALL: 400, STORM: 700, DECK: 600 };
   const FOG_TOP = 120;                 /* m: the fog's depth off the atlas (EST: the sky's own day fog's least) */
   const VIS_LO = 3, VIS_HI = 80;       /* km: the haze's visibility held between these, as the renderer holds it (gl-world.ts oneVis) */
   const Q = 1;                         /* m: the grid the cloud's part is worked on at the line's ends */
@@ -252,7 +255,7 @@
     if (!(L > 1e-6)) return o;
     const A = airOf(sim), g0 = groundOf(sim, a, b), z0 = a.z - g0, z1 = b.z - g0;
     o.clear = L * (KR * expMean(z0, z1, HR) + A.kA * expMean(z0, z1, HA));
-    if (A.wx > 0) o.weather = L * A.wx * underShare(z0, z1, A.wxBase === A.wxBase ? Math.max(0, A.wxBase - g0) : WX_TOP);
+    if (A.wx > 0) o.weather = L * A.wx * underShare(z0, z1, A.wxBase === A.wxBase ? Math.max(0, A.wxBase - g0) : WX_TOP[A.weather] || WX_TOP.DECK);
     if (A.fog > 0) o.fog = L * A.fog * underShare(z0, z1, A.fogTop);
     if (A.st) o.cloud = cloudDepth(sim, A, a, b);
     const Fs = sim.smokeField, S = SF();

@@ -202,7 +202,7 @@
     /* a periscope: the block he is looking through */
     if (p.kind === 'cupola' && !(e <= K.field)) return false;
     if (e <= SENSE.fovea) { o.rate = R.rate; o.range = R.range; return o.rate > 0; }
-    if (!S.eyeOffAxis(sim, b, e, false, SH)) return false;
+    if (!S.eyeOffAxis(sim, b, e, false, SH, soldierAt(sim, p.c))) return false;
     o.rate = R.rate * SH.rate; o.range = R.range * SH.range;
     return o.rate > 0;
   }
@@ -219,8 +219,8 @@
     SRC.x = p.wx; SRC.y = p.wy; SRC.z = p.wz;
     sim.lookPoint(b, TGT);
     if (!sim.losBlocked(SRC, TGT, v, b)) return 1;
-    if (!b.lean || b.vehicle) return 0;
-    sim.leanPoint(b, TGT);
+    if (b.vehicle || !b.lean && !(sim.headOver && sim.headOver(b))) return 0;   // (Quarters 7.424) his head over the top of something
+    if (b.lean) sim.leanPoint(b, TGT); else sim.eyeAt(b, TGT);
     return sim.losBlocked(SRC, TGT, v, b) ? 0 : 2;
   }
   /* Which of v's points sees b: those that can see that way, best first, the first with a line to b. Kept on v (_vp, its

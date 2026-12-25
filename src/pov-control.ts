@@ -128,10 +128,18 @@ const mouse={l:false,r:false,lEdge:false,dx:0,dy:0};
 /* (Each hand) what is in his hands, by the number keys: 1 his hands (his weapon slung), 2 his primary, 3 his secondary, 4 a
    grenade. With his hands his own each button is a hand: held down, it takes what is in its palm and keeps it; let go, the
    hand opens. reach: how far ahead of his eye his hands go (the wheel). */
-const OWN: any={slot:'primary',reach:.5,kind:null};
+/* (Small things in the hand) was: the gun he had when he took his hands (1 again brings it back); next: a key pressed while his hands were busy,
+   done as soon as they are not; home: his hands on their way back to his gun, which is what his keys and buttons are for by then */
+const OWN: any={slot:'primary',reach:.5,kind:null,was:'primary',next:null,home:false,held:0,gun:null,from:null};   // from: where his own hands had the gun that is his again (gunBack); held: the mouse's buttons that were down when the key that waits (next) was pressed; gun: his gun is to be thrown as soon as his hands are done, { side }
 /* (To hand 7.414) which key brings what, and which hand a button or a CTRL holds up: one table and one rule (key-slots.ts) */
 const KS: any=(window as any).CinderKeySlots,RAISE: any=KS?new KS.Raise():null;
 const CTRL: any={ControlLeft:'cl',ControlRight:'cr'};
+/* (Small things in the hand) his hands moved by the pointer itself, count by count, and by two buttons or two keys: hand-page.ts, while it has
+   them; null when they go with his look (ownHands: a gun V took out, a pattern juggled, no such file) */
+const HPG=()=>{const q=(window as any).CinderHandPage;return q&&man&&C&&!lent&&OWN.slot==='hands'&&!VC.gun&&q.live(man)?q:null;};
+/* and while his hands go back to his gun, for his eye alone, which comes up with him */
+const hand0=()=>(window as any).CinderHandPage;
+const HPV=()=>HPG()||(OWN.home&&man&&C&&!lent&&(window as any).CinderHandPage||null);
 /* what keys his gun goes back by, as they are set: "2 or 3" */
 const gunKeys=()=>KS?KS.say('primary')+' or '+KS.say('secondary'):'2 or 3';
 /* (Each hand) V held is a chord: V and a mouse button, the gun in his hands goes into his own hands as itself (grips.ts
@@ -178,6 +186,9 @@ function lookAt(){
  const e=C.cam,cp=Math.cos(e.pitch);
  return sim.lookHit({x:e.x,y:e.y,z:e.z},{x:Math.cos(e.yaw)*cp,y:Math.sin(e.yaw)*cp,z:Math.sin(e.pitch)},LOOK_FAR);
 }
+function armsAt(u: any){return u&&!u.carry&&!u.hands&&sim.armsAt&&sim.playerArms?sim.armsAt(u,lookAt()):null;}
+/* (Small things in the hand) the small thing his look is on within his reach, his gun still in his hands (hand-page.ts near) */
+function nearThing(u: any){const h=(window as any).CinderHandPage;return h&&h.near&&u&&!u.carry&&!u.hands&&!OWN.home&&(OWN.slot==='primary'||OWN.slot==='secondary')&&!VC.gun&&sim.handsFree&&sim.handPlayFree?h.near(u,C):null;}
 function takeable(u: any){
  if(!u||u.carry||!sim.playerCanTake)return null;
  const L=lookAt();
@@ -186,6 +197,8 @@ function takeable(u: any){
  const e: any=C.cam,cp=Math.cos(e.pitch);
  const t=sim.thingLookedAt?sim.thingLookedAt(u,L,{x:e.x,y:e.y,z:e.z},{x:Math.cos(e.yaw)*cp,y:Math.sin(e.yaw)*cp,z:Math.sin(e.pitch)}):L&&L.thing;
  if(!t)return null;
+ /* (Small things in the hand) small things by where he looks: it is one of them he is after, and not the table they stand on */
+ {const h=hand0();if(h&&h.on&&h.beside&&sim.handsFree&&(h.light(t)?sim.handPlayFree&&!t.lashed:h.beside(u,C.cam)))return null;}   // (and a small thing itself is his hands', by this same key: nearThing)
  const c=sim.playerCanTake(u,t);
  return c&&c.words?{L,t,c}:null;
 }
@@ -199,6 +212,7 @@ function holdHint(u: any){
   const sl=t.kind==='sandbag'&&sim.playerSlot?sim.playerSlot(u,lookAt()):null;
   if(sl)return'{E} lay it in the wall: course '+(sl.q.c+1)+', bag '+(sl.q.k+1)+' of '+sl.W.slots.length+' · Sandbag, '+Math.round(t.m)+' kg · {G} throw it · {CLICK} let it fall';
   return'{E} put it down where you look · '+t.label+', '+(t.m<9.95?t.m.toFixed(1):Math.round(t.m))+' kg in '+his+' hands · {G} throw it there · {CLICK} let it fall';}
+ const A=armsAt(u);if(A)return'{E} '+A.words;
  const k=takeable(u);if(k)return takeWords(k.c);
  /* (Fill and lay 7.43.6) the ground he looks at: a bag to fill for the wall near, or a wall to mark */
  const G=groundAct(u);if(G&&G.words)return G.ok?G.words:cap(G.words);
@@ -414,7 +428,7 @@ function freshBody(u: any){
   head:{yaw,pitch:-.03,vy:0,vp:0},
   ads:0,adsT:0,zoom:1,mag:magStart(opticOf(u)),zeroIdx:Math.max(0,(s.zeros||[s.zero]).indexOf(s.zero)),
   eyeH:eyeH(u,u.posture||'stand'),eyeV:0,eyeF:EYE[u.posture]?.f??.14,
-  kick:0,kickV:0,lean:0,bobPhase:0,bob:0,bobX:0,run:0,lowered:0,obstruct:0,
+  kick:0,kickV:0,lean:0,bobPhase:0,bob:0,bobX:0,run:0,lowered:0,obstruct:0,low:[0,0,0],lowV:[0,0,0],lowT:null,heldWas:null,heldAt:null,swing:null,
   breath:0,breathDebt:0,holding:false,semiReady:true,fireMode:null,bipod:false,
   lastShot:-1e9,flash:0,brass:[],swap:0,swapFrom:null,
   hurt:0,lastHp:u.hp,lastSupp:u.suppression||0,shake:0,
@@ -428,7 +442,7 @@ function take(u: any){
  if(u&&u.mech&&u.form==='hound'){note('A hound is watched, not driven: its eyes are its turret\'s (I).',3000);return false;}
  if(!mine(u)||!sim.possess||!sim.possess(u))return false;
  man=u;document.body.classList.add('pov-control');
- C=fresh(u);mouse.l=mouse.r=mouse.lEdge=false;magIn=false;build=null;OWN.slot='primary';if(RAISE)RAISE.clear();
+ C=fresh(u);mouse.l=mouse.r=mouse.lEdge=false;magIn=false;build=null;OWN.slot='primary';OWN.home=false;OWN.next=null;OWN.gun=null;OWN.from=null;if(RAISE)RAISE.clear();{const q=(window as any).CinderHandPage;if(q)q.away(true);}
  const w=sim.ensureWeapon?sim.ensureWeapon(u):null;C.fireMode=w&&w.cyclic?(u.weapon==='MG'?'auto':'semi'):'semi';
  POV.control=true;POV.ctrl=C;POV.mode='eyes';POV.yawOff=0;POV.pitchOff=0;POV.zoom=1;
  T.tick=-1;
@@ -502,7 +516,7 @@ addEventListener('keydown',(e: any)=>{
     things on those numbers wait until it is put away) */
  /* (To hand) with his hands his own CTRL is a hand, not a key held with others: the rest of the keys do as they do */
  const chord=e.metaKey||e.altKey||e.ctrlKey&&OWN.slot!=='hands';
- if(CTRL[e.code]&&RAISE&&man&&C&&OWN.slot==='hands'){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)RAISE.press(CTRL[e.code],performance.now()/1000);return;}
+ if(CTRL[e.code]&&RAISE&&man&&C&&OWN.slot==='hands'){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat){RAISE.press(CTRL[e.code],performance.now()/1000);const h=HPG();if(h)h.ctrl(man,RAISE,e.timeStamp);}return;}
  if(man&&C&&!chord){
   if(e.code==='Tab'){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)openBuild(man);return;}
   if(build&&/^Digit[1-9]$/.test(e.code)){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)chooseBuild(+e.code.slice(5)-1);return;}
@@ -522,6 +536,8 @@ addEventListener('keydown',(e: any)=>{
    else if(KS.open()&&KS.picked()){KS.put(KS.picked(),n);KS.choose(null);}
    else{const it=KS.at(n);if(it==='light')LAMPKEY={code:e.code,t:performance.now(),on:false};if(it)toHand(man,it,e.shiftKey);else note('Nothing on '+n+'. 0: his things, and the keys for them.',2600);}
    return;}}
+ /* (Small things in the hand) Q his left hand, E his right (a small thing marked or held), R held turns it, G throws it: hand-page.ts */
+ if(man&&C&&!chord){const h=HPG(),r: any=h?h.key(man,e,true):false;if(r){e.preventDefault();e.stopImmediatePropagation();if(typeof r==='string')note(r,2600);return;}}
  if(man&&C&&KEYH.length&&!chord){
   for(const f of KEYH){let r: any=null;try{r=f(man,e,C);}catch(err){console.warn('key',err);}
    if(r){e.preventDefault();e.stopImmediatePropagation();if(e.code==='KeyE')eUsed=true;if(typeof r==='string')note(r,2600);return;}}
@@ -539,7 +555,9 @@ addEventListener('keydown',(e: any)=>{
    if(e.repeat)break;
    /* (Word of command 7.380) beside a vehicle with a seat for him, facing it, his hands free: E gets him in by its door
       (embark.ts boardByHand: his own way through it, or the door and its seconds) */
-   if(!u.carry&&!u.bagFill&&sim.boardableNear&&sim.boardByHand){const v=sim.boardableNear(u);if(v){eUsed=true;const r=sim.boardByHand(u,v);note(r.error||r.said,2600);break;}}
+   if(!u.carry&&!u.bagFill&&sim.boardableNear&&sim.boardByHand){const v=sim.boardableNear(u);if(v){eUsed=true;const r=sim.boardByHand(u,v);note(r.error||r.said,2600);
+    if(r.said&&(u.ownHands||OWN.slot==='hands')){ownHandsAway(u);OWN.slot=u.activeSlot==='secondary'?'secondary':'primary';}   // (Small things in the hand) in there his hands are not his own, and out again his gun is in them
+    break;}}
    /* (Take hold 7.43.2) with a thing in his hands E puts it down where he looks; looking at one within his reach, E takes
       it up; at a place with nothing in his hands E uses what is there; otherwise E is still the lean, held */
    /* (Fill and lay 7.43.6) filling a bag, E stops it; a sandbag in his hands with a place for it in reach, E lays it there;
@@ -547,6 +565,11 @@ addEventListener('keydown',(e: any)=>{
    if(u.bagFill&&sim.playerStopFill){eUsed=true;sim.playerStopFill(u);note('He stops filling.');break;}
    if(u.carry&&u.carry.t&&u.carry.t.kind==='sandbag'&&sim.playerLayBag){const L=lookAt(),r=sim.playerLayBag(u,L);if(r.ok){eUsed=true;note(r.words+'.');break;}}
    if(u.carry&&sim.playerPut){eUsed=true;const r=sim.playerPut(u,lookAt());if(r.words)note(r.words+'.');break;}
+   /* (Quarters) a gun or a magazine on the ground where he looks: taken up by the act every man takes one up by (seek-arms.ts) */
+   const A=armsAt(u);
+   /* (Small things in the hand) a small thing within his reach that he looks at: he lets go of his gun and that hand takes it (and not the table it stands on) */
+   if(!A&&nearThing(u)&&handsFrom(u)){const h=HPG();eUsed=true;if(h){h.look(u,C);h.key(u,e,true);}break;}
+   if(A){eUsed=true;const r=sim.playerArms(u,A);if(r.words)note(r.words+'.');break;}
    const k=takeable(u);
    if(k){eUsed=true;const r=sim.playerTake(u,k.t);if(r.words)note(r.words.charAt(0).toUpperCase()+r.words.slice(1)+'.');break;}
    const G=groundAct(u);
@@ -560,7 +583,15 @@ addEventListener('keydown',(e: any)=>{
    if(u.carry&&wants(u)!=='prone'&&sim.playerLetFall){if(u.hands){note('His hands are busy.');break;}const r=sim.playerLetFall(u);if(r.ok)note(r.words+' and goes down.');}
    sim.playerStance(u,wants(u)==='prone'?'crouch':'prone');C.bipod=false;break;}
   case'KeyR':if(u.carry){note('His hands are full.');break;}note(sim.playerReload(u)?'Reloading.':u.stoppage?'Clearing a stoppage — wait.':'Nothing to reload with, or full.');break;
-  case'KeyG':if(e.shiftKey&&!u.carry&&sim.playerThrowWeapon){const at=aimPoint(14),r=at?sim.playerThrowWeapon(u,at):null;note(r&&r.words?r.words+'.':'Nowhere to throw it.');break;}   /* (In both hands 7.206) Shift+G: the gun in his hands */
+  /* (Small things in the hand) Shift+G: the gun in his hands thrown at what he looks at, a drone or a place, from his right hand, with Q held his left, with Q
+     and E both; a long one is always both hands'. The gun V took out: G, from the hands that have it. After it his hands are his own, and empty */
+  case'KeyG':{const h=(window as any).CinderHandPage,g=heldGun(u);
+   if(h&&h.on&&!u.carry&&(g||e.shiftKey&&OWN.slot!=='kit')){
+    const q=keys.has('KeyQ'),w=keys.has('KeyE'),side=q&&w?'both':q?'L':w?'R':null;
+    if(!g&&OWN.slot!=='hands'&&(OWN.home||u.hands&&u.hands.act!=='radio')){OWN.gun={side};break;}   // (it is still on its way to his hands)
+    if(gunThrown(u,side))eUsed=w;
+    break;}}
+   if(e.shiftKey&&!u.carry&&sim.playerThrowWeapon){const at=aimPoint(14),r=at?sim.playerThrowWeapon(u,at):null;note(r&&r.words?r.words+'.':'Nowhere to throw it.');break;}   /* (In both hands 7.206) Shift+G: the gun in his hands */
   if(u.carry&&sim.playerThrowThing){const at=aimPoint(14),r=at?sim.playerThrowThing(u,at):null;note(r&&r.words?r.words+'.':'Nowhere to throw it.');break;}
   {const at=aimPoint(25);if(!at||Math.hypot(at.x-u.x,at.y-u.y)>32){note('Too far to throw.');break;}note(sim.playerThrow(u,at)?'Grenade!':'No grenade, or no throw from here.');break;}
   case'KeyL':{
@@ -601,7 +632,8 @@ let LAMPKEY: any=null;
 function lampUp(){const q=LAMPKEY;LAMPKEY=null;if(q&&q.on&&man&&man.lampSet&&man.lampSet.on&&performance.now()-q.t>350&&sim.playerLamp)sim.playerLamp(man,'off');}
 addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='KeyE')eUsed=false;
  if(LAMPKEY&&e.code===LAMPKEY.code)lampUp();
- if(CTRL[e.code]&&RAISE)RAISE.release(CTRL[e.code],performance.now()/1000);
+ if(CTRL[e.code]&&RAISE){RAISE.release(CTRL[e.code],performance.now()/1000);const h=HPG();if(h)h.ctrl(man,RAISE,e.timeStamp);}
+ {const h=HPG();if(h)h.key(man,e,false);}
  if(e.code==='KeyV'&&VC.down){VC.down=false;if(!VC.used&&POV.control&&man){e.preventDefault();e.stopImmediatePropagation();vAlone(man);}}},true);
 addEventListener('blur',()=>{keys.clear();lampUp();dropButtons();VC.down=false;if(RAISE)RAISE.lift();});
 /* (To hand) CTRL held as a hand, and W to walk: that is the browser's own key to close the tab, and a page cannot refuse it.
@@ -611,24 +643,74 @@ addEventListener('beforeunload',(e: any)=>{if(RAISE&&POV.control&&OWN.slot==='ha
    weapon slung, each hand its own. His primary, his secondary: that gun, by his hands' own act (hands.ts), or one V took out
    back in his kit; what was asked for and could not be done says why, and what he holds stays as it is. A grenade: any, or of
    one kind. His ear protection: ears-ui.ts. */
+/* (Small things in the hand) what his hands are at, or on their way to: 'hands', or a gun by its slot */
+const bound=(u: any)=>OWN.home?OWN.slot:OWN.slot==='hands'?'hands':u.hands&&u.hands.act==='switch'?u.hands.to:u.activeSlot==='secondary'?'secondary':'primary';
+/* a key that waits, and which buttons were down as it was pressed (keyHeld: those, while a key that waited is tried again) */
+let keyHeld=-1;
+function later(item: string){OWN.next=item;OWN.held=keyHeld>=0?keyHeld:btns&3;}
+/* a gun asked for: from then on the mouse's buttons are the gun's, and his hands hear no more of them */
+const gunNext=()=>OWN.next==='primary'||OWN.next==='secondary';
+/* the acts that end with his gun in his hands; and those he is at with a big thing in his arms, or about to have it there */
+const RAISES=new Set(['switch','put','throw','rimSet','regrip','unsling','draw','tube','bring']),arms=(u: any)=>!!u.hands&&(u.carry?u.hands.act!=='throw':u.hands.act==='lift'||u.hands.act==='lift2'||u.hands.act==='rim');
+/* (Small things in the hand) WHAT HIS HANDS ARE IN THE MIDDLE OF, LEFT OFF for a gun or for his hands themselves: a crate on its way up or down, and a magazine change when it
+   is another gun he wants (hands.ts handsLeave). It was his own gun he had let go of to lift it: he takes it up again */
+/* neither of his guns in his hands, on his way from one to the other or back to one (hands.ts handsBetween): what he is at can be left off for another key at no cost */
+const idle=(u: any)=>!!(u.hands&&sim.handsBetween&&sim.handsBetween(u));
 function toHand(u: any,item: string,shift: any){
+ const gun=item==='primary'||item==='secondary',h=u.hands;let k=-1;
+ if(h&&sim.handsLeave&&(gun||item==='hands')&&(arms(u)||(h.act==='reload'||h.act==='switch'||idle(u))&&OWN.slot!=='kit'&&item!==bound(u)))k=sim.handsLeave(u);
+ if(k>=0&&!u.carry&&OWN.slot===item){OWN.next=null;if(gun)sim.handsGate(u);}
+ else if(k>=0&&item==='hands'&&OWN.home&&sim.handPlayStay&&sim.handPlayStay(u)){OWN.home=false;OWN.next=null;OWN.was=u.activeSlot==='secondary'?'secondary':'primary';OWN.slot='hands';note('His hands.');}
+ else keyed(u,item,shift);
+ if(k>0&&u.hands)sim.handsRise(u,k);
+}
+function keyed(u: any,item: string,shift: any){
+ OWN.gun=null;
  if(item==='ears'){const E=(window as any).CinderEarsUI,r=E&&E.act?E.act(u,shift):null;note(typeof r==='string'?r:'Nothing for his ears.',2600);return;}
  /* (By their own light 7.422) his light (lamp-kit.ts): on or out at once; the key held and let go again, only while it was held */
  if(item==='light'){const r=sim.playerLamp?sim.playerLamp(u,shift?'next':'toggle'):null;note(r?r.words+'.':'No lamps here.',2200);if(LAMPKEY)LAMPKEY.on=!shift&&!!(r&&r.ok&&u.lampSet&&u.lampSet.on);return;}
- if(u.carry){note('His hands are full.');return;}
+ /* (Small things in the hand) HIS ARM BACK TO THROW, and another thing asked for: he thinks better of it and keeps what he has (his hands' key does only that). On its
+    way forward already: a gun waits until it has gone. A gun he was about to throw is in his hands as before */
+ if(u.throwing&&u.throwing.own&&u.throwing.own.freed==null){
+  const h=HPG(),r=!u.throwing.released&&h&&h.down?h.down(u):null;
+  if(r==='gun'){gunBack(u,item==='hands'?null:item);return;}
+  if(r===true&&item==='hands')return;
+  if(r!==true){if(item==='primary'||item==='secondary'||r==='soon'&&item==='hands')later(item);return;}
+ }
+ /* (Small things in the hand) A BIG THING IN BOTH HIS ARMS, and a gun or his hands asked for: he lets it fall, as a click has him do, and the gun comes up. While he is
+    throwing it the key waits */
+ if(u.carry){
+  if(item!=='hands'&&item!=='primary'&&item!=='secondary'||!sim.playerLetFall){note('His hands are full.');return;}
+  if(u.hands){later(item);return;}
+  const r=sim.playerLetFall(u);note(r.ok?r.words+'.':'His hands are full.');if(!r.ok||u.carry||item==='hands'&&OWN.slot==='hands')return;
+  if(OWN.slot===item&&sim.handsGate){OWN.next=null;sim.handsGate(u);return;}   // (his own gun, on its sling since he took the thing up)
+ }
+ /* (Small things in the hand) THE LAST KEY WINS. While his hands are at something a key waits, in place of any that waited before it; the key of what they are
+    already on their way to, and nothing waits. His hands' key again: the gun he had */
+ if(sim.handsFree&&OWN.slot!=='kit'&&(item==='hands'||item==='primary'||item==='secondary')){
+  const at=bound(u);if(item==='hands'&&(OWN.next||at)==='hands'){item=OWN.was==='secondary'?'secondary':'primary';if(gunLost(u,item)&&!gunLost(u,item==='primary'?'secondary':'primary'))item=item==='primary'?'secondary':'primary';}
+  if(item===at&&(OWN.next||OWN.home||u.hands&&RAISES.has(u.hands.act))){OWN.next=null;return;}
+ }
  if(item==='hands'){
-  if(OWN.slot==='hands')return;
+  if(OWN.slot==='hands'){toHand(u,OWN.was==='secondary'?'secondary':'primary',false);return;}   // again: the gun he had
   if(!sim.handsOwn){note('His hands are not his own here.');return;}
-  OWN.slot='hands';sim.handsOwn(u);note('His hands: the left button his left, the right his right, CTRL the other one (tapped, it stays up). Let go, a hand opens. The wheel: nearer or further.',5200);return;}
+  /* (Small things in the hand) his gun is let go of, not gone: it hangs on its sling or goes into its holster, each hand his as it comes off it */
+  if(sim.handsFree&&(OWN.home||u.hands&&u.hands.act!=='radio')){OWN.next='hands';return;}
+  if(!handsFrom(u)){OWN.next='hands';return;}
+  note(HPG()?((CinderSim.Simulation as any).gripsModel.stats.holds<3?'His hands: click to take, hold to move it, flick up to throw.':'His hands.'):'His hands: the left button his left, the right his right, CTRL the other one (tapped, it stays up). Let go, a hand opens. The wheel: nearer or further.',6200);return;}
  if(item==='primary'||item==='secondary'){
-  if(gunBack(u))return;
-  if(item==='primary'&&OWN.slot==='primary'&&u.activeSlot!=='secondary'){sightKey(u);return;}
+  if(gunBack(u,item))return;
+  if(gunLost(u,item)){note('His '+(item==='primary'?'weapon':'pistol')+' is not on him.');return;}
+  if(item==='primary'&&OWN.slot==='primary'&&u.activeSlot!=='secondary'&&!OWN.home){sightKey(u);return;}
   const his=item==='primary'?'primary':'secondary';
-  if(u.activeSlot===item||item==='primary'&&!u.activeSlot){if(OWN.slot==='hands')ownHandsAway(u);const was=OWN.slot;OWN.slot=item;note(was===item?'His '+his+' is in his hands.':'His '+his+'.');return;}
-  if(!(item==='primary'?u.primaryWeapon:u.sidearm)&&!(item==='secondary'&&u.sidearm==null)){note('He has no '+his+'.');return;}
+  if((OWN.slot==='hands'||OWN.home)&&toGun(u,item))return;
+  if(!(u.hands&&u.hands.act==='switch')&&(u.activeSlot===item||item==='primary'&&!u.activeSlot)){if(OWN.slot==='hands')ownHandsAway(u);const was=OWN.slot;OWN.slot=item;OWN.next=null;if(sim.handsGate)sim.handsGate(u);note(was===item?'His '+his+' is in his hands.':'His '+his+'.');return;}
+  /* (his rifle is the gun he has out until the change is made: it was "no primary" to a key that thought better of it) */
+  if(!(item==='primary'?u.activeSlot==='secondary'?u.primaryWeapon:u.weapon:u.sidearm)&&!(item==='secondary'&&u.sidearm==null)){note('He has no '+his+'.');return;}
   if(OWN.slot==='hands')ownHandsAway(u);
-  if(!sim.switchWeapon||!sim.switchWeapon(u,item)){OWN.slot=u.activeSlot==='secondary'?'secondary':'primary';note(u.hands?'His hands are busy.':'He has no '+his+' to hand.');return;}
-  OWN.slot=item;if(!handsOn())C.swap=1;C.swapFrom=C.key;note('His '+his+'.');return;}
+  const q=u.hands,back=q&&q.act==='switch'&&q.to!==item&&u.activeSlot===item?gunRun(u):null;   // (the change he is at given up)
+  if(!sim.switchWeapon||!sim.switchWeapon(u,item)){if(sim.handsFree&&u.hands&&OWN.slot!=='kit'){later(item);return;}OWN.slot=u.activeSlot==='secondary'?'secondary':'primary';note(u.hands?'His hands are busy.':'He has no '+his+' to hand.');return;}
+  OWN.slot=item;OWN.next=null;if(!handsOn())C.swap=1;C.swapFrom=C.key;note('His '+his+'.');if(back)wayBack(u,back);return;}
  const kind=item==='grenade'?null:item;
  if(sim.initGrenades)sim.initGrenades(u);
  const L=u.grenadeLoad||{},n=kind?L[kind]|0:Object.keys(L).reduce((a: number,k: string)=>a+(L[k]|0),0);
@@ -636,6 +718,190 @@ function toHand(u: any,item: string,shift: any){
  if(!(n>0)){note('He has no '+name+'.');return;}
  if(OWN.slot==='hands')ownHandsAway(u);
  OWN.slot='kit';OWN.kind=kind;note('A '+name+' in his hand: the left button throws it where he looks.');
+}
+/* (Small things in the hand) HIS HANDS AND HIS GUN, FROM ONE TO THE OTHER. The act is the battle's, by his skill and his arms (hands.ts handsFree, handsGun), and his
+   hands go as it has them (hand-play.ts handPlayFree, handPlayHome). A key is pressed once, whatever his hands are about: done when they can.
+     to his hands  he lets go of the gun: a rifle hangs, a pistol goes into its holster. false: not now
+     to a gun      what he holds he lets go of, and takes it up. From the key on, the mouse and its buttons are the gun's: held, the trigger fires as
+                   soon as it is up, and the sights come up with it. false: as it was done before (no hands of this kind here) */
+const gunLost=(u: any,slot: string)=>!!(sim.handsLost&&sim.handsLost(u,slot));
+/* where his hands were in the last picture, whatever had them (world), or null */
+function drawnHands(u: any){
+ const HM=(window as any).CinderHandMesh,L=HM&&HM.at&&HM.at(u,'L'),R=HM&&HM.at&&HM.at(u,'R'),e=C&&C.eye,near=(q: any)=>!!(q&&q.h&&e&&Math.hypot(q.h[0]-e[0],q.h[1]-e[1],q.h[2]-e[2])<1.3);
+ return near(L)&&near(R)?{L:L.h,R:R.h}:null;
+}
+function handsFrom(u: any){
+ const T=sim.handsFree?sim.handsFree(u):0,at=T>0?onGun():drawnHands(u);if(T<0)return false;
+ OWN.was=u.activeSlot==='secondary'?'secondary':'primary';OWN.slot='hands';OWN.home=false;OWN.next=null;sim.handsOwn(u);
+ if(HPG()&&sim.handPlayFree){sim.handsView(u,{x:C.cam.x,y:C.cam.y,z:C.cam.z,yaw:C.cam.yaw,pitch:C.cam.pitch});sim.handPlayFree(u,at,T);}
+ return true;
+}
+/* the mouse's buttons are the gun's from here on. One that was down when the key was pressed was a hand's: it is no trigger until it is let go and pressed again */
+function triggers(item: string){
+ swallow|=btns&(keyHeld>=0?keyHeld:3);OWN.slot=item;OWN.next=null;if(RAISE)RAISE.clear();setButtons(false,false);if(btns&~swallow&3)setButtons(!!(btns&1)&&!(swallow&1),!!(btns&2)&&!(swallow&2));
+}
+function toGun(u: any,item: string){
+ const h=(window as any).CinderHandPage;if(!sim.handPlayHome||!u.ownHands||!u.ownHands.play||VC.gun||!h||!h.on)return false;
+ if(OWN.home?OWN.slot!==item:u.hands&&u.hands.act!=='radio'){later(item);return true;}
+ if(OWN.home)return true;
+ if(!(item==='primary'?u.activeSlot==='secondary'?u.primaryWeapon:u.weapon:u.sidearm||u.activeSlot==='secondary')){note('He has no '+item+'.');return true;}
+ const T=sim.handPlayHome(u,item);if(T<0){later(item);return true;}
+ triggers(item);
+ if(T>0)OWN.home=true;else{ownHandsAway(u);OWN.slot=item;}
+ note('His '+item+'.');return true;
+}
+/* where each hand is on the gun as it is drawn (world): his right at its grip, his left at its fore-end, or on a pistol under his right */
+function onGun(f?: any){
+ const w=f||C&&C.wf,S: any=C&&C.spec;if(!w||!S)return null;const px=S.fam==='pistolX',g=px?[S.gx-.01,0,S.gz-.035]:S.grip||[-.04,0,-.12],p=px||S.cls==='pistol'?[g[0]+.01,g[1]-.03,g[2]]:S.fore||[.2,0,-.1];
+ const at=(q: number[])=>[w.O[0]+w.F[0]*q[0]+w.R[0]*q[1]+w.U[0]*q[2],w.O[1]+w.F[1]*q[0]+w.R[1]*q[1]+w.U[1]*q[2],w.O[2]+w.F[2]*q[0]+w.R[2]*q[1]+w.U[2]*q[2]];
+ return{R:at(px?g:[g[0]+.005,g[1],g[2]+.035]),L:at(p),g:px?g:[g[0]+.005,g[1],g[2]+.035],f:p};
+}
+/* each picture: a key that waited, and his hands given back once the gun is in them (or the act was cut short: the battle has him take it up) */
+function ownTurn(u: any){
+ if(OWN.home){const P=u.ownHands&&u.ownHands.play,K=P&&P.home;if(!K||u.hands!==K.h){const w=OWN.next,s=OWN.slot;ownHandsAway(u);OWN.slot=s;OWN.next=w;}}
+ const Y=u.throwing,back=Y&&Y.own&&Y.own.freed==null&&Y.own.wait&&sim.time-Y.t0>Y.W.tWind-.03;   // (his arm back to throw, and held there)
+ /* a magazine going into the gun he is changing to, and another key waiting from before it was begun: that key has it now, as it has when it is pressed while he loads */
+ const Q=u.hands,load=!!(Q&&Q.act==='switch'&&Q.rl&&!Q.seated&&Q.i>Q.commit&&OWN.next!==OWN.slot&&(OWN.next==='hands'||OWN.next==='primary'||OWN.next==='secondary'));
+ const turn=!!OWN.next&&OWN.slot!=='kit'&&OWN.next!==bound(u)&&idle(u);
+ if(OWN.next&&(turn||!OWN.home&&(back||load||!(u.hands&&u.hands.act!=='radio')))){const q=OWN.next;keyHeld=OWN.held;OWN.next=null;toHand(u,q,false);keyHeld=-1;}
+ /* his gun to be thrown, asked for before it was in his hands: now it is (the key let go meanwhile: straight through) */
+ if(OWN.gun&&!OWN.next&&!OWN.home&&!u.hands&&!u.throwing){const q=OWN.gun;OWN.gun=null;if(gunThrown(u,q.side)&&!keys.has('KeyG')){const h=(window as any).CinderHandPage;if(h)h.throwNow(u,performance.now());}}
+}
+/* (Small things in the hand) the gun in his hands, or the one V took out, thrown at what he looks at. -> whether he is throwing it */
+function gunThrown(u: any,side: any){
+ const h=(window as any).CinderHandPage,G=u.ownHands,g=heldGun(u);if(!h||!h.on||u.carry)return false;
+ if(!g)sim.handsView(u,{x:C.cam.x,y:C.cam.y,z:C.cam.z,yaw:C.cam.yaw,pitch:C.cam.pitch});
+ const r=g?h.throwAt(u,G.L.t===g&&G.R.t===g?'both':G.L.t===g?'L':'R',g):h.throwGun(u,side,gunPose());
+ if(r===true){VC.gun=null;VC.keep.L=VC.keep.R=null;OWN.slot='hands';return true;}
+ note(r||'Nothing in his hands to throw.');return false;
+}
+/* HIS GUN AS HE SEES IT GO (hands.ts gunWay: how far of the way, and to where). Its grip goes from where it is held to where it hangs before him or sits in its
+   holster (hand-play.ts siteAt: a place on his body, which bends with him), and the rest of it turns about its grip as it goes, the least way round:
+       n sin a = 1/2 (F x F' + R x R' + U x U')      n the line it turns about, a by how much; the picture has it turned by s a
+   (three lines of it, before and after). Which way it lies there is what others see it do (ragdoll.ts place): ahead, right and up of his body. */
+const HUNG: any={hang:[.25,-.35,-.9],holster:[.15,.05,-1],back:[-.25,-.2,.95]},AT: any={hang:[.1,.04,-.6],holster:[-.03,.22,-.9],back:[-.1,.05,.1]};
+/* a place on his body that hands.ts names, from his eye as he stands (ahead, right, up): hand-play.ts siteAt for a man whose hands are not his own, by the same table and his own height, so that
+   the rifle on its sling is in one place whoever has his hands (it hopped 3 cm at the key) */
+function siteOf(u: any,n: string,or: number[]){const T=(CinderSim.Simulation as any).handsSites,s=T&&T[n],b=s&&bodyOf(u),k=(b&&b.seg&&b.seg.eye||1.637)/1.637;return s?[(s[0]-.06)*k,-s[1]*k,(s[2]-1.637)*k]:or;}
+/* where its grip is there, and which way its barrel points (the world's) */
+function hungAt(u: any,to: string,e: number[],f: number,tube?: boolean){
+ const P=u.ownHands&&u.ownHands.play,HM=(CinderSim.Simulation as any).handPlayModel,nm=to==='holster'?(C.hp&&C.hp.hs||'holsterLeg'):to==='back'&&tube?'tubeBack':to,q=P&&P.E1&&HM&&HM.siteAt?HM.siteAt(P,nm):null;
+ const y=q?P.E1.yaw:f,p=q||siteOf(u,nm,AT[to]),c=Math.cos(y),n=Math.sin(y),b=Math.cos(f),k=Math.sin(f),d=HUNG[to],l=Math.hypot(d[0],d[1],d[2]),at=[e[0]+c*p[0]-n*p[1],e[1]+n*p[0]+c*p[1],e[2]+p[2]],F=[(b*d[0]-k*d[1])/l,(k*d[0]+b*d[1])/l,d[2]/l];
+ /* and lying over, its muzzle on the ground, when he is down so low that there is no more room under it (ragdoll.ts stoopPose) */
+ if(to==='hang'){const low=Math.max(0,(at[2]-sim.heightAt(at[0],at[1])-.03)/.6);if(-F[2]>low){const w=Math.sqrt(Math.max(0,1-low*low))/(Math.hypot(F[0],F[1])||1e-6);F[0]*=w;F[1]*=w;F[2]=-low;}}
+ return{at,F};
+}
+/* where his own hands had the gun that is his again (gunBack), as he stands now (world) */
+function hadAt(e: number[],f: number){
+ const q=OWN.from,c=Math.cos(f),n=Math.sin(f),w=(v: number[])=>[c*v[0]-n*v[1],n*v[0]+c*v[1],v[2]],o=w(q.O);return{O:[e[0]+o[0],e[1]+o[1],e[2]+o[2]],F:w(q.F),R:w(q.R),U:w(q.U)};
+}
+/* A MAGAZINE CHANGE LEFT OFF, for his other gun or for his hands, finds the gun canted and drawn in to him, its well toward his left hand. How it is held is worked out anew every picture, and
+   the next had it straight again, 10 cm off. It comes back from where it was: d the way (his eye's own axes V), n and a the turn, the same three lines of gunGone's, each less by the least
+   jerk's share of the time a pair of hands needs for it. key: this gun, and whether it is at its magazine; e: his eye */
+function heldOn(fr: any,key: string,e: number[],V: number[][],dt: number){
+ const D=(a: any,z: any)=>a[0]*z[0]+a[1]*z[1]+a[2]*z[2],in_=(a: any)=>[D(a,V[0]),D(a,V[1]),D(a,V[2])],out=(a: any)=>[0,1,2].map(i=>V[0][i]*a[0]+V[1][i]*a[1]+V[2][i]*a[2]),X=(a: any,z: any)=>[a[1]*z[2]-a[2]*z[1],a[2]*z[0]-a[0]*z[2],a[0]*z[1]-a[1]*z[0]];
+ const H=C.heldWas,o=in_([fr.O[0]-e[0],fr.O[1]-e[1],fr.O[2]-e[2]]);let r=fr;
+ if(H&&H.key!==key&&H.key.replace('*','')===key.replace('*','')&&dt<.1){
+  const d=[H.O[0]-o[0],H.O[1]-o[1],H.O[2]-o[2]],F=in_(fr.F),R=in_(fr.R),U=in_(fr.U),v=[X(F,H.F),X(R,H.R),X(U,H.U)],w=[0,1,2].map(i=>.5*(v[0][i]+v[1][i]+v[2][i])),sn=Math.hypot(w[0],w[1],w[2]),a=Math.atan2(sn,(D(F,H.F)+D(R,H.R)+D(U,H.U)-1)/2),l=Math.hypot(d[0],d[1],d[2]);
+  C.swing=l>.02||a>.05?{d,n:sn>1e-6?[w[0]/sn,w[1]/sn,w[2]/sn]:[0,0,1],a,t:0,T:Math.max(.16,1.875*l/3,Math.sqrt(5.774*l/30),1.875*a/6)}:null;
+ }
+ const W=C.swing;
+ if(W){
+  W.t+=dt;const x=Math.min(1,W.t/W.T),s=1-x*x*x*(10-15*x+6*x*x);
+  if(x>=1)C.swing=null;else{
+   const N=out(W.n),d=out(W.d),ca=Math.cos(W.a*s),sa=Math.sin(W.a*s),turn=(z: any)=>{const m=X(N,z),t=D(N,z)*(1-ca);return[z[0]*ca+m[0]*sa+N[0]*t,z[1]*ca+m[1]*sa+N[1]*t,z[2]*ca+m[2]*sa+N[2]*t];};
+   r={O:[fr.O[0]+d[0]*s,fr.O[1]+d[1]*s,fr.O[2]+d[2]*s],F:turn(fr.F),R:turn(fr.R),U:turn(fr.U)};
+  }
+ }
+ C.heldWas={key,O:in_([r.O[0]-e[0],r.O[1]-e[1],r.O[2]-e[2]]),F:in_(r.F),R:in_(r.R),U:in_(r.U)};return r;
+}
+function gunGone(u: any,fr: any,W: any,e: number[],f: number){
+ const s=W.s;if(!(s>0)||W.to==='own'&&!OWN.from)return fr;
+ const Y=W.to==='own'?hadAt(e,f):null,Z=Y?{at:onGun(Y)!.R,F:Y.F}:hungAt(u,W.to,e,f,W.tube),to=Z.at,F1=Z.F,b=Math.cos(f),k=Math.sin(f);
+ const ul=Math.sqrt(Math.max(1e-9,1-F1[2]*F1[2])),U1=Y?Y.U:[-F1[2]*F1[0]/ul,-F1[2]*F1[1]/ul,(1-F1[2]*F1[2])/ul],X=(a: any,z: any)=>[a[1]*z[2]-a[2]*z[1],a[2]*z[0]-a[0]*z[2],a[0]*z[1]-a[1]*z[0]],R1=Y?Y.R:X(U1,F1),D=(a: any,z: any)=>a[0]*z[0]+a[1]*z[1]+a[2]*z[2];
+ const v=[X(fr.F,F1),X(fr.R,R1),X(fr.U,U1)],w=[0,1,2].map(i=>.5*(v[0][i]+v[1][i]+v[2][i])),sn=Math.hypot(w[0],w[1],w[2]),cs=(D(fr.F,F1)+D(fr.R,R1)+D(fr.U,U1)-1)/2,a=Math.atan2(sn,cs)*s,N=sn>1e-6?[w[0]/sn,w[1]/sn,w[2]/sn]:[0,0,1],ca=Math.cos(a),sa=Math.sin(a);
+ const turn=(z: any)=>{const m=X(N,z),t=D(N,z)*(1-ca);return[z[0]*ca+m[0]*sa+N[0]*t,z[1]*ca+m[1]*sa+N[1]*t,z[2]*ca+m[2]*sa+N[2]*t];};
+ const g=onGun(fr)!,F=turn(fr.F),R=turn(fr.R),U=turn(fr.U),bow=Y?0:.2*s*(1-s),G=[g.R[0]+(to[0]-g.R[0])*s+b*bow,g.R[1]+(to[1]-g.R[1])*s+k*bow,g.R[2]+(to[2]-g.R[2])*s],h=g.g;
+ /* to his back it goes by way of the place over his shoulder (hands.ts 'over'), where it is half way */
+ if(W.to==='back'){const P=u.ownHands&&u.ownHands.play,HM=(CinderSim.Simulation as any).handPlayModel,q=P&&P.E1&&HM&&HM.siteAt&&HM.siteAt(P,'over')||[.02,.12,.14],y=P&&P.E1?P.E1.yaw:f,c=Math.cos(y),n=Math.sin(y),o=[e[0]+c*q[0]-n*(q[1]+.12),e[1]+n*q[0]+c*(q[1]+.12),e[2]+q[2]],m=4*s*(1-s);
+  for(let i=0;i<3;i++)G[i]=g.R[i]+(to[i]-g.R[i])*s+m*(o[i]-(g.R[i]+to[i])/2);}
+ return{O:[G[0]-F[0]*h[0]-R[0]*h[1]-U[0]*h[2],G[1]-F[1]*h[0]-R[1]*h[1]-U[1]*h[2],G[2]-F[2]*h[0]-R[2]*h[1]-U[2]*h[2]],F,R,U};
+}
+/* HIS HANDS AS HE CHANGES ONE GUN FOR THE OTHER: each where the battle's own strokes have it (hands.ts trackOf, handAt), on its way from the one to his side, his holster,
+   his sling and the other. The names they go between are places on his gun as it is drawn this moment, on the one that hangs, or on his body. -> at: where each is; L: his
+   left is on the gun that comes up. (They vanished when a key was pressed, and stood on the other gun again) */
+const ON_GUN=new Set(['grip','eye','compress','guard']);let handsWere: any=null;
+/* ON SOMETHING BIG (handle.ts): what he lifts, bears, sets down or throws from both arms. The places the battle names for that are all on the thing itself, where any man's hand holds it
+   (gl-world.ts thingHold), as it is drawn this moment, and the hand goes with it from the grip to the setting down. For the others nothing said where it was, and it came up by itself with his
+   hands in the air */
+const ON_BIG=new Set(['ground','carry','carryL','hangT','hangTL','shoulderT']);let bigWas: any=null;
+function bigAt(u: any,X: string,n: string,f: number){
+ const h=u.hands,a=h&&h.arg,two=n==='hangTL';let t=two?u.carry2&&u.carry2.t||h&&h.act==='lift2'&&a&&a.thing:h&&h.act!=='lift2'&&a&&a.thing||u.carry&&u.carry.t;
+ if(!two){if(t)bigWas={h,t};else if(h&&bigWas&&bigWas.h===h)t=bigWas.t;}   // (set down, it is no longer his: his hands come off it all the same)
+ if(!t){const i=a&&a.item;return i&&i.x!=null?{t:null,at:[i.x,i.y,sim.heightAt(i.x,i.y)+.04]}:null;}
+ const w=(GL as any).thingHold(t,X,u.x,u.y,f)||(two?(GL as any).thingHold(t,'R',u.x,u.y,f):null);return w?{t,at:[w.x,w.y,w.z]}:null;
+}
+/* what an act reaches for off his own body, and is not a thing he lifts: another man's hand, pouch or wound, a door's handle */
+const OFF_HIM=(n: any)=>typeof n==='string'&&(n.startsWith('body:')||n.startsWith('door:'));
+/* how far a man comes after a place his arm is s metres short of: all of it, up to as far as he bends to a thing (.5 m), and not at all once it is plainly gone (.25 m past that): he does not
+   follow a mate who has got up and walked away, nor a crate that has been blown out of his hands */
+const comes=(s: number)=>s>0?Math.min(s,.5)*(1-clamp((s-.5)/.25,0,1)):0;
+function actHands(u: any,W: any,is: any,e: number[],f: number){
+ const HP=C.hp,x=HP&&u.hands&&u.hands.steps[HP.i],S2=(CinderSim.Simulation as any);if(!HP||HP.act==='reload'||!x&&HP.act!=='carry'){handsWere=null;return null;}
+ const Z=W?hungAt(u,'hang',e,f):null,h=W?hungAt(u,'holster',e,f).at:null,at: any={L:null,R:null},big: any={L:null,R:null},G=OWN.slot==='hands'?u.ownHands:null,V=G&&S2.gripsModel?S2.gripsModel.viewOf(sim,u,G):null;
+ /* HE GOES DOWN TO IT AS FAR AS HIS ARMS ARE SHORT OF IT. Bent or knelt as the act has him (the battle's stoop), his shoulders can still be out of reach of what lies at his feet: from the
+    shoulder S to the hand's place G his arm is short by |G - S| - L, and by so much along G - S he comes nearer, his eyes with him (the mean of his two arms): as far as each hand has got to
+    its place, and back as it leaves it. In his body's axes, from where his eye would be without */
+ const b=bodyOf(u),sg=b&&b.seg,L=(sg&&sg.upperArm||.326)+(sg&&sg.forearm||.256)+.04,cy=Math.cos(f),sy=Math.sin(f),lw=C.low,dn=[0,0,0];let hands=0;
+ for(const X of ['L','R']){
+  /* his hands his own till now: from where they are, and back there, as he is bent */
+  const g=G&&(X==='L'?G.L:G.R).p,q=g&&V?[g[0]+e[0]-V.x,g[1]+e[1]-V.y,g[2]+e[2]-V.z]:is&&is[X],k=X==='L'?.29:0,P: any={};if(q){P.grip=P.eye=P.compress=P.guard=q;if(g)P.side=P.sideL=q;}   // (sideL: the left one's own name for it, hands.ts handN)
+  if(Z)P.hang=[Z.at[0]+Z.F[0]*k,Z.at[1]+Z.F[1]*k,Z.at[2]+Z.F[2]*k];if(X==='R'&&h)P.holsterLeg=P.holsterBelt=h;
+  /* a hand's way is the sum of its strokes from where the act found it (hands.ts handsTrackAt), so the places on the thing have to be known in every step of the act: with the thing
+     down and his hand on its way to his rifle they were not, their strokes fell out of the sum, and he was off by all of it (40 cm in one picture, and then a hand beside the gun) */
+  const pr=HP[X],a=Array.isArray(pr)?pr[0]:null,b=Array.isArray(pr)?pr[1]:null,on=ON_BIG.has(a),to=ON_BIG.has(b),mo=HP.mo&&HP.mo[X],S=shoulderAt(u,X==='R'?1:-1);
+  /* he comes after w, his hand's place (from: it is on it now; to: it is going there); and as far as his arm reaches toward it from where his shoulder is now, and so much over: an arm is as
+     long as it is (they went seven metres after a wounded man who had got up) */
+  const go=(w: number[],from: boolean,to: boolean)=>{const v=[w[0]-S[0]+cy*lw[0]-sy*lw[1],w[1]-S[1]+sy*lw[0]+cy*lw[1],w[2]-S[2]+lw[2]],D=Math.hypot(v[0],v[1],v[2]),k=comes(D-L)/(D||1)*(from&&to?1:to?HP.s:1-HP.s);hands++;dn[0]+=(cy*v[0]+sy*v[1])*k;dn[1]+=(cy*v[1]-sy*v[0])*k;dn[2]+=v[2]*k;};
+  const reach=(w: number[],over: number)=>{const v=[w[0]-S[0],w[1]-S[1],w[2]-S[2]],D=Math.hypot(v[0],v[1],v[2]);return D>L+over?[S[0]+v[0]*(L+over)/D,S[1]+v[1]*(L+over)/D,S[2]+v[2]*(L+over)/D]:w;};
+  if(on||to||mo&&mo.some((r: any)=>ON_BIG.has(r.start)||r.strokes.some((s: any)=>ON_BIG.has(s.a)||ON_BIG.has(s.b)))){const w=bigAt(u,X,on?a:to?b:'ground',f);if(w){const p=reach(w.at,.15);for(const n of ON_BIG)P[n]=p;if(on||to){if(w.t&&(on&&to||(to?HP.s>.3:HP.s<.6)))big[X]={t:w.t,open:!(on&&to)};go(w.at,on,to);}}}
+  if(mo&&(GL as any).handSite)for(const r of mo)for(const n of[r.start,...r.strokes.flatMap((s: any)=>[s.a,s.b])])if(OFF_HIM(n)&&!P[n]){const w=(GL as any).handSite(n,X,u.x,u.y,f,HP);if(!w)continue;P[n]=reach(w,.03);if(n===a||n===b)go(w,n===a,n===b);}
+  at[X]=(HP.mo?handAt(u,HP,X,P):P[b]||bodyAt(u,b,null))||(handsWere&&handsWere[X]);
+ }
+ if(hands)C.lowT=[dn[0]/hands,dn[1]/hands,dn[2]/hands];
+ handsWere=at;return{at,big,L:!!(W&&W.up&&x&&(x.L==='gun'||Array.isArray(x.L)&&x.L.every((n: any)=>ON_GUN.has(n))))};
+}
+/* HOW FAR UP IT IS WHEN HIS LEFT MEETS IT. Halfway up, a rifle's fore-end comes past at 3 to 4 m/s: a hand that has a third of a metre to go out for it, and then turn back with it, cannot, and
+   his came late and hopped on. The first share of its way up that his hand can be at, going as it goes, with an arm's 45 m/s2 at the most; or the one that asks the least. A cubic from a hand
+   going v0, d off its place, to that place going v1 in T s pulls hardest at its two ends: 6 d / T^2 - (4 v0 + 2 v1) / T, and 6 d / T^2 - (2 v0 + 4 v1) / T */
+function meetOf(u: any,M: any,way: (t: number)=>number[],now: number){
+ const X=u.ownHands&&u.ownHands.L;let best=.55,ask=1e9;if(!X||!X.p)return best;
+ for(const s of[.55,.65,.75,.85,.95]){
+  const t=M.R+s*(M.up-M.R),T=t-now;if(T<.05)continue;const p=way(t),z=way(t+.01);let a=0,b=0;
+  for(let i=0;i<3;i++){const d=6*(p[i]-X.p[i])/T/T,v0=X.v?X.v[i]:0,v1=(z[i]-p[i])/.01;a+=(d-(4*v0+2*v1)/T)**2;b+=(d-(2*v0+4*v1)/T)**2;}
+  const q=Math.sqrt(Math.max(a,b));if(q<ask){ask=q;best=s;}if(q<=45)break;
+ }
+ return best;
+}
+/* Which of his hands is on it as it goes ('gun'), his own ('own') or where the battle's act has it ('act'), and whether there is a gun to draw; and where his left is to
+   meet its fore-end, told to his hands (hand-play.ts handPlayTo) */
+function gunParts(u: any,W: any,fr: any,e: number[],f: number){
+ const taken=(CinderSim.Simulation as any).handsTaken(u);if(!W){const A=taken&&OWN.slot==='hands'?actHands(u,null,null,e,f):null;return A&&{gun:false,R:A.at.R?'act':'own',L:A.at.L?'act':'own',at:A.at,big:A.big,on:null,hang:false,s:1,k:{L:1,R:1}};}
+ const own=OWN.slot==='hands'&&!taken||OWN.home,M=OWN.home&&u.hands?(CinderSim.Simulation as any).handPlayModel.meets(u.hands):null,now=sim.time||0,gun=W.s<.995||W.to==='hang'||W.to==='own';
+ if(M&&W.up&&M.L>now+.004){
+  /* its fore-end at that moment and a hundredth of a second on, by the rest of the act */
+  const S2=(CinderSim.Simulation as any),A=(t: number)=>{const q=S2.gunWay(sim,u,t);return onGun(gunGone(u,fr,q||{s:0,to:W.to},e,f))!.L;};if(u.hands.meet==null&&M.L<M.up-.001){u.hands.meet=meetOf(u,M,A,now);M.L=M.R+u.hands.meet*(M.up-M.R);}
+  const p=A(M.L),z=A(M.L+.01);sim.handPlayTo(u,p,M.L,[(z[0]-p[0])/.01,(z[1]-p[1])/.01,(z[2]-p[2])/.01]);
+ }
+ /* a gun his own hands had: whichever had it stays on it, and the other comes to it */
+ const had=W.to==='own'?OWN.from:null;
+ const at=onGun(fr),is=onGun(gunGone(u,fr,W,e,f)),G=u.ownHands,A=own?null:actHands(u,W,is,e,f),R=(had?had.right:W.right)?'gun':own?'own':A&&A.at.R?'act':null,L=own?(had&&had.left||M&&now>=M.L?'gun':'own'):A&&A.L?'gun':A&&A.at.L?'act':W.up&&W.s<.45?'gun':null;
+ /* put away and out of sight, it still has his hand on it: at his holster, closed on the grip */
+ const in_=!gun&&(R==='gun'||L==='gun')?{R:R==='gun',L:L==='gun'}:null,pl: any=in_?{R:in_.R?is!.R:A&&A.at.R,L:in_.L?is!.L:A&&A.at.L}:A&&A.at;
+ if(had&&!had.right&&own&&u.hands)sim.handPlayTo(u,at!.R,u.hands.T1,null,true);
+ /* how far each hand is from its place on the gun as it is held, 0 there and 1 a hand's length off: its arm goes from the one way of lying to the other by it (gl-world.ts partElbow) */
+ const far=(sd: 'L'|'R',is1: any)=>{const p=is1==='gun'?is![sd]:is1==='act'?pl[sd]:G&&G[sd].p,q=at![sd];return p?clamp(Math.max(Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2])/.2,W.s/.5),0,1):1;};
+ return{gun,R:in_&&in_.R?'act':R,L:in_&&in_.L?'act':L,at:pl,big:A&&A.big,on:in_,hang:W.to==='hang',s:W.s,k:{L:far('L',L),R:far('R',R)}};
 }
 /* His primary's key again, with it in his hands */
 function sightKey(u: any){
@@ -933,6 +1199,7 @@ const SEAT_NECK={yaw:1.75,up:.85,down:.95};
 function rideOn(u: any){
  const v=(sim.vehicles||[]).find((x: any)=>x.id===u.mounted);
  if(!v)return false;
+ if(u.ownHands){ownHandsAway(u);OWN.slot='primary';}
  RIDE={u,v};
  document.body.classList.remove('pov-control');
  POV.control=false;POV.ctrl=null;C=null;man=null;build=null;lineClose();
@@ -1053,10 +1320,11 @@ function restAhead(u: any){
    with the right, a shot with the left, the right let go before the left, and the sights stayed up for good (and a
    shot pressed while already in the sights was never seen). Anything that takes the pointer away — a cancelled pointer,
    lost capture or lock, the window losing focus or being hidden — lets go of both. */
-function setButtons(l: any,r: any){
+function setButtons(l: any,r: any,stamp?: number){
  if(l&&!mouse.l)mouse.lEdge=true;
  if(!l&&mouse.l&&C)C.semiReady=true;
  mouse.l=l;mouse.r=r;
+ const h=HPG(),his=!gunNext();if(h){const w=h.buttons(man,!!l&&his,!!r&&his,stamp);if(w)note(w,2600);}
 }
 function readButtons(e: any){
  capsFrom(e);
@@ -1074,12 +1342,13 @@ function readButtons(e: any){
  if(line||quick){
   if((b&1)&&!(was&1))swallow|=1;
   if((b&2)&&!(was&2))swallow|=2;
+  {const h=HPG();if(h)h.lift(man);}
   setButtons(false,false);return;
  }
  if(RIDE)return;
- setButtons(!!(b&1)&&!(swallow&1),!!(b&2)&&!(swallow&2));
+ setButtons(!!(b&1)&&!(swallow&1),!!(b&2)&&!(swallow&2),e.timeStamp);
 }
-function dropButtons(){setButtons(false,false);mouse.lEdge=false;btns=0;swallow=0;quick=null;}
+function dropButtons(){const h=HPG();if(h)h.lift(man);setButtons(false,false);mouse.lEdge=false;btns=0;swallow=0;quick=null;}
 function wire(){
  const c: any=canvas();if(!c||c._ctrlWired)return;c._ctrlWired=true;
  c.addEventListener('pointerdown',(e: any)=>{
@@ -1089,7 +1358,7 @@ function wire(){
   if(lent){if(lent.click)lent.click(e.button);return;}
   readButtons(e);
  },true);
- c.addEventListener('pointermove',readButtons,true);
+ c.addEventListener('pointermove',(e: any)=>{const h=document.pointerLockElement===c?HPG():null;if(h)h.move(man,e,mouse);readButtons(e);},true);
  c.addEventListener('pointerup',(e: any)=>{if(!POV.control)return;e.stopImmediatePropagation();readButtons(e);},true);
  c.addEventListener('pointercancel',()=>{if(POV.control)dropButtons();},true);
  c.addEventListener('lostpointercapture',()=>{if(POV.control)dropButtons();},true);
@@ -1100,6 +1369,7 @@ function wire(){
   if(!POV.control)return;e.preventDefault();e.stopImmediatePropagation();
   if(lent){if(lent.wheel)lent.wheel(e.deltaY);return;}
   /* (Each hand) his hands his own: the wheel takes them further out ahead of his eye or nearer, holding or not */
+  {const h=HPG();if(h){h.wheel(man,e);return;}}
   if(OWN.slot==='hands'){OWN.reach=clamp(OWN.reach-e.deltaY*.0005,.22,.72);return;}
   /* (Edge to edge 7.299) the build menu open: the wheel goes down and up its rows, a row a notch (a trackpad's small
      turns added up to one) */
@@ -1113,6 +1383,7 @@ function wire(){
  },{capture:true,passive:false});
  document.addEventListener('mousemove',e=>{
   if(!(POV.control&&C||RIDE)||document.pointerLockElement!==c)return;
+  if(!RIDE&&HPG())return;   // (Small things in the hand) counted already, each at its moment (pointermove)
   mouse.dx+=e.movementX;mouse.dy+=e.movementY;
  });
 }
@@ -1127,11 +1398,12 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){keys.clear
    its palm; a hand that holds goes to that place ahead of his eye, so a turn of his head or body swings what it holds.
    Let go, the hand opens (the thing goes on as it was going) and comes down to his side. */
 function ownHands(u: any){
- if(!sim.handsOwn||!sim.handTo)return;
+ if(!sim.handsOwn||!sim.handWant)return;
  const G=sim.handsOwn(u);
  sim.handsView(u,{x:C.cam.x,y:C.cam.y,z:C.cam.z,yaw:C.cam.yaw,pitch:C.cam.pitch});
  /* (Each hand) juggling (juggle.ts): his hands are the pattern's until it ends */
  if(G.jug)return;
+ if(G.play&&!G.lent&&sim.handPlayLend)sim.handPlayLend(u,VC.gun?'gun':'page');
  /* (Each hand) the gun V put in his hands: while it is in a hand, or within his arm's reach, each button is that hand on
     its own grip; out of reach and in neither, it is a thing on the ground like any other */
  let gun=VC.gun&&sim.things&&sim.things.indexOf(VC.gun)>=0?VC.gun:null;
@@ -1142,12 +1414,12 @@ function ownHands(u: any){
  const up: any=RAISE?RAISE.up(mouse.l,mouse.r):{L:mouse.l,R:mouse.r};
  for(const side of ['L','R']){
   const X=side==='L'?G.L:G.R,sg=side==='L'?-1:1,down=up[side];
-  if(!down){sim.handTo(u,side,{want:false,loc:[.3,sg*.2,-.55]});if(gun&&X.t!==gun)VC.keep[side]=null;continue;}
+  if(!down){sim.handWant(u,side,{want:false,loc:[.3,sg*.2,-.55]});if(gun&&X.t!==gun)VC.keep[side]=null;continue;}
   if(gun){gunHand(u,G,X,side,gun);continue;}
   /* both hands down on nothing yet go a hand's breadth apart; on what his eye meets, the empty one goes to it */
   const loc=[OWN.reach,sg*.1,-.12];
-  if(!X.t&&near)sim.handTo(u,side,{want:true,loc,at3:[near[0]+(G.L.t||G.R.t?0:sg*.04),near[1],near[2]]});
-  else sim.handTo(u,side,{want:true,loc,at3:null});
+  if(!X.t&&near)sim.handWant(u,side,{want:true,loc,at3:[near[0]+(G.L.t||G.R.t?0:sg*.04),near[1],near[2]]});
+  else sim.handWant(u,side,{want:true,loc,at3:null});
  }
 }
 /* (Each hand) One hand of his, its button down, and the gun V put in his hands. Holding it: where it took hold, in his
@@ -1164,26 +1436,27 @@ function gunHand(u: any,G: any,X: any,side: string,gun: any){
    VC.keep[side][0]-=sh;
   }
   const k=VC.keep[side];
-  sim.handTo(u,side,{want:true,loc:[k[0]+sh,k[1],k[2]],at3:null});
+  sim.handWant(u,side,{want:true,loc:[k[0]+sh,k[1],k[2]],at3:null});
   return;
  }
- if(X.t){sim.handTo(u,side,{want:true,at3:null});return;}
+ if(X.t){sim.handWant(u,side,{want:true,at3:null});return;}
  const g=sim.thingGripPoint&&(sim.thingGripPoint(gun,side)||sim.thingGripPoint(gun,'R'));
- sim.handTo(u,side,{want:true,loc:[OWN.reach,(side==='L'?-1:1)*.1,-.12],at3:g||null});
+ sim.handWant(u,side,{want:true,loc:[OWN.reach,(side==='L'?-1:1)*.1,-.12],at3:g||null});
 }
 /* (Each hand) V and a button: the gun he holds out of his kit and into his own hands as itself (grips.ts
    handsTakeWeapon), where it is in his hands as it is drawn (C.wf, from its rear sight: its middle about 8 cm ahead of
    that and 7 cm under, EST), the hand of each button down on its own grip. From then on his hands are his (1). */
+const gunPose=()=>{const f=C.wf;return f?{p:[f.O[0]+f.F[0]*.08-f.U[0]*.07,f.O[1]+f.F[1]*.08-f.U[1]*.07,f.O[2]+f.F[2]*.08-f.U[2]*.07],F:f.F,R:f.R,U:f.U,at:onGun()}:null;};   // (at: where each hand is on it, as it is drawn)
 function vTake(u: any){
  VC.used=true;
  if(!sim.handsTakeWeapon){note('His hands are not his own here.');return;}
  if(u.carry){note('His hands are full.');return;}
  if(u.hands){note('His hands are busy.');return;}
- const f=C.wf,pose=f?{p:[f.O[0]+f.F[0]*.08-f.U[0]*.07,f.O[1]+f.F[1]*.08-f.U[1]*.07,f.O[2]+f.F[2]*.08-f.U[2]*.07],F:f.F,R:f.R,U:f.U}:null;
+ const pose=gunPose();
  sim.handsView(u,{x:C.cam.x,y:C.cam.y,z:C.cam.z,yaw:C.cam.yaw,pitch:C.cam.pitch});
  const t=sim.handsTakeWeapon(u,pose,{L:mouse.l,R:mouse.r});
  if(!t){note('Nothing in his hands to take.');return;}
- const G=u.ownHands,P0=presented(t);
+ const G=u.ownHands,P0=presented(t,G);
  VC.gun=t;VC.reach0=OWN.reach;
  VC.keep.L=G.L.t===t?(P0?P0.L:G.L.loc.slice()):null;VC.keep.R=G.R.t===t?(P0?P0.R:G.R.loc.slice()):null;
  /* and his wrists turn it to the same: its muzzle ahead of his eye and a little down (or the two hands' places and his
@@ -1193,12 +1466,35 @@ function vTake(u: any){
  note('His '+String(t.label||'gun').toLowerCase()+' in his own hands: a button let go, that hand opens; both, and it goes as his hands left it. '+gunKeys()+': back in his kit.',5200);
 }
 /* (Each hand) 2 or 3 with a gun in his own hands: it goes into his kit as his (kit.ts kitTakeNow), his hands let go of
-   it, and he is on it. -> true if it went */
-function gunBack(u: any){
- const g=heldGun(u);
- if(!g||!sim.kitTakeNow||!sim.kitTakeNow(u,g.item))return false;
- ownHandsAway(u);
- OWN.slot=u.activeSlot==='secondary'?'secondary':'primary';
+   it, and he is on it. -> true if it went.
+   (Small things in the hand) It is brought up from where they had it, in the time his arms take (hands.ts handsBring), the hand that had it on it all the way. It was
+   there at once, from wherever it was. then: the key that was pressed, if it was another gun's, which he goes on to */
+/* HIS GUN PART OF THE WAY to where he was putting it, and he thinks better of it: it comes back up from there in his own time and with the speed it had (hands.ts 'bring'), not in one picture.
+   D: how far its grip is from where he holds it (m); w: how fast it goes from there, in that D a second */
+function gunRun(u: any){
+ const S2=(CinderSim.Simulation as any),h=C&&C.heldAt,q=h&&onGun(h),e=C&&C.eye,p=C&&C.wf&&onGun(C.wf);if(!q||!p||!e||!S2.gunWay)return null;
+ const at=(t: number)=>{const W=S2.gunWay(sim,u,t);return W&&onGun(gunGone(u,h,W,e,C.bodyF||0))!.R;},a=at(sim.time-1/60),b=at(sim.time),d=[p.R[0]-q.R[0],p.R[1]-q.R[1],p.R[2]-q.R[2]],D=Math.hypot(d[0],d[1],d[2]);
+ return{D,w:a&&b&&D>.04?((b[0]-a[0])*d[0]+(b[1]-a[1])*d[1]+(b[2]-a[2])*d[2])/D/D*60:0};
+}
+function wayBack(u: any,G: any){
+ const w=C&&C.wf,D=G.D;if(!w||!sim.handsBring||!(D>.04))return;
+ const f=C.bodyF||0,c=Math.cos(f),n=Math.sin(f),b=(v: any)=>[c*v[0]+n*v[1],-n*v[0]+c*v[1],v[2]],E=C.eye||[C.cam.x,C.cam.y,C.cam.z];
+ OWN.from={O:b([w.O[0]-E[0],w.O[1]-E[1],w.O[2]-E[2]]),F:b(w.F),R:b(w.R),U:b(w.U),left:false,right:true};
+ if(!(sim.handsBring(u,D,{d:OWN.from.F,left:false,right:true},G.w)>0))OWN.from=null;
+}
+function gunBack(u: any,then?: any){
+ const g=heldGun(u),G=u&&u.ownHands,held=C&&C.wf;
+ if(!g||!sim.kitTakeNow)return false;
+ const m=g.R,f=C.bodyF||0,c=Math.cos(f),n=Math.sin(f),b=(v: number[])=>[c*v[0]+n*v[1],-n*v[0]+c*v[1],v[2]],F=[m[0],m[3],m[6]],R=[m[1],m[4],m[7]],U=[m[2],m[5],m[8]],O=[0,1,2].map(i=>[g.px,g.py,g.pz][i]-F[i]*.08+U[i]*.07);
+ const E=C.eye||[C.cam.x,C.cam.y,C.cam.z],from={O:b([O[0]-E[0],O[1]-E[1],O[2]-E[2]]),F:b(F),R:b(R),U:b(U),left:G.L.t===g,right:G.R.t===g},p=onGun({O,F,R,U}),q=held&&onGun(held);
+ if(!sim.kitTakeNow(u,g.item))return false;
+ const slot=u.activeSlot==='secondary'?'secondary':'primary',GM=(CinderSim.Simulation as any).gripsModel;
+ if(GM&&GM.letGo)for(const X of [G.L,G.R])if(X.t===g)GM.letGo(sim,X);
+ if(sim.things&&sim.things.indexOf(g)>=0)sim.thingRemove(g);
+ VC.gun=null;VC.keep.L=VC.keep.R=null;OWN.from=from;
+ const T=p&&q&&sim.handPlayHome&&sim.handsBring&&!OWN.home&&HPV()?sim.handPlayHome(u,null,Math.hypot(p.R[0]-q.R[0],p.R[1]-q.R[1],p.R[2]-q.R[2]),{d:from.F,left:from.left,right:from.right}):0;
+ triggers(slot);if(T>0)OWN.home=true;else{ownHandsAway(u);OWN.slot=slot;}
+ if((then==='primary'||then==='secondary')&&then!==slot)later(then);
  note('His '+String(g.label||'gun').toLowerCase()+' back in his hands, as his own.');
  return true;
 }
@@ -1208,9 +1504,11 @@ function gunBack(u: any){
    take it there from where it was, in their own time (grips.ts: each hand's servo, the gun's weight on it). There, the
    handguard and his left hand are 18 degrees under his eye's line, in the lower third of what he sees (his view is 29
    degrees each way of it, up and down); the pistol grip and his right hand are under it, as a rifle held so is. EST. */
-function presented(t: any){
+function presented(t: any,G?: any){
  const TB=CinderSim.Simulation.throwModel,f=TB&&TB.grips&&TB.grips[t.kind];if(!f)return null;
- const G0=f(t),c=t.kind==='pistol'?[.4,.04,-.12]:[.3,.07,-.13],a=6*Math.PI/180,ca=Math.cos(a),sa=Math.sin(a),cz=t.cz!=null?t.cz-t.h/2:0;
+ const G0=f(t).slice(),c=t.kind==='pistol'?[.4,.04,-.12]:[.3,.07,-.13],a=6*Math.PI/180,ca=Math.cos(a),sa=Math.sin(a),cz=t.cz!=null?t.cz-t.h/2:0;
+ /* by where his hands have it, if they do (they were drawn on it there) */
+ if(G)for(const [X,i] of [[G.R,0],[G.L,1]] as any[])if(X.t===t&&X.at&&(G0[i]||!i))G0[i]=[X.at[0],X.at[1],X.at[2]+cz];
  const at=(g: number[])=>{const x=g[0],y=g[1],z=g[2]-cz;return[c[0]+x*ca+z*sa,c[1]+y,c[2]-x*sa+z*ca];};
  const R=at(G0[0]),L=G0[1]?at(G0[1]):[R[0]+.01,R[1]-.035,R[2]-.01];
  /* the gun's own turn in his eye's frame: about his right, its muzzle down by a */
@@ -1223,7 +1521,7 @@ function heldGun(u: any){
  return null;
 }
 /* his hands given back to the battle: what they hold let go, they hang at his sides */
-function ownHandsAway(u: any){if(u&&sim.handsOwn)sim.handsOwn(u,false);VC.gun=null;VC.keep.L=VC.keep.R=null;if(RAISE)RAISE.clear();}
+function ownHandsAway(u: any){OWN.home=false;OWN.next=null;{const q=(window as any).CinderHandPage;if(q)q.away();}if(u&&sim.handsOwn)sim.handsOwn(u,false);VC.gun=null;VC.keep.L=VC.keep.R=null;if(RAISE)RAISE.clear();}
 /* the point of a loose thing his eye's line meets within his arm's reach and a hand's breadth (m), or null */
 function reachPoint(u: any){
  const GM=window.CinderSim&&CinderSim.Simulation.gripsModel;if(!GM||!sim.things||!sim.things.length)return null;
@@ -1379,6 +1677,7 @@ function captionCalls(){
 function step(dt: any,now: any,auto?: any){
  const u: any=man,s: any=C.spec;
  captionCalls();
+ if(!auto)ownTurn(u);
  const pausedNow=typeof paused!=='undefined'&&paused;
  /* A different weapon in his hands: the model, the optic, the zero go with it. */
  const key=gunKey(u);
@@ -1397,7 +1696,9 @@ function step(dt: any,now: any,auto?: any){
     goes out of view before the commit and the new one comes up after it, and a change the AI makes shows too. */
  const HP=handsOn()?CinderSim.Simulation.handsPoseAt(sim,u,sim.time):null,HSW=HP&&HP.act!=='reload';
  C.hp=HP;C.bodyF=body.f;   // (By hand 7.37.9) the act and the way his body faces, for his hands' strokes (handAt)
- const sprint=auto?auto.sprint&&posture!=='prone':shift&&moving&&moveF>0&&!moveS&&posture!=='prone'&&!mouse.r;
+ /* (Small things in the hand) his gun on its way to where it hangs, or there, or coming back; null: in his hands */
+ const gone: any=handsOn()&&(CinderSim.Simulation as any).gunWay&&sim.handsFree?(CinderSim.Simulation as any).gunWay(sim,u,sim.time):null;
+ const sprint=auto?auto.sprint&&posture!=='prone':shift&&moving&&moveF>0&&!moveS&&posture!=='prone'&&(!mouse.r||OWN.slot==='hands');
  const run=auto?auto.run&&posture!=='prone':shift&&moving&&!sprint&&posture!=='prone';
  /* ---- the head: the mouse, as far as the neck goes off the trunk ---- */
  if(auto){
@@ -1422,7 +1723,9 @@ function step(dt: any,now: any,auto?: any){
   /* Through a telescope the picture moves across the screen as the world did without it: the mouse is slowed by how
      much bigger the picture is on the screen than the bare world was (its power, and the view closed in on the
      eyepiece). */
-  const adsSens: any=C.optic.kind==='scope'?1/Math.max(1,C.zoom*Math.tan(BASE_FOV/2)/Math.tan((C.cam.fov||BASE_FOV)/2)*(C.adsT>.5?1:.85)):C.adsT>.5?.75:1;
+  /* (Small things in the hand) with his hands out no scope is before his eye: the mouse is as quick as it ever is */
+  /* and as the scope comes up to his eye it slows with it: at his hip it had been a quarter of a bare gun's already */
+  const adsSens: any=OWN.slot==='hands'?1:C.optic.kind==='scope'?1+(1/Math.max(1,C.zoom*Math.tan(BASE_FOV/2)/Math.tan((C.cam.fov||BASE_FOV)/2))-1)*C.adsT:C.adsT>.5?.75:1;
   const k=.0021*sens*adsSens;
   if(lent){if(lent.look)lent.look(mouse.dx,mouse.dy);mouse.dx=0;mouse.dy=0;}
   /* (Quick word) the order button down: the mouse steers the flick, and his head stays */
@@ -1440,7 +1743,7 @@ function step(dt: any,now: any,auto?: any){
  const prevPitch: any=C.look.lastPitch??C.look.pitch;C.look.lastPitch=C.look.pitch;
  const pitchVel: any=(C.look.pitch-prevPitch)/Math.max(dt,1e-3);
  /* ---- into the sights ---- */
- const wantAds: any=(auto?auto.aiming:mouse.r&&!VC.down)&&!sprint&&!reloading&&C.swap<=0&&!HSW&&OWN.slot!=='hands'&&OWN.slot!=='kit';
+ const wantAds: any=(auto?auto.aiming:mouse.r&&!VC.down)&&!sprint&&!reloading&&C.swap<=0&&(!HSW||!!gone&&gone.up&&gone.s<.6)&&OWN.slot!=='hands'&&OWN.slot!=='kit';
  const L=Math.abs(S.muzzle-(S.eyeX||-.08));
  const adsTime=(.16+L*.12+(S.weight||3.5)*.012)*(1.25-skill*.5)*(S.cls==='tube'?1.35:1);
  C.ads+=Math.sign((wantAds?1:0)-C.ads)*Math.min(Math.abs((wantAds?1:0)-C.ads),dt/adsTime);
@@ -1496,7 +1799,7 @@ function step(dt: any,now: any,auto?: any){
  C.flash=Math.max(0,C.flash-dt);
  C.swap=Math.max(0,C.swap-dt*1.6);
  /* ---- lean ---- */
- if(!auto){const leanIn=bare(u)||u.carry?0:(keys.has('KeyE')&&!eUsed?1:0)-(keys.has('KeyQ')?1:0);sim.playerLean(u,leanIn);}
+ if(!auto){const leanIn=bare(u)||u.carry||u.throwing?0:(keys.has('KeyE')&&!eUsed?1:0)-(keys.has('KeyQ')?1:0);sim.playerLean(u,leanIn);}
  C.lean+=((u.lean||0)/.45-C.lean)*Math.min(1,dt*9);
  /* ---- where his eyes are: between the last two steps, at his posture's height, eased ---- */
  const E=EYE[posture]||EYE.stand,st=stanceNow(u);
@@ -1528,6 +1831,8 @@ function step(dt: any,now: any,auto?: any){
  const leanM: any=(u.leanX!=null?0:C.lean*.32);
  let ex: any=body.x+fx*C.eyeF+(u.leanX!=null?u.leanX:rx*leanM)+rx*C.bobX,ey: any=body.y+fy*C.eyeF+(u.leanY!=null?u.leanY:ry*leanM)+ry*C.bobX;
  let ez: any=g+C.eyeH+C.bob-Math.abs(C.lean)*.06-Math.max(0,C.flinch||0)*.07;
+ /* (Small things in the hand) further down and ahead, as far as his arms are short of what he takes hold of (actHands) */
+ {const q=C.low,v=C.lowV,z=C.lowT;C.lowT=null;for(let i=0;i<3;i++)[q[i],v[i]]=spring(q[i],v[i],z?z[i]:0,12,1,dt);ex+=fx*q[0]+rx*q[1];ey+=fy*q[0]+ry*q[1];ez+=q[2];}
  /* Hit and still on his feet: his head goes where the active body (ragdoll.js Reaction) has taken it. */
  const jolt=POV.headJolt;
  if(jolt){ex+=jolt[0];ey+=jolt[1];ez+=jolt[2];}
@@ -1545,7 +1850,7 @@ function step(dt: any,now: any,auto?: any){
  C.reload=reloading?rl:0;
  C.pv=S.fam==='pistolX'?pistolView(u,S,dt,reloading,rl):null;
  const tilt=reloading?Math.sin(Math.min(1,rl*1.12)*Math.PI):0;
- const swapDown: any=HSW?HP.down:C.swap>0?Math.sin(C.swap*Math.PI):0;
+ const swapDown: any=gone?0:HSW?HP.down:C.swap>0?Math.sin(C.swap*Math.PI):0;
  /* ---- the weapon's direction: the head's, held off by the body's reach, the lag, the sway, the kick ---- */
  const reach=atStance(ARMS,posture);
  const baseYaw: any=body.f+clamp(wrap(C.look.yaw-body.f),-reach,reach);
@@ -1590,6 +1895,10 @@ function step(dt: any,now: any,auto?: any){
  const camPitch: any=C.look.pitch+(C.head.pitch-C.look.pitch)*a+shakeP-Math.max(0,C.flinch||0)*.09;
  C.cam={x:ex,y:ey,z:ez,yaw:camYaw,pitch:camPitch,roll:C.lean*.17*(1-.5*a)+C.bobX*.4,fov};
  if(lent&&lent.cam&&!auto){const c: any=lent.cam(C,dt,now);if(c)C.cam=c;}
+ /* (Small things in the hand) his eye goes down with his trunk as he bends to a table (hand-play.ts handPlayEye) */
+ if(!auto){const h=HPV(),q=h||(window as any).CinderHandPage;if(h)C.cam=h.camera(u,C,C.cam,sens,dt,OWN.home);else if(q&&q.settle)q.settle(C.cam,dt);}
+ /* and by how much his eye is off where it is upright: his gun is held from where it is */
+ const bend=[C.cam.x+(C.cam.ox||0)-ex,C.cam.y+(C.cam.oy||0)-ey,C.cam.z-ez];
  const blended=seedBlend(u,now);
  /* ---- where the weapon is: at the hip, low and right; in the sights, its sight line is the eye's ---- */
  const cp: any=Math.cos(C.w.pitch),sp: any=Math.sin(C.w.pitch),cy: any=Math.cos(C.w.yaw),sy: any=Math.sin(C.w.yaw);
@@ -1623,6 +1932,10 @@ function step(dt: any,now: any,auto?: any){
  /* (The range) the frame as another piece has it this frame: a gun coming up off a bench into his hands, held up to be
     looked over */
  for(const f of FRAMEH){let r: any=null;try{r=f(u,C,{O,F,R,U},{x:ex,y:ey,z:ez,F:cF,R:cR,U:cU,a},dt);}catch(err){console.warn('frame',err);}if(r){O=r.O;F=r.F;R=r.R;U=r.U;}}
+ if(!auto&&!blended&&(bend[0]||bend[1]||bend[2]))O=[O[0]+bend[0],O[1]+bend[1],O[2]+bend[2]];
+ if(!auto){const g=heldOn({O,F,R,U},(C.key||'')+(reloading?'*':''),[ex,ey,ez],[cF,cR,cU],dt);O=g.O;F=g.F;R=g.R;U=g.U;}
+ /* (Small things in the hand) on its way to its sling or his holster, or back: as far as the battle has it (gunGone), and which hands are on it */
+ C.eye=[ex,ey,ez];C.part=null;C.heldAt=null;if(gone){const held={O,F,R,U},g=gunGone(u,held,gone,[ex,ey,ez],body.f);C.part=gunParts(u,gone,held,[ex,ey,ez],body.f);O=g.O;F=g.F;R=g.R;U=g.U;C.heldAt=held;}else if(OWN.slot==='hands'&&handsOn()&&(CinderSim.Simulation as any).handsTaken)C.part=gunParts(u,null,null,[ex,ey,ez],body.f);
  C.wf={O,F,R,U};
  /* Where the round leaves from and which way: the bore, a sight-height below the sight line. */
  const bz=-(S.sightH||.068);
@@ -1657,14 +1970,17 @@ function step(dt: any,now: any,auto?: any){
  /* (Each hand) his hands his own: the buttons are his hands, not the trigger; a grenade in his hand: the left throws it */
  /* (Each hand) V held and a button pressed: the gun in his hands into his own hands, as itself (vTake) */
  if(VC.down&&!VC.used&&(mouse.l||mouse.r)&&(OWN.slot==='primary'||OWN.slot==='secondary'))vTake(u);
- if(OWN.slot==='hands'){ownHands(u);mouse.lEdge=false;}   // where they want to be: the battle moves them when it steps
+ if(OWN.slot==='hands'){if(!HPG()){if((CinderSim.Simulation as any).handsTaken(u)){const q=hand0();if(q&&q.drop)q.drop();sim.handsView(u,{x:C.cam.x,y:C.cam.y,z:C.cam.z,yaw:C.cam.yaw,pitch:C.cam.pitch});}else ownHands(u);}mouse.lEdge=false;}   // where they want to be: the battle moves them when it steps
  else if(OWN.slot==='kit'){
   if(!pausedNow&&mouse.l&&mouse.lEdge){const at=aimPoint(25);if(!at||Math.hypot(at.x-u.x,at.y-u.y)>32)note('Too far to throw.');else note(sim.playerThrow(u,at,OWN.kind||undefined)?'Grenade!':'No grenade, or no throw from here.');}
   mouse.lEdge=false;
  }
  else if(!pausedNow){
   const auto: any=C.fireMode==='auto'&&!!(w&&w.cyclic);
-  const blocked: any=C.lowered>.4||C.obstruct>.55||tilt>.1||swapDown>.2;
+  const blocked: any=C.lowered>.4||C.obstruct>.55||tilt>.1||swapDown>.2||!!gone&&gone.s>.12;
+  /* (Small things in the hand) his gun on his back or its sling and nothing bringing it up: the trigger does, by the battle's own gate, and he fires as it is up (a man on skis leaves it on his back until
+     he has something to shoot) */
+  if(mouse.l&&mouse.lEdge&&gone&&gone.s>.12&&!u.hands&&!VC.down&&sim.handsGate)sim.handsGate(u);
   if(mouse.l&&(auto||C.semiReady)&&!blocked&&!VC.down){
    const z: any=(S.zeros||[S.zero])[C.zeroIdx]||S.zero;
    /* (Openings) a barrel beside its sights is laid to meet their line at the range they are set for, as it is under them */
@@ -1920,19 +2236,25 @@ function bodyAt(u: any,site: any,out: any){
 function handAt(u: any,HP: any,X: any,P: any){
  const SM=SIMH();if(!SM||!HP||!HP.mo||!C||!C.cam)return null;
  const f=C.bodyF??C.cam.yaw,cy=Math.cos(f),sy=Math.sin(f),memo: any={};
- const res=(n: any)=>{
+ const res=(n: any): any=>{
   /* (Each hand) a place pointed at ('at:x,y,z', the order's 'point' act): out on the line to it from that hand's shoulder */
   if(typeof n==='string'&&n.startsWith('at:'))return memo[n]||(memo[n]=pointAt(u,n,X==='R'?1:-1));
   if(Array.isArray(n)){
-   if(P&&P[n[0]]){const b=P[n[0]];return[b[0]+cy*n[1]+sy*n[2],b[1]+sy*n[1]-cy*n[2],b[2]+n[3]];}
+   /* (Small things in the hand) off a place by its own name here ('rl:belt'): from where that is. Taken for a joint of his, which it is not, it was his collar, and the hand that missed a
+      pouch went there first */
+   const b=P&&P[n[0]]||(SM.handlingModel.joint0[n[0]]?null:res(n[0]));if(b)return[b[0]+cy*n[1]+sy*n[2],b[1]+sy*n[1]-cy*n[2],b[2]+n[3]];
    return bodyAt(u,n,[0,0,0]);
   }
   if(P&&P[n])return P[n];
   if(memo[n])return memo[n];
+  /* (Small things in the hand) off his own body: the ground, another man's, a door's handle. With no place for one of those its strokes fell out of the sum (actHands) */
+  if(n==='ground'||typeof n==='string'&&(n.startsWith('body:')||n.startsWith('door:')))return memo[n]=(GL as any).handSite?(GL as any).handSite(n,X,u.x,u.y,f,HP):null;
   const nm=n==='rl:pouch'?(HP.pouch&&SM.handlingModel.sites[HP.pouch]?HP.pouch:'pouchChest'):n==='rl:belt'?'pouchBelt':n==='rl:dump'?'dump':n;
   /* (Using it 7.233) where his own outfit has it (the act's sites: the places the battle timed the reach to) */
   return memo[n]=bodyAt(u,HP.sites&&HP.sites[nm]||nm,[0,0,0]);};
- const w=SM.handsTrackAt(HP.mo,X,HP.t,res,null);
+ /* (Small things in the hand) a picture drawn a moment past the act's end, before the step that ends it, has the hand where it ends: it had no place at all there, stood still for that picture
+    and was two pictures on in the next */
+ const w=SM.handsTrackAt(HP.mo,X,u.hands&&u.hands.T1!=null?Math.min(HP.t,u.hands.T1):HP.t,res,null);
  if(w&&SM.handsTremor){const q=SM.handsTremor(sim,u,HP.t,TREM);w[0]+=q[0];w[1]+=q[1];w[2]+=q[2];}
  return w;
 }
@@ -2123,6 +2445,7 @@ POV.hud=function(ctx: any,W: any,H: any){
    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ctx.moveTo(p.x+dx*gap,p.y+dy*gap);ctx.lineTo(p.x+dx*(gap+7),p.y+dy*(gap+7));}
    ctx.stroke();ctx.fillStyle='rgba(240,240,240,.9)';ctx.fillRect(p.x-1,p.y-1,2,2);}
  }
+ {const h=HPG();if(h)h.hud(ctx,u);}
  /* Marks on the men he has seen, only if asked for — and none inside the glass but one small one (glassMark). */
  if(marks){
   const gl=POV.glass;
@@ -2142,9 +2465,10 @@ POV.hud=function(ctx: any,W: any,H: any){
     sights and its rounds, which are not in his hands to read */
  const outK=u.kit&&(u.activeSlot==='secondary'?u.kit.pistolDown:u.kit.longDown),outG=outK!=null&&sim.groundItems?sim.groundItems.find((q: any)=>q.id===outK):null;
  const outT=outG&&outG.thing,inH=!!(outT&&u.ownHands&&(u.ownHands.L.t===outT||u.ownHands.R.t===outT));
- const lines=u.routine&&u.routine.unarmed?[u.you?'Nothing in your hands':'Nothing in his hands: his rifle is in the rack',u.posture==='crouch'?'Kneeling':'Standing']:outG?[
+ const inHands=HPG()?HPG().lines(u):null;   // (Small things in the hand) what his hands have, and not the gun that is on his back
+ const lines: any[]=inHands?inHands.concat([u.posture==='prone'?'Lying':u.posture==='crouch'?'Kneeling':'Standing']):u.routine&&u.routine.unarmed?[u.you?'Nothing in your hands':'Nothing in his hands: his rifle is in the rack',u.posture==='crouch'?'Kneeling':'Standing']:outG?[
   (w&&w.name||u.weapon)+(inH?' in his own hands · '+gunKeys()+': back in his kit':' out of his hands · '+Math.round(Math.hypot(outG.x-u.x,outG.y-u.y)*10)/10+' m off'),
-  (u.posture==='prone'?'Lying':u.posture==='crouch'?'Kneeling':'Standing')]:[
+  (u.posture==='prone'?'Lying':u.posture==='crouch'?'Kneeling':'Standing')]:outK!=null?[u.you?'Nothing in your hands':'Nothing in his hands',(u.posture==='prone'?'Lying':u.posture==='crouch'?'Kneeling':'Standing')]:[
   (w&&w.name||u.weapon)+' · '+(C.fireMode==='auto'?'AUTO':'SEMI')+' · zero '+zero+' m'+(C.optic.kind==='scope'?' · '+(C.optic.def?C.optic.def.short+' ':'')+(+C.mag.toFixed(1))+'×'+(C.way==='full'?' · eye to the glass':''):'')+kitWords(u)+(C.bipod?' · RESTED':''),
   (u.stoppage?(u.stoppage.broken?'OUT OF ACTION':'STOPPAGE — clearing'):sim.time<(u.reloadUntil||0)?'RELOADING':(u.rounds>0?u.rounds+' in the '+(w&&w.revolver?'cylinder':(w&&w.magazine||30)>=100?'belt':'magazine'):'EMPTY'))+' · '+fullMags+' full'+(partMags?' + '+partMags+' part':''),
   (u.posture==='prone'?'Lying':u.posture==='crouch'?'Kneeling':'Standing')+(Math.abs(C.lean)>.3?(C.lean>0?' · leaning right':' · leaning left'):'')+(C.holding?' · holding his breath':C.breathDebt>.2?' · out of breath':'')+((C.armFat||0)>.6?' · arms tiring':'')+' · '+Math.round(sim.arousalBpm?sim.arousalBpm(u):(u.bpm||70))+' bpm'
@@ -2153,7 +2477,7 @@ POV.hud=function(ctx: any,W: any,H: any){
  ctx.font='bold 11px '+UIF;ctx.textAlign='right';
  /* (Same keys 7.295) how wide these lines are, so the help below keeps clear of them */
  let ammoW=0;for(const l of lines)ammoW=Math.max(ammoW,ctx.measureText(l).width);
- lines.forEach((l,i)=>{const y=H-58+i*15;ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillText(l,W-15,y+1);ctx.fillStyle=i===1&&(u.rounds<=0||u.stoppage)?'#ff8a70':'#e9eef0';ctx.fillText(l,W-16,y);});
+ lines.forEach((l,i)=>{const y=H-58+i*15;ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillText(l,W-15,y+1);ctx.fillStyle=i===1&&lines.length>2&&(u.rounds<=0||u.stoppage)?'#ff8a70':'#e9eef0';ctx.fillText(l,W-16,y);});
  ctx.globalAlpha=1;
  /* Breath: a thin bar under the middle while he holds it. */
  if(C.breath>.05||C.breathDebt>.05){const bw=120,left=Math.max(0,1-C.breath/4),g=POV.glass,x=g?16:W/2-bw/2,y=g?H-48:H*.62;ctx.fillStyle='rgba(0,0,0,.35)';ctx.fillRect(x,y,bw,3);ctx.fillStyle=C.breathDebt>.2?'#e88':'#dfe8ea';ctx.fillRect(x,y,bw*(C.breath>0?left:1-C.breathDebt),3);}
@@ -2170,7 +2494,8 @@ POV.hud=function(ctx: any,W: any,H: any){
  /* What is in front of him to use, or the thing he is working and its own keys (the command room 7.9.6). */
  /* (Fill and lay 7.43.6) the walls near him and where his bag would go, under the words */
  if(!lent)drawWorks(ctx,u);
- const hint: any=lent?(lent.hint?lent.hint():null):boardHint(u)||hintOf(u)||holdHint(u)||(bare(u)&&sim.place?hintHere(u):null);
+ const hand=HPG(),near=hand?null:nearThing(u),handHint=hand?hand.hint(u):near?hand0().hintNear(u,near):null;   // (Small things in the hand) his hands' own words; '' is nothing to say, null the old words
+ const hint: any=handHint!=null?handHint:lent?(lent.hint?lent.hint():null):boardHint(u)||hintOf(u)||holdHint(u)||(bare(u)&&sim.place?hintHere(u):null);
  /* (Same keys 7.295) said the one way (keys.ts): what E does now as a cap and words, the state under it, the other keys
     under that, in the part of the view no panel covers. Without keys.ts (a test's partial page), the line as before. */
  const CK=(window as any).CinderKeys;
@@ -2187,6 +2512,8 @@ POV.hud=function(ctx: any,W: any,H: any){
  let rows: any=null;
  const helpUp=helpPin||now<helpUntil||!locked,slash='{/} '+(helpPin?'put the keys away':'keep the keys up');
  if(lent&&lent.help)rows=lent.help().map((r: any,i: any)=>(i||locked?'':'{CLICK} take the mouse · ')+r);
+ else if(HPG()&&helpUp&&!line&&HPG().busy()&&!helpPin)rows=[];
+ else if(HPG()&&helpUp&&!line)rows=HPG().help(u).map((r: string,i: number)=>(i||locked?'':'{CLICK} take the mouse · ')+r).concat(['{W A S D} move · '+kq('primary')+' primary · '+kq('secondary')+' secondary · {0} inventory · {F} let go · {ESC} the map · '+slash]);
  else if(OWN.slot==='hands'&&helpUp&&!line)rows=[
   (locked?'':'{CLICK} take the mouse · ')+'{LEFT} his left hand · {RIGHT} his right · {CTRL} the other hand: hold it, or tap to keep it up · {WHEEL} nearer or further',
   '{W A S D} move · '+kq('primary')+' primary · '+kq('secondary')+' secondary · {0} inventory · {F} let go · {ESC} the map · '+slash];
@@ -2195,9 +2522,9 @@ POV.hud=function(ctx: any,W: any,H: any){
   '{TAB} build · '+kq('light')+' light on/off or while held, with {SHIFT} the next · '+kq('ears')+' ear protection on/off, with {SHIFT} down or in the pack · {0} inventory · {F} let go · {ESC} the map · {- =} sensitivity · '+slash];
  else if(helpUp&&!line)rows=[
   (locked?'':'{CLICK} take the mouse · ')+'{W A S D} move · {SHIFT} run, sprint, hold breath · {LEFT} fire · {RIGHT} sights · {WHEEL} scope power · {PGUP PGDN} zero · {X} semi/auto · {B} rest/bipod',
-  '{R} reload · {C} kneel · {Z} lie down · {Q E} lean · {E} take, put down, use what you look at · {TAB} build · {G} grenade, or throw what you hold · '+kq('hands')+' his hands · '+kq('primary')+' primary, again: its sight · '+kq('secondary')+' secondary · {0} inventory · {L} climb over (in a scope: the glass) · {H} crosshair · {M} marks · {O} compass · {- =} sensitivity',
+  '{R} reload · {C} kneel · {Z} lie down · {Q E} lean · {E} take, put down, use what you look at · {TAB} build · {G} grenade, or throw what you hold · {SHIFT G} throw the gun, with {Q} from his left hand, with {Q E} from both · '+kq('hands')+' his hands · '+kq('primary')+' primary, again: its sight · '+kq('secondary')+' secondary · {0} inventory · {L} climb over (in a scope: the glass) · {H} crosshair · {M} marks · {O} compass · {- =} sensitivity',
   '{MIDDLE} orders: tap, flick or hold · {ENTER} in words · {T} on me · {Y} hold · {U} rapid fire there · {J} take it · {K} take cover · {N} back · '+kq('light')+' light on/off or while held, with {SHIFT} the next · '+kq('ears')+' ears on/off, with {SHIFT} down or in the pack · {F} let go · {ESC} the map · '+slash];
- if(rows){
+ if(rows&&rows.length){
   if(CK)CK.strip(ctx,W,H,rows,{bottom:H-14,left:16+nameW+10,right:W-16-ammoW-10,above:H-80});
   else{ctx.font='10px '+UIF;ctx.textAlign='center';ctx.fillStyle='rgba(230,236,238,.92)';rows.forEach((r: any,i: any)=>ctx.fillText(String(r).replace(/[{}~]/g,''),W/2,H-42+i*14));}
  }
@@ -2238,7 +2565,9 @@ window.CinderPOVControl={take,letGo,seedWatch,armed:()=>ARMED,active:()=>!!(POV.
  /* (Each hand) the slots and the buttons by hand, for the gallery and a check in the page: what is in his hands (1 to 4 as
     the keys), the two buttons held or not, and how far ahead his hands go */
  own:{slot(k: string){const u=man;if(!u)return null;if(OWN.slot==='hands'&&k!=='hands')ownHandsAway(u);OWN.slot=k;if(k==='hands'&&sim.handsOwn)sim.handsOwn(u);return OWN.slot;},
-  press(l: any,r: any){setButtons(!!l,!!r);},reach(m: number){OWN.reach=clamp(m,.22,.72);},state:()=>({slot:OWN.slot,reach:OWN.reach,l:mouse.l,r:mouse.r,v:VC.down,gun:VC.gun,by:RAISE?{...RAISE.by}:null}),
+  press(l: any,r: any){setButtons(!!l,!!r);},reach(m: number){OWN.reach=clamp(m,.22,.72);},state:()=>({slot:OWN.slot,home:OWN.home,next:OWN.next,reach:OWN.reach,l:mouse.l,r:mouse.r,v:VC.down,gun:VC.gun,by:RAISE?{...RAISE.by}:null}),
+  /* (Small things in the hand) where his hands' places on the gun are as it is drawn this moment */
+  onGun:()=>onGun(C&&(C.wfDraw||C.wf)),
   /* (To hand) a thing by its name, as its key brings it */
   bring(item: string,shift?: any){if(man&&C)toHand(man,item,shift);},
   v(down: any){if(down){VC.down=true;VC.used=false;}else{VC.down=false;}},back(){return man?gunBack(man):false;}},
@@ -2247,6 +2576,8 @@ window.CinderPOVControl={take,letGo,seedWatch,armed:()=>ARMED,active:()=>!!(POV.
  /* (The range) keys, the line over the view and the weapon's frame lent to another piece (KEYH, HINTH, FRAMEH above);
     (Ear kit 7.284) `first`: asked before the others (a piece that answers only for what it alone knows) */
  onKey(f: any,first?: any){if(f&&!KEYH.includes(f)){if(first)KEYH.unshift(f);else KEYH.push(f);}},onHint(f: any,first?: any){if(f&&!HINTH.includes(f)){if(first)HINTH.unshift(f);else HINTH.push(f);}},onFrame(f: any){if(f&&!FRAMEH.includes(f))FRAMEH.push(f);},
+ /* (Small things in the hand) where his look meets the world, no further than m */
+ aimAt:(m: number)=>aimPoint(m),
  lookRay(){if(!C||!C.cam)return null;const e: any=C.cam,cp=Math.cos(e.pitch);return{eye:{x:e.x,y:e.y,z:e.z},dir:{x:Math.cos(e.yaw)*cp,y:Math.sin(e.yaw)*cp,z:Math.sin(e.pitch)}};},
  /* How he looks through a telescope (Round the glass 7.37.12): the way for an optic at a power, the next one L gives,
     and setting it by the optic's id, as L does (tests, the gallery). */

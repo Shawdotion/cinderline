@@ -69,7 +69,18 @@
        torchLux: all of it on the line, none 20 degrees off it), out to `reach` m (EST: dipped beams, 15,000 to 30,000 cd
        at their hot spot). The battle's light at a point (luxAt), so every eye that reads it sees by them. */
     lamps: { on: true, below: 400, car: 30000, bike: 15000, reach: 90, z: 0.68, zBike: 0.75, dip: 0.01, edge: 0.12, kink: 0.268, step: 1.146,
-      share: 0.7, wide: 6, fall: 2.2, flood: 26, sink: 8, stray: 0.02, strayFall: 10, strayWide: 15 },
+      share: 0.7, wide: 6, fall: 2.2, flood: 26, sink: 8, stray: 0.02, strayFall: 10, strayWide: 15,
+      zRear: 0.85, pedal: 0.04, warm: 0.1, road: 10, hide: 30 },
+    /* (Borrowed light 7.425) THE LAMPS BEHIND (beams.ts 'tail' and 'stop'), `zRear` m over the road. The red pair is lit with the
+       dipped pair. The stop lamps are lit by the brake pedal, past `pedal` of its travel, whatever the lamp switch says: a
+       civil machine's are wired to the pedal alone, so one that drives dark flashes red each time it slows. An army's machine
+       has a blackout switch, and a patrol car on a quiet run has its own: nothing of theirs shows. A trailer's are at the
+       trailer's tail, and the ones it hides are put out.
+       WHO PUTS THEM OUT. A patrol car on a quiet run, from where another would kill its siren; a civilian who is fired on, and
+       for `hide` s after; the player, by his switch. And who lights them though his army drives dark: a man getting away in a car
+       (evacuate.ts) with no goggles, once the enemy has found him: they give away nothing more then, and a dark road holds him to
+       half his pace. With his lamps out, and under `road` lux on his way, a driver goes no faster than he can stop in what he
+       sees (seesWay; driver.ts). */
     /* (Town lights 7.332; By their own light 7.422) THE DIPPED BEAM (beamCd), as a European lamp throws it for a road driven on
        the right. It is cut off above: its top edge leaves the lamp (`z` m over the road, a motorcycle's `zBike`) falling
        `dip` (1 in 100, the usual aim), so it meets the road z / dip = 68 m ahead and lights no road past that; the edge
@@ -854,13 +865,69 @@
     if (v.police && typeof v.police === 'object') return !v.police.parked && !!(v.occupants && v.occupants.length);
     return false;
   }
-  function lampsStep(sim: any, T?: any): void {
-    const L = TR.lamps, dark = !!(L && L.on && sim.ambientLux && sim.ambientLux() < L.below);
-    const list = sim._lamps || (sim._lamps = []);
-    list.length = 0;
-    /* (By their own light 7.422) the player aboard says for himself (lamp-mounts.ts) */
-    for (const v of sim.vehicles || []) { v.lamps = v.lampSet ? !!v.lampSet.head && v.hp > 0 && !v.destroyed : dark && lampsOn(v); if (v.lamps) list.push(v); }
+  /* (Borrowed light 7.425) one who drives on his lamps has put them out, not to be seen */
+  function hides(sim: any, v: any): boolean {
+    const C = v.police;
+    if (C && typeof C === 'object') return !!(C.dark && C.scene && Math.hypot(C.scene.x - v.x, C.scene.y - v.y) < C.kill);
+    if (v.suppression > 0.1) v.lampTill = sim.time + TR.lamps.hide;
+    return v.lampTill > sim.time;
   }
+  /* one whose army drives dark lights them to get away, once he is found (and for a while after: he does not flick them) */
+  function flees(sim: any, v: any): boolean {
+    if (v.evac !== 'going') return false;
+    if ((v.suppression > 0.1 || v.seen && v.seen.length) && !tubeOf(sim, v)) v.lampTill = sim.time + TR.lamps.hide / 3;
+    return v.lampTill > sim.time;
+  }
+  /* what he has beside his eyes: a fighting vehicle's driver has an image tube in his block, a soldier his own goggles, a driver
+     who is no man of the battle's what his side gives most of its men (EST); null for bare eyes */
+  function tubeOf(sim: any, v: any): string | null {
+    const c = sim.vehicleClass ? sim.vehicleClass(v) : null; if (c && c.night) return 'gen3';
+    const d = sim.vehicleDriver ? sim.vehicleDriver(v) : null, u = d && d.unitId != null && sim.unitById ? sim.unitById(d.unitId) : null;
+    if (u) return sim.gogglesOn && sim.gogglesOn(u) ? u.tubeKind || 'gen3' : null;
+    if (v.civilian || v.police || !sim.factionOf) return null;
+    const K = sim.factionOf(v.team).kit; return K && K.nvg >= 0.5 ? K.tube || 'gen3' : null;
+  }
+  /* his stop lamps answer the pedal */
+  function wired(sim: any, v: any): boolean {
+    if (v.lamps) return true;
+    const C = v.police; if (C && typeof C === 'object') return !C.dark;
+    const c = sim.vehicleClass ? sim.vehicleClass(v) : null; return !!(v.civilian || c && (c.civilCar || c.bike));
+  }
+  function lampsStep(sim: any, T?: any): void {
+    const L = TR.lamps, lit = L && L.on && sim.ambientLux ? sim.ambientLux() : Infinity, dark = lit < L.below;
+    const list = sim._lamps || (sim._lamps = []), rear = sim._rears || (sim._rears = []);
+    list.length = 0; rear.length = 0; sim._darkWay = lit < L.road;
+    for (const v of sim.vehicles || []) {
+      const whole = v.hp > 0 && !v.destroyed;
+      /* (By their own light 7.422) the player aboard says for himself (lamp-mounts.ts) */
+      v.lamps = v.lampSet ? !!v.lampSet.head && whole : dark && (lampsOn(v) ? !hides(sim, v) : whole && flees(sim, v));
+      if (v.lamps) list.push(v);
+      if (v.hitchedTo) continue;
+      const t = v.trailer && v.trailer.hitchedTo === v ? v.trailer : v;
+      if (t !== v) v.rear = 0;
+      /* the stop lamps are the foot's: parked on the handbrake (driver.ts) his foot is off it, though the driver's sums hold it */
+      const down = !!v.ctl && v.ctl.brake > L.pedal && !v.ctl.handbrake && whole && wired(sim, v);
+      /* and a filament takes a tenth of a second to be seen lit or out, so the driver's sums hunting to and fro at a held speed light nothing */
+      if (down === (t.rear === 2)) v.pedalAt = sim.time;
+      t.rear = (sim.time - v.pedalAt < L.warm ? t.rear === 2 : down) ? 2 : v.lamps ? 1 : 0;
+      if (t.rear && (dark || v.lamps)) rear.push(t);
+    }
+  }
+  /* where its tail is, and the way it looks: back along the way it came, down as its nose comes up. A motorcycle has one of the pair */
+  function rearOf(v: any): any {
+    const a = v.angle || 0, half = (v.w || 4) / 2;
+    return { x: v.x - DM.cos(a) * half, y: v.y - DM.sin(a) * half, z: TR.lamps.zRear, a: a + Math.PI, e: -(v.pitch || 0), k: v._ch && v._ch.bike ? 0.5 : 1 };
+  }
+  /* HOW FAR HE SEES HIS WAY with his lamps out (m), asked at the end of what he saw last: as far as a man standing in the road shows
+     there (eyesight.ts) by the light that falls there, whoever's it is: the sky's, a searchlight's off the cloud, a street lamp's,
+     the tail lamps' ahead */
+  const WAY = { x: 0, y: 0 };
+  P.seesWay = function (this: any, v: any, x: number, y: number): number {
+    const EY = root.CinderEyesight, k = tubeOf(this, v); WAY.x = x; WAY.y = y;
+    const E = this.showLux ? this.showLux(WAY, this.luxAt(WAY)) : this.luxAt(WAY);
+    return EY.both(k ? EY.tubeReach(E, k) : EY.reach(E));
+  };
+  if (Array.isArray(S.battleShape)) for (const k of ['_rears', '_darkWay']) if (!S.battleShape.includes(k)) S.battleShape.push(k);
   /* where there is no stream to do it (trafficStep), the same rule on its own */
   if (root.CinderEngine) root.CinderEngine.system({
     name: 'vehicle lamps',
@@ -920,8 +987,8 @@
     return this._lamps && this._lamps.length && !(S.beamModel && S.beamModel.on) ? E + lampLux(this, p) : E;
   };
   const localBefore = P.hasLocalLight;
-  if (localBefore) P.hasLocalLight = function (this: any): boolean { return localBefore.apply(this, arguments) || !!(this._lamps && this._lamps.length); };
+  if (localBefore) P.hasLocalLight = function (this: any): boolean { return localBefore.apply(this, arguments) || !!(this._lamps && this._lamps.length) || !!(this._rears && this._rears.length); };
   /* (The race 7.91) a loop's stream laid now, not at the first step (race.ts lays its grid into it, and clears the grid's room) */
   const layLoop = (sim: any): any => { const T = stateOf(sim); if (T && !T.laid) loopLay(sim, T); return T; };
-  S.traffic = { model: TR, idm, laneOff, at, project, stateOf, adopt, lampLux, lampsOn, lampOf, beamCd, beamRise, steady, along, wrapQ, gone, layLoop };
+  S.traffic = { model: TR, idm, laneOff, at, project, stateOf, adopt, lampLux, lampsOn, lampOf, lampsStep, rearOf, beamCd, beamRise, steady, along, wrapQ, gone, layLoop };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

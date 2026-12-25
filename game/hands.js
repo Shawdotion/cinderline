@@ -66,7 +66,7 @@ const HM     =S.handlingModel={on:true,
     where the dressed figure hangs them: on the outside of his trouser leg (kit.ts S.limbsOf, the standard man's thigh
     0.185 m across at the hip, about 0.174 a fifth of the way down), half a holster (2.75 cm) out from it, 11.5 cm out from
     the hip joint, where they had been 6 cm out, inside a thigh drawn 18.5 cm through. */
- sites:{grip:['shR',.25,.09,-.19],hang:['chest',.16,-.04,-.38],holsterLeg:['hipR',.03,-.115,-.18],holsterBelt:['hipR',-.02,-.115,0],
+ sites:{grip:['shR',.25,.09,-.19],hang:['chest',.16,-.04,-.38],hangFore:['chest',.23,.06,-.64],holsterLeg:['hipR',.03,-.115,-.18],holsterBelt:['hipR',-.02,-.115,0],
   compress:['chest',.2,-.06,-.1],eye:['chest',.62,-.03,.03],pouchChest:['chest',.2,.05,-.22],pouchBelt:['pelvis',.12,.14,0],
   /* (Even keel 7.397) side: a hand at rest, where a free arm hangs (ragdoll.ts FREE_ARM: the recorded men standing, the
      hand 0.123 of the arm's reach forward of the shoulder, 0.104 out, 0.973 under; on the standard man, reach 0.657 m,
@@ -89,7 +89,7 @@ const HM     =S.handlingModel={on:true,
  reloadPhases:{
   button:[['drop',.12],['pouch',.24],['index',.10],['seat',.16],['base',.08],['ready',.30]],
   heel:[['reach',.10],['out',.22],['pouch',.20],['index',.08],['seat',.16],['base',.06],['rack',.12],['ready',.06]]},
- practise:{switch:.6,sling:.4,unsling:.4,regrip:.2,take:.4,grenade:.3,knife:.3,spade:.3,bayonet:.4,stow:.2,tube:.4,aid:.3,strip:.3,pass:.2,pickup:.4,mags:.2},
+ practise:{switch:.6,holster:.2,draw:.4,sling:.4,unsling:.4,regrip:.2,take:.4,grenade:.3,knife:.3,spade:.3,bayonet:.4,stow:.2,tube:.4,aid:.3,strip:.3,pass:.2,pickup:.4,mags:.2},
  /* Kit 6.7.3, the rest of a man's things (all EST): a pouch's flap or a snap opened, the pin pulled once the finger is
     in the ring, a folding spade's blade swung out and its collar locked, a bayonet pressed home on the lug, a launcher's
     flip-up sights raised, an IFAK's tab pulled, a press-check (the bolt eased back and the chamber looked at), each
@@ -327,7 +327,8 @@ function manOf(sim     ,u     ,fight      ){
  const longKg=S.gunKg(lg.weaponId,lg.weapon)+(sim.fitExtraKg&&lg===u?sim.fitExtraKg(u):0),pistolKg=sa?S.gunKg(sa.weaponId,'PISTOL'):KIND_KG.pistol;
  /* (Using it 7.233) where each thing is on him: his own outfit's places (outfit.ts S.outfitSites), or null, the standard man's */
  const sites=S.outfitSites?S.outfitSites(u,sim):null,dump=!!(S.dumpOf&&S.dumpOf(u,sim));
- return{skill,fear,kit,k,one,prone:u.posture==='prone',v,fat,str,mass,longKg,pistolKg,sites,dump};
+ /* (Small things in the hand) own: his hands are his own (grips.ts): they are his again after an act, and no gun is taken up at its end (mount). sec: his pistol is what he has out */
+ return{skill,fear,kit,k,one,prone:u.posture==='prone',v,fat,str,mass,longKg,pistolKg,sites,dump,own:!!u.ownHands,sec:u.activeSlot==='secondary'};
 }
 /* A reach from site a to site b: its time, and how many corrections the target's tolerance asks for. The endpoint error
    is body.js's (err.base − err.skill·skill)·(1 + err.fear·fear)·mean speed; each correction halves it. `ef` widens it
@@ -350,6 +351,13 @@ function manOf(sim     ,u     ,fight      ){
  let n=0,e0=0;
  if(tol&&T>0){let e=e0=(BM.err.base-BM.err.skill*m.skill)*(1+BM.err.fear*m.fear)*(D/T);while(e>tol/2&&n<8){e/=2;n++;}}
  return{T,n,e:e0,D};
+}
+/* (Small things in the hand) A reach of D metres from wherever his hand is: as motor's from a site. Null for no distance */
+function motorFar(m     ,D     ,tol      ){
+ if(D==null)return null;
+ const T=Tlim(D,BM.reach.vmax,reachA(m,0,1));let n=0,e0=0;
+ if(tol&&T>0){let e=e0=(BM.err.base-BM.err.skill*m.skill)*(1+BM.err.fear*m.fear)*(D/T);while(e>tol/2&&n<8){e/=2;n++;}}
+ return{T,n,e:e0};
 }
 const rtOf=(m     )=>BM.rt.base-BM.rt.skill*m.skill+BM.rt.fear*m.fear;
 /* The holster his pistol rides in (grapple.js's rule, without its melee switch): an officer's duty Level III, a person of
@@ -402,6 +410,9 @@ const PLACE_SITE     ={hold:'grip',hang:'hang',back:'back',over:'over',holster:'
 const siteOfN=(n     )=>isWorldN(n)?(n==='ground'?'low':/:hand[LR]$/.test(n)||n.startsWith('door:')||n.startsWith('at:')?'reachOut':'low'):n==='handR'||n==='handL'?'compress':n;
 /* the left hand at rest is at his left side */
 const handN=(n     ,X     )=>X==='L'&&n==='side'?'sideL':n;
+/* (Small things in the hand) A long gun brought up from where it hangs. A rifle hangs muzzle down: as it comes up its fore-end swings from under his right hand to
+   ahead of it, and his left hand, on it, has twice his right one's way to go (0.62 m to 0.28). The stroke is as long as that hand needs */
+function mountT(m     ,from     ,to     ){const T=motor(m,from,to).T;return from==='hang'?Math.max(T,motor(m,'hangFore','guard').T):T;}
 /* The longest stroke in a step: either hand's way, or the gun carried from one place to another. Nothing moving: 0. */
 function strokeOf(m     ,s     ,amax      ){
  if(s.body)return s.T;
@@ -409,6 +420,7 @@ function strokeOf(m     ,s     ,amax      ){
  for(const X of ['R','L']){const p=s[X];if(Array.isArray(p)&&p[0]!==p[1])T=Math.max(T,motor(m,siteOfN(handN(p[0],X)),siteOfN(handN(p[1],X)),0,0,amax).T);}
  const g=s.gun;
  if(Array.isArray(g)&&g[0]!==g[1]){const a=PLACE_SITE[g[0]],b=PLACE_SITE[g[1]];if(a&&b&&a!==b)T=Math.max(T,motor(m,a,b,0,0,amax).T);}
+ if(Array.isArray(g)&&g[0]==='hang'&&g[1]==='hold'&&s.L==='gun')T=Math.max(T,motor(m,'hangFore','guard',0,0,amax).T);   // (mountT)
  return T;
 }
 /* Which way a step's stroke goes (a unit vector on the standard man, or on him: T his table), for the turn between two
@@ -437,6 +449,10 @@ function flowOn(m     ,steps     ){
 }
 P.handsPlan=function(u     ,act     ,arg     ){
  const m=manOf(this,u,act==='take');
+ /* (Small things in the hand) from where his right hand is, when it is about something of its own (motorFar). And no premotor time for a man the player has: the player's own
+    went before the key, and he was charged his man's as well, a sixth of a second of it at every key; nor is his gun brought into the shoulder at the end of an act and then raised to it
+    again (raise.ts): it comes up to his chest, at the ready */
+ const far=(site     ,tol      )=>u.ownHands&&S.handPlayModel&&S.handPlayModel.farTo?motorFar(m,S.handPlayModel.farTo(this,u,site),tol):null,rt=u.possessed?0:rtOf(m),hold=u.possessed?'compress':'grip';
  if(act==='switch'){
   const to=arg,next=to==='primary'?u.primaryWeapon:u.sidearm;if(!next)return null;
   const fromP=isPistol(u.weapon,u.weaponId),toP=isPistol(next.weapon,next.weaponId);
@@ -445,40 +461,63 @@ P.handsPlan=function(u     ,act     ,arg     ){
   if(!fromP){
    /* The long gun to the pistol: let it go onto its sling (a launcher goes round to his back), the hand to the holster,
       the devices off and the grip taken, out, and up to the eye. */
-   const tube=isTube(u.weapon,u.weaponId),reach=motor(m,'grip',hs,HM.tol.holsterGrip);
+   /* (Small things in the hand) it hangs already (he has let go of it for something else): straight to the holster */
+   const gone=!inHand(u)||lost(u,'primary'),tube=isTube(u.weapon,u.weaponId),at=!inHand(u)?u._handsHeld.long:tube?'back':'hang',reach=gone&&far(hs,HM.tol.holsterGrip)||motor(m,gone?'side':'grip',hs,HM.tol.holsterGrip);
    const pw=W[next.weaponId],extra=pw&&pw.pistol&&pw.pistol.drawExtra||0;
-   return finish(m,[
-    step('let',HM.let+(tube?Tlim(dist3(SITE.grip,SITE.back)*m.k,BM.reach.vmax,BM.reach.amax):0),['grip','grip'],['grip','side'],['hold',tube?'back':'hang'],{held:{long:tube?'back':'hang'}}),
-    step('reach',reach.T,['grip',hs],['side','side'],[tube?'back':'hang',tube?'back':'hang']),
-    step('clear',dev+HM.grasp+reach.n*HM.correct,[hs,hs],['side','side'],[tube?'back':'hang',tube?'back':'hang'],{look:reach.n>0,n:reach.n,e:reach.e,commit:true,held:{pistol:'hand'}}),
+   return finish(m,(gone?[]:[
+    step('let',HM.let+(tube?Tlim(dist3(SITE.grip,SITE.back)*m.k,BM.reach.vmax,BM.reach.amax):0),['grip','grip'],['grip','side'],['hold',at],{held:{long:at}})]).concat([
+    step('reach',reach.T,[gone?'side':'grip',hs],['side','side'],[at,at],gone?{mv:reach.T}:undefined),
+    step('clear',dev+HM.grasp+reach.n*HM.correct,[hs,hs],['side','side'],[at,at],{look:reach.n>0,n:reach.n,e:reach.e,commit:true,held:{pistol:'hand'}}),
     step('draw',motor(m,hs,'compress').T,[hs,'compress'],['side','compress'],['hand','hand'],{flow:true}),
-    step('present',motor(m,'compress','eye').T+extra,['compress','eye'],['compress','eye'],['hand','hand'])],rtOf(m));
+    step('present',motor(m,'compress','eye').T+extra,['compress','eye'],['compress','eye'],['hand','hand'])]),rt);
   }
   /* The pistol to the long gun: back from the eye to the holster's mouth, in (the devices re-engaged, cheaper), both
      hands to the gun where it hangs, and up into the shoulder. */
   const at=u._handsHeld&&u._handsHeld.long==='back'||isTube(next.weapon,next.weaponId)?'back':'hang';
-  const ret=motor(m,'eye',hs,HM.tol.holsterMouth);
-  const st=[
+  const ret=motor(m,'eye',hs,HM.tol.holsterMouth),gone=!inHand(u)||lost(u,'secondary');   // (Small things in the hand) gone: in its holster already, or thrown
+  const st=(gone?[]:[
    step('retract',ret.T,['eye',hs],['eye','side'],['hand','hand']),
-   step('holster',dev*.5+ret.n*HM.correct,[hs,hs],['side','side'],['holster','holster'],{look:ret.n>0,n:ret.n,e:ret.e,held:{pistol:'holster'}}),
-   step('reach',motor(m,hs,at).T+HM.grasp,[hs,at],['side',at],['holster','holster'],{commit:true,held:{long:'hand'}})];
+   step('holster',dev*.5+ret.n*HM.correct,[hs,hs],['side','side'],['holster','holster'],{look:ret.n>0,n:ret.n,e:ret.e,held:{pistol:'holster'}})]).concat([
+   (q=>step('reach',(q||motor(m,gone?'side':hs,at)).T+HM.grasp,[gone?'side':hs,at],['side',at],['holster','holster'],{commit:true,held:{long:'hand'},mv:q?q.T:null}))(gone?far(at):null)]);
   /* Fixes 6.7.6: an empty long gun is taken back loaded (loadSteps), its mount the change's own last phase */
   const ld=rbOn()&&to==='primary'?loadSteps(this,u,next,m,at):null;
   if(ld)for(const s of ld)st.push(s);
-  else st.push(step('mount',motor(m,at,'grip').T,'gun','gun',[at,'hold']));
-  return finish(m,st,rtOf(m));
+  else st.push(step('mount',mountT(m,at,hold),'gun','gun',[at,'hold']));
+  return finish(m,st,rt);
  }
  /* (7.320) LET IT HANG: his hands off it and the rifle down onto its sling in front of him, for a bank's scramble on
     both hands (steep.ts handsDown); taken up again by a regrip. The sling's own first step. */
  if(act==='let'){
-  return finish(m,[step('let',HM.let,['grip','grip'],['grip','side'],['hold','hang'],{held:{long:'hang'}})],rtOf(m));
+  /* (Small things in the hand) a launcher (arg.back) has no sling in front: round to his back, as when he draws his pistol */
+  const at=arg&&arg.back?'back':'hang';
+  return finish(m,[step('let',HM.let+(at==='back'?Tlim(dist3(SITE.grip,SITE.back)*m.k,BM.reach.vmax,BM.reach.amax):0),['grip','grip'],['grip','side'],['hold',at],{held:{long:at}})],rt);
  }
+ /* (Small things in the hand) THE PISTOL PUT AWAY AND DRAWN AGAIN, each by itself: the two halves of a change of weapon (above), for a man
+    who wants his hands and no other gun */
+ if(act==='holster'||act==='draw'){
+  const key=holsterKeyOf(u),hs=holsterSite(key),dev=devT(key,m);
+  if(act==='holster'){
+   const ret=motor(m,'eye',hs,HM.tol.holsterMouth);
+   return finish(m,[
+    step('retract',ret.T,['eye',hs],['eye','side'],['hand','hand']),
+    step('holster',dev*.5+ret.n*HM.correct,[hs,hs],['side','side'],['holster','holster'],{look:ret.n>0,n:ret.n,e:ret.e,held:{pistol:'holster'}})],rt);
+  }
+  const q=far(hs,HM.tol.holsterGrip),r=q||motor(m,'side',hs,HM.tol.holsterGrip),pw=W[u.weaponId],extra=pw&&pw.pistol&&pw.pistol.drawExtra||0;
+  return finish(m,[
+   step('reach',r.T,['side',hs],['side','side'],['holster','holster'],q?{mv:q.T}:undefined),
+   step('clear',dev+HM.grasp+r.n*HM.correct,[hs,hs],['side','side'],['holster','holster'],{look:r.n>0,n:r.n,e:r.e,held:{pistol:'hand'}}),
+   step('draw',motor(m,hs,'compress').T,[hs,'compress'],['side','compress'],['hand','hand'],{flow:true}),
+   step('present',motor(m,'compress','eye').T+extra,['compress','eye'],['compress','eye'],['hand','hand'])],rt);
+ }
+ /* (Small things in the hand) A GUN HIS OWN HANDS HAVE (V took it out, he took it off the ground, or was about to throw it), HIS AGAIN: brought from
+    where they have it to where he holds it, arg.D metres of it, at his ease (a quarter longer than the quickest) */
+ if(act==='bring'){const T=Math.max(.2,1.25*(motorFar(m,(arg&&arg.D||0)*(1+.1*Math.max(0,arg&&arg.w||0)))      ).T);return finish(m,[step('bring',T,'gun','gun',['hold','hold'],{mv:T})],0);}
  if(act==='sling'){
   const lift=motor(m,'hang','over',HM.tol.sling);
   return finish(m,[
    step('let',HM.let,['grip','grip'],['grip','side'],['hold','hang'],{held:{long:'hang'}}),
    step('lift',lift.T+HM.grasp+lift.n*HM.correct,'gun','gun',['hang','over'],{n:lift.n,e:lift.e}),
-   step('swing',motor(m,'over','back').T,'gun','gun',['over','back'],{held:{long:'back'}})],rtOf(m));
+   step('swing',motor(m,'over','back').T,'gun','gun',['over','back'],{held:{long:'back'}})],rt);
  }
  if(act==='unsling'){
   const r=motor(m,'side','back',HM.tol.sling);
@@ -486,7 +525,7 @@ P.handsPlan=function(u     ,act     ,arg     ){
    step('reach',r.T+HM.grasp+r.n*HM.correct,['side','back'],['side','back'],['back','back'],{n:r.n,e:r.e}),
    step('lift',motor(m,'back','over').T,'gun','gun',['back','over'],{flow:true}),
    step('swing',motor(m,'over','hang').T,'gun','gun',['over','hang'],{held:{long:'hang'},flow:true}),
-   step('grip',motor(m,'hang','grip').T+HM.grasp,'gun','gun',['hang','hold'],{held:{long:'hand'}})],rtOf(m));
+   step('grip',motor(m,'hang','grip').T+HM.grasp,'gun','gun',['hang','hold'],{held:{long:'hand'}})],rt);
  }
  /* (Alive aboard) A WEAPON CHECK, the drill a soldier runs on his own rifle while he waits (riding to the fight, before
     getting out): the rifle in to his chest; the press check (the charging handle back a little, his eyes on the chamber
@@ -504,8 +543,8 @@ P.handsPlan=function(u     ,act     ,arg     ){
  }
  if(act==='regrip'){
   return finish(m,[
-   step('reach',motor(m,'side','hang').T+HM.grasp,['side','hang'],['side','hang'],['hang','hang']),
-   step('mount',motor(m,'hang','grip').T,'gun','gun',['hang','hold'],{held:{long:'hand'}})],rtOf(m));
+   (q=>step('reach',(q||motor(m,'side','hang')).T+HM.grasp,['side','hang'],['side','hang'],['hang','hang'],q?{mv:q.T}:undefined))(far('hang')),   // (mv: from where his hand is, its stroke is that long)
+   step('mount',mountT(m,'hang',hold),'gun','gun',['hang','hold'],{held:{long:'hand'}})],rt);
  }
  if(act==='take'){
   /* The Hold's dagger: the right hand off the weapon to the hilt at his hip, the hilt found (a frightened man fumbles
@@ -559,7 +598,7 @@ P.handsPlan=function(u     ,act     ,arg     ){
    step('push',.35,[r0,r0],[hn,pn],g),
    step('back',a.T,[r0,r0],[pn,l0],g)],rtOf(m));
  }
- if(KIT_ACTS[act]&&S.kitModel&&S.kitModel.on===true){const st=kitPlan(this,u,m,act,arg);return st&&st.length?finish(m,st,rtOf(m)):null;}
+ if(KIT_ACTS[act]&&S.kitModel&&S.kitModel.on===true){const st=kitPlan(this,u,m,act,arg);return st&&st.length?finish(m,st,rt):null;}
  return null;
 };
 
@@ -590,16 +629,28 @@ const motor2     =(m     ,a     ,b     ,tol      )=>motor(m,at(a),at(b),tol);
  const H=held(u),sec=u.activeSlot==='secondary',tube=!sec&&isTube(u.weapon,u.weaponId);
  const K=u.kit;
  if(K&&K.hand)return['guard','side',sec?'holster':H.long];
- if(sec)return['eye','side','holster'];
+ if(sec){
+  /* (Small things in the hand) a pistol in his hand goes into its holster first, by its own strokes, as before he takes up another gun; and he draws it again after (away). It was gone at the
+     first moment of every such act, and back at its last */
+  if(H.pistol!=='hand')return['side','side','holster'];
+  const key=holsterKeyOf(u),hs=holsterSite(key),ret=motor(m,'eye',hs,HM.tol.holsterMouth);
+  steps.push(kstep('retract',ret.T,['eye',hs],['eye','side'],['hand','hand'],{item:{kind:'pistol',weaponId:u.weaponId||null,n:u.rounds||0}}));
+  steps.push(kstep('holster',devT(key,m)*.5+ret.n*HM.correct,[hs,hs],['side','side'],['holster','holster'],{look:ret.n>0,n:ret.n,e:ret.e,held:{pistol:'holster'}}));
+  return[hs,'side','holster'];
+ }
  if(H.long!=='hand'||keepGun)return[H.long==='hand'?'grip':'side',H.long==='hand'?'grip':'side',H.long==='hand'?'hold':H.long];
  const to=tube?'back':'hang';
  steps.push(kstep('let',HM.let+(tube?Tlim(dist3(SITE.grip,SITE.back)*m.k,BM.reach.vmax,BM.reach.amax):0),['grip','grip'],['grip','side'],['hold',to],{held:{long:to}}));
  return['grip','side',to];
 }
-/* Taking the long gun up again at the end: off its sling into the shoulder. */
+/* Taking the long gun up again at the end: off its sling into the shoulder. (Small things in the hand) Not by a man who had his pistol out: he draws that again (away). He took up the rifle
+   that hung on him as well, and stood with one in either hand. */
                                   function mount(m     ,steps     ,from     ,gun     ){
- if(gun!=='hang')return;
- steps.push(kstep('mount',motor2(m,from,'hang').T+HM.grasp+motor(m,'hang','grip').T,[from,'grip'],['side','grip'],['hang','hold'],{held:{long:'hand'}}));
+ if(gun!=='hang'||m.own||m.sec)return;
+ /* (Small things in the hand) his hand to it where it hangs, closed on it, and then the two of them up: two steps of the time that one took, where the hand went
+    straight to where the grip would be and the gun came up to it by itself */
+ steps.push(kstep('reach',motor2(m,from,'hang').T+HM.grasp,[from,'hang'],['side','side'],['hang','hang']));
+ steps.push(kstep('mount',motor(m,'hang','grip').T,['hang','grip'],['side','grip'],['hang','hold'],{held:{long:'hand'}}));
 }
 const KIT_POUCHES=6;
 const pouchOf=(k     )=>'magPouch'+Math.max(0,Math.min(KIT_POUCHES-1,k|0));
@@ -813,7 +864,7 @@ function legsOf(h     ,s     ){
     fumbled one in the last minute stops to change the next) */
  if(FM.on===true&&(s.again||h.still))return 0;
  /* (The throw 7.205) and throwing: the stride and the turn of the hips are the throw's own (throwing.ts) */
- if(s.stoop>0||s.stoop0>0||h.act==='pass'||h.act==='strip'||h.act==='aid'||h.act==='throw'||STILL_ACTS[h.act])return 0;
+ if((s.stoop>0||s.stoop0>0)&&!s.rise||h.act==='pass'||h.act==='strip'||h.act==='aid'||h.act==='throw'||STILL_ACTS[h.act])return 0;
  if(h.act==='bayonet'&&s.ph!=='mount'||h.act==='grenade'&&s.ph==='pin'||h.act==='stow'&&h.arg&&h.arg.what==='bayonet'&&s.ph!=='mount')return AL.slow;
  return null;
 }
@@ -846,7 +897,7 @@ P.handsStart=function(u     ,act     ,arg     ){
  if(!on()||!u||!(u.alive||ableAboard(this,u))||u.hands)return 0;
  const steps=this.handsPlan(u,act,arg);if(!steps||!steps.length)return 0;
  const h     =begin(this,u,act,steps,{to:act==='switch'?arg:null,vid:act==='take'&&arg?arg.id:null});
- if(KIT_ACTS[act])h.arg=arg||null;
+ if(KIT_ACTS[act]||act==='bring')h.arg=arg||null;   // (Small things in the hand: from where his own hands had the gun, and at what speed)
  /* (Fixes 6.7.6 review, actLegsModel: the first step's legs again now that the act's argument is on it; begin() read
     them before, and a bayonet coming off walked on through its first step) */
  if(AL.on===true&&KIT_ACTS[act])h.legV=legsOf(h,steps[0]);
@@ -856,17 +907,18 @@ P.handsStart=function(u     ,act     ,arg     ){
  if(act!=='take'){
   u.switchUntil=h.T1;u.cooldown=Math.max(u.cooldown||0,h.T1-this.time);u.aimTarget=null;u.burstRemaining=0;
   u.intent=act==='switch'?(arg==='secondary'?'Drawing his pistol':'Back to his '+(u.primaryWeapon&&isTube(u.primaryWeapon.weapon,u.primaryWeapon.weaponId)?'launcher':'rifle')):
-   act==='sling'?'Slinging his rifle to lift':act==='let'?'Letting his rifle hang to climb':act==='unsling'?'Taking his rifle off his back':KIT_INTENT[act]||'Taking up his rifle';
+   act==='sling'?'Slinging his rifle to lift':act==='let'?(arg&&arg.free?'Letting his rifle hang':'Letting his rifle hang to climb'):act==='unsling'?'Taking his rifle off his back':KIT_INTENT[act]||'Taking up his rifle';
  }
  if(AI.on===true&&KIT_ACTS[act])h.said=u.intent;
  return h.T1-this.time;
 };
-const KIT_INTENT     ={check:'Checking his rifle',door:'Opening the door',radio:'On the radio',grenade:'Getting a grenade out',knife:'Drawing his knife',spade:'Taking his spade off his pack',bayonet:'Fixing his bayonet',
+const KIT_INTENT     ={bring:'Bringing his gun up',holster:'Holstering his pistol',draw:'Drawing his pistol',check:'Checking his rifle',door:'Opening the door',radio:'On the radio',grenade:'Getting a grenade out',knife:'Drawing his knife',spade:'Taking his spade off his pack',bayonet:'Fixing his bayonet',
  stow:'Putting it away',tube:'Bringing the launcher up off his back',aid:'Getting his first-aid kit out',strip:"Taking a casualty's magazines",
  pass:'Passing magazines',pickup:'Picking up a weapon',mags:'Picking up magazines'};
-function held(u     ){return u._handsHeld||(u._handsHeld={long:u.activeSlot==='secondary'?'back':'hand',pistol:u.activeSlot==='secondary'?'hand':'holster'});}
+/* letT: when he let his rifle go onto its sling (S.gunWay) */
+function held(u     ){return u._handsHeld||(u._handsHeld={long:u.activeSlot==='secondary'?'back':'hand',pistol:u.activeSlot==='secondary'?'hand':'holster',letT:null});}
 function endStep(sim     ,u     ,h     ,s     ){
- if(s.held)Object.assign(held(u),s.held);
+ if(s.held){const Q=Object.assign(held(u),s.held);if(s.ph==='let')Q.letT=s.t0+(s.pre||0);}
  HM.stats.corrections+=s.n||0;
  if(s.commit){
   if(h.act==='switch')commitSwitch(sim,u,h);
@@ -947,7 +999,7 @@ function done(sim     ,u     ,h     ){
 }
 function awayIf(sim     ,u     ){
  const H=u._handsHeld;
- if(H&&u.activeSlot!=='secondary'&&H.long!=='hand'){const A=sim._handsAway||(sim._handsAway=[]);if(!A.includes(u))A.push(u);}
+ if(H&&(u.activeSlot!=='secondary'?H.long!=='hand':H.pistol==='holster')){const A=sim._handsAway||(sim._handsAway=[]);if(!A.includes(u))A.push(u);}
 }
 /* Cut short: by a fall, a man on him, death. What has moved stays where the last finished step left it; a magazine out
    of the pouch and not yet seated is lost; one still in the pouch goes back. */
@@ -966,13 +1018,15 @@ function abort(sim     ,u     ,h     ){
  /* (Using it 7.233) an empty in his hand on its way to his dump pouch falls */
  if(h.act==='reload'&&h.keep&&h.emptyIn&&sim.kitDropMag){h.emptyIn=false;sim.kitDropMag(u,h);}
  HM.stats.aborts++;
+ /* (Small things in the hand) his hands off his rifle already, and it is on its way down onto its sling: there it goes, and he takes it up from there (it was back in his hands in one step) */
+ {const s=h.steps[h.i];if(s&&s.ph==='let'&&s.held&&t>s.t0+(s.pre||0)){const Q=Object.assign(held(u),s.held);Q.letT=s.t0+(s.pre||0);}}
  u.hands=null;u.switchUntil=Math.max(u.switchUntil||0,t+.2);u.cooldown=Math.min(u.cooldown||0,.2);
  /* (By hand 7.37.9) a call ended early frees his gun now, not when the call would have ended: put down for something
     else his hands must do, at once; cut short, as any act is */
  if(h.act==='radio')u.switchUntil=h.yielded?t:t+.2;
  if(h.act==='take'){const f=sim.meleeFight?sim.meleeFight(u):null;if(f)f.busyUntil=Math.min(f.busyUntil||0,t+.2);}
- /* a draw given up before the commit: his pistol was never out of his hand's reach, and he has it (a simplification) */
- if(h.act==='switch'&&h.i<=h.commit&&u.activeSlot==='secondary'&&u._handsHeld)u._handsHeld.pistol='hand';
+ /* (Small things in the hand) a change given up before the commit: his pistol is in his hand still if it had not come to its holster, and drawn from it again if it had (it was back in his hand
+    in one step) */
  awayIf(sim,u);
 }
 /* (At the consoles 7.106) or in his seat aboard an aircraft on station (aew-crew.ts: u.aboardAew) */
@@ -1006,11 +1060,16 @@ function advance(sim     ,B     ){
 function away(sim     ,A     ){
  let w=0;
  for(let r=0;r<A.length;r++){
-  const u=A[r],H=u._handsHeld;
-  if(!u.alive||!H||H.long==='hand'||u.activeSlot==='secondary')continue;
+  const u=A[r],H=u._handsHeld,sec=u.activeSlot==='secondary';
+  /* (Small things in the hand) a man sat in a vehicle takes it up once he is out: dropped from here as he sat down, it hung on its sling until he next tried to shoot */
+  if(!H||(sec?H.pistol!=='holster':H.long==='hand')||!u.alive&&!u.mounted)continue;
+  if(!u.alive){A[w++]=u;continue;}
+  /* (Small things in the hand) nor a man whose hands are about something of their own (grips.ts): up when he calls for it (handsGun), or when
+     they are given back */
+  if(u.ownHands){A[w++]=u;continue;}
   /* (Over the snow 7.281) a man on skis has his poles in his hands and his rifle on his back: he takes it up when he
      has something to shoot (handsGate), not because his hands are free */
-  if(H.long==='back'&&S.snowGait&&S.snowGait(u)==='ski')continue;
+  if(!sec&&H.long==='back'&&S.snowGait&&S.snowGait(u)==='ski')continue;
   /* (Footing 7.282) nor does a man scrambling with his hands on the ground, or with his ice axe in his hand (steep.ts): it
      comes up when he has his feet, or when the axe is away.
      (7.319) He stays on this list until then (steep.ts S.steepModel.takeUp). Dropped from it, as 7.282 had him, his rifle
@@ -1022,13 +1081,13 @@ function away(sim     ,A     ){
   if(H.long==='hang'&&S.footHands&&S.footHands(u)&&S.steepModel&&S.steepModel.grip&&S.steepModel.grip.on===true){A[w++]=u;continue;}
   const K=u.kit;
   if(kitOn()){
-   if(K&&(K.hand||K.longDown!=null||K.tubeStowed||H.long==='none'))continue;
+   if(K&&(K.hand||(sec?K.pistolDown!=null:K.longDown!=null||K.tubeStowed||H.long==='none')))continue;
    /* still treating: most men have no u.kit (the aid act makes none), and took the rifle up mid-care */
    if(u.treating!=null){A[w++]=u;continue;}
   }
   /* not while a man is on him or he is down: he would start and be stopped again every step */
   if(u.hands||u.dragging!=null||u.carryingFor!=null||u.incapacitated||(u.downUntil||0)>sim.time||u.melee&&u.melee.grappledBy!=null){A[w++]=u;continue;}
-  sim.handsStart(u,H.long==='back'?'unsling':'regrip');
+  sim.handsStart(u,sec?'draw':H.long==='back'?'unsling':'regrip');
   if(!u.hands)A[w++]=u;
  }
  A.length=w;
@@ -1077,6 +1136,7 @@ P.switchWeapon=function(u     ,slot     ,why     ){
  if(u.kit&&u.kit.hand&&kitOn())return false;
  this.initCombatOptions(u);
  if(u.activeSlot===slot||!['primary','secondary'].includes(slot))return baseSwitch.call(this,u,slot);
+ if(slot==='secondary'&&lost(u,slot))return false;
  const next=slot==='primary'?u.primaryWeapon:u.sidearm;if(!next)return false;
  if(!this.handsPlan(u,'switch',slot))return baseSwitch.call(this,u,slot);
  if(h)abort(this,u,h);
@@ -1207,7 +1267,7 @@ function loadSteps(sim     ,u     ,g     ,m     ,from     ){
  const Tb=w.reload*(sim.handlingFactor?sim.handlingFactor(u):1),sys=systemOfW(g.weapon,g.weaponId);
  let out     ;
  if(!sys){
-  const f=(m.one?HM.oneHand:1)*(m.prone?HM.prone:1),mt=motor(m,from,'grip').T*m.kit*f;
+  const f=(m.one?HM.oneHand:1)*(m.prone?HM.prone:1),mt=mountT(m,from,'grip')*m.kit*f;
   out=[step('mount',mt,'gun','gun',[from,'hold'],{own:true}),step('load',Tb,['grip','grip'],['grip','grip'],['hold','hold'],{own:true,rl:true})];
   out[0].k=0;out[0].add=mt;out[1].k=1;out[1].add=0;
  }else{
@@ -1266,6 +1326,9 @@ P.reloadWeapon=function(u     ){
 
 /* ---- which weapon: seconds to his next useful shot ----------------------------------------------------------------- */
 function inHand(u     ){const H=u._handsHeld;return !H||(u.activeSlot==='secondary'?H.pistol==='hand':H.long==='hand');}
+/* (Small things in the hand) A gun of his that is not on him: he threw it, or it fell from him (kit.ts longDown, pistolDown) */
+const lost=(u     ,slot     )=>!!(u.kit&&kitOn()&&(slot==='secondary'?u.kit.pistolDown:u.kit.longDown)!=null);
+P.handsLost=function(u     ,slot     ){return !!u&&lost(u,slot);};
 P.handsWorth=function(u     ,slot     ,tgt     ){
  const t=this.time,active=slot===u.activeSlot,gun=active?u:(slot==='primary'?u.primaryWeapon:u.sidearm);
  if(!gun||!gun.weapon)return Infinity;
@@ -1282,7 +1345,7 @@ P.handsWorth=function(u     ,slot     ,tgt     ){
   const bar=u._handsBar;if(bar&&bar.slot===slot&&bar.kind===kindOf(tgt))return Infinity;
  }
  if(slot==='primary'&&u.primaryBroken)return Infinity;
- if(slot==='primary'&&u.kit&&u.kit.longDown!=null&&kitOn())return Infinity;
+ if(lost(u,slot))return Infinity;
  const hf=this.handlingFactor?this.handlingFactor(u):1;
  let T,loaded=false;
  if(active)T=inHand(u)?0:this.handsPlanT(u,u._handsHeld.long==='back'?'unsling':'regrip');
@@ -1332,10 +1395,83 @@ P.handsGate=function(u     ){return handsBusy.call(this,u);};
 function handsBusy(           u     ){
  if(u.hands)return true;
  if(u.kit&&kitOn()&&this.kitGate)return this.kitGate(u);
- const H=u._handsHeld;if(!H||inHand(u))return false;
- if(u.activeSlot==='secondary')return false;
- if(!((u.downUntil||0)>this.time||u.melee&&u.melee.grappledBy!=null))this.handsStart(u,H.long==='back'?'unsling':'regrip');
+ const H=u._handsHeld,sec=u.activeSlot==='secondary';if(!H||inHand(u))return false;
+ if(sec&&H.pistol!=='holster')return false;
+ if(!((u.downUntil||0)>this.time||u.melee&&u.melee.grappledBy!=null))this.handsStart(u,sec?'draw':H.long==='back'?'unsling':'regrip');
  return true;
+};
+
+/* ---- (Small things in the hand) his hands, and no gun in them -------------------------------------------------------
+
+   A man who wants his hands for something else does not put his rifle away: he lets go of it. It hangs on its sling before him.
+   His left hand is free as it leaves the fore-end, his right a tenth of a second later; and he takes it up again by its grip, his left hand
+   meeting the fore-end as it comes. A launcher has no sling in front and goes round to his back. A pistol goes into its
+   holster and is drawn from it. Each is an act of his hands like any other, by his skill, his strength and his fear (the
+   played man's without the time it takes to make up his mind: the player has taken that already), and the
+   reach back is timed from where his hand is: out over a table it has further to come.
+
+     handsFree   whatever gun is in his hands put where it hangs. -> s until both are free; 0, they were; -1, not now
+     handsGun    the gun he has out taken up again. -> s until it is up; 0, it was; -1, not now
+
+   THE FALL. A rifle let go swings down on its sling as a weight on a string does, and comes to rest against him: a damped
+   swing from rest,
+        1 - s = e^(-z w t) (cos w' t + z w / w' sin w' t),   w = (g / 0.35 m)^.5 = 5.3 rad/s,  w' = w (1 - z^2)^.5,  z = .6 (EST)
+   s how far of the way it has gone, 0 in his hands and 1 where it hangs: a ninth of it when his hand comes off, half of it at a
+   quarter of a second, all of it at half a second. */
+const cannot=(sim     ,u     )=>!u.alive||u.incapacitated||(u.downUntil||0)>sim.time||u.melee&&u.melee.grappledBy!=null;
+P.handsFree=function(u     ){
+ if(!on()||!u||u.vehicle||u.zombie)return 0;
+ if(u.hands&&u.hands.act!=='radio')return -1;
+ const K=u.kit,sec=u.activeSlot==='secondary';
+ if(K&&K.hand&&kitOn()){if(cannot(this,u))return -1;const T=this.handsStart(u,'stow',{what:K.hand});return T>0?T:-1;}
+ if(u.noFirearm||!u.weapon||!inHand(u)||K&&(sec?K.pistolDown:K.longDown)!=null)return 0;
+ if(cannot(this,u))return -1;
+ const T=this.handsStart(u,sec?'holster':'let',{free:true,back:!sec&&isTube(u.weapon,u.weaponId)});
+ return T>0?T:-1;
+};
+P.handsGun=function(u     ){
+ if(!on()||!u||inHand(u))return 0;
+ const H=u._handsHeld,K=u.kit,sec=u.activeSlot==='secondary';
+ if(sec?H.pistol!=='holster':H.long==='none'||K&&K.longDown!=null)return 0;
+ if(u.hands||cannot(this,u))return -1;
+ const T=this.handsStart(u,sec?'draw':H.long==='back'?(isTube(u.weapon,u.weaponId)&&kitOn()?'tube':'unsling'):'regrip');
+ return T>0?T:-1;
+};
+/* WHAT HIS HANDS ARE AT, LEFT OFF for something that will not wait: a gun's key while he lifts a crate or sets one down, his pistol's in the middle of a magazine
+   change. Cut short where it is, as a blow cuts it short (abort): a magazine out of its pouch and not yet home is lost, a thing on its way down falls the rest of
+   it. -> how far he is bent for it (0 upright, 1 on his knee), for handsRise; -1: nothing he leaves off, or all but done */
+const LEAVES     ={lift:1,lift2:1,rim:1,put:1,rimSet:1,reload:1};
+/* BETWEEN HIS GUNS: the one let go of, or in its holster, and his hand not yet closed on the other (or on the same one, taken up again). Every step of it whose gun lies still where it hangs.
+   He has nothing in his hands then, and a changed mind costs him nothing: he had to draw the pistol he no longer wanted before he could put it away again */
+const TAKES_UP     ={switch:1,regrip:1,unsling:1,draw:1,tube:1};
+function between(u     ,h     ){
+ const s=TAKES_UP[h.act]&&!inHand(u)?h.steps[h.i]:null,g=s&&s.gun;
+ return !!g&&g[0]===g[1]&&(g[0]==='hang'||g[0]==='back'||g[0]==='holster');
+}
+P.handsBetween=function(u     ){return on()&&!!u&&!!u.hands&&between(u,u.hands);};
+/* Has the battle both his hands for something of its own: a big thing he lifts, bears, sets down or throws, a dressing, a ring to pull, a door? Not a gun's going or coming, or its magazine:
+   those are between his gun's keys and his own hands; nor a throw his own are lent to (throw-hands.ts) */
+const GUN_OWN     ={bring:1,switch:1,reload:1,check:1};
+S.handsTaken=function(u     ){if(!u||u.ownHands&&u.ownHands.lent)return false;const h=u.hands;return h?!GUN_ACTS[h.act]&&!GUN_OWN[h.act]:!!(u.carry&&u.carry.t);};
+P.handsLeave=function(u     ){
+ const h=u&&u.hands,loads=!!h&&h.act==='switch'&&h.rl&&h.i>h.commit&&u.activeSlot===h.to;   // (a rifle taken back empty, and at its magazine)
+ if(!on()||!h||!LEAVES[h.act]&&!loads&&!between(u,h)||(h.act==='reload'||loads)&&h.seated)return -1;
+ const p=S.handsPoseAt(this,u,this.time),k=p&&p.stoop>0?p.stoop:0;
+ abort(this,u,h);u.switchUntil=this.time;return k;
+};
+/* and he comes up out of that bend with the act that comes after it, all of its time: k (1 - s), s its share by the least jerk. His legs are his own meanwhile (legsOf) */
+P.handsRise=function(u     ,k        ){
+ const h=u&&u.hands;if(!h||!(k>0))return;
+ const T=Math.max(.05,h.T1-h.T0),at=(t        )=>{const x=clamp((t-h.T0)/T,0,1);return k*(1-x*x*x*(10-15*x+6*x*x));};
+ for(const s of h.steps){s.stoop0=at(s.t0);s.stoop=at(s.t1);s.rise=true;}
+};
+/* His gun, that his own hands had as a thing till now (kit.ts kitTakeNow has made it his again), D m from where he holds it: brought there. -> s; 0: it is there */
+/* w: it was still on its way from him, by that share of D a second (a change of guns he thought better of): it is stopped before it comes back, which takes his arm longer */
+P.handsBring=function(u     ,D     ,from      ,w         ){return on()&&u&&!u.hands&&inHand(u)&&D>.04&&!cannot(this,u)?this.handsStart(u,'bring',{D,from:from||null,w:w||0}):0;};
+S.letFall=function(t     ){
+ if(!(t>0))return 0;
+ const z=.6,w=5.3,q=w*.8,e=CinderDMath.exp(-z*w*t);
+ return 1-e*(CinderDMath.cos(q*t)+z/.8*CinderDMath.sin(q*t));
 };
 
 /* ---- the pair carry ------------------------------------------------------------------------------------------------ */
@@ -2213,6 +2349,13 @@ function trackOf(u     ,h     ){
  /* what ends the act holds to its end */
  const last=St.length?St[St.length-1].t1:h.T1;
  for(const X of ['R','L','G'])for(const r of mo[X])if(r.t1>=last-1e-9)r.t1=Math.max(r.t1,h.T1);
+ /* (Small things in the hand) NO HAND FASTER THAN A HAND. A step is as long as what it waits for: letting go of a rifle takes a tenth of a second, and his left hand's whole way from
+    the fore-end to his side was made in it, 9 m/s. Nothing waits for that hand to get there: its stroke has the time a hand needs (Tlim), and goes on into the steps that follow, as
+    long as it has no other to make; the act takes what it took */
+ for(const X of ['R','L'])for(const r of mo[X])for(let j=0;j<r.strokes.length;j++){
+  const q=r.strokes[j],n=r.strokes[j+1],end=n?n.ts:r.t1,A=SITE[siteOfN(q.a)],B=SITE[siteOfN(q.b)];
+  if(A&&B&&end>q.ts+q.T+1e-6)q.T=Math.min(Math.max(q.T,Tlim(dist3(A,B),BM.reach.vmax,BM.reach.amax)),end-q.ts);
+ }
  h.mo=mo;return mo;
 }
 /* Where hand (or gun) X is at time t, by the act's strokes, each view putting the names on its own figure (resolve(name)
@@ -2252,6 +2395,7 @@ S.handsPoseAt=function(sim     ,u     ,t     ){
  if(!h||!S.handlingPoseModel.on)return null;
  const St=h.steps;let i=Math.min(h.i,St.length-1);
  while(i<St.length-1&&t>=St[i].t1)i++;
+ if(h.act==='switch'&&h.commit>=0&&i>h.commit&&u.activeSlot!==h.to)i=h.commit;   // (Small things in the hand) a moment drawn past the commit's time, before the step that makes it: the other gun is not his yet
  const s0=St[i],k=clamp((t-s0.t0)/Math.max(1e-6,s0.T),0,1);
  /* (By hand 7.37.9) s is the stroke's own share: after his premotor time, over the stroke (the step's moving part,
     which a chained stroke runs on past its step), not over the whole step with its grip and corrections */
@@ -2267,7 +2411,13 @@ S.handsPoseAt=function(sim     ,u     ,t     ){
   const tc=St[h.commit].t1;
   down=t<tc?clamp((t-h.T0)/Math.max(.05,tc-h.T0),0,1):clamp(1-(t-tc)/Math.max(.05,h.T1-tc),0,1);
   down=Math.sin(down*Math.PI/2);
- }else if(h.act!=='take')down=Math.sin(clamp((t-h.T0)/Math.max(.05,h.T1-h.T0),0,1)*Math.PI);
+  if(t<tc&&St[0].ph==='reach')down=1;   // (Small things in the hand) there was none in them
+ }
+ /* (Small things in the hand) let go it goes down and stays there; taken up again it is down until it comes */
+ /* (with the speed it had: 1 - 10 x^3 + 15 x^4 - 6 x^5 + w T (x - 6 x^3 + 8 x^4 - 3 x^5), hand-mesh.ts's way from one mover to another) */
+ else if(h.act==='bring')down=1-s+(h.arg&&h.arg.w||0)*mv*km*(1-km*km*(6-8*km+3*km*km));
+ else if(GUN_ACTS[h.act])down=h.act==='let'&&St[0].gun&&St[0].gun[1]==='back'?s:GUN_ACTS[h.act](i,s,t-h.T0-(St[0].pre||0));   // (a launcher is taken to his back by his hand, not let fall)
+ else if(h.act!=='take')down=Math.sin(clamp((t-h.T0)/Math.max(.05,h.T1-h.T0),0,1)*Math.PI);
  const look=!!s0.look;
  /* when the long gun was let go onto its sling (its pendulum), and which holster his hand goes to */
  let letAt=null,hs=null;
@@ -2275,6 +2425,8 @@ S.handsPoseAt=function(sim     ,u     ,t     ){
  const out     ={letAt,hs,act:rl?'reload':h.act,ph:s0.ph,i,k,s,R:s0.R,L:s0.L,gun:s0.gun,look,down,p,
   left:Math.max(0,h.T1-t),T0:h.T0,T1:h.T1,t0:s0.t0,t1:s0.t1,sys:h.sys||null,retention:!!h.retention,
   mo:trackOf(u,h),t,pouch:s0.pouch||null,
+  /* (Small things in the hand) where each hand was in the step before this one, and the gun he is changing to while he has not got it yet */
+  Rp:i>0?St[i-1].R:null,Lp:i>0?St[i-1].L:null,next:h.act==='switch'&&u.activeSlot!==h.to?(h.to==='primary'?u.primaryWeapon:u.sidearm)||null:null,
   /* (Using it 7.233) his own places, as the figures name a site: the drawn arm puts his hand on them (ragdoll.ts handsHold) */
   sites:St.sites?St.sites.named:null,
   drop:h.act==='reload'&&!h.retention?Math.max(0,t-St[0].t0):rl?Math.max(0,t-St[h.rlFrom].t0):null,
@@ -2287,10 +2439,58 @@ S.handsPoseAt=function(sim     ,u     ,t     ){
  }
  return out;
 };
+/* (Small things in the hand) how far of its way from his hands to where it hangs his gun is, by the act, its step i and the step's share s */
+const GUN_ACTS     ={
+ bring:(i        ,s        )=>1-s,let:(i        ,s        ,t        )=>S.letFall(t),holster:(i        ,s        )=>i>0?1:s,sling:(i        ,s        ,t        )=>i>0?1:S.letFall(t),
+ regrip:(i        ,s        )=>i>0?1-s:1,draw:(i        ,s        )=>i<2?1:i===2?1-.5*s:.5*(1-s),unsling:(i        ,s        )=>i<3?1:1-s,tube:(i        ,s        )=>i<1?1:i===1?1-.5*s:i===2?.5*(1-s):0,
+};
+/* WHERE THE GUN HE HAS OUT IS, for who draws it as he sees it himself: s, how far of the way from his hands (0) to where it hangs (1); to, which that
+   is ('hang', 'back', 'holster', or 'own', his own hands); right, his right hand is on it; up, it is coming into his hands. null: in his hands, and no act puts it anywhere. */
+/* (a rifle let go a moment ago is still swinging on its sling when he reaches for it) */
+const swings=(H     ,t     )=>H.long==='hang'&&H.letT!=null?S.letFall(t-H.letT):1;
+/* how far down the long gun he let go is, for his figure (ragdoll.ts): 0 in his hands, 1 where it hangs, past it and back as it swings. By the clock of the step that lets it go while its act
+   goes on, by the battle's after it */
+S.gunFall=function(u     ,t     ){
+ const h=u&&u.hands,x=h?h.steps.find((q     )=>q.ph==='let'&&Array.isArray(q.gun)&&q.gun[1]==='hang'):null;
+ return x?S.letFall(t-x.t0-(x.pre||0)):u&&u._handsHeld?swings(u._handsHeld,t):1;
+};
+const PRI0={long:'hand',pistol:'holster',letT:null},SEC0={long:'back',pistol:'hand',letT:null};
+S.gunWay=function(sim     ,u     ,t     ){
+ const h=u&&u.hands;if(!u||!u._handsHeld&&!h||!S.handlingPoseModel.on||u.noFirearm||!u.weapon)return null;
+ const sec=u.activeSlot==='secondary',H=u._handsHeld||(sec?SEC0:PRI0),HP=h?S.handsPoseAt(sim,u,t):null,i=HP?HP.i:0;
+ if(HP&&HP.act==='bring')return{s:HP.down,to:'own',right:true,up:true,tube:false};   // (from where his own hands had it: who draws it knows where that was)
+ if(HP&&GUN_ACTS[HP.act]){
+  const up=HP.act==='regrip'||HP.act==='draw'||HP.act==='unsling'||HP.act==='tube';
+  return{s:HP.act==='regrip'?HP.down*swings(H,t):HP.down,to:HP.act==='holster'||HP.act==='draw'?'holster':HP.act==='regrip'?'hang':HP.act==='let'?(isTube(u.weapon,u.weaponId)?'back':'hang'):HP.act==='sling'&&!i?'hang':'back',right:up?i>0:true,up,tube:isTube(u.weapon,u.weaponId)};
+ }
+ if(HP&&h.act==='switch'){
+  /* the gun he had, until the battle has the other in his hand (the commit); then that one, from where it was to his hands by the strokes that bring it */
+  const x=h.steps[i],first=h.steps[h.commit+1],tube=isTube(u.weapon,u.weaponId);
+  if(u.activeSlot===h.to){
+   const q=x.ph==='mount'||x.rl&&x===first?1-HP.s:x.ph==='draw'?1-.5*HP.s:x.ph==='present'?.5*(1-HP.s):i<=h.commit?1:0;
+   if(x.rl&&x!==first)return null;                                   // (empty, it is loaded as part of taking it back: in his hands by then)
+   return{s:q,to:sec?'holster':tube?'back':'hang',right:true,up:true,tube:tube&&!sec};
+  }
+  if(h.steps[0].ph==='let')return{s:S.letFall(t-h.T0-(h.steps[0].pre||0)),to:tube?'back':'hang',right:!i,up:false,tube};
+  return{s:h.steps[0].ph==='retract'?(i?1:HP.s):sec?1:swings(H,t),to:sec?'holster':H.long==='back'?'back':'hang',right:h.steps[0].ph==='retract'&&i<2,up:false};
+ }
+ /* any other act of his hands, a crate, a dressing, a ring to pull: each of its steps says where the gun is as it begins and as it ends (step.gun) */
+ const x=h&&h.steps&&HP?h.steps[i]:null,g=x&&Array.isArray(x.gun)?x.gun:null;
+ if(g&&g[0]==='hold'&&(g[1]==='hang'||g[1]==='back'))return{s:g[1]==='hang'?S.letFall(t-x.t0-(x.pre||0)):HP.s,to:g[1],right:true,up:false,tube:isTube(u.weapon,u.weaponId)};
+ /* (a picture can be drawn past the end of the step that let it go, before the battle has come to that end: it swings on by that step's own clock) */
+ const L0=g&&H.long==='hand'&&!sec?h.steps.find((q     )=>Array.isArray(q.gun)&&q.gun[0]==='hold'&&q.gun[1]==='hang'&&q.t1<=t):null,sw=L0?S.letFall(t-L0.t0-(L0.pre||0)):swings(H,t);
+ if(g&&g[1]==='hold'&&(g[0]==='hang'||g[0]==='back'))return{s:(g[0]==='hang'?sw:1)*(1-HP.s),to:g[0],right:true,up:true,tube:isTube(u.weapon,u.weaponId)};
+ if(sec&&x&&x.ph==='retract'&&g)return{s:HP.s,to:'holster',right:true,up:false,tube:false};
+ if(sec&&g&&g[0]==='holster')return{s:1,to:'holster',right:x.ph==='holster',up:false,tube:false};
+ if(g&&!sec&&H.long==='hand'&&(g[0]==='hang'||g[0]==='back'))return{s:g[0]==='hang'?sw:1,to:g[0],right:false,up:false,tube:isTube(u.weapon,u.weaponId)};
+ if(sec?H.pistol!=='holster':H.long==='hand'||H.long==='none')return null;
+ return{s:sec?1:swings(H,t),to:sec?'holster':H.long,right:false,up:false,tube:!sec&&isTube(u.weapon,u.weaponId)};
+};
 /* The item in the hand for 6.7.2's own acts, from their phases: the pistol out of the holster until it is back, the
    magazine from the pouch to the well (and the part-used one to the belt), the Hold's dagger once clear. */
 function itemOf(u     ,h     ,s0     ){
  const ph=s0.ph;
+ if(h.act==='holster'||h.act==='draw')return h.act==='holster'||ph==='draw'||ph==='present'?{kind:'pistol',weaponId:u.weaponId||null,n:u.rounds||0}:null;
  if(h.act==='switch'&&!(h.rl&&s0.rl&&h.sys)){
   if(ph==='draw'||ph==='present'||ph==='retract'||ph==='holster'){const g=h.to==='secondary'?u:u.sidearm;return{kind:'pistol',weaponId:g&&g.weaponId||null,n:g&&g.rounds||0};}
   return null;
@@ -2311,9 +2511,10 @@ function itemOf(u     ,h     ,s0     ){
    cqc's muzzle discipline, something seen, or under fire); otherwise the patrol carry. */
 S.carryOf=function(sim     ,u     ,t     ){
  if(!u||u.vehicle||u.zombie)return null;
- if(u.hands&&S.handlingPoseModel.on)return 'act';
+ if(u.hands&&u.hands.act!=='bring'&&S.handlingPoseModel.on)return 'act';   // (Small things in the hand: brought back up by his own hands it is on its way to his hold)
  const H=u._handsHeld;
  if(H&&u.activeSlot!=='secondary'&&H.long!=='hand')return H.long;
+ if(H&&u.activeSlot==='secondary'&&H.pistol==='holster')return 'none';   // (Small things in the hand) his pistol put away and no other gun out
  /* a magazine, belt or tube going in is never drawn on the sights, act or no act */
  if(sim&&sim.time<(u.reloadUntil||0))return 'low';
  /* (Raise 7.124) a man under the player's hand holds his weapon as the player does: on the sights when the player aims,

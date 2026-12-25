@@ -201,8 +201,8 @@ canvas.addEventListener('pointerup',(e     )=>{
  if(!arming||e.button!==0)return;
  e.stopImmediatePropagation();
  e.preventDefault();
- const at=unproject(e.clientX,e.clientY);
- if(at.x<4||at.y<4||at.x>sim.map.w-4||at.y>sim.map.h-4){
+ const at=clickPlace(e.clientX,e.clientY);
+ if(!at||at.x<4||at.y<4||at.x>sim.map.w-4||at.y>sim.map.h-4){
   document.querySelector('#orderHint') .textContent='THAT DROP ZONE IS OFF THE MAP';
   return;
  }

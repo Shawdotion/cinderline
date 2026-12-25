@@ -28,6 +28,19 @@
    Presentation only: it reads the battle and writes nothing. CinderPilotHands = {pose, draw, wrists, doing}. */
 (function(){
 'use strict';
+/* ---- the hand's measures (m, EST, with the glove over them) ------------------------------------------------------------
+   Each finger: its knuckle (MCP) in the hand (x from the wrist toward the knuckles, y toward the thumb), its three bones'
+   lengths (joint to joint, the last to the tip), its half-thickness. The thumb: its root (CMC) and its three bones.
+   (Small things in the hand) One table for every hand drawn as a hand: the player's own (hand-mesh.ts) is made to it as well,
+   so it is given out before anything here asks for a page. */
+const FING=[
+ {n:'index',m:[.094,.029],L:[.044,.025,.021],r:.0102},
+ {n:'middle',m:[.098,.009],L:[.048,.029,.022],r:.0108},
+ {n:'ring',m:[.094,-.011],L:[.045,.027,.021],r:.0104},
+ {n:'little',m:[.086,-.029],L:[.036,.021,.019],r:.0094}];
+const THUMB={cmc:[.03,.026,-.014],L:[.044,.032,.027],r:.0118};
+(globalThis       ).CinderHandSize={FING,THUMB};
+
 if(typeof document==='undefined'||!window.CinderAirModels)return;
 const AM=window.CinderAirModels,hex=AM.hex,TAU=Math.PI*2,DEG=Math.PI/180;
 const add=(a     ,b     )=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],sub=(a     ,b     )=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],sc=(a     ,k        )=>[a[0]*k,a[1]*k,a[2]*k];
@@ -37,15 +50,6 @@ const clamp=(v        ,a        ,b        )=>v<a?a:v>b?b:v;
 const JPk=()=>(window       ).CinderJetPit,TWk=()=>(window       ).CinderTween,SIMk=()=>(window       ).sim;
 const tNow=()=>{const T=TWk();return T&&T.valid?T.time:SIMk().time;};
 
-/* ---- the hand's measures (m, EST, with the glove over them) ------------------------------------------------------------
-   Each finger: its knuckle (MCP) in the hand (x from the wrist toward the knuckles, y toward the thumb), its three bones'
-   lengths (joint to joint, the last to the tip), its half-thickness. The thumb: its root (CMC) and its three bones. */
-const FING=[
- {n:'index',m:[.094,.029],L:[.044,.025,.021],r:.0102},
- {n:'middle',m:[.098,.009],L:[.048,.029,.022],r:.0108},
- {n:'ring',m:[.094,-.011],L:[.045,.027,.021],r:.0104},
- {n:'little',m:[.086,-.029],L:[.036,.021,.019],r:.0094}];
-const THUMB={cmc:[.03,.026,-.014],L:[.044,.032,.027],r:.0118};
 const TAPER=[.93,.9,.84];
 
 /* ---- the shapes (each in its bone's own axes: x along it, y toward the thumb's side, z out of the back of the hand) ---- */

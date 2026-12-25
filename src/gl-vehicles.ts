@@ -725,7 +725,8 @@ LOOK.sportbike={
    const [yx,yy]=bikeTurn([.5,0,0],.5,d);const [wx,wy]=K.toWorld(T,yx,yy,a);K.box(wx,wy,g+.95,.12,.26,.03,K.quatYaw(a+d),steel);}
   /* the swingarm back to the rear axle, the tail lamp */
   for(const s of [-1,1])rod(T,a,g,[-.12,s*.11,.42],[-.7,s*.11,.31],.07,dark);
-  {const [lx,ly]=K.toWorld(T,-.99,0,a);K.glow(lx,ly,g+.9,live&&t.lamps?.14:.035,col(live?(t.lamps?'#ff2a1c':'#b8221d'):'#3a1f1e'),1);}
+  if(live&&GL.tailGlass)GL.tailGlass(T,a,g,-1.03,0,.9);
+  {const k=live&&GL.tailPaint?GL.tailPaint(t):0,[lx,ly]=K.toWorld(T,-.99,0,a);K.glow(lx,ly,g+.9,k?.1+.05*k:.035,col(live?(k?'#ff2a1c':'#b8221d'):'#3a1f1e'),1);}
   return{side:.2,hz:.4,panelX:-.6,panelZ:.86};
  },
  /* (a motorcycle has no turret) */
@@ -752,7 +753,8 @@ LOOK.trailbike={
   {const d=bikeSteer(t);rod(T,a,g,bikeTurn([.5,-.42,1.14],.55,d),bikeTurn([.5,.42,1.14],.55,d),.03,dark);
    const [cx,cy]=bikeTurn([.56,0,0],.55,d);const [wx,wy]=K.toWorld(T,cx,cy,a);K.box(wx,wy,g+1.1,.06,.1,.06,K.quatYaw(a+d),dark);}
   for(const s of [-1,1])rod(T,a,g,[-.1,s*.11,.45],[-.74,s*.11,.34],.06,dark);
-  {const [lx,ly]=K.toWorld(T,-.98,0,a);K.glow(lx,ly,g+.88,.03,col(live?'#b8221d':'#3a1f1e'),1);}
+  if(live&&GL.tailGlass)GL.tailGlass(T,a,g,-1.02,0,.88);
+  {const k=live&&GL.tailPaint?GL.tailPaint(t):0,[lx,ly]=K.toWorld(T,-.98,0,a);K.glow(lx,ly,g+.88,k?.1+.05*k:.03,col(live?(k?'#ff2a1c':'#b8221d'):'#3a1f1e'),1);}
   return{side:.2,hz:.45,panelX:-.6,panelZ:.95};
  },
  /* (a motorcycle has no turret) */

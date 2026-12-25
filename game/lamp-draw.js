@@ -22,6 +22,8 @@
    GL.headGlass(T, a, g, x, y, z)   the glasses of the machine being drawn (GL.veh): its right headlamp's place on the hull (m ahead, to its
                             right, up), the left one its mirror image; tilted with the hull as everything of it is
    GL.headAt(v)             {L, R, ca, sa, p, r}: where v's two glasses were drawn, its heading, its nose and its right side up (degrees)
+   GL.tailGlass, GL.tailAt  the same of its lamps behind (a motorcycle's one lamp has no y)
+   GL.tailPaint(v)          0, or 1 a tail lamp and 2 a stop lamp to be painted as a glow: on the map, and where the beams are off
    GL.lampMounts()          the posts', the boats' and the rest, once a picture */
 (function (root     ) {
   'use strict';
@@ -155,6 +157,14 @@
       const hip = E[i] + cF[i] * W[0] - cR[i] * W[1] + cU[i] * W[2], on = a > 0 ? fr.O[i] + fr.F[i] * f[0] + fr.R[i] * (f[1] - 0.022) + fr.U[i] * (f[2] + 0.014) : 0;
       P[i] = hip + (on - hip) * a; if (a > 0) D[i] += (fr.F[i] - D[i]) * a; HAND.w[i] = P[i] - (fr ? fr.U[i] : cU[i]) * 0.04;
     }
+    /* (Small things in the hand) coming up out of his pocket, or going down into it, it is in the hand that has it: on the act's own stroke (hands.ts), the other end of which is
+       this place. It hangs nose down at the pocket, and levels as it rises */
+    const hp = u.hands && C.hp && C.hp.act === 'lamp' && I.POV.handAt ? C.hp : null;
+    if (hp) {
+      const Q = [P[0], P[1], P[2]], q = I.POV.handAt(u, hp, 'L', { grip: Q, guard: Q, side: Q, sideL: Q }), s0 = hp.t1 > hp.t0 ? Math.max(0, Math.min(1, (hp.t - hp.t0) / (hp.t1 - hp.t0))) : 1;
+      const s = hp.ph === 'up' ? s0 : hp.ph === 'down' ? 1 - s0 : 0, k = s * s * (3 - 2 * s);
+      if (q) for (let i = 0; i < 3; i++) { HAND.w[i] += q[i] - P[i]; P[i] = q[i]; D[i] = D[i] * k + (i < 2 ? cF[i] * 0.3 : -1) * (1 - k); }
+    }
     frame(D, fr ? fr.U : cU); const F = FR.F, O = FR.O; for (let i = 0; i < 3; i++) O[i] = P[i] - F[i] * 0.05;
     const H = HAND.fr; for (let i = 0; i < 3; i++) { H.O[i] = O[i]; H.F[i] = F[i]; H.R[i] = FR.R[i]; H.U[i] = FR.U[i]; }
     NG.put('kit:torch', FR, null, null, OWN);
@@ -163,16 +173,21 @@
   };
 
   /* ---- A MACHINE'S HEADLAMPS ------------------------------------------------------------------------------------------------- */
-  const HEADS = new Map          ();
+  const HEADS = new Map          (), TAILS = new Map          ();
   GL.lampsLit = ()          => LD.on && !!(S.beamModel && S.beamModel.on);        // (the light of a lit glass is gl-world.ts lampFaces': no glow painted over it)
-  GL.headGlass = function (T     , a        , g        , x        , y        , z        )       {
-    const v = GL.veh; if (!v || !v.lamps) return;
-    let r = HEADS.get(v.id); if (!r) HEADS.set(v.id, r = { frame: 0, L: null, R: null, ca: 1, sa: 0, p: 0, r: 0 });
+  function glasses(M               , v     , T     , a        , g        , x        , y        , z        )       {
+    let r = M.get(v.id); if (!r) M.set(v.id, r = { frame: 0, L: null, R: null, ca: 1, sa: 0, p: 0, r: 0 });
     const P = GL.vk.P, F = P(T, a, g, x + 1, y, z), W = P(T, a, g, x, y + 1, z), G = 180 / Math.PI; r.frame = I.frame;
     r.R = P(T, a, g, x, y, z); r.L = P(T, a, g, x, -y, z);
     const fx = F[0] - r.R[0], fy = F[1] - r.R[1], h = Math.hypot(fx, fy) || 1; r.ca = fx / h; r.sa = fy / h; r.p = Math.atan2(F[2] - r.R[2], h) * G; r.r = Math.asin(Math.max(-1, Math.min(1, W[2] - r.R[2]))) * G;
-  };
-  GL.headAt = (v     )      => { const r = v && HEADS.get(v.id); return r && I.frame - r.frame <= 2 ? r : null; };
+  }
+  const lately = (r     )      => r && I.frame - r.frame <= 2 ? r : null;
+  GL.headGlass = (T     , a        , g        , x        , y        , z        )       => { const v = GL.veh; if (v && v.lamps) glasses(HEADS, v, T, a, g, x, y, z); };
+  GL.headAt = (v     )      => lately(v && HEADS.get(v.id));
+  /* (Borrowed light 7.425) and the lamps behind (traffic.ts v.rear) */
+  GL.tailGlass = (T     , a        , g        , x        , y        , z        )       => { const v = GL.veh; if (v && v.rear) glasses(TAILS, v, T, a, g, x, y, z); };
+  GL.tailAt = (v     )      => lately(v && TAILS.get(v.id));
+  GL.tailPaint = (v     )         => v.rear && !(GL.lampsLit() && I.POV.on) ? v.rear : 0;
 
   /* ---- where a lit lamp's light starts -------------------------------------------------------------------------------------- */
   const OUT = { x: 0, y: 0, z: 0, dx: 1, dy: 0, dz: 0 };

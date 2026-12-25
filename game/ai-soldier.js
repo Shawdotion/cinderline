@@ -327,7 +327,10 @@ P.considerGrenade=function(u     ){
    at he keeps his head down. */
 P.firingPosture=function(u     ,look     ){
  if(!look)return'crouch';
- return this.viewPosture(u,look)||'crouch';
+ /* (Quarters 7.424) ...and his gun with him, no higher than he must (come-up.ts) */
+ const up=this.comeUp?this.comeUp(u,look):undefined;
+ if(up){this.keepLow(u,up);return up.posture;}
+ return(up===null?null:this.viewPosture(u,look))||'crouch';
 };
 /* ...and null when he cannot see it from where he is at any height: from there he has to lean out round
    something to see it (corners.js), or it cannot be seen. */
@@ -442,7 +445,12 @@ P.aiThink=function(u     ){
  const managed=this.aiControls(u);
  if(!managed)return this.playerSoldier(u);
  if(this.reflex(u))return;
+ /* (Quarters 7.424) nothing to shoot with, or better lying near, on a floor where arms are scattered (seek-arms.ts): before he goes
+    for anybody with his hands, since the first of two men with nothing to find something has won */
+ if(this.scatter&&this.seekArms&&this.seekArms(u))return;
  if(this.handToHand(u))return;
+ /* (Quarters 7.424) what he was behind has gone down through the floor (falling-covers.ts) */
+ if(u.coverGone&&this.coverLost&&this.coverLost(u))return;
  if(this.errand(u))return;
  this.executeSlot(u);
  this.considerGrenade(u);
@@ -754,7 +762,9 @@ P.executeSlot=function(u     ){
   else{
    /* Nothing about that he knows of: he watches what he was put there to watch — round the corner, if
       that is the only way he can see it from here. */
-   const sees=look?this.viewPosture(u,look):null;
+   const up=look&&this.comeUp?this.comeUp(u,look):undefined;
+   const sees=up?up.posture:look&&up===undefined?this.viewPosture(u,look):null;
+   if(up)this.keepLow(u,up);   // (Quarters 7.424) no higher than he must
    u.posture=sees||'crouch';
    if(look&&!sees&&this.cornerPlan)this.setLean(u,this.cornerPlan(u,look,going(this,u)),look);
   }
@@ -833,7 +843,10 @@ P.peekPosture=function(u     ,threat     ,look     ,s     ){
     carryOf) believes coverDown only while it is fresh, since nothing clears it when he leaves his place */
  u.coverDownAt=this.time;
  const cover=this.protectedAt(u,threat,'crouch')?'crouch':this.protectedAt(u,threat,'prone')?'prone':null;
- const sees=look?this.viewPosture(u,look):null;
+ /* (Quarters 7.424) the lowest he can see AND shoot from, by his own height (come-up.ts); where he can only see from there,
+    the end of it is asked about first (plan, below) */
+ const up=look&&this.comeUp?this.comeUp(u,look):undefined;
+ const sees=up?up.posture:look&&up===undefined?this.viewPosture(u,look):null;
  const view=look?sees||'crouch':'crouch';
  if(!cover)return u.suppression>.15||s.posture==='low'?'prone':view==='stand'?'crouch':view;
  const plan=look&&!(sees&&ORDER[sees]<=ORDER[cover])&&this.cornerPlan&&!(cover==='prone'&&(this.hasBipod&&this.hasBipod(u)!=null?this.hasBipod(u):BIPOD.has(u.weapon)))?
@@ -853,7 +866,12 @@ P.peekPosture=function(u     ,threat     ,look     ,s     ){
    if(this.peekShift)this.peekShift(u,threat,look,s,cover);
   }
  }else if(this.time>P_.until&&u.suppression<SOLDIER.pinned){
-  P_.up=true;P_.since=this.time;P_.until=this.time+SOLDIER.peekUp[0]+this.random()*(SOLDIER.peekUp[1]-SOLDIER.peekUp[0])*(u.weapon==='MG'?1.6:1);
+  /* (Quarters 7.424) where his gun would not clear it from his full height he goes to an end of it first, and leans */
+  const round=!!(up&&!up.gun&&!plan&&this.peekShift);
+  if(round&&!u.peekSpot)this.peekShift(u,threat,look,s,cover);
+  if(!(round&&u.peekSpot&&this.toPeekSpot(u,s))){
+   P_.up=true;P_.since=this.time;P_.until=this.time+SOLDIER.peekUp[0]+this.random()*(SOLDIER.peekUp[1]-SOLDIER.peekUp[0])*(u.weapon==='MG'?1.6:1);
+  }
  }
  if(!P_.up){
   u.intent=u.suppression>.3?'In cover: keeping his head down':'In cover, watching for the next chance';
@@ -864,6 +882,7 @@ P.peekPosture=function(u     ,threat     ,look     ,s     ){
   return cover;
  }
  if(plan){this.setLean(u,plan,look);u.intent='Leaning out round the edge of his cover';return cover;}
+ if(up)this.keepLow(u,up);
  return view;
 };
 P.firePlan=function(u     ,s     ,far     ){

@@ -422,7 +422,7 @@
     for (let j = 0; j < N; j++) {
       const nm = NAMES[j];
       const moves = driven[j] || j === S_ || j === E_ || abs((st.set[nm] ?? 0) - (st.ready[nm] ?? 0)) > 1e-6 || st.end[nm] != null;
-      if (moves && !(two && (j === GA || j === WR || j === RT))) act.push(j);
+      if (moves && !(two && (j === GA || j === WR && !st.wrist || j === RT))) act.push(j);
     }
     const nA = act.length;
     /* where it starts: the ready position wound toward the set by amp */
@@ -440,7 +440,7 @@
       qset[FT] = q[FT] = qset[FT] + (st.slot.ft || 0) * k;     // leaning back from it
       byLean = st.slot.rt * k; byBend = (st.slot.fk || 0) * k; // and bending over less
     }
-    if (st.setV) for (const nm in st.setV) qd[NAMES.indexOf(nm)] = st.setV[nm] * Math.min(1, eps);
+    if (st.setV) for (const nm in st.setV) qd[NAMES.indexOf(nm)] = st.setV[nm] * Math.min(1, eps) * (B.part ? B.part[NAMES.indexOf(nm)] : 1);
     const lims             = [];
     for (let j = 0; j < N; j++) { const nm = NAMES[j]; lims[j] = (st.lim && st.lim[nm]) || LIM0[nm]; }
     /* his muscles at each joint: strength, speed (two hands: both arms) */
@@ -448,6 +448,9 @@
     for (let j = 0; j < N; j++) {
       const m = MU[NAMES[j]], arm = j >= AL, k = (arm && two ? 2 : 1) * B.str;
       Tm[j] = [m.T[0] * k, m.T[1] * k]; Wm[j] = [m.W[0] * B.quick, m.W[1] * B.quick];
+      /* (Small things in the hand) his other arm, or a man low on his knees: this joint does the same movement at f of the speed, so
+         in 1/f of the time, which takes f^2 of the torque (throw-hands.ts) */
+      if (B.part) { const f = B.part[j]; Tm[j][0] *= f * f; Tm[j][1] *= f * f; Wm[j][0] *= f; Wm[j][1] *= f; }
     }
     const MSheld = massesOf(B, st, O, true), MSfree = massesOf(B, st, O, false);
     let MS = MSheld;
@@ -528,7 +531,7 @@
           nh++;
         }
         if ((tPeak > 0 && t > tPeak + 0.05 && sp < 0.85 * vMax) || t >= Tmax || nh >= HCAP) {
-          const iRel = pickRelease(hist, nh, HW, st, el, lastOn, late, tPeak, vMax);
+          const iRel = pickRelease(hist, nh, HW, st, el, lastOn, late, tPeak, vMax, opt.dir);
           const o = iRel * HW, op = Math.max(0, iRel - 1) * HW;
           const ax = Array.from(hist.subarray(o + 9, o + 18)), axp = Array.from(hist.subarray(op + 9, op + 18));
           released = true; tRelease = hist[o];
@@ -537,6 +540,7 @@
           rec.wRel = iRel > 0 ? angVel(axp, ax, hist[o] - hist[op]) : [0, 0, 0];
           /* back to that moment: the body as it was, the thing out of his hand, the record cut there */
           for (let j = 0; j < N; j++) { q[j] = hist[o + 16 + j]; qd[j] = hist[o + 16 + N + j]; }
+          rec.qRel = Array.from(q); rec.qdRel = Array.from(qd);      // (Small things in the hand) his joints and their rates as he lets go
           t = hist[o]; n = hist[o + 1];
           const keep = Math.ceil(n / every);
           out.length = Math.min(out.length, keep * N); objs.length = Math.min(objs.length, keep * 12);
@@ -632,7 +636,7 @@
      the throw where it goes at three quarters of its best or more, after every muscle has been called, the moment its
      way is nearest the way he means (the launch angle; swung round, his line), the faster of two equally near; then
      late (or early) by his own timing, wherever that falls. */
-  function pickRelease(H              , nh        , HW        , st     , el        , lastOn        , late        , tPeak        , vMax        )         {
+  function pickRelease(H              , nh        , HW        , st     , el        , lastOn        , late        , tPeak        , vMax        , dir           )         {
     /* the way it goes against the way he means (rad), and a quarter of a radian for every share of its best speed it has
        not yet reached (a thrower lets go a little early for a higher arc, but not at half pace for it) */
     let best = -1, bd = Infinity;
@@ -641,7 +645,10 @@
       if (t < lastOn || sp < 0.3 * vMax || vx <= 0) continue;
       const elv = DM.atan2(vz, Math.hypot(vx, vy)), azv = DM.atan2(vy, vx);
       if (abs(azv) > 1.4) continue;                                              // not more than 80 degrees off his line (his stance takes it up)
-      const score = abs(elv - el) + 0.25 * (1 - sp / Math.max(0.1, vMax));
+      /* (Small things in the hand: dir, the bearing and the angle his own throw leaves at) as his hand comes nearest to going the way he
+         means it to, across as well as up: by its height alone, a throw a little stronger than he meant let go a hundredth of a second late and ten degrees wide */
+      const off = dir ? DM.acos(clamp(cos(elv) * cos(dir[1]) * cos(azv - dir[0]) + sin(elv) * sin(dir[1]), -1, 1)) : abs(elv - el);
+      const score = off + 0.25 * (1 - sp / Math.max(0.1, vMax));
       if (score < bd) { bd = score; best = i; }
     }
     if (best < 0) { for (let i = 0; i < nh; i++) if (H[i * HW] >= tPeak) { best = i; break; } }
@@ -676,7 +683,7 @@
     const r = run(B, st, O, opt);
     const eps = r.eps, dt = r.dt;
     const Tw = (st.wind + st.windKg * O.m) * (0.8 + 0.2 * Math.min(1, eps));
-    const nW = Math.max(2, Math.round(Tw / dt)), TR = 0.4, nR = Math.round(TR / dt);
+    const nW = Math.max(2, Math.round(Tw / dt)), TR = st.back || 0.4, nR = Math.round(TR / dt);
     const qr = r.qready, n = r.n;
     const qs           = [], vs           = [], q1           = [], rest           = [];
     for (let j = 0; j < N; j++) { qs[j] = r.q[j]; vs[j] = n > 1 ? (r.q[N + j] - r.q[j]) / dt : 0; q1[j] = r.q[(n - 1) * N + j]; }
@@ -688,6 +695,8 @@
     for (let i = 0; i < nW; i++) {
       const x = i / nW;
       for (let j = 0; j < N; j++) q[j] = qr[j] * H0(x) + qs[j] * H1(x) + vs[j] * Tw * G1(x);
+      /* (Small things in the hand) by way of somewhere, for a way of throwing that says so (via, by joint): out and back again over the wind-up, still at both its ends */
+      if (st.via) { const b = 64 * (x * (1 - x)) ** 3; for (const nm in st.via) q[NAMES.indexOf(nm)] += st.via[nm] * b; }
       Q.set(q, i * N);
       fk(B, st, O, q, P3, K);
       OBJ[i * 12] = K.obj[0]; OBJ[i * 12 + 1] = K.obj[1]; OBJ[i * 12 + 2] = K.obj[2];
@@ -886,32 +895,37 @@
     let a = seed >>> 0;
     return () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   }
+  TB.api = { seedOf, gauss, rngOf, mj };   // (Small things in the hand) for throw-hands.ts
 
   /* ---- the throw in the battle ------------------------------------------------------------------------------------------
 
      u.throwing: { W, yaw, x0, y0, g0, t0 (the battle's time the throw began), thing, from (where it was when he began),
      released }. His frame's point p is the battle's (x0 + p.x cos yaw + p.y sin yaw, y0 + p.x sin yaw - p.y cos yaw,
      g0 + p.z). */
+  /* (Small things in the hand) a throw out of either of his own hands, or both, at a thing that may move (T.own: throw-hands.ts) is this same
+     record, laid on the battle by its own frame (his left hand's is the other way round, and he goes on turning to his mark) */
   function toWorld(T     , p          , out          )           {
+    if (T.own) return TB.ownThrow.place(T, p, out);
     const c = cos(T.yaw), s = sin(T.yaw);
     out[0] = T.x0 + p[0] * c + p[1] * s; out[1] = T.y0 + p[0] * s - p[1] * c; out[2] = T.g0 + p[2];
     return out;
   }
-  const vecWorld = (T     , v          ) => { const c = cos(T.yaw), s = sin(T.yaw); return [v[0] * c + v[1] * s, v[0] * s - v[1] * c, v[2]]; };
+  const vecWorld = (T     , v          ) => { if (T.own) return TB.ownThrow.vec(T, v); const c = cos(T.yaw), s = sin(T.yaw); return [v[0] * c + v[1] * s, v[0] * s - v[1] * c, v[2]]; };
   TB.toWorld = toWorld;
   /* begin: the record laid on the battle at his place and the way he faces */
   P.throwBegin = function (           u     , t     , pl     )      {
     const g0 = this.heightAt ? this.heightAt(u.x, u.y) : 0;
     const T = { W: pl.W, plan: pl, yaw: pl.yaw, x0: u.x, y0: u.y, g0: (u.inBed && u.inBed.footZ != null ? u.inBed.footZ : g0), t0: this.time, thing: t,
-      from: t ? { x: t.px, y: t.py, z: t.pz } : null, released: false, lastS: 0 };
+      from: t ? { x: t.px, y: t.py, z: t.pz } : null, released: false, lastS: 0, side: pl.side || 1, own: pl.own || null };
     u.throwing = T;
-    u.angle = pl.aim;
+    if (T.own) TB.ownThrow.begin(this, u, T); else u.angle = pl.aim;
     TB.stats.throws++;
     return T;
   };
   /* Let go: the chain's velocity at its release, and the hand's turn. */
   function releaseNow(sim     , u     , t     , letGo          , thrownBy          )       {
     const T = u.throwing, W = T.W;
+    if (T.own) return;   // it goes at its own moment, inside the step (its hold)
     T.released = true;
     const v = vecWorld(T, W.vRel);
     const ww = vecWorld(T, W.wRel);
@@ -937,6 +951,7 @@
   TB.holdThrow = function (sim     , t     , h        , letGo          , thrownBy          )          {
     const u = t.held, T = u && u.throwing;
     if (!T || T.thing !== t || T.released || !u.hands || u.hands.act !== 'throw') return false;
+    if (T.own) return TB.ownThrow.hold(sim, u, t, T, h, letGo, thrownBy);
     const TH = S.thingsModel, tau = (TH && TH.subT != null && TH.subStep === sim.tick ? TH.subT : sim.time) - T.t0, W = T.W;
     if (tau >= W.tRel) { releaseNow(sim, u, t, letGo, thrownBy); return true; }
     const dd = 0.004;
@@ -1003,7 +1018,8 @@
     for (const u of sim.units) {
       const T = u.throwing;
       if (!T) continue;
-      if (!u.alive || !u.hands || u.hands.act !== 'throw' || sim.time - T.t0 > T.W.tEnd + 0.1) { u.throwing = null; continue; }
+      if (!u.alive || (!u.hands || u.hands.act !== 'throw') && !(T.own && T.own.freed != null) || sim.time - T.t0 > T.W.tEnd + 0.1) { u.throwing = null; continue; }   // (freed: his hands his own again before his body is done, throw-hands.ts)
+      if (T.own) continue;   // (throw-hands.ts moves him, before the things)
       const q = qAt(T.W, sim.time - T.t0, QTMP), s = q[S_], ds = s - T.lastS;
       if (abs(ds) > 1e-4) {
         const c = cos(T.yaw), sn = sin(T.yaw);
@@ -1112,6 +1128,7 @@
     const B = W.B, st = W.st, two = st.hands === 2;
     const q = qAt(W, tau, PQ);
     fk(B, st, W.O, q, PP, PK);
+    if (T.own) TB.ownThrow.at(T, tau);
     const K = PK, n = RD.JOINTS;
     if (PS.length < n * 3) return false;
     PS.set(out.subarray ? out.subarray(0, n * 3) : out.slice(0, n * 3));
@@ -1179,6 +1196,7 @@
       const g = [0, 1, 2].map(i => { const p0 = reachOut[i], p1 = tuck[i], p2 = down[i]; return ((p0 * a1 + (1 - a1) * (down[i])) * (1 - a2) + p1 * a2) * (1 - a3) + p2 * a3; });
       twoBone(out, J.lSh, J.lEl, J.lHa, toWorld(T, g, [0, 0, 0]), aUp, aLo, outward(1));
     }
+    if (T.own) TB.ownThrow.pose(T, out, J, K, tau, PS);
     /* the slung rifle with his chest: carried from where the drawing had it, as his chest has turned and moved */
     if (J.butt != null) {
       const c0 = [PS[J.chest * 3], PS[J.chest * 3 + 1], PS[J.chest * 3 + 2]], c1 = [out[J.chest * 3], out[J.chest * 3 + 1], out[J.chest * 3 + 2]];
@@ -1191,7 +1209,7 @@
       }
     }
     /* in from the drawing's own pose, and back out to it */
-    const wIn = mj(tau / 0.15), wOut = mj((W.tEnd - tau) / 0.2), w = Math.min(wIn, wOut);
+    const wIn = mj(tau / 0.15), wOut = mj((W.tEnd - tau) / (T.own && TB.ownRise ? TB.ownRise() : 0.2)), w = Math.min(wIn, wOut) * (T.own && TB.ownLeft ? TB.ownLeft(T.own, now) : 1);
     if (w < 1) for (let i = 0; i < n * 3; i++) out[i] = PS[i] + (out[i] - PS[i]) * w;
     return true;
   };

@@ -436,7 +436,7 @@ out vec2 vAt;flat out vec4 vI;flat out vec4 vDay;flat out float vFade;
 void main(){
  vec3 n=iFace.xyz;float s=n.z>=0.?1.:-1.,k=-1./(s+n.z),m=n.x*n.y*k;vec3 a=vec3(1.+s*n.x*n.x*k,s*m,-s*n.x),b=vec3(m,s+n.y*n.y*k,-n.y);
  vec2 o=vec2(float(gl_VertexID&1),float(gl_VertexID>>1))*2.-1.;vAt=o*iAt.w;
- vec3 p=iAt.xyz+n*.01;vec3 lamp=staticLux(p,n);
+ vec3 p=iAt.xyz+n*.01;vec3 lamp=staticLux(p,n);if(uLitN>0)lamp+=litLux(p,n,1);
  vec3 day=vec3(1.);
  if(uLook.w>0.&&uLookFx.x>.5)day=lookIrrOne(n,max(dot(n,uLookSun.xyz),0.)*lookShadow(p,n)*cloudSunT(p))*gDF+lamp*uLookLux;
  else day=vec3(max(.02,uAmbLux*gDF+dot(lamp,vec3(.33))))*1e-5;

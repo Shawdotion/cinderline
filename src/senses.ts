@@ -81,7 +81,7 @@ const SENSE: any={
  far:1.75,                 // about 100 degrees: the edge of the field
  periphery:{firing:.7,moving:.45,still:.22},  // detection rate at the edge of the near field
  edge:{firing:.35,moving:.2,still:0},         // ...and at the edge of the whole field
- rangeNear:.6,rangeFar:.35,                   // sight range there, as a share of straight ahead
+ rangeNear:.6,rangeFar:.35,                   // sight range there, as a share of straight ahead: only with S.sideSightModel off (sideRange)
  tunnel:.5,                // share of the periphery lost at full suppression
  aiming:.7,                // ...and while his eye is down a sight
  nightCentre:.85,          // at night the centre of the eye is no better than this...
@@ -399,7 +399,15 @@ P.attend=function(u: any){
  /* 4a. Clearing a building (cqc.js): his eyes over the part of the room he was given — or, going through a door,
     the corner nearest him — not along the way his feet are going. */
  if(u.holdFace!=null){const w=u.slot&&u.slot.arc||.6;u._look=u.holdFace+this.sweep(u,Math.min(w,.9));u._bodyLook=u.holdFace;u._lookKind='sector';return;}
- /* 5. On the move: along his route, with his eyes going over the ground either side of it, and now
+  /* 4b. (Quarters 7.424) His eyes on the floor for something to pick up (seek-arms.ts): on the thing he is going for, or over
+    the ground he is coming to, wider than a man on the march looks. */
+ const al=u.armsLook;
+ if(al){
+  if(al.x!=null){u._lookAt=al;u._lookOff=this.sweep(u,.45);u._lookKind='arms';return;}
+  if(moving){u._lookRel=true;u._lookOff=this.sweep(u,al.sweep||1);u._lookKind='arms';return;}
+  u._look=u.facing+this.sweep(u,1.3);u._lookKind='arms';return;
+ }
+/* 5. On the move: along his route, with his eyes going over the ground either side of it, and now
     and then a look over his shoulder. The last man of a section turns right round. */
  if(moving){
   const n=idNum(u),fc=this.skill?this.skill(u,'fieldcraft'):.5;
@@ -455,7 +463,34 @@ P.vehicleEye=function(u: any,v: any,d: any){
    rate and range into o, or false where v is behind the edge of the field. (Vision points 7.99) One rule for every eye:
    a man's (eyeWeight below) and a crewman's looking out of his hatch, his ring, his seat or his cab (vision.ts). */
 const OFF={rate:0,range:0};
-function offAxis(sim: any,v: any,e: any,night: any,o: any){
+/* (Out of the corner of his eye 7.426) HOW FAR, TO THE SIDE. It was a share set by hand, the same by any light: 0.6 at 60 degrees,
+   0.35 at 100. That is a moonlit night's. By day an eye is blunt to the side and finds a still man there half as far off as that; by
+   starlight hardly worse than ahead. It is asked of the one law of sight now (eyesight.ts aside), by the light on what he looks at,
+   what lies over the ground's in his eye (over, cd/m2) and what the thing does: a shape, a thing that moves, which the edge of an eye
+   catches from further, or a flash in the dark, which has no shape to make out. Within the fovea's 20 degrees his eyes go to the
+   thing itself, and he has all of his range there. `who`: whose eye, for a man with goggles down looks at a lit picture, and a
+   machine by what things give off. By day the light is the open sky's, or in a battle with rooms the light where the man stands,
+   which the look asks in any case (interior-light.ts). S.sideSightModel.on false: the shares of before. */
+const SIDE=S.sideSightModel||(S.sideSightModel={on:true});
+{const L=S.livingSwitches||(S.livingSwitches=[]);if(!L.includes('sideSightModel'))L.push('sideSightModel');}
+const sideLaw=(sim: any)=>SIDE.on===true&&byLaw()&&!!(EY.aside&&sim.luxOn&&sim.openLux);
+/* The open sky's light and whether it is night, for this sky record (night-light.ts makes a new one when the light has moved on): asked
+   for by every look, and worked out again only for a new one (or, where a battle has no such record, another time of day). */
+let SKY: any=null,SKYL: any=null,SKYD='',SKYS: any=null,SKYE=0,SKYN=false;
+function underSky(sim: any){
+ const L=S.skyLight?S.skyLight(sim):null;
+ if(SKY!==sim||L!==SKYL||SKYD!==sim.timeOfDay||SKYS!==sim.snow||sim.place){SKY=sim;SKYL=L;SKYD=sim.timeOfDay;SKYS=sim.snow;SKYE=sim.openLux?sim.openLux():0;SKYN=!!(sim.isDark&&sim.isDark());}
+ return SKYN;
+}
+function sideRange(sim: any,v: any,e: any,kind: any,who: any,over: any,lux: any,night: any){
+ const dark=lux>=0?night:underSky(sim),what=kind==='still'?0:kind==='firing'&&dark?2:1;
+ const k=v.vehicle||v.vehicleClass?EY.SIZE.hull:v.rcCraft!=null?EY.SIZE.boat:1;
+ if(lux>=0)return EY.aside(lux,over,k,e,what);         /* (a bare eye, its light asked already: eyeWeight below) */
+ if(dark&&who&&(sim.gogglesOn?sim.gogglesOn(who):who.nightSight))
+  return EY.beside(who.mech?EY.HEAT.reach:EY.tubeReach(sim.showLux(v,sim.tubeLux(v)),who.tubeKind),k,e,what);
+ return EY.aside(dark||sim.interiorLight&&!v.vehicle?sim.showLux(v,sim.luxOn(v)):SKYE,0,k,e,what);
+}
+function offAxis(sim: any,v: any,e: any,night: any,o: any,who?: any,over=0,lux=-1){
  if(e>=SENSE.far){o.rate=0;o.range=0;return false;}
  /* A man with a light on his weapon is as plain as a man firing. */
  /* A suppressed rifle has no flash to catch the corner of the eye (stealth.js). */
@@ -471,6 +506,7 @@ function offAxis(sim: any,v: any,e: any,night: any,o: any){
   const a=SENSE.periphery[kind],b=SENSE.edge[kind];
   o.rate=a+(b-a)*k;o.range=SENSE.rangeNear+(SENSE.rangeFar-SENSE.rangeNear)*k;
  }
+ if(o.rate>0&&sideLaw(sim))o.range=sideRange(sim,v,e,kind,who,over,lux,night);
  return true;
 }
 S.eyeOffAxis=offAxis;
@@ -488,13 +524,18 @@ P.eyeWeight=function(u: any,v: any,distance: any){
  if(!installed.has(u)||u.zombie)return EYE_ALL;
  const dx=v.x-u.x,dy=v.y-u.y,d=distance||Math.hypot(dx,dy)||1;
  const c=(dx*u._hx+dy*u._hy)/d;
- const night=this.isDark?this.isDark():false;
+ const night=underSky(this);
  let rate,range;
  /* (On his head 7.379) his helmet's brim down over his eyes (headgear.ts u._brim: the share of his sight it cuts) */
  const brim=u._brim>0?1-u._brim:1;
  if(c>=COS_FOVEA){rate=(night?SENSE.nightCentre:1)*brim;range=1;return this.adapted(u,v,rate,range,night);}
  const e=CinderDMath.acos(clamp(c,-1,1));
- if(!offAxis(this,v,e,night,OFF)){EYE.rate=0;EYE.range=0;return EYE;}
+ /* what lies over the ground's light in his eye blunts its edges by the same law: asked here, and kept for `adapted` below */
+ let over=0,lux=-1;
+ if(night&&e<SENSE.far&&sideLaw(this)&&!(this.gogglesOn&&this.gogglesOn(u))){
+  lux=OVERE=this.showLux(v,this.luxOn(v));OVER=this.eyeOver(u,v,lux);if(OVER>GROUND*lux*.05)over=OVER;
+ }else if(!night&&SKYE>0)lux=this.interiorLight&&!v.vehicle&&this.luxOn?this.showLux(v,this.luxOn(v)):SKYE;
+ if(!offAxis(this,v,e,night,OFF,u,over,lux)){EYE.rate=0;EYE.range=0;return EYE;}
  rate=OFF.rate*brim;range=OFF.range;
  /* Tunnel vision: fear, and an eye down a sight, take the edges away. */
  rate*=1-SENSE.tunnel*clamp(u.suppression||0,0,1);
@@ -531,26 +572,32 @@ P.levelAtCached=function(v: any){
 const EY=(globalThis as any).CinderEyesight;
 const byLaw=()=>!!(EY&&S.nightLit&&S.nightLit());
 const EYE_NP={n:0,p:0},GROUND=.15/Math.PI;
+let OVER=-1,OVERE=0;            /* what eyeWeight has just asked of eyeOver for this very look, or -1, and the light at the man */
 if(S.soldierShape)S.soldierShape.fields.push('_eyN','_eyP','_eyAt','_lxE','_lxT','_lxF','_lxX','_lxY','_lxP');
 /* what is over the ground's brightness in his eye as he looks at v (cd/m2) */
-P.eyeOver=function(u: any,v: any){
+P.eyeOver=function(u: any,v: any,lux?: any){
  let o=0;
- if(u._eyN!=null){EYE_NP.n=u._eyN;EYE_NP.p=u._eyP||0;o=EY.eyeOver(EYE_NP)-GROUND*this.showLux(v,this.luxOn(v));if(!(o>0))o=0;}
+ if(u._eyN!=null){EYE_NP.n=u._eyN;EYE_NP.p=u._eyP||0;o=EY.eyeOver(EYE_NP)-GROUND*(lux>=0?lux:this.showLux(v,this.luxOn(v)));if(!(o>0))o=0;}
  return this.glareAt?o+this.glareAt(u,v):o;
 };
 /* An eye with so much over the ground's own light in it (o, cd/m2) sees v by so much less, and no so far (e: its rate and range). */
-function veiled(sim: any,v: any,o: any,e: any){
- const E=sim.showLux(v,sim.luxOn(v));
+let VE=-1,VK=0,VS=0,VQ=1;       /* the share a bare eye used to the dark has by the last light asked, and how quick it is: most men stand under one sky */
+function veiled(sim: any,v: any,o: any,e: any,lux=-1){
+ const E=lux>=0?lux:sim.showLux(v,sim.luxOn(v));
  if(!(o>GROUND*E*.05))return e;
- const k=v.vehicle?EY.SIZE.hull:1,s0=EY.share(E,0,k),s=EY.share(E,o,k);
- if(s0>0){e.range*=s/s0;e.rate*=s>0?EY.quick(s)/EY.quick(s0):0;}
+ const k=v.vehicle?EY.SIZE.hull:1;
+ if(E!==VE||k!==VK){VE=E;VK=k;VS=EY.share(E,0,k);VQ=EY.quick(VS);}
+ const s0=VS,s=EY.share(E,o,k);
+ if(s0>0){e.range*=s/s0;e.rate*=s>0?EY.quick(s)/VQ:0;}
  return e;
 }
 /* An eye that has lost the dark finds little in it. */
 P.adapted=function(u: any,v: any,rate: any,range: any,night: any){
  if(night&&byLaw()){
   EYE.rate=rate;EYE.range=range;
-  return this.gogglesOn&&this.gogglesOn(u)?EYE:veiled(this,v,this.eyeOver(u,v),EYE);
+  if(OVER>=0){const o=OVER;OVER=-1;return veiled(this,v,o,EYE,OVERE);}
+  if(this.gogglesOn&&this.gogglesOn(u))return EYE;
+  const E=this.showLux(v,this.luxOn(v));return veiled(this,v,this.eyeOver(u,v,E),EYE,E);
  }
  if(night&&u._adapt!=null&&u._adapt<.995&&!v.vehicle){
   const Lt=this.levelAtCached(v);

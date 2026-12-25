@@ -49,21 +49,21 @@ check('a small solid is held whole about its middle; a big one by a corner', () 
 check('an open hand takes a ball coming into it, not one rising away', () => {
   const { sim, u, hold } = battle();
   const G = sim.handsOwn(u);
-  sim.handTo(u, 'R', { loc: [0.4, 0.1, -0.35], want: false });
+  sim.handWant(u, 'R', { loc: [0.4, 0.1, -0.35], want: false });
   for (let i = 0; i < 20; i++) { hold(); sim.step(1 / 30); }
   const P = G.R.p.slice();
   /* falling at 3 m/s, 12 cm over the palm: in a step it passes the palm (10 cm a step) */
   const a = sim.solidAdd('icosa', { x: P[0], y: P[1], z: P[2] + 0.12 }, { size: 0.035 });
   a.px = P[0]; a.py = P[1]; a.pz = P[2] + 0.12; a.vx = a.vy = 0; a.vz = -3; a.asleep = false;
-  sim.handTo(u, 'R', { want: true });
+  sim.handWant(u, 'R', { want: true });
   for (let i = 0; i < 3 && !G.R.t; i++) { hold(); sim.step(1 / 30); }
   assert.equal(G.R.t, a, 'the falling ball is in his hand');
   /* one rising away from his open left hand, 6 cm over it at 3 m/s */
-  sim.handTo(u, 'L', { loc: [0.4, -0.1, -0.35], want: false });
+  sim.handWant(u, 'L', { loc: [0.4, -0.1, -0.35], want: false });
   for (let i = 0; i < 20; i++) { hold(); sim.step(1 / 30); }
   const Q = G.L.p.slice(), b = sim.solidAdd('icosa', { x: Q[0], y: Q[1], z: Q[2] + 0.1 }, { size: 0.035 });
   b.px = Q[0]; b.py = Q[1]; b.pz = Q[2] + 0.1; b.vx = b.vy = 0; b.vz = 3; b.asleep = false;
-  sim.handTo(u, 'L', { want: true });
+  sim.handWant(u, 'L', { want: true });
   hold(); sim.step(1 / 30);
   assert.notEqual(G.L.t, b, 'the rising ball is not taken');
 });
@@ -97,7 +97,7 @@ check('five: kept up by the most skilled, dropped by the least', () => {
 check('his shoulders turn with his body, not his look', () => {
   const { sim, u, hold } = battle();
   const G = sim.handsOwn(u);
-  sim.handTo(u, 'R', { loc: [0.4, 0.1, -0.35], want: false });
+  sim.handWant(u, 'R', { loc: [0.4, 0.1, -0.35], want: false });
   hold(); sim.step(1 / 30);
   const s0 = G.R.s.slice();
   u.head = (u.facing || 0) + 1.2;

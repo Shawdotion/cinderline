@@ -88,7 +88,10 @@ if(adapted)P.adapted=function(u: any,v: any,rate: any,range: any,night: any){
   E.rate*=k;E.range*=HOLD.shadeRange;
  }else{
   /* At night what matters is whether the room is lit. */
-  const lit=this.power&&this.power.lights.some((l: any)=>l.kind==='room'&&l.lit&&l.building===where.b.id&&l.room===where.room.id);
+  /* (Out of the corner of his eye 7.426) by the town's network, or by lamps of the house's own (interior-light.ts interiorLamps: the
+     Stronghold's and the range's), which were not asked: a man in 65 lux of lamplight was taken for one in a dark room */
+  const lit=this.power&&this.power.lights.some((l: any)=>l.kind==='room'&&l.lit&&l.building===where.b.id&&l.room===where.room.id)
+   ||!!(this.interiorLamps&&this.interiorLamps.has(where.b.id+':'+where.room.id));
   E.rate*=lit?HOLD.litRoom:HOLD.darkRoom;
  }
  return E;

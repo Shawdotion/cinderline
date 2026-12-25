@@ -279,7 +279,7 @@
     let rows: any = null;
     const NR = S.radioLinkModel, K = S.droneModel && S.droneModel.kinds;
     for (const d of D.list) {
-      if (d.fiber || LAND.has(d.state)) continue;
+      if (d.fiber || d.dark || LAND.has(d.state)) continue;   // (Small things in the hand) d.dark: its battery torn off or its wires cut (drone-body.ts), it sends nothing
       const mx = sim.map ? clamp(d.x, 0, sim.map.w) : d.x, my = sim.map ? clamp(d.y, 0, sim.map.h) : d.y;
       const alt = Math.max(0.3, (d.z || 0) - (sim.heightAt ? sim.heightAt(mx, my) : 0));
       rows = rows || P.rows();

@@ -86,7 +86,10 @@ P.leanView=function(p     ,look     ,posture     ,skill     ){
   if(!this.viewFrom({x:p.x+sx*side*full,y:p.y+sy*side*full},look,posture))continue;
   let reach=full;
   if((skill??0)>=LEAN.knows)for(let i=0;i<R.length-1;i++){
-   if(this.viewFrom({x:p.x+sx*side*R[i],y:p.y+sy*side*R[i]},look,posture)){reach=R[i];break;}
+   if(!this.viewFrom({x:p.x+sx*side*R[i],y:p.y+sy*side*R[i]},look,posture))continue;
+   /* (Quarters 7.424) his gun is not as far out as his eye, and has to clear the edge too (come-up.ts) */
+   if(this.gunRound&&S.comeUpModel.on===true){const g=(R[i]*LEAN.gun-S.comeUpModel.clear)*side;if(!this.gunRound(p,p.x+sx*g,p.y+sy*g,look,posture,side))continue;}
+   reach=R[i];break;
   }
   return{side,reach};
  }
@@ -173,11 +176,15 @@ P.peekShift=function(u     ,threat     ,look     ,s     ,cover     ){
  const a=CinderDMath.atan2(threat.y-s.y,threat.x-s.x),px=-CinderDMath.sin(a),py=CinderDMath.cos(a);
  const now=(u.x-s.x)*px+(u.y-s.y)*py;
  const order=Math.abs(now)>.3?[-Math.sign(now)*SHIFT.by,0]:this.handDraw(u,11)<.5?[SHIFT.by,-SHIFT.by]:[-SHIFT.by,SHIFT.by];
+ /* (Quarters 7.424) for a man who has to go round it, nearer steps too: a column's end is nearer than a wall's */
+ const short=!!(u.comeUpPlan&&u.comeUpPlan.plan&&!u.comeUpPlan.plan.gun);
+ if(short)for(const k of [.67,.47])for(const off of [SHIFT.by,-SHIFT.by])order.push(off*k);
  for(const off of order){
   const q={x:s.x+px*off,y:s.y+py*off};
   if(Math.hypot(q.x-u.x,q.y-u.y)<.4||this.blocked(q.x,q.y,.3))continue;
   if(!this.protectedAt(q,threat,cover))continue;
-  if(look&&!this.viewPosture(q,look)&&!this.leanView(q,look,cover,0))continue;
+  /* (Quarters 7.424) a man whose gun does not clear it from his full height wants an end to go round */
+  if(look&&(short||!this.viewPosture(q,look))&&!this.leanView(q,look,cover,0))continue;
   u.peekSpot={x:q.x,y:q.y,sx:s.x,sy:s.y};
   this.stats.peekShifts=(this.stats.peekShifts||0)+1;
   return;

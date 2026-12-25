@@ -323,8 +323,9 @@
       { item, stoop0: 0, stoop: low, look: true }));
     steps.push(A.kstep('set', HM.grasp + 0.25 + d.n * HM.correct, ['ground', 'ground'], [md.two ? 'ground' : md.L, md.two ? 'ground' : md.L], [gun, gun],
       { item, stoop0: low, stoop: low, look: true, n: d.n, e: d.e, fx: 'thingSet' }));
-    steps.push(A.kstep('up', low > 0 ? A.K().rise : 0.15, ['ground', 'side'], ['ground', 'side'], [gun, gun], { body: low > 0, stoop0: low, stoop: 0 }));
+    steps.push(A.kstep('up', low > 0 ? A.K().rise : 0.15, ['ground', 'side'], [md.two ? 'ground' : md.L, 'side'], [gun, gun], { body: low > 0, stoop0: low, stoop: 0 }));
     A.mount(m, steps, 'side', gun);
+    if (arg) arg.was = t;   // (what it was, for his hands coming off it once it is no longer his: the drawing)
     return steps;
   }
   /* Throw: back, and the swing, and it goes at its end. (The throw 7.205) With the throwing body on (throwing.ts), the
@@ -341,11 +342,14 @@
       const to = arg.toward || { x: u.x + DM.cos(u.angle || 0) * 3, y: u.y + DM.sin(u.angle || 0) * 3 };
       const pl = arg.plan || (arg.plan = TC.plan(sim, u, t, to, { style: arg.style }));
       const W = pl.W, two = pl.st.hands === 2, Ls = two ? 'ground' : 'side';
-      steps.push(A.kstep('wind', W.tWind, ['ground', 'ground'], [Ls, Ls], [gun, gun], { item }));
-      steps.push(A.kstep('drive', W.tRel - W.tWind, ['ground', 'ground'], [Ls, Ls], [gun, gun], { item, fx: 'thingThrown' }));
-      steps.push(A.kstep('follow', W.tFollow - W.tRel, ['ground', 'side'], [Ls, 'side'], [gun, gun], {}));
-      steps.push(A.kstep('back', W.tEnd - W.tFollow, ['side', 'side'], ['side', 'side'], [gun, gun], {}));
-      A.mount(m, steps, 'side', gun);
+      /* (Small things in the hand) a throw with its own frame (throw-hands.ts) keeps the chain's own times (quick hands made the act
+         end before the thing had left them), and a man whose hands are out on their own has no rifle to take up after it */
+      const own = pl.own ? { own: true } : {};
+      steps.push(A.kstep('wind', W.tWind, ['ground', 'ground'], [Ls, Ls], [gun, gun], { item, ...own }));
+      steps.push(A.kstep('drive', W.tRel - W.tWind, ['ground', 'ground'], [Ls, Ls], [gun, gun], { item, fx: 'thingThrown', ...own }));
+      steps.push(A.kstep('follow', W.tFollow - W.tRel, ['ground', 'side'], [Ls, 'side'], [gun, gun], { ...own }));
+      steps.push(A.kstep('back', W.tEnd - W.tFollow, ['side', 'side'], ['side', 'side'], [gun, gun], { ...own }));
+      if (!arg.bare) A.mount(m, steps, 'side', gun);
       return steps;
     }
     const back = md.two ? 'compress' : 'over';
@@ -744,7 +748,9 @@
     TH.api.wake(sim, t);
     t.held = u; t.host = null; t.hl = null;
     TH.setAside(sim, t);
-    u.carry = { t, mode: md.key, from: { x: t.px, y: t.py, z: t.pz }, to: null, since: sim.time, str: b && b.strength && b.strength.index || 1 };
+    /* (Small things in the hand) low: how far he was bent as he took it (0 to 1, on his knee), and z0 how high it was over his feet: what bentTo goes by */
+    const lift = u.hands && u.hands.act === 'lift' ? u.hands.steps.find((s     ) => s.ph === 'lift') : null;
+    u.carry = { t, mode: md.key, from: { x: t.px, y: t.py, z: t.pz }, to: null, since: sim.time, str: b && b.strength && b.strength.index || 1, low: lift && lift.stoop0 || 0, z0: t.pz - footOf(sim, u) };
     u.carryKg = t.m;
     HB.stats.lifts++;
     carriersOf(sim).add(u);
@@ -993,22 +999,36 @@
     const m = St.find((x     ) => x.ph === 'mount');
     return m && t >= m.t0 ? 1 - ease((t - m.t0) / Math.max(0.05, m.t1 - m.t0)) : 1;
   }
+  /* (Small things in the hand) HOW FAR HE IS BENT WITH A THING IN HIS HANDS is given by how far down it is: all of the bend he takes it up with, or sets it down with (low), where it lies, z0 over
+     his feet; none of it where he carries it. It went by his hands' own stroke, over in 0.3 s, and a crate takes a second to come after them: he stood upright with his hands in the air above
+     it, and going down he was folded up behind it with it still before his face. The last tenth of the way is his arms' alone. -> 0 to 1, or -1: as the act has it */
+  function bentTo(sim     , u     , C     , low        , z0        )         {
+    if (!(low > 0) || !C.t) return -1;
+    const D = S.throwModel && S.throwModel.drawnOf ? S.throwModel.drawnOf(C.t) : null, foot = footOf(sim, u), up = carryAt(sim, u, C.t, C.mode).z - foot, z = (D ? D.p[2] : C.t.pz) - foot;
+    return up - z0 < 0.1 ? -1 : low * clamp(((up - z) / (up - z0) - 0.1) / 0.9, 0, 1);
+  }
   const basePose = S.handsPoseAt;
   if (basePose) S.handsPoseAt = function (sim     , u     , t        ) {
     const r = basePose.apply(this, arguments);
     if (r && MINE[r.act]) r.down = downOf(u, r, t);
+    if (r && u.hands && u.hands.act === r.act && (r.act === 'lift' && r.ph === 'lift' || r.act === 'put' && (r.ph === 'lower' || r.ph === 'set'))) {
+      const h = u.hands, C = r.act === 'put' && h.arg && h.arg.thing ? carryOf(u, h.arg.thing) : u.carry, set = r.act === 'put' ? h.steps.find((s     ) => s.ph === 'set') : null;
+      const b = !C ? -1 : set ? C.to && C.to.z != null ? bentTo(sim, u, C, set.stoop || 0, C.to.z - footOf(sim, u)) : -1 : bentTo(sim, u, C, C.low || 0, C.z0);
+      if (b >= 0) r.stoop = b;
+    }
     if (r || !u || !u.carry || !u.carry.t) return r;
     const md = modeOf(u.carry.t), H = S.handsHeld ? S.handsHeld(u) : null, gun = H && H.long === 'hand' ? 'hold' : (H ? H.long : 'hang');
-    /* the hands on the thing itself (kit-draw.js: the 'ground' site is where the act's item is, gl-world.js's groundAt) */
+    /* the hands on the thing itself (kit-draw.js: the 'ground' site is where the act's item is, gl-world.js's groundAt). (Small things in the hand) It began when he took it up, not now: the
+       drawing takes another beginning for another act (gl-world.ts handsLiving), and every picture was one, his hands sent 10 cm past a crate still coming up with him */
     /* (Heavy things) a sack in each hand: the right on the first (its item), the left at its hang beside the second; one
        sack left in his left hand: that hand on it, the right free */
     const C1 = u.carry, inL = C1.mode === 'handL' && !u.carry2;
     const Rs = inL ? ['side', 'side'] : ['ground', 'ground'], Ls = u.carry2 ? ['hangTL', 'hangTL'] : inL ? ['ground', 'ground'] : md.two ? ['ground', 'ground'] : ['side', 'side'];
     return { letAt: null, hs: null, act: 'carry', ph: 'hold', i: 0, k: 1, s: 1, R: Rs, L: Ls, gun: [gun, gun], look: false, down: 1, p: 0,
-      left: 0, T0: t, T1: t, t0: t, t1: t, sys: null, retention: false, mo: null, t, pouch: null, drop: null, held: H,
+      left: 0, T0: C1.since, T1: t, t0: t, t1: t, sys: null, retention: false, mo: null, t, pouch: null, drop: null, held: H,
       /* the hand the thing is in, named (kit-draw.js finds it from the act's steps otherwise, and between acts there are
          none: every frame of a man carrying threw, 7.40) */
-      hand: inL ? 'L' : 'R', item: { kind: 'thing', id: u.carry.t.id }, stoop: 0 };
+      hand: inL ? 'L' : 'R', item: { kind: 'thing', id: u.carry.t.id }, stoop: Math.max(0, bentTo(sim, u, C1, C1.low || 0, C1.z0)) };   // (still coming up as the lift ends)
   };
 
   /* ---- the haul: go to it, lift it, carry it, put it down ------------------------------------------------------------ */
@@ -1592,6 +1612,8 @@
     const c = this.playerCanTake(u, t);
     if (!c.ok) return c;
     if (u.hands) return { ok: false, words: 'His hands are busy' };
+    /* (Small things in the hand) with something already in a hand of his own (grips.ts) */
+    if (u.ownHands && (u.ownHands.L.t || u.ownHands.R.t)) return { ok: false, words: 'His hands are full' };
     if (c.team && this.playerTeamCall) return this.playerTeamCall(u, t);
     if (c.pair) return this.playerPairCall(u, t);
     if (c.rim) return this.handsStart(u, 'rim', { thing: t }) ? { ok: true, words: 'Tipping ' + theOf(t.label) + ' onto its rim' } : { ok: false, words: 'His hands are busy' };

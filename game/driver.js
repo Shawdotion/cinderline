@@ -122,6 +122,9 @@
        spring was softer than his lean allows, and on a circuit his line kept less than a metre from the grass at the
        apex while his spring let him stray 2 m from it (bikerace/probes/fall.cjs). */
     bikeLane: { wn: 0.6, zeta: 1.0, ff: [0.2, 1.2], least: 20, chord: 6, any: true, wt: 0.3, ti: 8, kfLean: 0.05, kfMost: 0.3, kfSteady: 0.3 },
+    /* (Borrowed light 7.425) driving dark: s to notice a thing in the road that he is not looking for (Green 2000: 1.25 for a common
+       one), and the walk he keeps up when he can see nothing (m/s, EST) */
+    notice: 1.25, creep: 1.5,
     /* untrained (0) to elite (1): each figure a + (b - a) skill (EST) */
     band: {
       react: [0.42, 0.15],      // s, how old what he acts on is
@@ -1290,6 +1293,14 @@
     if (car.bike && (opts.lane || DRV.bikeLane.any) && DRV.bikeLane && !rev && !d.cross && n > 3 && u > 3 && b) kappa = bikeLane(v, b, n, u, stray, d, dt, sim.time, d.s);
     /* ---- the speed: the bends, braked for in time; the end ---- */
     let vt = top, acc = 0;
+    /* (Borrowed light 7.425) in the dark with his lamps out, no faster than he can stop in what he sees of his way: v t + v^2 / 2a = D,
+       D from traffic.ts seesWay, asked twice a second where his sight ended last; t what a driver takes to notice a thing he is not
+       looking for, a what he plans to brake at */
+    if (sim._darkWay && !v.lamps && !rev && n > 1 && sim.seesWay) {
+      const W = d.way || (d.way = { at: -1, D: 30 });
+      if (sim.time - W.at >= 0.5 || sim.time < W.at) { let i = 1; while (i < n - 1 && DS[i] < W.D) i++; W.D = sim.seesWay(v, XS[i], YS[i]); W.at = sim.time; }
+      const t = DRV.notice, q = Math.max(DRV.creep, ab * (sqrt(t * t + 2 * Math.max(0, W.D - 1) / ab) - t)); if (q < vt) vt = q;
+    }
     /* A wall ahead that only momentum takes him over: the run at it may be faster than the pace he was given, up to what
        the vehicle itself can do (carOf vMax). The class's pace is a tactical one, not the vehicle's: a Mule at its battle
        pace of 4.4 m/s cannot carry the 1 m ditch that wants 5.1, and before, it was held to that pace for every run at
